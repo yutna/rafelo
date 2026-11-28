@@ -353,7 +353,8 @@ flowchart LR
   `Gemfile.lock`, `package.json`, `package-lock.json` (the image runs `npm ci`
   and the Vite build), any gemspec, `.env.ci.production`, the dummy
   credentials, `.ruby-version`, `app/`, `engines/*/app/`, `engines/*/lib/`,
-  `engines/*/config/`, `lib/`, `db/`, the production boot
+  `engines/*/config/`, `engines/*/db/`, `lib/`, `db/`, `Rakefile`,
+  `script/ops/`, the production boot
   (`config/application.rb`, `config/boot.rb`, `config/environment.rb`,
   `config/environments/production.rb`, `config/database.yml`,
   `config/storage.yml`, `config/initializers/**`, `config/puma.rb`,
