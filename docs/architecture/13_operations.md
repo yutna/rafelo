@@ -352,11 +352,17 @@ flowchart LR
   on pull requests that change the `Dockerfile`, `.dockerignore`, `Gemfile`,
   `Gemfile.lock`, `package.json`, `package-lock.json` (the image runs `npm ci`
   and the Vite build), any gemspec, `.env.ci.production`, the dummy
-  credentials, `bin/docker-entrypoint`, `config/application.rb`,
+  credentials, `.ruby-version`, `app/`, `engines/*/app/`, `engines/*/lib/`,
+  `engines/*/config/`, `lib/`, `db/`, the production boot
+  (`config/application.rb`, `config/boot.rb`, `config/environment.rb`,
   `config/environments/production.rb`, `config/database.yml`,
-  `config/storage.yml`, `config/initializers/**`,
-  `config/puma.rb`, `config/routes.rb`, or `.github/workflows/ci.yml`, and
-  nightly. After creating the runtime and migration roles with
+  `config/storage.yml`, `config/initializers/**`, `config/puma.rb`,
+  `config/routes.rb`, `config.ru`, `config/core.yml`, `config/upstreams.yml`,
+  `config/budgets.yml`, `config/flags.yml`, `config/cache.yml`,
+  `config/cable.yml`, `config/queue.yml`, `config/recurring.yml`,
+  `config/locales.yml`, `config/locales/**`, `config/vite.json`,
+  `bin/docker-entrypoint`, `bin/rails`, `bin/thrust`), or
+  `.github/workflows/ci.yml`, and nightly. After creating the runtime and migration roles with
   `script/ops/database_roles.sql`, it boots the image through its default
   `./bin/thrust ./bin/rails server` as the runtime role, with the Solid Queue
   plugin, so the entrypoint's `db:prepare` and partition task run before

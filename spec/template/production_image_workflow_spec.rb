@@ -35,6 +35,7 @@ RSpec.describe "Production image workflow" do
         %w[
           Dockerfile
           .dockerignore
+          .ruby-version
           Gemfile
           Gemfile.lock
           package.json
@@ -44,13 +45,36 @@ RSpec.describe "Production image workflow" do
           config/credentials/dummy.key
           config/credentials/dummy.yml.enc
           config/application.rb
+          config/boot.rb
+          config/environment.rb
           config/environments/production.rb
           config/database.yml
           config/storage.yml
           config/initializers/any_initializer.rb
           config/puma.rb
           config/routes.rb
+          config.ru
+          config/core.yml
+          config/upstreams.yml
+          config/budgets.yml
+          config/flags.yml
+          config/cache.yml
+          config/cable.yml
+          config/queue.yml
+          config/recurring.yml
+          config/locales.yml
+          config/locales/th.yml
+          config/vite.json
+          db/structure.sql
+          app/models/user.rb
+          app/frontend/pages/home.tsx
+          engines/core/app/models/rafelo/core/gateway.rb
+          engines/core/lib/rafelo/core/engine.rb
+          engines/core/config/locales/en.yml
+          lib/tasks/ci.rake
           bin/docker-entrypoint
+          bin/rails
+          bin/thrust
           .github/workflows/ci.yml
         ].each do |input|
           expect(image_input).to match(input)
@@ -59,9 +83,12 @@ RSpec.describe "Production image workflow" do
         %w[
           docs/readme.md
           bin/check
-          app/models/user.rb
           config/initializers.rb
           config/routes.rb.bak
+          config/deploy.yml
+          config/production_routes.yml
+          engines/core/spec/requests/gateway_spec.rb
+          spec/template/production_image_workflow_spec.rb
           prefix/Dockerfile
         ].each do |input|
           expect(image_input).not_to match(input)
