@@ -56,7 +56,10 @@ this project's written conventions win.
 ## Updating the snapshot
 
 When a new upstream release is ready, replace the vendored directories with the
-same packs and update the version and commit above.
+same packs and update the version and commit above. Also set `PACK_VERSION` in
+`script/docs/lib.ts` to the new tag: `docs:check` exempts only skills whose
+front matter names that version of the pack, and reports every other `oo-*`
+skill as unlisted.
 
 ```sh
 TMP=$(mktemp -d)
