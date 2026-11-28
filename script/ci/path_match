@@ -1,0 +1,66 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "optparse"
+
+# The changed-path lists the workflow decisions match. The workflow pipes
+# `git diff --name-only` into this script, so the whole list is drained:
+# `grep -q` under `pipefail` can lose a large list to SIGPIPE before the
+# matching path is read.
+LISTS = {
+  "production_image" => %r{\A(?:
+    Dockerfile|
+    \.dockerignore|
+    \.ruby-version|
+    Gemfile|
+    Gemfile\.lock|
+    package(?:-lock)?\.json|
+    .*\.gemspec|
+    \.env\.ci\.production|
+    config/credentials/dummy\.(?:key|yml\.enc)|
+    config/(?:application|boot|environment|puma|routes|cable|cache|core|database|flags|locales|queue|recurring|storage|upstreams|vite|budgets)\.(?:rb|yml|json)|
+    config/environments/production\.rb|
+    config/initializers/.*\.rb|
+    config/locales/.*|
+    config\.ru|
+    db/.*|
+    Rakefile|
+    app/.*|
+    engines/[^/]+/(?:app|lib|config|db)/.*|
+    lib/.*|
+    script/ops/.*|
+    bin/(?:docker-entrypoint|rails|thrust)|
+    \.github/workflows/ci\.yml
+  )\z}x,
+  "generator_smoke" => %r{\A(?:
+    engines/core/lib/generators/|
+    engines/core/app/.*/core/(?:modules|registry|page_context|urls|page_props)|
+    engines/core/app/frontend/contracts/|
+    engines/core/app/models/rafelo/core/page_props\.rb|
+    config/routes\.rb|
+    engines/.*/config/routes\.rb|
+    script/ci/generator_smoke
+  )}x
+}.freeze
+
+options = { list: nil, paths: nil }
+OptionParser.new do |parser|
+  parser.banner = "Usage: script/ci/path_match --list production_image|generator_smoke [--paths FILE]"
+  parser.on("--list NAME") { |value| options[:list] = value }
+  parser.on("--paths FILE") { |value| options[:paths] = value }
+end.parse!
+
+list = LISTS[options[:list].to_s]
+abort "path_match: unknown list #{options[:list].inspect}; known: #{LISTS.keys.join(', ')}" unless list
+
+paths =
+  if options[:paths]
+    abort "path_match: paths file does not exist: #{options[:paths]}" unless File.file?(options[:paths])
+
+    File.readlines(options[:paths], chomp: true)
+  else
+    $stdin.readlines(chomp: true)
+  end
+
+paths = paths.map(&:strip).reject(&:empty?)
+exit(paths.any? { |path| list.match?(path) } ? 0 : 1)

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "rails_helper"
+require "open3"
 require "yaml"
 
 RSpec.describe "affected selection in CI" do
@@ -67,10 +68,14 @@ RSpec.describe "affected selection in CI" do
       end
 
       it "rebuilds the production image for either lockfile" do
-        jobs = YAML.safe_load(workflow, aliases: true).fetch("jobs")
-        decide = jobs.fetch("production-image-needed").fetch("steps").find { |step| step["id"] == "decide" }
-        expect(decide.fetch("run")).to include("Gemfile\\.lock")
-        expect(decide.fetch("run")).to include("package(-lock)?\\.json")
+        %w[Gemfile.lock package-lock.json].each do |path|
+          _out, _err, status = Open3.capture3(
+            Rails.root.join("script/ci/path_match").to_s,
+            "--list", "production_image",
+            stdin_data: path
+          )
+          expect(status).to be_success
+        end
       end
 
       it "keeps the production image and adoption decisions outside the lockfile lane" do

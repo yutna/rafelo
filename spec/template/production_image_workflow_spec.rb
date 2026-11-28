@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "rails_helper"
+require "open3"
 require "yaml"
 
 # The production-image job boots the final image with throwaway credentials.
@@ -21,20 +22,16 @@ RSpec.describe "Production image workflow" do
         steps.map { |candidate| candidate["name"] }
       end
 
-      def trigger_pattern
-        jobs.fetch("production-image-needed").fetch("steps")
-          .find { |candidate| candidate["name"] == "Decide whether the production image build runs" }
-          .fetch("run")[/grep -Eq '([^']+)'/, 1]
+      def matched?(path)
+        _out, _err, status = Open3.capture3(
+          Rails.root.join("script/ci/path_match").to_s,
+          "--list", "production_image",
+          stdin_data: path
+        )
+        status.success?
       end
 
       it "matches the production-boot inputs and nothing else" do
-        pattern = trigger_pattern
-
-        expect(pattern).not_to be_nil
-        expect(pattern).to start_with("^(")
-        expect(pattern).to end_with(")$")
-        image_input = Regexp.new(pattern)
-
         %w[
           Dockerfile
           .dockerignore
@@ -83,7 +80,7 @@ RSpec.describe "Production image workflow" do
           bin/thrust
           .github/workflows/ci.yml
         ].each do |input|
-          expect(image_input).to match(input)
+          expect(matched?(input)).to be(true)
         end
 
         %w[
@@ -97,8 +94,21 @@ RSpec.describe "Production image workflow" do
           spec/template/production_image_workflow_spec.rb
           prefix/Dockerfile
         ].each do |input|
-          expect(image_input).not_to match(input)
+          expect(matched?(input)).to be(false)
         end
+      end
+
+      it "drains a change set larger than the pipe buffer before matching" do
+        paths = [ "Dockerfile" ] + 5_000.times.map { |index| "docs/generated/#{index}.md" }
+
+        _out, _err, status = Open3.capture3(
+          Rails.root.join("script/ci/path_match").to_s,
+          "--list", "production_image",
+          stdin_data: paths.join("\n")
+        )
+
+        expect(paths.join("\n").bytesize).to be > 64 * 1024
+        expect(status).to be_success
       end
 
       it "matches every repository file the boot steps mount" do
@@ -107,7 +117,18 @@ RSpec.describe "Production image workflow" do
           .uniq
 
         expect(mounts).to include("script/ops/database_roles.sql")
-        mounts.each { |mount| expect(Regexp.new(trigger_pattern)).to match(mount) }
+        mounts.each { |mount| expect(matched?(mount)).to be(true) }
+      end
+
+      it "wires the decision output to the production image job" do
+        needed = jobs.fetch("production-image-needed")
+        decide = needed.fetch("steps").find { |candidate| candidate["id"] == "decide" }
+
+        expect(needed.dig("outputs", "run")).to eq("${{ steps.decide.outputs.run }}")
+        expect(decide.fetch("run")).to include("script/ci/path_match --list production_image")
+        expect(decide.fetch("run")).not_to include("grep -Eq")
+        expect(job.fetch("needs")).to include("production-image-needed")
+        expect(job.fetch("if")).to eq("needs.production-image-needed.outputs.run == 'true'")
       end
 
       it "runs against a real Postgres for the boot" do
