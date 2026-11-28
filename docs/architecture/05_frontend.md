@@ -1054,12 +1054,16 @@ design_system is a change to all of them.
   it differs from the committed file, so every API change shows up in the
   pull request diff.
 - `engines/design_system` is a global input to `script/ci/affected`, like
-  `engines/core`. The report narrows that: when it is unchanged, CI runs
-  design_system's own tests (its visual regression suite included) plus the
-  affected modules' Vitest component tests, and skips the modules' RSpec and
-  Playwright suites; when it changes, everything runs. A behaviour change
-  behind an unchanged API therefore reaches the modules only through those
-  component tests and the visual suite, a gap `12_hardening.md` records.
+  `engines/core`. That report narrows the parallel `test` and `e2e` lanes:
+  when the API file is unchanged, `test` runs design_system's own tests (its
+  visual regression suite included) plus the affected modules' Vitest
+  component tests, and `e2e` runs only the design_system project. The `gate`
+  lane still runs the complete `bin/ci`, every module's RSpec and Playwright
+  suites included, so the narrowing only avoids duplicate work. When the API
+  file changes, everything runs. A behaviour change behind an unchanged API
+  therefore still reaches the modules through their RSpec and Playwright
+  suites in the gate, and adds coverage through the component tests, the
+  visual suite, and review; `12_hardening.md` records the remaining gap.
 - Visual regression tests (TS-11) take Playwright screenshots of the
   component catalog, an app page drawn only in development and test, on
   every design_system change, so a visual change that keeps the API intact is
