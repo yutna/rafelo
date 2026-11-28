@@ -21,11 +21,14 @@ RSpec.describe "Production image workflow" do
         steps.map { |candidate| candidate["name"] }
       end
 
-      it "matches the production-boot inputs and nothing else" do
-        trigger = jobs.fetch("production-image-needed").fetch("steps")
+      def trigger_pattern
+        jobs.fetch("production-image-needed").fetch("steps")
           .find { |candidate| candidate["name"] == "Decide whether the production image build runs" }
-          .fetch("run")
-        pattern = trigger[/grep -Eq '([^']+)'/, 1]
+          .fetch("run")[/grep -Eq '([^']+)'/, 1]
+      end
+
+      it "matches the production-boot inputs and nothing else" do
+        pattern = trigger_pattern
 
         expect(pattern).not_to be_nil
         expect(pattern).to start_with("^(")
@@ -66,12 +69,15 @@ RSpec.describe "Production image workflow" do
           config/locales/th.yml
           config/vite.json
           db/structure.sql
+          Rakefile
           app/models/user.rb
           app/frontend/pages/home.tsx
           engines/core/app/models/rafelo/core/gateway.rb
           engines/core/lib/rafelo/core/engine.rb
           engines/core/config/locales/en.yml
+          engines/core/db/migrate/20260101000000_create_widgets.rb
           lib/tasks/ci.rake
+          script/ops/database_roles.sql
           bin/docker-entrypoint
           bin/rails
           bin/thrust
@@ -93,6 +99,15 @@ RSpec.describe "Production image workflow" do
         ].each do |input|
           expect(image_input).not_to match(input)
         end
+      end
+
+      it "matches every repository file the boot steps mount" do
+        mounts = steps.filter_map { |candidate| candidate["run"] }
+          .flat_map { |run| run.scan(/-v "\$PWD\/([^:"]+):/).flatten }
+          .uniq
+
+        expect(mounts).to include("script/ops/database_roles.sql")
+        mounts.each { |mount| expect(Regexp.new(trigger_pattern)).to match(mount) }
       end
 
       it "runs against a real Postgres for the boot" do
