@@ -9,6 +9,73 @@ RSpec.describe Rafelo::Core::BaseController do
     "#{callback.kind}:#{path.split('/lib/').last || File.basename(path)}"
   end
 
+  CORE_BEFORE_FILTERS = %i[load_session refresh_stale_grants require_viewer verify_authenticity_token].freeze
+
+  DEFAULT_SKIP_PROFILE = { skipped: {}, skip_authorization: false, verify_authorized: true }.freeze
+
+  EXPECTED_SKIP_PROFILES = {
+    "SessionsController" => {
+      skipped: {
+        load_session: %w[new create],
+        refresh_stale_grants: %w[new create],
+        require_viewer: %w[new create]
+      },
+      skip_authorization: true,
+      verify_authorized: true
+    },
+    "ComponentCatalogController" => {
+      skipped: {},
+      skip_authorization: true,
+      verify_authorized: false
+    },
+    "Core::ClientErrorsController" => {
+      skipped: {
+        load_session: %w[create],
+        refresh_stale_grants: %w[create],
+        require_viewer: %w[create]
+      },
+      skip_authorization: true,
+      verify_authorized: false
+    },
+    "Core::ReadyController" => {
+      skipped: {
+        load_session: %w[show],
+        refresh_stale_grants: %w[show],
+        require_viewer: %w[show]
+      },
+      skip_authorization: true,
+      verify_authorized: false
+    },
+    "Core::MetricsController" => {
+      skipped: {
+        load_session: %w[show],
+        refresh_stale_grants: %w[show],
+        require_viewer: %w[show]
+      },
+      skip_authorization: true,
+      verify_authorized: false
+    },
+    "Rafelo::Core::CspReportsController" => {
+      skipped: {
+        load_session: %w[create],
+        refresh_stale_grants: %w[create],
+        require_viewer: %w[create],
+        verify_authenticity_token: %w[create]
+      },
+      skip_authorization: true,
+      verify_authorized: false
+    },
+    "Rafelo::Core::ExportFilesController" => {
+      skipped: {
+        load_session: %w[show],
+        refresh_stale_grants: %w[show],
+        require_viewer: %w[show]
+      },
+      skip_authorization: true,
+      verify_authorized: true
+    }
+  }.freeze
+
   def exempted_actions(controller, filter)
     callback = controller._process_action_callbacks.find { |item| item.filter == filter }
     return [] unless callback
@@ -18,6 +85,26 @@ RSpec.describe Rafelo::Core::BaseController do
 
       condition.instance_variable_get(:@actions).to_a
     end
+  end
+
+  def skip_profile(controller)
+    callbacks = controller._process_action_callbacks
+    before = callbacks.select { |callback| callback.kind == :before }
+    after = callbacks.select { |callback| callback.kind == :after }
+    skipped = CORE_BEFORE_FILTERS.to_h { |filter| [ filter, exempted_actions(controller, filter) ] }
+      .reject { |_filter, actions| actions.empty? }
+
+    {
+      skipped: skipped,
+      skip_authorization: before.any? { |callback| callback.filter == :skip_authorization },
+      verify_authorized: after.any? { |callback| callback.filter == :verify_authorized }
+    }
+  end
+
+  def controller_classes
+    (ApplicationController.descendants + Rafelo::Core::BaseController.descendants).uniq
+      .reject { |klass| klass.name.nil? || klass.name.start_with?("DummyEngine") }
+      .sort_by(&:name)
   end
 
   it "pins the full resolved callback chain" do
@@ -43,15 +130,30 @@ RSpec.describe Rafelo::Core::BaseController do
     )
   end
 
-  it "lists every public endpoint that skips a core callback" do
-    expect(exempted_actions(SessionsController, :load_session)).to contain_exactly("new", "create")
-    expect(exempted_actions(SessionsController, :refresh_stale_grants)).to contain_exactly("new", "create")
-    expect(exempted_actions(SessionsController, :require_viewer)).to contain_exactly("new", "create")
-    expect(exempted_actions(Core::ClientErrorsController, :load_session)).to contain_exactly("create")
-    expect(exempted_actions(Core::ClientErrorsController, :refresh_stale_grants)).to contain_exactly("create")
-    expect(exempted_actions(Core::ClientErrorsController, :require_viewer)).to contain_exactly("create")
-    expect(ComponentCatalogController._process_action_callbacks.map(&:filter)).not_to include(:verify_authorized)
-    expect(Core::ClientErrorsController._process_action_callbacks.map(&:filter)).not_to include(:verify_authorized)
+  it "lists every controller that skips a core callback" do
+    Rails.application.eager_load!
+    profiles = controller_classes.to_h { |klass| [ klass.name, skip_profile(klass) ] }
+
+    profiles.each do |name, profile|
+      expect(profile).to eq(EXPECTED_SKIP_PROFILES.fetch(name, DEFAULT_SKIP_PROFILE)),
+                        "#{name} callback skips changed: #{profile.inspect}"
+    end
+    expect(profiles.keys).to include(*EXPECTED_SKIP_PROFILES.keys)
+  end
+
+  it "reports a new controller that skips a core callback" do
+    canary = Class.new(ApplicationController) do
+      def index; end
+
+      skip_before_action :require_viewer, only: :index
+      before_action :skip_authorization
+    end
+
+    expect(skip_profile(canary)).to eq(
+      skipped: { require_viewer: %w[index] },
+      skip_authorization: true,
+      verify_authorized: true
+    )
   end
 
   it "builds the page context with a Urls object for the request locale" do
