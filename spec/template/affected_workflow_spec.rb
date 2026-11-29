@@ -72,6 +72,35 @@ RSpec.describe "affected selection in CI" do
         )
       end
 
+      # FE-21: the gate restores every module's RSpec suite on every
+      # non-lockfile run, but the narrowed e2e lane is not restored, so module
+      # Playwright suites stay unrun until the API file changes. 05, 09 and
+      # 12_hardening state exactly that (the old claim, "the gate runs
+      # Playwright too", was false).
+      it "documents that the gate restores RSpec but not the narrowed e2e lane" do
+        gate = jobs.fetch("gate")
+        expect(gate.fetch("steps").map { |step| step["run"].to_s }).to include("bin/ci")
+        expect(gate.fetch("if")).to eq("needs.affected.outputs.mode != 'lockfile'")
+
+        ci = File.read(Rails.root.join("config/ci.rb"))
+        expect(ci).to include('step "Tests: RSpec"')
+        expect(ci).to include('step "Tests: engine specs"')
+        expect(ci).not_to include("script/ci/e2e")
+
+        e2e = jobs.fetch("e2e").fetch("steps").map { |step| step["run"].to_s }.join("\n")
+        expect(e2e).to include("--project design_system")
+
+        frontend = File.read(Rails.root.join("docs/architecture/05_frontend.md"))
+        fe21 = frontend[/^### FE-21.*?(?=^### |\z)/m]
+        expect(fe21).to include("module Playwright suites stay unrun")
+        expect(fe21).not_to include("Playwright suites included")
+
+        enforcement = File.read(Rails.root.join("docs/architecture/09_enforcement.md"))
+        row = enforcement.lines.find { |line| line.start_with?("| FE-21 |") }
+        expect(row).to include("module Playwright stays narrowed")
+        expect(row).not_to include("Playwright suites included")
+      end
+
       it "rebuilds the production image for either lockfile" do
         %w[Gemfile.lock package-lock.json].each do |path|
           _out, _err, status = Open3.capture3(
