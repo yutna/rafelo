@@ -8,6 +8,12 @@ RSpec.describe "affected selection in CI" do
   %w[.github/workflows/ci.yml template/.github/workflows/ci.yml].each do |path|
     describe path do
       let(:workflow) { File.read(Rails.root.join(path)) }
+      let(:jobs) { YAML.safe_load(workflow, aliases: true).fetch("jobs") }
+      let(:affected_select) do
+        jobs.fetch("affected").fetch("steps").find do |step|
+          step["run"].to_s.include?("script/ci/affected")
+        end
+      end
 
       it "consumes the app and engine lanes" do
         expect(workflow).to include("app: ${{ steps.select.outputs.app }}")
@@ -100,18 +106,22 @@ RSpec.describe "affected selection in CI" do
         expect(workflow).to include("script/ci/affected --all --format github >> \"$GITHUB_OUTPUT\"")
       end
 
-      # 11_workflow.md: the change set is read from the tested merge commit
-      # against its first parent, never the event's base.sha, which a stale
-      # branch makes too old for the release check.
-      it "reads the affected base from the tested merge commit's first parent" do
-        jobs = YAML.safe_load(workflow, aliases: true).fetch("jobs")
-        select = jobs.fetch("affected").fetch("steps").find do |step|
-          step["run"].to_s.include?("script/ci/affected")
-        end
+      # 11_workflow.md: a pull request reads the tested merge commit against its
+      # first parent, never the event's base.sha, which a stale branch makes too
+      # old; a push reads the whole pushed set from the event's before-SHA, so a
+      # multi-commit push is classified from its first commit, not its last.
+      it "reads a pull request's change set from the tested merge commit's first parent" do
+        expect(affected_select.dig("env", "BASE_SHA")).to eq(
+          "${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}"
+        )
+        expect(affected_select.fetch("run")).to include('script/ci/affected --base "$BASE_SHA"')
+      end
 
-        expect(select.fetch("run")).to include("script/ci/affected --base HEAD^1")
-        expect(select.fetch("run")).not_to include("BASE_SHA")
-        expect(select["env"]).to be_nil
+      it "runs every lane when the base commit cannot be read" do
+        expect(affected_select.fetch("run")).to include(
+          'git rev-parse --verify --quiet "$BASE_SHA^{commit}"'
+        )
+        expect(affected_select.fetch("run")).to include("script/ci/affected --all")
       end
     end
   end
