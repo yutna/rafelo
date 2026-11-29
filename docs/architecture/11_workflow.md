@@ -402,7 +402,10 @@ updates follow its own process and are not part of the payload.
   maintenance) runs a reduced lane: install (`BUNDLE_FROZEN=true`, `npm ci`),
   typecheck, and the browser smoke suite, plus the dependency audits SEC-07
   requires for any lockfile change. `script/ci/affected` selects that lane; a
-  lockfile change together with anything else runs everything.
+  lockfile change together with anything else runs everything. The lane only
+  drops the heavy suites: a `Gemfile.lock` change still builds the production
+  image (OPS-06) and, when a lockfile is an adoption input, still runs the
+  adoption proof (GEN-07), decided by each job's own change detection.
 - A new dependency needs an issue that states why; a new framework-level
   library needs an ADR.
 

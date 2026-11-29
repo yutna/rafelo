@@ -984,7 +984,10 @@ DERIVED = %w[
   install with `BUNDLE_FROZEN=true` and `npm ci`, the dependency audits
   (SEC-07), `tsc -b`, and the smoke suite. A lockfile changed together with
   anything else runs everything, and the nightly run covers every engine
-  regardless.
+  regardless. The reduced lane drops only the heavy suites: a `Gemfile.lock`
+  change still runs the production image build (OPS-06) and the adoption
+  proof when a lockfile is an adoption input (GEN-07), each job deciding from
+  its own change detection.
 - Canary fixtures pair changed-path lists with the engine sets they must
   produce, including a change in a domain engine's public surface reaching its
   dependents, an app-only change, a documentation-only change that
