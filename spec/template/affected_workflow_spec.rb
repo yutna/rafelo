@@ -63,10 +63,9 @@ RSpec.describe "affected selection in CI" do
       end
 
       it "leaves page matcher coverage to the full gate" do
-        jobs = YAML.safe_load(workflow, aliases: true).fetch("jobs")
         test_steps = jobs.fetch("test").fetch("steps")
         expect(test_steps.map { |step| step["run"].to_s }).not_to include(
-          a_string_including("pages:check -- --matchers")
+          a_string_including("pages:check")
         )
         expect(File.read(Rails.root.join("config/ci.rb"))).to include(
           "npm run pages:check -- --matchers"
@@ -99,11 +98,12 @@ RSpec.describe "affected selection in CI" do
       end
 
       it "selects every lane on scheduled and manual runs" do
-        expect(workflow).to include(
+        run = affected_select.fetch("run")
+        expect(run).to include(
           'if [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then'
         )
-        expect(workflow).to include("script/ci/affected --all")
-        expect(workflow).to include("script/ci/affected --all --format github >> \"$GITHUB_OUTPUT\"")
+        expect(run).to include("script/ci/affected --all")
+        expect(run).to include("script/ci/affected --all --format github >> \"$GITHUB_OUTPUT\"")
       end
 
       # 11_workflow.md: a pull request reads the tested merge commit against its

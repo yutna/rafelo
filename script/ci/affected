@@ -55,9 +55,14 @@ end
 
 ENGINE_NAME = /\A[a-z0-9_]+\z/
 
+# An engine directory name is untrusted: it reaches $GITHUB_OUTPUT and is read
+# from the filesystem. A name that is not a decodable string is invalid, never
+# an ArgumentError backtrace.
 def engine_name!(name)
   return name if name.is_a?(String) && name.match?(ENGINE_NAME)
 
+  abort "affected: invalid engine directory name: #{name.inspect}"
+rescue ArgumentError
   abort "affected: invalid engine directory name: #{name.inspect}"
 end
 
@@ -76,7 +81,7 @@ end
 
 def engine_graph(root)
   Dir[File.join(root, "engines", "*", "package.yml")].sort.to_h do |package|
-    name = File.basename(File.dirname(package))
+    name = engine_name!(File.basename(File.dirname(package)))
     dependencies = YAML.load_file(package).fetch("dependencies", []).map { |path| File.basename(path) }
     [ name, dependencies ]
   end
