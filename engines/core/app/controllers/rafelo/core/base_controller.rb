@@ -79,8 +79,7 @@ module Rafelo
           raise Pundit::NotAuthorizedError, "authorize before calling gateway(#{klass.name})"
         end
 
-        budget = Current.call_budget ||= CallBudget.default
-        budget.deadline ||= request_deadline
+        budget = Current.call_budget ||= CallBudget.default(deadline: request_deadline)
 
         klass.new(
           token_provider: Current.token_provider,
@@ -155,8 +154,7 @@ module Rafelo
       end
 
       def refresh_session!
-        budget = Current.call_budget ||= CallBudget.default
-        budget.deadline ||= request_deadline
+        budget = Current.call_budget ||= CallBudget.default(deadline: request_deadline)
         gateway = AuthGateway.new(
           budget: budget,
           request_id: request.request_id,

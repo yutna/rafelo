@@ -24,6 +24,12 @@ RSpec.describe Rafelo::Core::SessionRefresher do
     session
   end
 
+  it "cannot be built without the deadline it needs" do
+    expect do
+      described_class.new(session: nil, gateway: nil, timeout: 0)
+    end.to raise_error(ArgumentError, /missing keyword: :deadline/)
+  end
+
   it "returns the successor token when another caller wins the refresh race" do
     session = start_session
     gateway = Class.new do

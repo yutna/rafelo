@@ -191,7 +191,7 @@ RSpec.describe "Page matchers", type: :request do
 
     it "counts session refreshes separately from the page budget" do
       expect {
-        4.times { ActiveSupport::Notifications.instrument("upstream.call", name: :api, kind: :session_refresh) }
+        4.times { ActiveSupport::Notifications.instrument("upstream.call", name: :api, kind: :refresh) }
       }.to within_budgets
     end
   end
