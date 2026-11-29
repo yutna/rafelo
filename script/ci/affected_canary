@@ -129,6 +129,40 @@ Dir.mktmpdir("rafelo-affected-unsafe-canary-") do |dir|
   end
 end
 
+# engine_name! reads a directory name from the filesystem: one that is not
+# valid UTF-8 must take the clean abort, not raise ArgumentError from match?
+# and print a backtrace that reads as a crash.
+Dir.mktmpdir("rafelo-affected-undecodable-canary-") do |dir|
+  cases << "invalid UTF-8 engine name"
+  git_merge_canary(dir, "init", "-q")
+  git_merge_canary(dir, "config", "user.email", "canary@rafelo.invalid")
+  git_merge_canary(dir, "config", "user.name", "Canary")
+  FileUtils.mkdir_p(File.join(dir, "engines", "base"))
+  File.write(File.join(dir, "engines", "base", "package.yml"), "dependencies: []\n")
+  FileUtils.mkdir_p(File.join(dir, "app"))
+  File.write(File.join(dir, "app", "a.txt"), "one\n")
+  git_merge_canary(dir, "add", ".")
+  git_merge_canary(dir, "commit", "-q", "-m", "base")
+
+  engines = File.join(dir, "engines").b
+  FileUtils.mkdir_p(engines + "/".b + "evil\xFF".b)
+  File.write(engines + "/".b + "evil\xFF".b + "/package.yml".b, "dependencies: []\n")
+  File.write(File.join(dir, "app", "a.txt"), "two\n")
+  git_merge_canary(dir, "add", ".")
+  git_merge_canary(dir, "commit", "-q", "-m", "undecodable engine")
+
+  output, status = Open3.capture2e(
+    RbConfig.ruby, File.join(root, "script", "ci", "affected"),
+    "--root", dir, "--base", "HEAD^1"
+  )
+  if status.success? || !output.include?("invalid engine directory name") ||
+     output.include?("ArgumentError")
+    failures += 1
+    warn "affected_canary: invalid UTF-8 engine name: expected the clean validation failure"
+    warn output
+  end
+end
+
 Tempfile.create("affected-paths") do |file|
   cases << "invalid selected engine name"
   file.write("engines/bad-name/app/models/canary.rb\n")
