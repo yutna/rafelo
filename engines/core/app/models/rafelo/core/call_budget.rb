@@ -9,9 +9,19 @@ module Rafelo
 
       attr_reader :deadline
 
-      def self.default(deadline:)
+      # Deprecated: a v0.50.0 app-owned controller copied from the kernel's
+      # `BaseController#gateway` assigned the deadline after `CallBudget.default`.
+      # Kept for one release per ARCH-05; the release after v0.51.0 removes it
+      # (#1351).
+      def deadline=(value)
+        @deadline = value
+      end
+
+      def self.default(deadline: nil)
         budgets = Rails.application.config.x.budgets
-        new(budgets.upstream_calls, deadline: deadline, refresh_limits: budgets.refresh_calls)
+        new(budgets.upstream_calls,
+            deadline: deadline || RequestDeadline.new(Rails.application.config.x.requests.upstream_deadline_seconds),
+            refresh_limits: budgets.refresh_calls)
       end
 
       def self.job(deadline:)
@@ -20,10 +30,10 @@ module Rafelo
       end
 
       # A budget always carries a deadline. The positional form requires one.
-      # The legacy keyword form (`CallBudget.new(api: 3)`, the v0.23.0
-      # app-owned controller) gets a fresh request deadline, the same fallback
-      # AuthGateway carries, so an adopter that updates without touching that
-      # file keeps signing in (#455).
+      # The legacy forms the kernel shipped before v0.51.0 — the v0.23.0
+      # `CallBudget.new(api: 3)` and `CallBudget.default` without a deadline —
+      # get a fresh request deadline, so an adopter that updates without
+      # touching that file keeps working (#455, #1350).
       def initialize(limits = {}, deadline: nil, refresh_limits: nil, **limit_keywords)
         limit_keywords = declared_keywords(limit_keywords)
         if deadline.nil? && limit_keywords.empty?
