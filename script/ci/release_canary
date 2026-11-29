@@ -220,6 +220,52 @@ Dir.mktmpdir("rafelo-release-check-") do |dir|
   cases, failures = expect("tag at another commit", cases - 1, failures, status.exitstatus, 1, output, /already exists/)
 end
 
+# The oss-kit release caller's preflight (WF-05): the version the closed
+# milestone names must be the VERSION file, and its formats fixture must
+# exist, before the caller creates the tag. The workflow calls this script, so
+# these cases exercise the file the release actually runs.
+preflight = File.join(root, "script", "ci", "release_preflight")
+abort "release_canary: script/ci/release_preflight is missing" unless File.file?(preflight)
+
+run_preflight = lambda do |dir, *arguments|
+  output, status = Open3.capture2e(preflight, "--root", dir, *arguments)
+  [ status.exitstatus, output ]
+end
+
+Dir.mktmpdir("rafelo-release-preflight-") do |dir|
+  git(dir, "init", "-q")
+  File.write(File.join(dir, "VERSION"), "0.20.0\n")
+  FileUtils.mkdir_p(File.join(dir, "spec", "fixtures", "formats", "v0.20.0"))
+
+  cases += 1
+  status, output = run_preflight.call(dir, "0.20.0")
+  cases, failures = expect("preflight on a matching release", cases - 1, failures, status, 0, output)
+
+  cases += 1
+  status, output = run_preflight.call(dir, "0.20.1")
+  cases, failures = expect("preflight on a VERSION mismatch", cases - 1, failures, status, 1, output, /VERSION is 0\.20\.0, expected 0\.20\.1/)
+
+  cases += 1
+  status, output = run_preflight.call(dir)
+  cases, failures = expect("preflight without a version argument", cases - 1, failures, status, 2, output, /VERSION is required/)
+
+  FileUtils.rm_rf(File.join(dir, "spec", "fixtures", "formats", "v0.20.0"))
+  cases += 1
+  status, output = run_preflight.call(dir, "0.20.0")
+  cases, failures = expect("preflight without the formats fixture", cases - 1, failures, status, 1, output, /missing formats fixture for v0\.20\.0/)
+
+  tags = git(dir, "tag", "--list").strip
+  cases += 1
+  unless tags.empty?
+    failures += 1
+    warn "release_canary: preflight created a tag: #{tags}"
+  end
+end
+
+cases += 1
+status, output = run_preflight.call(root, File.read(File.join(root, "VERSION")).strip)
+cases, failures = expect("preflight on this repository", cases - 1, failures, status, 0, output)
+
 if failures.positive?
   warn "release_canary: checked #{cases} cases; failures=#{failures}"
   exit 1

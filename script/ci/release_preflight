@@ -1,0 +1,37 @@
+#!/bin/sh
+# The oss-kit release caller's preflight (WF-05): the version the closed
+# milestone names must be the VERSION file, and its formats fixture must
+# exist, before the caller creates the tag.
+set -eu
+
+root="$(pwd)"
+if [ "${1:-}" = "--root" ]; then
+  if [ "$#" -lt 2 ]; then
+    echo "release_preflight: --root needs a directory" >&2
+    exit 2
+  fi
+  root="$2"
+  shift 2
+fi
+version="${1:-}"
+
+if [ -z "$version" ]; then
+  echo "release_preflight: VERSION is required" >&2
+  exit 2
+fi
+
+if [ ! -f "$root/VERSION" ]; then
+  echo "release_preflight: VERSION is missing in $root" >&2
+  exit 1
+fi
+file_version="$(cat "$root/VERSION")"
+
+if [ "$file_version" != "$version" ]; then
+  echo "release_preflight: VERSION is $file_version, expected $version" >&2
+  exit 1
+fi
+
+if [ ! -d "$root/spec/fixtures/formats/v$version" ]; then
+  echo "release_preflight: missing formats fixture for v$version" >&2
+  exit 1
+fi
