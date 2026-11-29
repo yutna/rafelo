@@ -72,6 +72,55 @@ RSpec.describe "affected selection in CI" do
         )
       end
 
+      # FE-21: the gate restores every module's RSpec suite on every
+      # non-lockfile run, but the narrowed e2e lane is not restored, so module
+      # Playwright suites stay unrun until the API file changes. 05, 09 and
+      # 12_hardening state exactly that (the old claim, "the gate runs
+      # Playwright too", was false).
+      it "documents that the gate restores RSpec but not the narrowed e2e lane" do
+        gate = jobs.fetch("gate")
+        expect(gate.fetch("steps").map { |step| step["run"].to_s }).to include("bin/ci")
+        expect(gate.fetch("if")).to eq("needs.affected.outputs.mode != 'lockfile'")
+
+        ci = File.read(Rails.root.join("config/ci.rb"))
+        expect(ci).to include('step "Tests: RSpec"')
+        expect(ci).to include('step "Tests: engine specs"')
+        expect(ci).not_to include("script/ci/e2e")
+
+        e2e = jobs.fetch("e2e").fetch("steps").map { |step| step["run"].to_s }.join("\n")
+        expect(e2e).to include("--project design_system")
+        expect(Rails.root.join("engines/design_system/e2e/catalog.spec.ts")).to exist
+
+        frontend_tests = jobs.fetch("test").fetch("steps").find do |step|
+          step["name"] == "Run frontend tests"
+        end
+        expect(frontend_tests.fetch("run")).to eq("npm test")
+        expect(frontend_tests).not_to have_key("if")
+
+        frontend = File.read(Rails.root.join("docs/architecture/05_frontend.md"))
+        fe21 = frontend[/^### FE-21.*?(?=^## |\z)/m]
+        expect(fe21.gsub(/\s+/, " ")).to include("module Playwright suites stay unrun")
+        expect(fe21.gsub(/\s+/, " ")).to include("its visual regression suite included")
+        expect(fe21.gsub(/\s+/, " ")).not_to include("Playwright suites included")
+
+        enforcement = File.read(Rails.root.join("docs/architecture/09_enforcement.md"))
+        row = enforcement.lines.find { |line| line.start_with?("| FE-21 |") }
+        narrowing = enforcement[/^- `engines\/design_system` is a global input\..*?(?=^- )/m].to_s
+        expect(row).to include("module Playwright is unrun")
+        expect(row.gsub(/\s+/, " ")).not_to include("Playwright suites included")
+        expect(narrowing.gsub(/\s+/, " ")).to include("module Playwright suites are unrun")
+        expect(narrowing.gsub(/\s+/, " ")).to include("removes duplicate RSpec work")
+        expect(narrowing.gsub(/\s+/, " ")).not_to include("Playwright projects")
+
+        hardening = File.read(Rails.root.join("docs/architecture/12_hardening.md"))
+        gap = hardening.lines.find { |line| line.start_with?("| 90 |") }
+        expect(gap).to include("leaves module Playwright suites unrun")
+
+        traceability = File.read(Rails.root.join("docs/development/traceability.md"))
+        trace_row = traceability.lines.find { |line| line.start_with?("| FE-21 ") }
+        expect(trace_row).to include("module Playwright is unrun")
+      end
+
       it "rebuilds the production image for either lockfile" do
         %w[Gemfile.lock package-lock.json].each do |path|
           _out, _err, status = Open3.capture3(
