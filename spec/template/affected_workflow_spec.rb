@@ -89,6 +89,13 @@ RSpec.describe "affected selection in CI" do
 
         e2e = jobs.fetch("e2e").fetch("steps").map { |step| step["run"].to_s }.join("\n")
         expect(e2e).to include("--project design_system")
+        expect(Rails.root.join("engines/design_system/e2e/catalog.spec.ts")).to exist
+
+        frontend_tests = jobs.fetch("test").fetch("steps").find do |step|
+          step["name"] == "Run frontend tests"
+        end
+        expect(frontend_tests.fetch("run")).to eq("npm test")
+        expect(frontend_tests).not_to have_key("if")
 
         frontend = File.read(Rails.root.join("docs/architecture/05_frontend.md"))
         fe21 = frontend[/^### FE-21.*?(?=^## |\z)/m]
@@ -102,7 +109,7 @@ RSpec.describe "affected selection in CI" do
         expect(row).to include("module Playwright is unrun")
         expect(row.gsub(/\s+/, " ")).not_to include("Playwright suites included")
         expect(narrowing).to include("module Playwright suites are unrun")
-        expect(narrowing).to include("removes duplicate RSpec and Vitest work")
+        expect(narrowing).to include("removes duplicate RSpec work")
         expect(narrowing.gsub(/\s+/, " ")).not_to include("Playwright projects")
 
         hardening = File.read(Rails.root.join("docs/architecture/12_hardening.md"))
