@@ -17,7 +17,14 @@ if base.empty?
 end
 
 output, status = Open3.capture2("git", "-C", root, "diff", "--name-only", "#{base}...HEAD", "--", "VERSION")
-abort "release_check: cannot compare VERSION with #{base}" unless status.success?
+unless status.success?
+  # A first push of a new repository has the 40-zero SHA as its before commit
+  # (an adopted app's normal first push), so there is no change set to read.
+  # Validate VERSION as a release instead of failing the whole run: a valid
+  # version still passes the release check, an invalid one still fails.
+  warn "release_check: cannot compare VERSION with #{base}; validating it as a release"
+  exec File.expand_path("release", __dir__), "--check", "--root", root
+end
 
 if output.strip.empty?
   puts "release_check: VERSION is unchanged"
