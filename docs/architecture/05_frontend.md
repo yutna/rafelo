@@ -1055,8 +1055,8 @@ design_system is a change to all of them.
   pull request diff.
 - `engines/design_system` is a global input to `script/ci/affected`, like
   `engines/core`. That report narrows the parallel `test` and `e2e` lanes:
-  when the API file is unchanged, `test` runs design_system's own tests plus
-  every module's Vitest component tests, and `e2e` runs only the
+  when the API file is unchanged, `test` runs design_system's Vitest projects
+  plus every module's Vitest component tests, and `e2e` runs only the
   design_system project, its visual regression suite included. The `gate`
   lane still runs the complete `bin/ci` on every non-lockfile run, so every
   module's RSpec suite runs; the narrowed `e2e` lane is not restored, so

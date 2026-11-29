@@ -91,14 +91,27 @@ RSpec.describe "affected selection in CI" do
         expect(e2e).to include("--project design_system")
 
         frontend = File.read(Rails.root.join("docs/architecture/05_frontend.md"))
-        fe21 = frontend[/^### FE-21.*?(?=^### |\z)/m]
+        fe21 = frontend[/^### FE-21.*?(?=^## |\z)/m]
         expect(fe21).to include("module Playwright suites stay unrun")
-        expect(fe21).not_to include("Playwright suites included")
+        expect(fe21).to include("its visual regression suite included")
+        expect(fe21.gsub(/\s+/, " ")).not_to include("Playwright suites included")
 
         enforcement = File.read(Rails.root.join("docs/architecture/09_enforcement.md"))
         row = enforcement.lines.find { |line| line.start_with?("| FE-21 |") }
-        expect(row).to include("module Playwright stays narrowed")
-        expect(row).not_to include("Playwright suites included")
+        narrowing = enforcement[/^- `engines\/design_system` is a global input\..*?(?=^- )/m].to_s
+        expect(row).to include("module Playwright is unrun")
+        expect(row.gsub(/\s+/, " ")).not_to include("Playwright suites included")
+        expect(narrowing).to include("module Playwright suites are unrun")
+        expect(narrowing).to include("removes duplicate RSpec and Vitest work")
+        expect(narrowing.gsub(/\s+/, " ")).not_to include("Playwright projects")
+
+        hardening = File.read(Rails.root.join("docs/architecture/12_hardening.md"))
+        gap = hardening.lines.find { |line| line.start_with?("| 90 |") }
+        expect(gap).to include("leaves module Playwright suites unrun")
+
+        traceability = File.read(Rails.root.join("docs/development/traceability.md"))
+        trace_row = traceability.lines.find { |line| line.start_with?("| FE-21 ") }
+        expect(trace_row).to include("module Playwright is unrun")
       end
 
       it "rebuilds the production image for either lockfile" do
