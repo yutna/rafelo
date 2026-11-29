@@ -9,7 +9,7 @@ module Rafelo
 
       attr_reader :deadline
 
-      def self.default(deadline: nil)
+      def self.default(deadline:)
         budgets = Rails.application.config.x.budgets
         new(budgets.upstream_calls, deadline: deadline, refresh_limits: budgets.refresh_calls)
       end
@@ -19,13 +19,18 @@ module Rafelo
         new(budgets.job_calls, deadline: deadline, refresh_limits: budgets.refresh_calls)
       end
 
-      # A budget always carries a deadline. The kernel's callers pass the
-      # request or job deadline; a v0.23.0 app-owned controller builds
-      # `CallBudget.new(api: 3)` without one, so that legacy call gets a fresh
-      # request deadline, the same fallback AuthGateway carries for the upgrade
-      # path (#455).
-      def initialize(limits = {}, deadline: nil, refresh_limits: nil, **extra)
-        @limits = limits.merge(extra).transform_keys(&:to_sym)
+      # A budget always carries a deadline. The positional form requires one.
+      # The legacy keyword form (`CallBudget.new(api: 3)`, the v0.23.0
+      # app-owned controller) gets a fresh request deadline, the same fallback
+      # AuthGateway carries, so an adopter that updates without touching that
+      # file keeps signing in (#455).
+      def initialize(limits = {}, deadline: nil, refresh_limits: nil, **limit_keywords)
+        limit_keywords = declared_keywords(limit_keywords)
+        if deadline.nil? && limit_keywords.empty?
+          raise ArgumentError, "missing keyword: :deadline"
+        end
+
+        @limits = limits.merge(limit_keywords).transform_keys(&:to_sym)
         @refresh_limits = (refresh_limits || @limits).transform_keys(&:to_sym)
         @counts = Hash.new(0)
         @refresh_counts = Hash.new(0)
@@ -67,6 +72,22 @@ module Rafelo
 
       def enforce_deadline!
         raise ApplicationError.new("upstream.timeout") if expired?
+      end
+
+      # A keyword that names no declared upstream is a typo; before #497 it
+      # became a silent limit. The keyword form itself stays for the v0.23.0
+      # app-owned controller's `CallBudget.new(api: 3)` (see the deadline note
+      # above).
+      def declared_keywords(keywords)
+        return keywords if keywords.empty?
+
+        declared = Array(Rails.application.config.x.upstreams&.keys)
+        unknown = keywords.keys - declared
+        return keywords if unknown.empty?
+
+        raise ArgumentError,
+              "unknown call budget keyword #{unknown.map(&:inspect).join(", ")}; " \
+              "named upstreams: #{declared.map(&:inspect).join(", ")}"
       end
 
       def counts_for(kind)
