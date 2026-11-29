@@ -244,17 +244,23 @@ RSpec.describe Rafelo::Core::UpstreamClient do
     expect(fresh).to have_been_requested.once
   end
 
-  it "counts the resend separately from the page budget" do
+  it "keeps a 401 + resend under one page slot and no refresh slot" do
     refreshing = UpstreamRefreshingTokenProvider.new
-    budget = Rafelo::Core::CallBudget.new(refresh_budget: 1)
+    budget = Rafelo::Core::CallBudget.new(
+      { invoices: 1 }, deadline: Rafelo::Core::RequestDeadline.new(30)
+    )
     stub_request(:get, "http://upstream.test/invoices")
       .to_return({ status: 401, body: "{}" }, { status: 200, body: "{}" })
     refreshing_client = described_class.new(
-      name: :refresh_budget, config: config, token_provider: refreshing, budget: budget
+      name: :invoices, config: config, token_provider: refreshing, budget: budget
     )
 
     expect(refreshing_client.get("invoices").status).to eq(200)
-    expect(budget.count(:refresh_budget)).to eq(1)
+    expect(refreshing.refreshes).to eq(1)
+    expect(budget.count(:invoices)).to eq(1),
+      "the resend is outside the page budget, so the pair takes one page slot"
+    expect(budget.count(:invoices, kind: :refresh)).to eq(0),
+      "the resend is not a session refresh call"
   end
 
   it "instruments the resend with its own kind" do
