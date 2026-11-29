@@ -7,9 +7,9 @@ module Rafelo
 
       def initialize(budget:, request_id:, trace_id:, trace_sampled: false)
         @budget = budget
-        # A v0.23.0 adopter's app-owned sessions controller passes a budget
-        # without a deadline. Keep that upgrade working with a fresh request
-        # deadline; the kernel's own callers pass the request/job deadline.
+        # A v0.23.0 adopter's app-owned sessions controller builds its budget
+        # without a deadline; CallBudget gives that legacy call a fresh request
+        # deadline, and a nil budget gets the same here.
         @deadline = budget&.deadline ||
                     RequestDeadline.new(Rails.application.config.x.requests.upstream_deadline_seconds)
         @request_id = request_id
@@ -70,7 +70,7 @@ module Rafelo
           trace_id: @trace_id,
           trace_sampled: @trace_sampled,
           deadline: @deadline,
-          kind: :session_refresh,
+          kind: :refresh,
           gateway: self.class.name
         )
       end

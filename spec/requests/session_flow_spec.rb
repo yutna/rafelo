@@ -123,7 +123,7 @@ RSpec.describe "Session refresh and expiry", type: :request do
     get "/en", headers: { "Cookie" => cookie }
 
     expect(response).to have_http_status(:ok)
-    expect(kinds).to include(:session_refresh)
+    expect(kinds).to include(:refresh)
     session.reload
     expect(session.access_token).to eq("fresh-access")
     expect(session.permission_grants).to include("billing:invoice:create")

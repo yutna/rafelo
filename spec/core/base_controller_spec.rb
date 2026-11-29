@@ -179,8 +179,8 @@ RSpec.describe Rafelo::Core::BaseController do
 
   it "builds a gateway with the current token provider and budget" do
     Rafelo::Core::Current.token_provider = Struct.new(:token, :service?).new("secret", false)
-    Rafelo::Core::Current.call_budget = Rafelo::Core::CallBudget.new(api: 2)
     controller = ApplicationController.new
+    Rafelo::Core::Current.call_budget = Rafelo::Core::CallBudget.new(api: 2, deadline: controller.request_deadline)
     allow(controller).to receive(:pundit_policy_authorized?).and_return(true)
     gateway = controller.gateway(ExampleInvoicesGateway)
 
