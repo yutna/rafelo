@@ -100,7 +100,7 @@ RSpec.describe "affected selection in CI" do
         frontend = File.read(Rails.root.join("docs/architecture/05_frontend.md"))
         fe21 = frontend[/^### FE-21.*?(?=^## |\z)/m]
         expect(fe21).to include("module Playwright suites stay unrun")
-        expect(fe21).to include("its visual regression suite included")
+        expect(fe21.gsub(/\s+/, " ")).to include("its visual regression suite included")
         expect(fe21.gsub(/\s+/, " ")).not_to include("Playwright suites included")
 
         enforcement = File.read(Rails.root.join("docs/architecture/09_enforcement.md"))
@@ -108,8 +108,8 @@ RSpec.describe "affected selection in CI" do
         narrowing = enforcement[/^- `engines\/design_system` is a global input\..*?(?=^- )/m].to_s
         expect(row).to include("module Playwright is unrun")
         expect(row.gsub(/\s+/, " ")).not_to include("Playwright suites included")
-        expect(narrowing).to include("module Playwright suites are unrun")
-        expect(narrowing).to include("removes duplicate RSpec work")
+        expect(narrowing.gsub(/\s+/, " ")).to include("module Playwright suites are unrun")
+        expect(narrowing.gsub(/\s+/, " ")).to include("removes duplicate RSpec work")
         expect(narrowing.gsub(/\s+/, " ")).not_to include("Playwright projects")
 
         hardening = File.read(Rails.root.join("docs/architecture/12_hardening.md"))
