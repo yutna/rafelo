@@ -70,22 +70,24 @@ module Rafelo
       end
 
       def counts_for(kind)
-        case kind.to_sym
-        when :page, :auth then @counts
-        when :refresh then @refresh_counts
-        else raise ArgumentError, "unknown call budget kind #{kind.inspect}; expected page, auth, or refresh"
-        end
+        name = normalize_kind(kind)
+        name == :refresh ? @refresh_counts : @counts
       end
 
       def limit_for(name, kind)
-        case kind.to_sym
-        when :page, :auth
-          @limits.fetch(name) { raise ArgumentError, "no call budget for upstream #{name}" }
+        case normalize_kind(kind)
         when :refresh
           @refresh_limits.fetch(name) { raise ArgumentError, "no refresh budget for upstream #{name}" }
         else
-          raise ArgumentError, "unknown call budget kind #{kind.inspect}; expected page, auth, or refresh"
+          @limits.fetch(name) { raise ArgumentError, "no call budget for upstream #{name}" }
         end
+      end
+
+      def normalize_kind(kind)
+        name = kind.to_sym
+        return name if KINDS.include?(name)
+
+        raise ArgumentError, "unknown call budget kind #{kind.inspect}; expected page, auth, or refresh"
       end
     end
   end
