@@ -1060,8 +1060,8 @@ design_system is a change to all of them.
   included. The `gate` lane still runs the complete `bin/ci` on every
   non-lockfile run, so every module's RSpec suite runs; the narrowed `e2e`
   lane is not restored, so module Playwright suites stay unrun until a
-  non-narrow run selects the module (the API file changes, or the module, the
-  app, or a global input does). When the API file changes, everything runs. A behaviour change behind an unchanged
+  non-narrow run selects the module (the API file changes, the module does,
+  or a global input does). When the API file changes, everything runs. A behaviour change behind an unchanged
   API therefore still reaches the modules through their RSpec suite in the
   gate, and adds coverage through the component tests, the visual suite, and
   review; `12_hardening.md` records the remaining Playwright gap.

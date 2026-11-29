@@ -99,7 +99,7 @@ RSpec.describe "affected selection in CI" do
 
         frontend = File.read(Rails.root.join("docs/architecture/05_frontend.md"))
         fe21 = frontend[/^### FE-21.*?(?=^## |\z)/m]
-        expect(fe21).to include("module Playwright suites stay unrun")
+        expect(fe21.gsub(/\s+/, " ")).to include("module Playwright suites stay unrun")
         expect(fe21.gsub(/\s+/, " ")).to include("its visual regression suite included")
         expect(fe21.gsub(/\s+/, " ")).not_to include("Playwright suites included")
 
