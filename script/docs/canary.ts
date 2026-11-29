@@ -293,8 +293,39 @@ try {
     rmSync(join(aiRoot, ".opencode", "skills", directory), { recursive: true, force: true });
   }
 
-  skill("oo-pack", "---\nname: oo-pack\ndescription: Use when checking a skill.\n---\n\n# Pack\n");
-  expectNone("unlisted pack skill", aiFiles(aiRoot, config).findings);
+  const packSkill = (directory: string, version = "0.17.1") =>
+    `---\nname: ${directory}\ndescription: Use when checking a skill.\nmetadata:\n  version: ${version}\n  pack: object-oriented-design-skills\n---\n\n# Pack\n`;
+
+  skill("oo-pack", packSkill("oo-pack"));
+  expectNone("unlisted pinned pack skill", aiFiles(aiRoot, config).findings);
+
+  skill(
+    "oo-custom",
+    "---\nname: oo-custom\ndescription: Use when checking a skill.\n---\n\n# Project\n",
+  );
+  expectFinding(
+    "unlisted oo- project skill",
+    aiFiles(aiRoot, config).findings,
+    /skill is not listed in ai_instruction_files/,
+  );
+
+  skill("oo-stale", packSkill("oo-stale", "0.16.0"));
+  expectFinding(
+    "unlisted stale pack skill",
+    aiFiles(aiRoot, config).findings,
+    /skill is not listed in ai_instruction_files/,
+  );
+  for (const directory of [
+    "unlisted",
+    "bad",
+    "nodesc",
+    "nofront",
+    "oo-pack",
+    "oo-custom",
+    "oo-stale",
+  ]) {
+    rmSync(join(aiRoot, ".opencode", "skills", directory), { recursive: true, force: true });
+  }
 } finally {
   rmSync(aiRoot, { recursive: true, force: true });
 }
