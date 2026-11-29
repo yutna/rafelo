@@ -63,13 +63,24 @@ jobs:
 
       - name: Select affected applications and engines
         id: select
+        env:
+          # A push compares against the pushed set's first commit, so a
+          # multi-commit push whose last commit is lockfile-only still runs the
+          # full gate. A pull request keeps the tested merge commit's first
+          # parent (11_workflow.md), never the event's base.sha, which a stale
+          # branch makes too old.
+          BASE_SHA: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             script/ci/affected --all
             script/ci/affected --all --format github >> "$GITHUB_OUTPUT"
+          elif git rev-parse --verify --quiet "$BASE_SHA^{commit}" >/dev/null; then
+            script/ci/affected --base "$BASE_SHA"
+            script/ci/affected --format github --base "$BASE_SHA" >> "$GITHUB_OUTPUT"
           else
-            script/ci/affected --base HEAD^1
-            script/ci/affected --format github --base HEAD^1 >> "$GITHUB_OUTPUT"
+            # An unreadable base (the first push of a repository) runs everything.
+            script/ci/affected --all
+            script/ci/affected --all --format github >> "$GITHUB_OUTPUT"
           fi
 
   lockfile:
