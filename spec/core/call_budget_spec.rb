@@ -21,6 +21,19 @@ RSpec.describe Rafelo::Core::CallBudget do
     expect(budget.count(:other)).to eq(1)
   end
 
+  it "raises for a keyword that names no declared upstream instead of merging it" do
+    expect do
+      described_class.new(api: 3, refresh_limts: { api: 1 }, deadline: deadline)
+    end.to raise_error(ArgumentError, /unknown call budget keyword :refresh_limts/)
+  end
+
+  it "keeps the v0.23.0 keyword form for a declared upstream" do
+    budget = described_class.new(api: 1, deadline: deadline)
+
+    budget.consume!(:api)
+    expect(budget.count(:api)).to eq(1)
+  end
+
   it "raises for an upstream with no page budget instead of answering 429" do
     budget = described_class.new({ api: 3 }, deadline: deadline)
 
@@ -48,7 +61,12 @@ RSpec.describe Rafelo::Core::CallBudget do
     expect(budget).not_to respond_to(:deadline=)
   end
 
-  it "gives a v0.23.0 deadline-less budget a fresh request deadline" do
+  it "requires the deadline on the positional form" do
+    expect { described_class.new({ api: 1 }) }
+      .to raise_error(ArgumentError, /missing keyword: :deadline/)
+  end
+
+  it "gives the v0.23.0 keyword form a fresh request deadline" do
     budget = described_class.new(api: 1)
 
     expect(budget.deadline).to be_a(Rafelo::Core::RequestDeadline)
