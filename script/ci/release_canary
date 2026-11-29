@@ -142,6 +142,51 @@ Dir.mktmpdir("rafelo-release_check-merge-canary-") do |dir|
   cases, failures = expect("merge commit carries the bump in the base", cases - 1, failures, status.exitstatus, 0, output, /VERSION is unchanged/)
 end
 
+# A first push of a new repository has the 40-zero SHA as its before commit
+# (the normal first push of an adopted app), so there is no change set to
+# diff. The check validates VERSION as a release (fail-closed) instead of
+# aborting; a version that is not a valid release still fails.
+Dir.mktmpdir("rafelo-release_check-first-push-canary-") do |dir|
+  check = File.join(root, "script", "ci", "release_check")
+
+  git(dir, "init", "-q")
+  git(dir, "config", "user.email", "canary@rafelo.invalid")
+  git(dir, "config", "user.name", "Canary")
+  File.write(File.join(dir, "VERSION"), "0.1.0\n")
+  FileUtils.mkdir_p(File.join(dir, "spec", "fixtures", "formats", "v0.1.0"))
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "first push")
+
+  zero = "0" * 40
+  cases += 1
+  output, status = Open3.capture2e(check, "--root", dir, "--base", zero)
+  cases, failures = expect("first push without a base", cases - 1, failures, status.exitstatus, 0, output, /release: checked 0\.1\.0/)
+
+  git(dir, "tag", "-a", "v0.2.0", "-m", "v0.2.0")
+  cases += 1
+  output, status = Open3.capture2e(check, "--root", dir, "--base", zero)
+  cases, failures = expect("first push with a lower version", cases - 1, failures, status.exitstatus, 1, output, /not higher/)
+end
+
+# A freshly generated app has one commit and no origin/main: the local
+# fallback HEAD~1 cannot be diffed either, so the same release validation
+# runs and the README's "the untouched template is green" holds.
+Dir.mktmpdir("rafelo-release_check-one-commit-canary-") do |dir|
+  check = File.join(root, "script", "ci", "release_check")
+
+  git(dir, "init", "-q")
+  git(dir, "config", "user.email", "canary@rafelo.invalid")
+  git(dir, "config", "user.name", "Canary")
+  File.write(File.join(dir, "VERSION"), "0.1.0\n")
+  FileUtils.mkdir_p(File.join(dir, "spec", "fixtures", "formats", "v0.1.0"))
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "generated app")
+
+  cases += 1
+  output, status = Open3.capture2e(check, "--root", dir)
+  cases, failures = expect("one-commit app without a remote", cases - 1, failures, status.exitstatus, 0, output, /release: checked 0\.1\.0/)
+end
+
 # The release commit's push CI: the milestone-close caller already created
 # the tag, so the check accepts it when it points at HEAD.
 Dir.mktmpdir("rafelo-release-check-") do |dir|
