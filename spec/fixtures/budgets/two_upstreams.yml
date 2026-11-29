@@ -1,0 +1,12 @@
+defaults:
+  upstream_calls_per_request:
+    api: 3
+    reports: 5
+  refresh_calls_per_request:
+    api: 2
+    reports: 4
+
+jobs:
+  upstream_calls_per_request:
+    api: 10
+    reports: 7
