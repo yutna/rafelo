@@ -5,7 +5,7 @@ import { flexRender, useTable } from "@tanstack/react-table";
 import type { DataTableProps, DataTableSort } from "./data_table.types";
 
 import { Button } from "./button";
-import { dataTableFeatures } from "./data_table.types";
+import { dataTableFeatures } from "./data_table.features";
 
 function sortingState(sort: DataTableSort): SortingState {
   return sort ? [{ id: sort.columnId, desc: sort.direction === "desc" }] : [];

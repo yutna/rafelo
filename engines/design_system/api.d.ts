@@ -40,13 +40,13 @@ declare module "@design_system/chart_impl" {
 }
 
 declare module "@design_system/chart_option" {
-  import type { ChartPoint, ChartSeries } from "@design_system/chart.types";
+  import type { ChartBuiltOption, ChartPoint, ChartSeries } from "@design_system/chart.types";
   type FormatContext = {
       locale: string;
       timeZone: string;
       description: string;
   };
-  export function buildChartOption(series: ChartSeries[], context: FormatContext): Record<string, unknown>;
+  export function buildChartOption(series: ChartSeries[], context: FormatContext): ChartBuiltOption;
   export function chartHoverText(series: ChartSeries[], params: {
       seriesName?: string;
       name?: string;
@@ -63,7 +63,7 @@ declare module "@design_system/chart_option" {
 }
 
 declare module "@design_system/chart.types" {
-  export type ChartSeriesType = "pie";
+  export type ChartSeriesType = "pie" | "donut" | "rose";
   export type ChartPoint = {
       label: string;
       value: number;
@@ -76,6 +76,32 @@ declare module "@design_system/chart.types" {
   };
   export type ChartOption = {
       series: ChartSeries[];
+  };
+  export type ChartLabelFormatter = (params: {
+      name: string;
+      value: number;
+  }) => string;
+  export type ChartPieSeriesOption = {
+      type: "pie";
+      name: string;
+      radius: string | [string, string];
+      roseType?: "radius";
+      label: {
+          formatter: ChartLabelFormatter;
+      };
+      data: {
+          name: string;
+          value: number;
+      }[];
+  };
+  export type ChartBuiltOption = {
+      aria: {
+          enabled: boolean;
+          label: {
+              description: string;
+          };
+      };
+      series: ChartPieSeriesOption[];
   };
   export type ChartProps = {
       testId: string;
@@ -153,11 +179,15 @@ declare module "@design_system/data_table_impl" {
   }>({ testId, caption, data, columns, emptyLabel, sort, onSortChange, }: DataTableProps<T>): import("react").JSX.Element;
 }
 
-declare module "@design_system/data_table.types" {
-  import type { ColumnDef } from "@tanstack/react-table";
+declare module "@design_system/data_table.features" {
   export const dataTableFeatures: {
       rowSortingFeature: import("@tanstack/table-core").TableFeature;
   };
+}
+
+declare module "@design_system/data_table.types" {
+  import type { ColumnDef } from "@tanstack/react-table";
+  import { dataTableFeatures } from "@design_system/data_table.features";
   export type DataTableRow = {
       id: string;
   };

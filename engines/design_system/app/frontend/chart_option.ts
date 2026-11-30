@@ -1,4 +1,4 @@
-import type { ChartPoint, ChartSeries } from "./chart.types";
+import type { ChartBuiltOption, ChartPoint, ChartSeries } from "./chart.types";
 
 import { formatDate, formatNumber } from "./formatters";
 
@@ -8,16 +8,14 @@ type FormatContext = {
   description: string;
 };
 
-export function buildChartOption(
-  series: ChartSeries[],
-  context: FormatContext,
-): Record<string, unknown> {
+export function buildChartOption(series: ChartSeries[], context: FormatContext): ChartBuiltOption {
   return {
     aria: { enabled: true, label: { description: context.description } },
     series: series.map((entry) => ({
-      type: "pie",
+      type: "pie" as const,
       name: entry.name,
-      radius: "60%",
+      radius: entry.type === "donut" ? (["40%", "60%"] as [string, string]) : "60%",
+      ...(entry.type === "rose" ? { roseType: "radius" as const } : {}),
       label: {
         formatter: (params: { name: string; value: number }) =>
           `${params.name}: ${formatNumber(Number(params.value), context.locale)}`,

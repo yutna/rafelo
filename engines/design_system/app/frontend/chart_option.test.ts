@@ -39,6 +39,25 @@ describe("buildChartOption", () => {
     ]);
     expect(option.series[0]?.label.formatter({ name: "Open", value: 1200 })).toBe("Open: 1,200");
   });
+
+  it("builds a donut option with an inner radius", () => {
+    const option = buildChartOption(
+      [{ name: "Orders", type: "donut", data: [{ label: "Open", value: 5 }] }],
+      context,
+    );
+
+    expect(option.series[0]).toMatchObject({ type: "pie", radius: ["40%", "60%"] });
+    expect(option.series[0]).not.toHaveProperty("roseType");
+  });
+
+  it("builds a rose option with the radius rose type", () => {
+    const option = buildChartOption(
+      [{ name: "Orders", type: "rose", data: [{ label: "Open", value: 5 }] }],
+      context,
+    );
+
+    expect(option.series[0]).toMatchObject({ type: "pie", roseType: "radius" });
+  });
 });
 
 describe("chartHoverText", () => {
