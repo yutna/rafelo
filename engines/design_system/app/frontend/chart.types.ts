@@ -1,4 +1,4 @@
-export type ChartSeriesType = "pie" | "bar" | "line";
+export type ChartSeriesType = "pie" | "donut" | "rose";
 
 export type ChartPoint = {
   label: string;
@@ -21,23 +21,15 @@ export type ChartLabelFormatter = (params: { name: string; value: number }) => s
 export type ChartPieSeriesOption = {
   type: "pie";
   name: string;
-  radius: string;
+  radius: string | [string, string];
+  roseType?: "radius";
   label: { formatter: ChartLabelFormatter };
-  data: { name: string; value: number }[];
-};
-
-export type ChartAxisSeriesOption = {
-  type: "bar" | "line";
-  name: string;
   data: { name: string; value: number }[];
 };
 
 export type ChartBuiltOption = {
   aria: { enabled: boolean; label: { description: string } };
-  legend?: { show: boolean };
-  xAxis?: { type: "category"; data: string[] };
-  yAxis?: { type: "value" };
-  series: (ChartPieSeriesOption | ChartAxisSeriesOption)[];
+  series: ChartPieSeriesOption[];
 };
 
 export type ChartProps = {

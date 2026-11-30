@@ -1,5 +1,5 @@
-import { BarChart, LineChart, PieChart } from "echarts/charts";
-import { AriaComponent, GridComponent, LegendComponent } from "echarts/components";
+import { PieChart } from "echarts/charts";
+import { AriaComponent } from "echarts/components";
 import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -9,15 +9,7 @@ import type { ChartImplProps } from "./chart.types";
 import { chartTheme } from "./chart_color";
 import { buildChartOption, chartHoverText, chartTableRows } from "./chart_option";
 
-echarts.use([
-  BarChart,
-  LineChart,
-  PieChart,
-  AriaComponent,
-  GridComponent,
-  LegendComponent,
-  CanvasRenderer,
-]);
+echarts.use([PieChart, AriaComponent, CanvasRenderer]);
 
 const TableToggle = lazy(() => import("./button").then((module) => ({ default: module.Button })));
 

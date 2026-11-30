@@ -63,7 +63,7 @@ declare module "@design_system/chart_option" {
 }
 
 declare module "@design_system/chart.types" {
-  export type ChartSeriesType = "pie" | "bar" | "line";
+  export type ChartSeriesType = "pie" | "donut" | "rose";
   export type ChartPoint = {
       label: string;
       value: number;
@@ -84,18 +84,11 @@ declare module "@design_system/chart.types" {
   export type ChartPieSeriesOption = {
       type: "pie";
       name: string;
-      radius: string;
+      radius: string | [string, string];
+      roseType?: "radius";
       label: {
           formatter: ChartLabelFormatter;
       };
-      data: {
-          name: string;
-          value: number;
-      }[];
-  };
-  export type ChartAxisSeriesOption = {
-      type: "bar" | "line";
-      name: string;
       data: {
           name: string;
           value: number;
@@ -108,17 +101,7 @@ declare module "@design_system/chart.types" {
               description: string;
           };
       };
-      legend?: {
-          show: boolean;
-      };
-      xAxis?: {
-          type: "category";
-          data: string[];
-      };
-      yAxis?: {
-          type: "value";
-      };
-      series: (ChartPieSeriesOption | ChartAxisSeriesOption)[];
+      series: ChartPieSeriesOption[];
   };
   export type ChartProps = {
       testId: string;

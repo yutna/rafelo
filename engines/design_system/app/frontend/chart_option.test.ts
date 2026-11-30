@@ -40,19 +40,23 @@ describe("buildChartOption", () => {
     expect(option.series[0]?.label.formatter({ name: "Open", value: 1200 })).toBe("Open: 1,200");
   });
 
-  it("builds an axis option for bar and line series", () => {
-    const axisSeries: ChartSeries[] = [
-      { name: "Orders", type: "bar", data: [{ label: "Open", value: 5 }] },
-      { name: "Revenue", type: "line", data: [{ label: "Paid", value: 300 }] },
-    ];
+  it("builds a donut option with an inner radius", () => {
+    const option = buildChartOption(
+      [{ name: "Orders", type: "donut", data: [{ label: "Open", value: 5 }] }],
+      context,
+    );
 
-    const option = buildChartOption(axisSeries, context);
+    expect(option.series[0]).toMatchObject({ type: "pie", radius: ["40%", "60%"] });
+    expect(option.series[0]).not.toHaveProperty("roseType");
+  });
 
-    expect(option.legend).toEqual({ show: true });
-    expect(option.xAxis).toEqual({ type: "category", data: ["Open", "Paid"] });
-    expect(option.yAxis).toEqual({ type: "value" });
-    expect(option.series.map((entry) => entry.type)).toEqual(["bar", "line"]);
-    expect(option.series[0]).not.toHaveProperty("label");
+  it("builds a rose option with the radius rose type", () => {
+    const option = buildChartOption(
+      [{ name: "Orders", type: "rose", data: [{ label: "Open", value: 5 }] }],
+      context,
+    );
+
+    expect(option.series[0]).toMatchObject({ type: "pie", roseType: "radius" });
   });
 });
 
