@@ -48,7 +48,7 @@ export default function DataTableImpl<T extends { id: string }>({
 
   return (
     <table data-testid={testId} className="w-full text-left text-sm">
-      <caption className="sr-only">{caption}</caption>
+      {caption ? <caption className="sr-only">{caption}</caption> : null}
       <thead>
         {table.getHeaderGroups().map((group) => (
           <tr key={group.id}>
