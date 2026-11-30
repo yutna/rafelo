@@ -265,6 +265,46 @@ RSpec.describe "Session refresh and expiry", type: :request do
     expect(response.location).to end_with("/th/sign_in")
   end
 
+  it "answers a vendor JSON write without a session with 401", :csrf do
+    get "/en/sign_in"
+    token = csrf_token_from_response
+    session_cookie = Array(response.headers["Set-Cookie"]).flat_map { |header| header.split("\n") }
+      .find { |value| value.start_with?("acme_session=") }
+
+    post "/th/dummy/widgets",
+         params: {}.to_json,
+         headers: {
+           "Content-Type" => "application/vnd.api+json",
+           "Accept" => "*/*",
+           "X-CSRF-Token" => token,
+           "Cookie" => session_cookie&.split(";")&.first
+         }.compact
+
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.media_type).to eq("application/json")
+    expect(JSON.parse(response.body).dig("error", "code")).to eq("auth.expired")
+  end
+
+  it "answers a vendor JSON GET without a session with 401" do
+    get "/en/dummy/widgets", headers: { "Accept" => "application/vnd.api+json" }
+
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.media_type).to eq("application/json")
+    expect(JSON.parse(response.body).dig("error", "code")).to eq("auth.expired")
+  end
+
+  it "keeps the redirect for an Inertia GET with a vendor JSON accept" do
+    get "/en/dummy/widgets",
+        headers: {
+          "Accept" => "application/vnd.api+json",
+          "X-Inertia" => "true",
+          "X-Inertia-Version" => Rafelo::Core::AssetVersion.call
+        }
+
+    expect(response).to have_http_status(:found)
+    expect(response.location).to include("/en/sign_in")
+  end
+
   it "forgets an expired session and clears its cookie" do
     session, cookie = session_with
     session.update_column(:expires_at, 1.minute.ago)

@@ -285,7 +285,16 @@ module Rafelo
       def json_request?
         return false if request.headers["X-Inertia"] == "true"
 
-        request.format.json? || request.content_mime_type&.json?
+        request.format.json? ||
+          json_media_type?(request.content_mime_type) ||
+          request.accepts.any? { |mime| json_media_type?(mime) }
+      end
+
+      # SEC-04: a structured-suffix media type (application/vnd.api+json,
+      # application/ld+json) is a JSON caller even though Mime::Type#json? is
+      # false for it.
+      def json_media_type?(mime)
+        mime.present? && (mime.json? || mime.to_s.end_with?("+json"))
       end
 
       # SEC-04/SEC-11: the current path for a GET, the page the form came from
