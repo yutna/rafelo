@@ -38,7 +38,11 @@ export const paginationSchema = z.discriminatedUnion("kind", [
 export const chartPointSchema = z.object({
   label: z.string(),
   value: z.number(),
-  date: z.iso.date().optional(),
+  // Additive rollout (CT-05/CT-12): a chart point's date is a calendar date
+  // (CT-02), but 0.52.0 accepted any string and an adopter may pass an
+  // upstream timestamp. Accept the documented timestamp forms for one release;
+  // the next release keeps only z.iso.date().
+  date: z.union([z.iso.date(), z.iso.datetime({ offset: true })]).optional(),
 });
 
 export const chartSeriesSchema = z.object({
