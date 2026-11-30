@@ -25,6 +25,13 @@ files.each do |path|
   errors << "#{relative}: @engines/ imports belong to the page resolver" if body.include?("@engines/") && !relative.end_with?("lib/page_resolver.tsx")
   errors << "#{relative}: import.meta.glob belongs to the page resolver" if body.include?("import.meta.glob") && !relative.end_with?("lib/page_resolver.tsx")
 
+  body.scan(/fetch\(\s*(?:"(\/[^"]*)"|'(\/[^']*)'|`(\/[^`]*)`)/) do |double, single, template|
+    target = double || single || template
+    next if target == "/core/client_errors"
+
+    errors << "#{relative}: build fetch URLs from props, not literals (only /core/client_errors is allowed)"
+  end
+
   next unless relative.start_with?("engines/design_system/app/frontend/")
 
   allowed = %w[link.tsx deferred.tsx]

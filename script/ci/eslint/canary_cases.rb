@@ -62,6 +62,8 @@ module Rafelo
           rules: [ "no-restricted-syntax" ] },
         { name: "URL building", fixture: "urls/bad.tsx", path: path[:engine_page],
           rules: [ "no-restricted-syntax" ] },
+        { name: "fixed fetch URL", fixture: "urls/fetch/bad.tsx", path: path[:engine_page],
+          rules: [ "no-restricted-syntax" ] },
         { name: "type exports", fixture: "type_exports/bad.tsx", path: path[:engine_page],
           rules: [ "no-restricted-syntax" ] },
         { name: "readonly fields", fixture: "prefer_readonly/bad.ts", path: path[:core_domain],
@@ -106,6 +108,8 @@ module Rafelo
         { name: "domain date getters", fixture: "dates/legal.ts", path: path[:core_domain] },
         { name: "page resolver glob", fixture: "glob/legal.ts", path: path[:page_resolver] },
         { name: "test URLs", fixture: "urls/legal.ts", path: path[:engine_e2e] },
+        { name: "allowed kernel fetch URL", fixture: "urls/fetch/legal.tsx",
+          path: path[:engine_page] },
         { name: "error boundary class", fixture: "class_components/legal.tsx",
           path: path[:error_boundary] },
         { name: "readonly fields legal", fixture: "prefer_readonly/legal.ts", path: path[:core_domain] },
@@ -135,7 +139,7 @@ module Rafelo
           properties: :on,
           syntax: { include: [ "Intl", "toFixed", "getFullYear", "property.name='glob'",
                                "TemplateLiteral", "BinaryExpression", "ExportDefaultDeclaration",
-                               "superClass.name", "superClass.property.name" ] },
+                               "superClass.name", "superClass.property.name", "callee.name='fetch'" ] },
           forbid_elements: :on
         },
         {
