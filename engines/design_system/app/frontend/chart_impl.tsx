@@ -2,7 +2,7 @@ import { PieChart } from "echarts/charts";
 import { AriaComponent } from "echarts/components";
 import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import type { ChartImplProps } from "./chart.types";
 
@@ -10,6 +10,8 @@ import { chartTheme } from "./chart_color";
 import { buildChartOption, chartHoverText, chartTableRows } from "./chart_option";
 
 echarts.use([PieChart, AriaComponent, CanvasRenderer]);
+
+const TableToggle = lazy(() => import("./button").then((module) => ({ default: module.Button })));
 
 export default function ChartImpl({
   testId,
@@ -25,9 +27,25 @@ export default function ChartImpl({
   const chartRef = useRef<ReturnType<typeof echarts.init> | null>(null);
   const contextRef = useRef({ series, locale, timeZone });
   const [failed, setFailed] = useState(false);
+  const failedRef = useRef(false);
+  const [attempt, setAttempt] = useState(0);
   const [showTable, setShowTable] = useState(false);
   const [hover, setHover] = useState("");
   const empty = series.length === 0 || series.every((entry) => entry.data.length === 0);
+
+  useEffect(() => {
+    failedRef.current = failed;
+  }, [failed]);
+
+  // FE-12: a new series is a retry. A failure belongs to the data that caused
+  // it, not to the component for the rest of its life.
+  useEffect(() => {
+    if (!failedRef.current) return;
+
+    failedRef.current = false;
+    setFailed(false);
+    setAttempt((value) => value + 1);
+  }, [series]);
 
   useEffect(() => {
     if (!ref.current) return;
@@ -53,7 +71,7 @@ export default function ChartImpl({
     } catch {
       setTimeout(() => setFailed(true), 0);
     }
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     contextRef.current = { series, locale, timeZone };
@@ -75,7 +93,7 @@ export default function ChartImpl({
     } catch {
       setTimeout(() => setFailed(true), 0);
     }
-  }, [ariaLabel, description, empty, locale, series, timeZone]);
+  }, [ariaLabel, attempt, description, empty, locale, series, timeZone]);
 
   const rows = chartTableRows(series, { locale, timeZone });
 
@@ -99,17 +117,24 @@ export default function ChartImpl({
       ) : null}
       {empty ? null : (
         <>
-          <button
-            type="button"
-            data-testid={`${testId}.table.toggle`}
-            aria-expanded={showTable}
-            onClick={() => setShowTable((shown) => !shown)}
-            className="mt-2 text-sm underline"
-          >
-            {showTable ? labels.hideTable : labels.showTable}
-          </button>
+          <Suspense fallback={null}>
+            <TableToggle
+              testId={`${testId}.table.toggle`}
+              variant="secondary"
+              className="mt-2"
+              aria-controls={`${testId}.table`}
+              aria-expanded={showTable}
+              onPress={() => setShowTable((shown) => !shown)}
+            >
+              {showTable ? labels.hideTable : labels.showTable}
+            </TableToggle>
+          </Suspense>
           {showTable ? (
-            <table data-testid={`${testId}.table`} className="mt-2 w-full text-left text-sm">
+            <table
+              id={`${testId}.table`}
+              data-testid={`${testId}.table`}
+              className="mt-2 w-full text-left text-sm"
+            >
               <caption className="sr-only">{labels.tableCaption}</caption>
               <thead>
                 <tr>

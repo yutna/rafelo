@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -52,6 +52,21 @@ class ResizeObserverMock {
 }
 
 vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+
+// chartTheme is strict in test/dev: a missing @theme token must fail instead of
+// silently using a hard-coded colour. jsdom has no stylesheet, so the chart
+// tests supply the six tokens the theme reads.
+const themeTokens: Record<string, string> = {
+  "--color-primary": "#4f39f6",
+  "--color-primary-hover": "#4338ca",
+  "--color-danger": "#be123c",
+  "--color-success": "#059669",
+  "--color-muted-foreground": "#475569",
+  "--color-surface": "#ffffff",
+};
+vi.stubGlobal("getComputedStyle", () => ({
+  getPropertyValue: (token: string) => themeTokens[token] ?? "",
+}));
 
 const series: ChartSeries[] = [
   {
@@ -144,22 +159,54 @@ describe("ChartImpl", () => {
     renderChart();
 
     expect(await screen.findByTestId("orders.chart.error")).toBeVisible();
-    await userEvent.click(screen.getByTestId("orders.chart.table.toggle"));
+    await userEvent.click(await screen.findByTestId("orders.chart.table.toggle"));
 
-    expect(screen.getByTestId("orders.chart.table")).toHaveTextContent("Open");
+    expect(await screen.findByTestId("orders.chart.table")).toHaveTextContent("Open");
+  });
+
+  it("retries when a new series arrives after a failure", async () => {
+    echarts.init.mockImplementationOnce(() => {
+      throw new Error("boom");
+    });
+    const { rerender } = renderChart();
+
+    expect(await screen.findByTestId("orders.chart.error")).toBeVisible();
+    echarts.instance.setOption.mockClear();
+
+    rerender(
+      <ChartImpl
+        testId="orders.chart"
+        ariaLabel="Orders by status"
+        option={{ series: [{ ...series[0]!, data: [{ label: "Paid", value: 900 }] }] }}
+        locale="en"
+        timeZone="UTC"
+        labels={labels}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("orders.chart.error")).not.toBeInTheDocument();
+    });
+    expect(echarts.init).toHaveBeenCalledTimes(2);
+    expect(echarts.instance.setOption).toHaveBeenCalled();
   });
 
   it("offers the data as a table with formatted values", async () => {
     renderChart();
 
-    const toggle = screen.getByTestId("orders.chart.table.toggle");
+    const toggle = await screen.findByTestId("orders.chart.table.toggle");
     expect(toggle).toHaveTextContent("Show as table");
+    expect(toggle).toHaveAttribute("aria-controls", "orders.chart.table");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveClass("rounded-card");
     expect(screen.queryByTestId("orders.chart.table")).not.toBeInTheDocument();
 
     await userEvent.click(toggle);
 
-    const table = screen.getByTestId("orders.chart.table");
+    const table = await screen.findByTestId("orders.chart.table");
     expect(toggle).toHaveTextContent("Hide table");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(table).toHaveAttribute("id", "orders.chart.table");
     for (const [value, count] of [
       ["Orders", 2],
       ["Open", 1],

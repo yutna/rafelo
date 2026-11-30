@@ -48,9 +48,15 @@ describe("chart colors", () => {
   });
 
   it("falls back to the known token hex when a computed value is empty", () => {
-    const theme = chartTheme({ getPropertyValue: () => "" });
+    const theme = chartTheme({ getPropertyValue: () => "" }, { strict: false });
 
     expect(theme.color[0]).toBe("#4f39f6");
+  });
+
+  it("fails on an empty token in strict mode", () => {
+    expect(() => chartTheme({ getPropertyValue: () => "" }, { strict: true })).toThrow(
+      /Missing chart theme token: --color-primary/,
+    );
   });
 
   it("rejects a color syntax ECharts cannot read", () => {
