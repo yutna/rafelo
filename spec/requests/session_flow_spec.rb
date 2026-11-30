@@ -219,8 +219,28 @@ RSpec.describe "Session refresh and expiry", type: :request do
     expect(response.location).to end_with("/th/sign_in")
   end
 
-  it "answers a write without a session to a JSON caller with 401" do
-    post "/th/dummy/widgets", headers: { "Accept" => "application/json" }
+  it "answers a write without a session to a JSON caller with 401", :csrf do
+    get "/en/sign_in"
+    token = csrf_token_from_response
+    session_cookie = Array(response.headers["Set-Cookie"]).flat_map { |header| header.split("\n") }
+      .find { |value| value.start_with?("acme_session=") }
+
+    post "/th/dummy/widgets",
+         params: {}.to_json,
+         headers: {
+           "Content-Type" => "application/json",
+           "Accept" => "application/json",
+           "X-CSRF-Token" => token,
+           "Cookie" => session_cookie&.split(";")&.first
+         }.compact
+
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.media_type).to eq("application/json")
+    expect(JSON.parse(response.body).dig("error", "code")).to eq("auth.expired")
+  end
+
+  it "answers a JSON GET without a session with 401" do
+    get "/en/dummy/widgets", headers: { "Accept" => "application/json" }
 
     expect(response).to have_http_status(:unauthorized)
     expect(response.media_type).to eq("application/json")
