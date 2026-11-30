@@ -1,0 +1,153 @@
+# Starter Prometheus alerting rules for the series `/core/metrics` exposes
+# (OPS-04). The template does not ship a monitoring service (#886): load this
+# file with `rule_files` in the adopter's Prometheus, scrape every process,
+# and change the targets in `targets.yml` with the app.
+# `docs/operations/monitoring.md` names every series, the runbook anchor of
+# every alert, and the p95 target.
+#
+# Every expression uses only an allow-listed label (OPS-01); no label carries
+# viewer data.
+
+groups:
+  - name: rafelo
+    rules:
+      - alert: RafeloMetricsScrapeMissing
+        expr: up{job="rafelo"} == 0
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "The monitoring system cannot scrape a Rafelo process"
+          runbook: "docs/operations/monitoring.md#metrics-scrape-missing"
+
+      - alert: RafeloUpstreamErrorRatio
+        expr: |
+          sum by (upstream) (rate(rafelo_upstream_errors_total[5m]))
+            /
+          clamp_min(sum by (upstream) (rate(rafelo_upstream_calls_total[5m])), 1e-9)
+          > 0.05
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "Upstream {{ $labels.upstream }} error ratio is above 5%"
+          runbook: "docs/operations/monitoring.md#upstream-error-ratio"
+
+      - alert: RafeloCircuitOpen
+        expr: max by (upstream, gateway) (rafelo_circuit_state{state="red"}) > 0
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "The circuit for {{ $labels.upstream }} ({{ $labels.gateway }}) is open"
+          runbook: "docs/operations/monitoring.md#circuit-open"
+
+      - alert: RafeloRequestP95Latency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(rafelo_request_duration_seconds_bucket[5m]))
+          ) > 0.5
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "Request p95 latency is above the 500 ms target"
+          runbook: "docs/operations/monitoring.md#p95-request-latency"
+
+      - alert: RafeloTokenRefreshFailures
+        expr: |
+          sum(rate(rafelo_token_refresh_failures_total[5m]))
+            /
+          clamp_min(
+            sum(rate(rafelo_token_refreshes_total[5m]))
+              + sum(rate(rafelo_token_refresh_failures_total[5m])),
+            1e-9
+          )
+          > 0.2
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "More than 20% of token refreshes are failing"
+          runbook: "docs/operations/monitoring.md#token-refresh-failures"
+
+      - alert: RafeloUpstreamPoolWait
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(rafelo_upstream_pool_wait_seconds_bucket[5m]))
+          ) > 0.05
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Callers wait above 50 ms for an upstream connection"
+          runbook: "docs/operations/monitoring.md#upstream-pool-wait"
+
+      - alert: RafeloDatabasePoolWait
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(rafelo_db_pool_checkout_seconds_bucket[5m]))
+          ) > 0.05
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "Callers wait above 50 ms for a database connection"
+          runbook: "docs/operations/monitoring.md#database-pool-wait"
+
+      - alert: RafeloBulkheadRefused
+        expr: sum(rate(rafelo_bulkhead_refused_total[5m])) > 0
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The bulkhead is refusing upstream calls"
+          runbook: "docs/operations/monitoring.md#bulkhead-refusals"
+
+      - alert: RafeloJobBacklog
+        expr: |
+          max(rafelo_jobs_ready) > 100
+          or
+          max(rafelo_jobs_ready_latency_seconds) > 60
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "The Solid Queue backlog is growing"
+          runbook: "docs/operations/monitoring.md#job-backlog"
+
+      - alert: RafeloJobFailures
+        expr: sum(rate(rafelo_jobs_failed_total[10m])) > 0
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Jobs are failing"
+          runbook: "docs/operations/monitoring.md#job-failures"
+
+      - alert: RafeloDeadTupleRatio
+        expr: |
+          max by (table) (rafelo_db_dead_tuple_ratio) > 0.2
+          and on(table)
+          max by (table) (rafelo_db_dead_tuples) > 1000
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Dead tuples are above 20% on {{ $labels.table }}"
+          runbook: "docs/operations/monitoring.md#dead-tuple-ratio"
+
+      - alert: RafeloHotUpdateRatio
+        expr: |
+          max by (table) (rafelo_db_hot_update_ratio) < 0.9
+          and on(table)
+          max by (table) (rafelo_db_updates_total) > 1000
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Fewer than 90% of updates are HOT on {{ $labels.table }}"
+          runbook: "docs/operations/monitoring.md#hot-update-ratio"
