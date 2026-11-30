@@ -28,6 +28,9 @@ module Rafelo
         end
 
         def self.for_test(connection)
+          unless Rails.env.test?
+            raise ArgumentError, "ScratchTarget.for_test is only available in the test environment"
+          end
           raise ArgumentError, "a test connection is required" if connection.nil?
 
           new(connection: connection)
