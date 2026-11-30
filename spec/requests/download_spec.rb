@@ -81,12 +81,18 @@ RSpec.describe "Downloads", type: :request do
       { status: 200, body: "hello stream", headers: { "Content-Type" => "text/plain" } }
     )
     stub_upstream(:post, "/auth/refresh", fixture: "auth/refresh.json", base_url: "http://localhost:4000")
+    kinds = []
+    subscriber = ActiveSupport::Notifications.subscribe("upstream.call") { |*, payload| kinds << payload[:kind] }
 
     get "/en/dummy/download_streamed", headers: auth_headers
 
     expect(response).to have_http_status(:ok)
     expect(response.body).to eq("hello stream")
     expect(audit_rows("download", "success").count).to eq(1)
+    expect(kinds.count(:session_resend)).to eq(1)
+    expect(a_request(:post, "http://localhost:4000/auth/refresh")).to have_been_requested.once
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscriber) if subscriber
   end
 
   it "revokes and redirects after a second streamed 401" do
@@ -95,12 +101,16 @@ RSpec.describe "Downloads", type: :request do
       { status: 401, body: '{"error":"auth.expired"}' }
     )
     stub_upstream(:post, "/auth/refresh", fixture: "auth/refresh.json", base_url: "http://localhost:4000")
+    headers = auth_headers
+    session = Rafelo::Core::Session.order(:id).last
 
-    get "/en/dummy/download_streamed", headers: auth_headers
+    get "/en/dummy/download_streamed", headers: headers
 
     expect(response).to have_http_status(:see_other)
     expect(response.location).to include("/en/sign_in")
     expect(audit_rows("download", "failure").count).to eq(1)
+    expect(Rafelo::Core::Session.exists?(session.id)).to be(false)
+    expect(Array(response.headers["Set-Cookie"]).join("\n")).to include("session_token=;")
   end
 
   it "answers unavailable when the per-process download cap is full" do
