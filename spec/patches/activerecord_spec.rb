@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-RSpec.describe Rafelo::Core::DatabasePoolMetrics do
+RSpec.describe Rafelo::DatabasePoolMetrics do
   def pool_class(delay: nil, error: nil)
     Class.new do
       define_method(:checkout) do

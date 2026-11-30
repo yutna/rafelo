@@ -177,10 +177,10 @@ are updated in place more often than the free space allows.
 
 ## Verification
 
-- `bundle exec rspec spec/ops/monitoring_spec.rb` proves every series named by
+- `bundle exec rspec spec/config/monitoring_spec.rb` proves every series named by
   an alert or a dashboard panel is one the app emits, and every emitted
   series is on the dashboard.
 - From the internal network, `curl -s http://127.0.0.1:3000/core/metrics`
   shows the series with their labels. From the public edge it answers `404`.
-- `bundle exec rspec spec/core/metrics_spec.rb spec/core/database_pool_metrics_spec.rb`
+- `bundle exec rspec spec/core/metrics_spec.rb spec/patches/activerecord_spec.rb`
   covers the histograms and the database checkout wrapper.

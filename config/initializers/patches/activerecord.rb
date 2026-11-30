@@ -7,17 +7,15 @@
 # buckets. The module only records metrics, so it changes no behaviour.
 # Upstream: https://github.com/rails/rails
 module Rafelo
-  module Core
-    module DatabasePoolMetrics
-      def checkout(*arguments)
-        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        super
-      ensure
-        seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
-        Metrics.database_pool_wait(seconds)
-      end
+  module DatabasePoolMetrics
+    def checkout(*arguments)
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      super
+    ensure
+      seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+      Rafelo::Core::Metrics.database_pool_wait(seconds)
     end
   end
 end
 
-ActiveRecord::ConnectionAdapters::ConnectionPool.prepend(Rafelo::Core::DatabasePoolMetrics)
+ActiveRecord::ConnectionAdapters::ConnectionPool.prepend(Rafelo::DatabasePoolMetrics)
