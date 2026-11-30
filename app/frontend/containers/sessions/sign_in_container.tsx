@@ -30,6 +30,8 @@ export function SignInContainer({ signInHref, error }: Props) {
         ref={formRef}
         onSubmit={(event) => {
           event.preventDefault();
+          if (form.processing) return;
+
           form.post(signInHref, {
             onError: () => setTimeout(() => focusFirstError(formRef.current ?? undefined), 0),
           });

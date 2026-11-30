@@ -24,6 +24,8 @@ export function useOrderForm({ mode, action, meta, errors, initial, version }: O
   const formErrors: Record<string, string> = { ...errors, ...form.errors };
 
   function submit() {
+    if (form.processing) return;
+
     form.transform((values) => ({
       ...orderFormPayload(values, mode === "edit" ? version : undefined),
       token: meta.formToken,

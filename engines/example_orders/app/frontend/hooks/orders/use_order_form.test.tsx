@@ -1,17 +1,18 @@
 import { act, renderHook } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const inertia = vi.hoisted(() => ({
   post: vi.fn(),
   patch: vi.fn(),
   transform: vi.fn(),
+  processing: false,
 }));
 
 vi.mock("@inertiajs/react", () => ({
   useForm: (data: Record<string, string>) => ({
     data,
     errors: {},
-    processing: false,
+    processing: inertia.processing,
     setData: vi.fn(),
     transform: (callback: (values: Record<string, string>) => Record<string, unknown>) => {
       inertia.transform(callback(data));
@@ -24,6 +25,13 @@ vi.mock("@inertiajs/react", () => ({
 import { useOrderForm } from "./use_order_form";
 
 describe("useOrderForm", () => {
+  beforeEach(() => {
+    inertia.processing = false;
+    inertia.post.mockClear();
+    inertia.patch.mockClear();
+    inertia.transform.mockClear();
+  });
+
   it("posts a create form with its token", () => {
     const { result } = renderHook(() =>
       useOrderForm({
@@ -43,6 +51,23 @@ describe("useOrderForm", () => {
       "/en/example_orders/orders",
       expect.objectContaining({ onError: expect.any(Function) }),
     );
+  });
+
+  it("ignores a submit while one is processing", () => {
+    inertia.processing = true;
+    const { result } = renderHook(() =>
+      useOrderForm({
+        mode: "create",
+        action: "/en/example_orders/orders",
+        meta: { formToken: "token" },
+        errors: {},
+      }),
+    );
+
+    act(() => result.current.submit());
+
+    expect(inertia.transform).not.toHaveBeenCalled();
+    expect(inertia.post).not.toHaveBeenCalled();
   });
 
   it("patches an edit form with its version and token", () => {
