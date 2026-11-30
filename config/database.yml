@@ -10,11 +10,16 @@
    end %>
 <% raise "database password is missing from the production credentials" if Rails.env.production? && production_password.blank? %>
 <% raise "migration database password is missing from the production credentials" if Rails.env.production? && migration_password.blank? %>
+<% require "yaml" %>
+<% core_config = YAML.safe_load(ERB.new(File.read(Rails.root.join("config/core.yml"))).result, aliases: true) %>
+<% core = core_config.fetch(Rails.env, core_config.fetch("default")) %>
+<% executor_size = core.fetch("executor").fetch("size").to_i %>
+<% download_concurrency = core.fetch("downloads").fetch("max_concurrent").to_i %>
 <% migration_role = ENV.fetch("ACME_DATABASE_ROLE", "runtime") == "migration" %>
 default: &default
   adapter: postgresql
   encoding: unicode
-  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS") { 3 }.to_i + 4 + 2 + 1 %> # Puma threads, executor, downloads, polling
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS") { core.fetch("puma_threads", 3) }.to_i + executor_size + download_concurrency + 1 %> # Puma threads, executor, downloads, polling (BE-21)
   host: <%= ENV.fetch("DB_HOST", "localhost") %>
   port: <%= ENV.fetch("DB_PORT", 5432) %>
   username: <%= ENV.fetch("DB_USER", "postgres") %>
