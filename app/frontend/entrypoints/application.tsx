@@ -1,6 +1,7 @@
 import { createInertiaApp } from "@inertiajs/react";
 import { createRoot } from "react-dom/client";
 
+import { localeHomeHref } from "@/lib/home_href";
 import { resolvePage } from "@/lib/page_resolver";
 import { installGlobalErrorReporting } from "@/lib/report_client_error";
 import { RootBoundary } from "@/lib/root_boundary";
@@ -14,7 +15,11 @@ void createInertiaApp({
     if (!el) return;
 
     createRoot(el).render(
-      <RootBoundary pageUrl={props.initialPage.url} trace={props.initialPage.props.trace}>
+      <RootBoundary
+        pageUrl={props.initialPage.url}
+        trace={props.initialPage.props.trace}
+        homeHref={localeHomeHref(props.initialPage.props)}
+      >
         <App {...props} />
       </RootBoundary>,
     );

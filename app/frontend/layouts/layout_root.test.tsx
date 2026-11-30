@@ -222,7 +222,11 @@ describe("LayoutRoot", () => {
     inertia.props = shared;
 
     render(
-      <RootBoundary pageUrl="/en" trace={{ requestId: "request-1", traceId: "trace-1" }}>
+      <RootBoundary
+        pageUrl="/en"
+        trace={{ requestId: "request-1", traceId: "trace-1" }}
+        homeHref="/en"
+      >
         <LayoutRoot>
           <BrokenShell />
         </LayoutRoot>
