@@ -1,9 +1,24 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import i18next from "i18next";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { DateField } from "./date_field";
 import { I18nProvider } from "./i18n_provider";
+import en from "./locales/en.json";
+import th from "./locales/th.json";
+
+beforeAll(async () => {
+  await i18next.init({
+    lng: "en",
+    resources: { en: { design_system: en }, th: { design_system: th } },
+    interpolation: { escapeValue: false },
+  });
+});
+
+afterEach(async () => {
+  await i18next.changeLanguage("en");
+});
 
 describe("DateField", () => {
   it("renders the value in the locale calendar", () => {
@@ -295,6 +310,55 @@ describe("DateField", () => {
         </I18nProvider>,
       ),
     ).toThrow("valid ISO min and max");
+  });
+
+  it("gives each segment a unique test id and names the calendar buttons", async () => {
+    render(
+      <I18nProvider locale="en" timeZone="UTC">
+        <DateField
+          testId="date"
+          label="Date"
+          value="2026-11-11"
+          min="2026-01-01"
+          max="2026-12-31"
+          onChange={() => {}}
+        />
+      </I18nProvider>,
+    );
+
+    const ids = screen
+      .getAllByTestId(/^date\.(year|month|day|literal)/)
+      .map((element) => element.getAttribute("data-testid"));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(screen.getByTestId("date.year")).toHaveTextContent("2026");
+    expect(screen.getAllByTestId(/^date\.literal/)).toHaveLength(2);
+
+    await userEvent.click(screen.getByTestId("date.calendar"));
+    expect(await screen.findByTestId("date.calendar.previous")).toHaveAccessibleName(
+      "Previous month",
+    );
+    expect(screen.getByTestId("date.calendar.next")).toHaveAccessibleName("Next month");
+  });
+
+  it("translates the calendar button names", async () => {
+    await i18next.changeLanguage("th");
+
+    render(
+      <I18nProvider locale="th" timeZone="Asia/Bangkok">
+        <DateField
+          testId="date"
+          label="Date"
+          value="2026-11-11"
+          min="2026-01-01"
+          max="2026-12-31"
+          onChange={() => {}}
+        />
+      </I18nProvider>,
+    );
+
+    await userEvent.click(screen.getByTestId("date.calendar"));
+    expect(await screen.findByTestId("date.calendar.previous")).toHaveAccessibleName("เดือนก่อนหน้า");
+    expect(screen.getByTestId("date.calendar.next")).toHaveAccessibleName("เดือนถัดไป");
   });
 
   it("rejects an impossible calendar date", () => {
