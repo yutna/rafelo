@@ -220,7 +220,7 @@ module Rafelo
           mutex.synchronize do
             labels = { controller: controller, action: action, status: status.to_s }
             @requests[labels] += 1
-            duration = (@durations[labels] ||= { requests: 0, sum: 0.0, buckets: Hash.new(0) })
+            duration = @durations[labels]
             duration[:requests] += 1
             duration[:sum] += seconds
             BUCKETS.each { |bucket| duration[:buckets][bucket] += 1 if seconds <= bucket }
