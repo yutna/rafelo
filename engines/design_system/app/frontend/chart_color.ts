@@ -19,6 +19,13 @@ const THEME_TOKENS = [
 
 type StyleSource = Pick<CSSStyleDeclaration, "getPropertyValue">;
 
+type ChartThemeOptions = {
+  // A missing @theme token is a development error: the chart would silently
+  // use a hard-coded colour that no longer matches the theme. Production keeps
+  // the fallback so a deploy never renders an empty chart.
+  strict?: boolean;
+};
+
 function channel(value: number): number {
   const clamped = Math.min(1, Math.max(0, value));
   const encoded = clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * clamped ** (1 / 2.4) - 0.055;
@@ -56,18 +63,29 @@ export function toSrgbHex(input: string): string {
   );
 }
 
-function tokenValue(styles: StyleSource, token: string): string {
+function tokenValue(styles: StyleSource, token: string, strict: boolean): string {
   const value = styles.getPropertyValue(token).trim();
-  if (!value) return TOKEN_FALLBACKS[token] ?? "#000000";
+  if (!value) {
+    if (strict) throw new Error(`Missing chart theme token: ${token}`);
+    return TOKEN_FALLBACKS[token] ?? "#000000";
+  }
   const reference = value.match(/^var\(\s*(--[a-z0-9-]+)\s*\)$/i);
   if (!reference) return value;
-  return styles.getPropertyValue(reference[1]).trim() || TOKEN_FALLBACKS[token] || "#000000";
+  const referenced = styles.getPropertyValue(reference[1]).trim();
+  if (!referenced) {
+    if (strict) throw new Error(`Missing chart theme token: ${reference[1]}`);
+    return TOKEN_FALLBACKS[token] || "#000000";
+  }
+  return referenced;
 }
 
-export function chartTheme(styles: StyleSource): ChartTheme {
+export function chartTheme(
+  styles: StyleSource,
+  { strict = import.meta.env.DEV }: ChartThemeOptions = {},
+): ChartTheme {
   return {
-    color: THEME_TOKENS.map((token) => toSrgbHex(tokenValue(styles, token))),
-    backgroundColor: toSrgbHex(tokenValue(styles, "--color-surface")),
-    textStyle: { color: toSrgbHex(tokenValue(styles, "--color-muted-foreground")) },
+    color: THEME_TOKENS.map((token) => toSrgbHex(tokenValue(styles, token, strict))),
+    backgroundColor: toSrgbHex(tokenValue(styles, "--color-surface", strict)),
+    textStyle: { color: toSrgbHex(tokenValue(styles, "--color-muted-foreground", strict)) },
   };
 }
