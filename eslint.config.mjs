@@ -304,6 +304,17 @@ export default [
     },
   },
   {
+    // FE-11: feature copy comes from the catalogs. JSX text is the copy the
+    // rule can see; string literals in props stay allowed for ARIA and input
+    // attributes ("review of typography" covers the rest).
+    files: [
+      "app/frontend/{pages,screens,containers,components}/**/*.{ts,tsx}",
+      "engines/*/app/frontend/{pages,screens,containers,components}/**/*.{ts,tsx}",
+    ],
+    ignores: [`${DESIGN_SYSTEM}/**`],
+    rules: { "react/jsx-no-literals": ["error", { allowedStrings: ["·"] }] },
+  },
+  {
     files: ["**/*.tsx"],
     rules: {
       "no-restricted-syntax": restrictSyntax(

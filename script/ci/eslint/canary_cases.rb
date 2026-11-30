@@ -84,6 +84,8 @@ module Rafelo
           rules: [ "no-restricted-syntax" ] },
         { name: "raw elements", fixture: "elements/bad.tsx", path: path[:engine_page],
           rules: [ "react/forbid-elements" ] },
+        { name: "literal JSX copy", fixture: "jsx_literals/bad.tsx", path: path[:engine_page],
+          rules: [ "react/jsx-no-literals" ] },
         { name: "dangerous HTML", fixture: "danger/bad.tsx", path: path[:engine_page],
           rules: [ "react/no-danger" ] },
         { name: "filename case", fixture: "filename/bad.tsx",
@@ -124,6 +126,8 @@ module Rafelo
           path: path[:engine_page] },
         { name: "server-built new URL", fixture: "urls/new_url/legal.tsx",
           path: path[:engine_page] },
+        { name: "translated JSX copy", fixture: "jsx_literals/legal.tsx",
+          path: path[:engine_page] },
         { name: "error boundary class", fixture: "class_components/legal.tsx",
           path: path[:error_boundary] },
         { name: "readonly fields legal", fixture: "prefer_readonly/legal.ts", path: path[:core_domain] },
@@ -155,7 +159,8 @@ module Rafelo
                                "TemplateLiteral", "BinaryExpression", "ExportDefaultDeclaration",
                                "superClass.name", "superClass.property.name", "callee.name='fetch'",
                                "callee.property.name='fetch'", "callee.name='URL'", "quasis.length=1" ] },
-          forbid_elements: :on
+          forbid_elements: :on,
+          jsx_no_literals: :on
         },
         {
           path: path[:design_system],
@@ -167,7 +172,8 @@ module Rafelo
           properties: :off,
           syntax: { include: [ "Intl", "TemplateLiteral", "ExportDefaultDeclaration",
                                "superClass.name" ] },
-          forbid_elements: :off
+          forbid_elements: :off,
+          jsx_no_literals: :off
         },
         {
           path: path[:use_ui_state],
@@ -232,7 +238,8 @@ module Rafelo
           path: path[:home_page],
           imports: { names: [ "react", "@inertiajs/react" ], groups: [ "@engines/*" ] },
           syntax: { include: [ "TemplateLiteral", "ExportDefaultDeclaration" ] },
-          forbid_elements: :on
+          forbid_elements: :on,
+          jsx_no_literals: :on
         },
         {
           path: path[:dummy_schema],
