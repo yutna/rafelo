@@ -25,7 +25,11 @@ export function Menu({ testId, label, items, onAction }: MenuProps) {
         {label}
       </AriaButton>
       <Popover className="rounded-card border border-slate-200 bg-surface shadow-card">
-        <AriaMenu onAction={(key) => onAction(String(key))} className="p-1 outline-none">
+        <AriaMenu
+          aria-label={label}
+          onAction={(key) => onAction(String(key))}
+          className="p-1 outline-none"
+        >
           {items.map((item) => (
             <MenuItem
               key={item.id}

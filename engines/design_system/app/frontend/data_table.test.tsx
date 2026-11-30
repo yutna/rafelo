@@ -8,6 +8,7 @@ import { DataTable } from "./data_table";
 
 type Row = { id: string; name: string; total: string };
 
+const CAPTION = "Orders";
 const NAME_HEADER = "Name";
 const TOTAL_HEADER = "Total";
 
@@ -27,6 +28,7 @@ function renderTable(
   return render(
     <DataTable
       testId="orders-table"
+      caption={CAPTION}
       data={data}
       columns={columns}
       emptyLabel="No orders"
@@ -42,8 +44,14 @@ describe("DataTable", () => {
 
     const table = await screen.findByTestId("orders-table");
 
-    expect(within(table).getByRole("columnheader", { name: NAME_HEADER })).toBeVisible();
-    expect(within(table).getByRole("columnheader", { name: TOTAL_HEADER })).toBeVisible();
+    expect(screen.getByRole("table", { name: CAPTION })).toBe(table);
+    const nameHeader = within(table).getByRole("columnheader", { name: NAME_HEADER });
+    expect(nameHeader).toBeVisible();
+    expect(nameHeader).toHaveAttribute("scope", "col");
+    expect(within(table).getByRole("columnheader", { name: TOTAL_HEADER })).toHaveAttribute(
+      "scope",
+      "col",
+    );
     for (const [row, values] of [
       ["ada", ["Ada", "1,200"]],
       ["grace", ["Grace", "900"]],
@@ -65,6 +73,7 @@ describe("DataTable", () => {
     rerender(
       <DataTable
         testId="orders-table"
+        caption={CAPTION}
         data={[grace, ada]}
         columns={columns}
         emptyLabel="No orders"
@@ -103,6 +112,7 @@ describe("DataTable", () => {
     rerender(
       <DataTable
         testId="orders-table"
+        caption={CAPTION}
         data={[ada, grace]}
         columns={columns}
         emptyLabel="No orders"

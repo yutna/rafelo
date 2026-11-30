@@ -18,6 +18,7 @@ describe("DataTable wrapper", () => {
     render(
       <DataTable
         testId="lazy.table"
+        caption="Orders"
         data={[{ id: "one", name: "One" }]}
         columns={columns}
         emptyLabel="No rows"
