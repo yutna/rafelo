@@ -155,6 +155,11 @@ const SYNTAX = {
       selector: "BinaryExpression[operator='+'][left.type='Literal'][left.value=/^\\x2F(\\w|$)/]",
       message: URL_MESSAGE,
     },
+    {
+      selector:
+        "CallExpression[callee.name='fetch'][arguments.0.type='Literal'][arguments.0.value=/^\\x2F(\\w|$)/]:not([arguments.0.value='/core/client_errors'])",
+      message: URL_MESSAGE,
+    },
   ],
   typeExports: [
     {
