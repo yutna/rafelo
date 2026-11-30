@@ -13,6 +13,7 @@ const props = {
       { locale: "en", href: "/en/sign_in" },
       { locale: "th", href: "/th/sign_in" },
     ],
+    homeHref: "/en",
     signInHref: "/en/sign_in",
     timeZone: "Asia/Bangkok",
   },

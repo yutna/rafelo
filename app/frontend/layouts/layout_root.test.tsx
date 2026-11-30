@@ -33,6 +33,7 @@ const shared = {
       { locale: "en", href: "/en" },
       { locale: "th", href: "/th" },
     ],
+    homeHref: "/en",
     signInHref: "/en/sign_in",
     timeZone: "Asia/Bangkok",
   },

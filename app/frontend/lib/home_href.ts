@@ -1,12 +1,19 @@
 import { sharedPropsSchema } from "@core/contracts/page_props.schema";
 
-// The last-resort home link comes from the Rails-built locale hrefs in the
-// shared props. When even those are unavailable, "/" is the only safe target:
-// the boundary exists for responses whose props did not arrive.
-export function localeHomeHref(props: unknown): string {
-  const shared = sharedPropsSchema.safeParse(props);
-  if (!shared.success) return "/";
+const appSchema = sharedPropsSchema.shape.app;
 
-  const { app } = shared.data;
-  return app.localeHrefs.find((entry) => entry.locale === app.locale)?.href ?? app.signInHref;
+// The last-resort home link is the Rails-built home href for the current
+// locale. `localeHrefs` is the locale switcher's list (the current page in
+// every locale), never a home target. Only `app` is read, so a malformed
+// `nav`, `trace` or `auth` cannot send the viewer to the default locale; when
+// even `app` is unavailable, "/" is the only safe fallback and the locale
+// middleware redirects it.
+export function localeHomeHref(props: unknown): string {
+  const app =
+    typeof props === "object" && props !== null
+      ? appSchema.safeParse((props as { app?: unknown }).app)
+      : undefined;
+  if (!app?.success) return "/";
+
+  return app.data.homeHref;
 }

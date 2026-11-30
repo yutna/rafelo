@@ -66,6 +66,7 @@ export const sharedPropsSchema = z.object({
     locale: localeSchema,
     locales: z.array(localeSchema),
     localeHrefs: z.array(z.object({ locale: localeSchema, href: appPathSchema })),
+    homeHref: appPathSchema,
     signInHref: appPathSchema,
     timeZone: z.string(),
   }),
