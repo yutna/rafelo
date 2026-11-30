@@ -19,7 +19,7 @@
 default: &default
   adapter: postgresql
   encoding: unicode
-  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS") { core.fetch("puma_threads", 3) }.to_i + executor_size + download_concurrency + 1 %> # Puma threads, executor, downloads, polling (BE-21)
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS", 3).to_i + executor_size + download_concurrency + 1 %> # Puma threads, executor, downloads, polling (BE-21)
   host: <%= ENV.fetch("DB_HOST", "localhost") %>
   port: <%= ENV.fetch("DB_PORT", 5432) %>
   username: <%= ENV.fetch("DB_USER", "postgres") %>
