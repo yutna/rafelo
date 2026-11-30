@@ -39,10 +39,11 @@ export function chartHoverText(
   if (!point) return "";
 
   const parts = [`${point.label}: ${formatNumber(point.value, context.locale)}`];
-  // CT-02/FE-20: a chart point's date is a calendar date, not an instant. It is
-  // formatted in UTC so a negative-offset zone cannot shift the day or the
-  // Buddhist year across New Year.
-  if (point.date) parts.push(formatDate(point.date, context.locale, "UTC"));
+  // CT-02/FE-20: a date-only point is a calendar date and formatDate formats it
+  // in UTC, so a negative-offset zone cannot shift the day or the Buddhist year
+  // across New Year. A timestamp is an instant and uses the app's time zone.
+  // The schema accepts both for one release (CT-05/CT-12).
+  if (point.date) parts.push(formatDate(point.date, context.locale, context.timeZone));
   return parts.join(" · ");
 }
 
@@ -54,7 +55,7 @@ export function chartTableRows(
     entry.data.map((point) => ({
       series: entry.name,
       label: point.label,
-      date: point.date ? formatDate(point.date, context.locale, "UTC") : "",
+      date: point.date ? formatDate(point.date, context.locale, context.timeZone) : "",
       value: formatNumber(point.value, context.locale),
     })),
   );
