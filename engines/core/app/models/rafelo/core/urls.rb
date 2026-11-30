@@ -32,9 +32,13 @@ module Rafelo
 
       # ARCH-06: the same helper surface Url#route calls. A registered module
       # the app did not mount has no helper, so navigation drops it instead of
-      # raising.
+      # raising. The answer is cached for this request, so building navigation
+      # asks once per module instead of once per page build.
       def mounted?(engine_key)
-        @router.respond_to?(engine_key)
+        @mounted ||= {}
+        return @mounted[engine_key] if @mounted.key?(engine_key)
+
+        @mounted[engine_key] = @router.respond_to?(engine_key)
       end
 
       def route(engine_key, route_name, **params)
