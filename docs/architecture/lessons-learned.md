@@ -1016,3 +1016,40 @@ still fixed.
 
 **Spec feedback.** None. Finding admission is a process rule, so it lives in
 the protocol, not in the specification.
+
+## 2026-11-30 — v0.53.0 gate — issues #1392, #1393, #1398
+
+**What happened.** The v0.53.0 gate audit found three S2s in the release
+candidate. `DataTable`'s new `caption` was required in one release, so an
+adopter's existing call failed `tsc` after `bin/kernel_update`.
+`chartPointSchema.date` narrowed from any string to a date-only value in one
+release, so a timestamp an adopter's props object emitted made
+`pageSchema.parse` throw at the page boundary. `TabsProps.selectedKey`
+advertised `string | null`, but the pinned React Aria cannot represent a
+controlled empty selection; `null` made the component uncontrolled and
+rendered the first tab.
+
+**Root cause.** Each change was correct in isolation but shipped the public
+surface change in one step. The in-repo caller was updated in the same pull
+request, so the template's own gate could not see the adopter break. #746
+recorded the React Aria limitation, but the public type still promised the
+unsupported form.
+
+**What changed.**
+- `caption?: string` for v0.53.0; the catalog passes it and the table keeps
+  its accessible name; #1395 makes it required in a later release (ARCH-05,
+  FE-21).
+- `chartPointSchema.date` accepts `z.iso.date()` and
+  `z.iso.datetime({ offset: true })` for v0.53.0; the chart formats a
+  date-only point in UTC and a timestamp in the app zone; #1396 tightens to
+  date-only with `!` (CT-02, CT-05, CT-12, FE-20).
+- `TabsProps.selectedKey` is `string | undefined`; the runtime `null`
+  fallback stays so a JavaScript caller cannot hit the #746 loop; #1413
+  restores null support when a stable React Aria supports it (FE-07).
+- The reading of CT-02 versus CT-12 is recorded in #1414: the old schema was
+  too loose, but the additive bridge is used because the observable contract
+  changed for a value an adopter could have sent.
+
+**Spec feedback.** #1414 asks whether a schema that accepted a
+non-conforming value should always take the two-release bridge or may enforce
+the existing rule immediately. Related IDs: CT-02, CT-05, CT-12.
