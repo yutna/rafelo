@@ -53,6 +53,30 @@ RSpec.describe Rafelo::Core::LogPayload do
     end
   end
 
+  it "falls back to the data path without its query when there is no request" do
+    payload = described_class.new(
+      data: { method: "GET", path: "/core/exports/eyJhbGciOiJIUzI1NiJ9.secret?download=1&token=secret", controller: "Rafelo::Core::ExportFilesController", action: "show", status: 302 },
+      event_payload: {}
+    ).to_h
+
+    expect(payload[:path]).to eq("/core/exports/[REDACTED]")
+    expect(payload[:request_id]).to eq("")
+    expect(payload[:trace_id]).to eq("")
+    expect(payload.to_json).not_to include("eyJhbGciOiJIUzI1NiJ9")
+    expect(payload.to_json).not_to include("download=1")
+    expect(payload.to_json).not_to include("token=secret")
+  end
+
+  it "keeps a plain data path when there is no request" do
+    payload = described_class.new(
+      data: { method: "GET", path: "/en?locale=th", controller: "HomeController", action: "show", status: 200 },
+      event_payload: {}
+    ).to_h
+
+    expect(payload[:path]).to eq("/en")
+    expect(payload.to_json).not_to include("locale=th")
+  end
+
   it "builds exactly the allow-listed keys" do
     request = request_for("/en?token=secret#fragment")
     collector = Rafelo::Core::RequestLog.new
