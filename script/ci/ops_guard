@@ -1,0 +1,64 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Checks the Dev Container rebuild filter and the first-deploy order (OPS-06,
+# OPS-09). The RSpec deployment spec also asserts them; this script is the
+# script/ci guard so a canary can prove it fails on a broken fixture.
+
+require "optparse"
+
+root = Dir.pwd
+OptionParser.new do |parser|
+  parser.banner = "Usage: script/ci/ops_guard [--root DIR]"
+  parser.on("--root DIR") { |value| root = value }
+end.parse!
+
+root = File.expand_path(root)
+abort "ops_guard: root does not exist: #{root}" unless Dir.exist?(root)
+
+errors = []
+
+workflows = [
+  ".github/workflows/devcontainer.yml",
+  "template/.github/workflows/devcontainer.yml"
+].map { |path| File.join(root, path) }.select { |path| File.file?(path) }
+abort "ops_guard: no Dev Container workflow under #{root}" if workflows.empty?
+
+workflows.each do |path|
+  content = File.read(path)
+  %w[mise.toml .ruby-version package.json package-lock.json].each do |input|
+    errors << "#{path}: the Dev Container filter is missing #{input}" unless content.include?(%(- "#{input}"))
+  end
+  unless content.include?(%(- "!.devcontainer/image_digest"))
+    errors << "#{path}: the Dev Container filter is missing !.devcontainer/image_digest"
+  end
+end
+
+deployment_path = File.join(root, "docs/deployment.md")
+abort "ops_guard: docs/deployment.md is missing" unless File.file?(deployment_path)
+
+section = File.read(deployment_path)[/^## Single host.*?(?=^## )/m]
+abort "ops_guard: docs/deployment.md has no Single host section" if section.nil?
+
+commands = [
+  "bin/kamal server bootstrap",
+  "bin/kamal accessory boot db",
+  "operations/database-roles.md",
+  "bin/kamal setup"
+]
+positions = commands.map { |command| section.index(command) }
+missing = commands.each_with_index.select { |_, index| positions[index].nil? }.map(&:first)
+errors << "docs/deployment.md: the first-deploy order is missing #{missing.join(', ')}" if missing.any?
+
+present = positions.compact
+if missing.empty? && present != present.sort
+  errors << "docs/deployment.md: the first-deploy order must be server bootstrap, accessory boot db, " \
+            "database roles, then setup"
+end
+
+if errors.any?
+  errors.each { |error| warn "ops_guard: #{error}" }
+  exit 1
+end
+
+puts "ops_guard: Dev Container filter and first-deploy order ok"

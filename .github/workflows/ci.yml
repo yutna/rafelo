@@ -481,6 +481,11 @@ jobs:
           script/ci/deploy_preflight
           script/ci/deploy_preflight_canary
 
+      - name: Run the ops guard and its canary
+        run: |
+          script/ci/ops_guard
+          script/ci/ops_guard_canary
+
       - name: Check test skips
         run: script/ci/skips
 
