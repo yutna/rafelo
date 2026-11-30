@@ -41,6 +41,7 @@ module KernelUpdate
     docs/operations/audit.md
     docs/operations/backup-restore.md
     docs/operations/database-roles.md
+    docs/operations/monitoring.md
     .rubocop.yml
     .dependency-cruiser.cjs
     .prettierignore
@@ -85,6 +86,7 @@ module KernelUpdate
     config/initializers
     config/locales
     config/locales.yml
+    config/monitoring
     config/permission_mapping.yml
     config/puma.rb
     config/queue.yml
