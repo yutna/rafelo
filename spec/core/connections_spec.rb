@@ -74,6 +74,16 @@ RSpec.describe "Connection arithmetic" do
     end
   end
 
+  it "derives the pool from the typed executor and download sizes" do
+    core = load_yaml("config/core.yml").fetch(Rails.env)
+    expected = ENV.fetch("RAILS_MAX_THREADS") { core.fetch("puma_threads") }.to_i +
+      core.fetch("executor").fetch("size").to_i +
+      core.fetch("downloads").fetch("max_concurrent").to_i + 1
+
+    expect(database_pools.fetch("primary")).to eq(expected)
+    expect(database_pools.fetch("migration")).to eq(expected)
+  end
+
   it "sums every process kind and connection role in the single-host profile" do
     report = arithmetic("single-host").check!
 

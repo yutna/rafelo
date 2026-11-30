@@ -34,7 +34,7 @@ module Rafelo
         app.config.x.audit.partition_months_ahead = 2
         app.config.x.database.runtime_role = core_config.dig(:database, :runtime_role)
         app.config.x.sessions.touch_interval_seconds = 5 * 60
-        app.config.x.downloads.max_concurrent = 2
+        app.config.x.downloads.max_concurrent = core_config.fetch(:downloads).fetch(:max_concurrent).to_i
         app.config.x.downloads.max_bytes = 52_428_800
         report_only = Rafelo::Core::Csp.report_only(core_config[:csp])
         app.config.x.csp = ActiveSupport::OrderedOptions.new
