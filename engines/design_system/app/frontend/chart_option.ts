@@ -1,4 +1,4 @@
-import type { ChartPoint, ChartSeries } from "./chart.types";
+import type { ChartBuiltOption, ChartPoint, ChartSeries } from "./chart.types";
 
 import { formatDate, formatNumber } from "./formatters";
 
@@ -8,22 +8,40 @@ type FormatContext = {
   description: string;
 };
 
-export function buildChartOption(
-  series: ChartSeries[],
-  context: FormatContext,
-): Record<string, unknown> {
+export function buildChartOption(series: ChartSeries[], context: FormatContext): ChartBuiltOption {
+  const axisSeries = series.filter((entry) => entry.type !== "pie");
+  const labels = [
+    ...new Set(axisSeries.flatMap((entry) => entry.data.map((point) => point.label))),
+  ];
+  const hasAxis = axisSeries.length > 0;
+
   return {
     aria: { enabled: true, label: { description: context.description } },
-    series: series.map((entry) => ({
-      type: "pie",
-      name: entry.name,
-      radius: "60%",
-      label: {
-        formatter: (params: { name: string; value: number }) =>
-          `${params.name}: ${formatNumber(Number(params.value), context.locale)}`,
-      },
-      data: entry.data.map((point) => ({ name: point.label, value: point.value })),
-    })),
+    ...(hasAxis
+      ? {
+          legend: { show: series.length > 1 },
+          xAxis: { type: "category" as const, data: labels },
+          yAxis: { type: "value" as const },
+        }
+      : {}),
+    series: series.map((entry) =>
+      entry.type === "pie"
+        ? {
+            type: "pie" as const,
+            name: entry.name,
+            radius: "60%",
+            label: {
+              formatter: (params: { name: string; value: number }) =>
+                `${params.name}: ${formatNumber(Number(params.value), context.locale)}`,
+            },
+            data: entry.data.map((point) => ({ name: point.label, value: point.value })),
+          }
+        : {
+            type: entry.type,
+            name: entry.name,
+            data: entry.data.map((point) => ({ name: point.label, value: point.value })),
+          },
+    ),
   };
 }
 

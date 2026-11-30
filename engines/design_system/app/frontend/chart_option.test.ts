@@ -39,6 +39,21 @@ describe("buildChartOption", () => {
     ]);
     expect(option.series[0]?.label.formatter({ name: "Open", value: 1200 })).toBe("Open: 1,200");
   });
+
+  it("builds an axis option for bar and line series", () => {
+    const axisSeries: ChartSeries[] = [
+      { name: "Orders", type: "bar", data: [{ label: "Open", value: 5 }] },
+      { name: "Revenue", type: "line", data: [{ label: "Paid", value: 300 }] },
+    ];
+
+    const option = buildChartOption(axisSeries, context);
+
+    expect(option.legend).toEqual({ show: true });
+    expect(option.xAxis).toEqual({ type: "category", data: ["Open", "Paid"] });
+    expect(option.yAxis).toEqual({ type: "value" });
+    expect(option.series.map((entry) => entry.type)).toEqual(["bar", "line"]);
+    expect(option.series[0]).not.toHaveProperty("label");
+  });
 });
 
 describe("chartHoverText", () => {

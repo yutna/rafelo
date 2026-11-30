@@ -1,8 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 
-import { rowSortingFeature, tableFeatures } from "@tanstack/react-table";
-
-export const dataTableFeatures = tableFeatures({ rowSortingFeature });
+import { dataTableFeatures } from "./data_table.features";
 
 export type DataTableRow = { id: string };
 
