@@ -2,6 +2,10 @@ import type { ColumnDef } from "@tanstack/react-table";
 
 import { dataTableFeatures } from "./data_table.features";
 
+// Additive rollout (ARCH-05, CT-12): the registry moved to
+// data_table.features.ts in v0.55.0; keep the old import path for one release.
+export { dataTableFeatures };
+
 export type DataTableRow = { id: string };
 
 export type DataTableColumn<T extends DataTableRow = DataTableRow> = ColumnDef<
