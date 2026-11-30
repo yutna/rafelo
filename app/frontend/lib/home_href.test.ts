@@ -31,6 +31,10 @@ describe("localeHomeHref", () => {
     expect(localeHomeHref(shared)).not.toBe("/th/orders/1");
   });
 
+  it("keeps the locale home when another shared prop is malformed", () => {
+    expect(localeHomeHref({ app: shared.app, nav: "broken", trace: null })).toBe("/th");
+  });
+
   it("falls back to / when the props are not shared props", () => {
     expect(localeHomeHref({})).toBe("/");
     expect(localeHomeHref(undefined)).toBe("/");
