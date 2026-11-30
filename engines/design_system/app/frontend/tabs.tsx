@@ -8,7 +8,11 @@ type TabsProps = {
   testId: string;
   label: string;
   tabs: TabDefinition[];
-  selectedKey?: string | null;
+  // A controlled empty selection is not representable in react-aria-components
+  // 1.22.1: useTabListState forces the first tab every render, so a controlled
+  // null loops (the evidence is in #746). Omit the prop for the uncontrolled
+  // form; a runtime null falls back to it.
+  selectedKey?: string;
   onSelectionChange?: (key: string) => void;
 };
 

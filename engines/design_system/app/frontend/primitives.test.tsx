@@ -97,4 +97,20 @@ describe("design-system primitives", () => {
 
     expect(screen.getByTestId("sections.panel.two")).toHaveTextContent("Second");
   });
+
+  it("selects the first tab when no selectedKey is supplied", () => {
+    render(
+      <Tabs
+        testId="sections"
+        label="Sections"
+        tabs={[
+          { id: "one", label: "One", content: "First" },
+          { id: "two", label: "Two", content: "Second" },
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId("sections.panel.one")).toHaveTextContent("First");
+    expect(screen.getByTestId("sections.tab.one")).toHaveAttribute("aria-selected", "true");
+  });
 });
