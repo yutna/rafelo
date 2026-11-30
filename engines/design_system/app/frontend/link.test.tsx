@@ -24,6 +24,16 @@ describe("Link", () => {
     expect(link).toHaveAttribute("data-inertia", "true");
   });
 
+  it("puts the current marker on the anchor", () => {
+    render(
+      <Link testId="orders.link" href="/en/orders" ariaCurrent="page">
+        Orders
+      </Link>,
+    );
+
+    expect(screen.getByTestId("orders.link")).toHaveAttribute("aria-current", "page");
+  });
+
   it("renders an absolute URL as a plain anchor", () => {
     render(
       <Link testId="external.link" href="https://example.test/help">

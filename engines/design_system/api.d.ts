@@ -378,8 +378,9 @@ declare module "@design_system/link" {
       href: Href;
       children: ReactNode;
       className?: string;
+      ariaCurrent?: "page" | "true";
   };
-  export function Link({ testId, href, children, className }: LinkProps): import("react").JSX.Element;
+  export function Link({ testId, href, children, className, ariaCurrent }: LinkProps): import("react").JSX.Element;
   export {};
 }
 

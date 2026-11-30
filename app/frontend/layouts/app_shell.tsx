@@ -21,12 +21,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={item.key}
                 testId={`app.nav.${item.key}.link`}
                 href={item.path}
+                ariaCurrent={item.current ? "page" : undefined}
                 className="inline-flex items-center gap-2 rounded-card px-1 py-1 outline-offset-2 hover:underline focus-visible:outline-2"
               >
                 <Icon name={isIconName(item.icon) ? item.icon : "folder"} />
                 <span
                   data-testid={`app.nav.${item.key}`}
-                  aria-current={item.current ? "page" : undefined}
                   className={item.current ? "font-semibold underline" : undefined}
                 >
                   {item.label}
@@ -40,11 +40,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={entry.locale}
                 testId={`app.locale.${entry.locale}.link`}
                 href={entry.href}
+                ariaCurrent={entry.locale === app.locale ? "true" : undefined}
                 className="rounded-card px-2 py-1 uppercase outline-offset-2 hover:underline focus-visible:outline-2"
               >
                 <span
                   data-testid={`app.locale.${entry.locale}`}
-                  aria-current={entry.locale === app.locale ? "true" : undefined}
                   className={entry.locale === app.locale ? "font-semibold" : undefined}
                 >
                   {entry.locale}

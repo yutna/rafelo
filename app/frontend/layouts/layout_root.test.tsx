@@ -95,15 +95,18 @@ describe("LayoutRoot", () => {
       </LayoutRoot>,
     );
 
-    const current = screen.getByTestId("app.nav.orders");
+    const current = screen.getByTestId("app.nav.orders.link");
     expect(current).toHaveAttribute("aria-current", "page");
-    expect(current.closest("a")).toHaveAttribute("href", "/en/example_orders/orders");
-    expect(current.closest("a")).toContainHTML("<svg");
-    expect(screen.getByTestId("app.nav.customers")).not.toHaveAttribute("aria-current");
+    expect(current).toHaveAttribute("href", "/en/example_orders/orders");
+    expect(current).toContainHTML("<svg");
+    expect(screen.getByTestId("app.nav.orders")).not.toHaveAttribute("aria-current");
+    expect(screen.getByTestId("app.nav.customers.link")).not.toHaveAttribute("aria-current");
 
-    expect(screen.getByTestId("app.locale.en")).toHaveAttribute("aria-current", "true");
-    expect(screen.getByTestId("app.locale.th").closest("a")).toHaveAttribute("href", "/th");
-    expect(screen.getByTestId("app.locale.th")).not.toHaveAttribute("aria-current");
+    const currentLocale = screen.getByTestId("app.locale.en.link");
+    expect(currentLocale).toHaveAttribute("aria-current", "true");
+    expect(screen.getByTestId("app.locale.en")).not.toHaveAttribute("aria-current");
+    expect(screen.getByTestId("app.locale.th.link")).toHaveAttribute("href", "/th");
+    expect(screen.getByTestId("app.locale.th.link")).not.toHaveAttribute("aria-current");
   });
 
   it("keeps the main-content link first and points it at a focusable main landmark in every shell", async () => {
@@ -164,8 +167,8 @@ describe("LayoutRoot", () => {
       </LayoutRoot>,
     );
 
-    expect(screen.getByTestId("app.nav.orders")).not.toHaveAttribute("aria-current");
-    expect(screen.getByTestId("app.nav.archive")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByTestId("app.nav.orders.link")).not.toHaveAttribute("aria-current");
+    expect(screen.getByTestId("app.nav.archive.link")).toHaveAttribute("aria-current", "page");
   });
 
   it("keeps one announcer node across an app → auth → app shell change", () => {
