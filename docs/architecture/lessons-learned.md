@@ -1075,3 +1075,24 @@ on an exhausted pool lands in the upper buckets. The stated p95 target is
 **Spec feedback.** None: #886 already asked where dashboards and alerts live,
 and the answer places them in the adopter's monitoring service. Related IDs:
 OPS-04, BE-21, SEC-08, ARCH-13.
+
+## 2026-11-30 — v0.54.0 gate — #1418
+
+**What happened.** The two independent audits and the gate review found four S2s
+in the v0.54.0 candidate: the new `downloads.max_concurrent` was a hard
+requirement on the app-owned `config/core.yml` (#1426); the database pool's
+Puma term came from that file while Puma reads `RAILS_MAX_THREADS` (#1427);
+`RestorePreparation` dropped the `url:` keyword that the app-owned restore task
+still used (#1428); and `ScratchTarget.for_test` was a public production bypass
+of the live-target and role checks (#1429). Each has its own fix PR; the S3s are
+#1431-#1442 and #1444.
+
+**Reading.** An app-owned config key added by a kernel release defaults to the
+previous behavior (`Rafelo::Core::Downloads`, the `Csp` precedent). A typed
+value that a framework also reads must name the framework's source: the
+database pool's Puma term follows `RAILS_MAX_THREADS` (Puma's source), and
+`core.yml` `puma_threads` stays the upstream connection pool's allowance;
+#1445 asks the spec to name one source. The restore URL keyword stays for one
+release as a bridge (#1444 removes it). The test factory is test-only.
+
+**Spec feedback.** #1445. Related IDs: BE-08, BE-21, OPS-07, SEC-16, ARCH-09.
