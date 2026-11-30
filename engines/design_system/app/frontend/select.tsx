@@ -8,6 +8,8 @@ import {
   SelectValue,
 } from "react-aria-components";
 
+import { t } from "./i18n";
+
 type SelectItem = { id: string; label: string };
 
 type SelectProps = {
@@ -33,7 +35,7 @@ export function Select({
       onSelectionChange={(key) => {
         if (key != null) onSelectionChange?.(String(key));
       }}
-      placeholder={placeholder}
+      placeholder={placeholder ?? t("select.placeholder")}
       className="block text-sm font-medium text-slate-700"
     >
       <Label>{label}</Label>

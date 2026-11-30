@@ -1,4 +1,11 @@
 {
+  "combobox": {
+    "show_suggestions": "Show suggestions",
+    "suggestions": "Suggestions"
+  },
+  "select": {
+    "placeholder": "Select an item"
+  },
   "nav": {
     "title": "Design system"
   },
