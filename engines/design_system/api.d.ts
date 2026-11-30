@@ -9,6 +9,8 @@ declare module "@design_system/button" {
       onPress?: () => void;
       isDisabled?: boolean;
       isPending?: boolean;
+      "aria-controls"?: string;
+      "aria-expanded"?: boolean;
       children: ReactNode;
   };
   export function Button({ testId, variant, className, children, ...props }: ButtonProps): import("react").JSX.Element;

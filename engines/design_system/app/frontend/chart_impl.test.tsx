@@ -159,9 +159,9 @@ describe("ChartImpl", () => {
     renderChart();
 
     expect(await screen.findByTestId("orders.chart.error")).toBeVisible();
-    await userEvent.click(screen.getByTestId("orders.chart.table.toggle"));
+    await userEvent.click(await screen.findByTestId("orders.chart.table.toggle"));
 
-    expect(screen.getByTestId("orders.chart.table")).toHaveTextContent("Open");
+    expect(await screen.findByTestId("orders.chart.table")).toHaveTextContent("Open");
   });
 
   it("retries when a new series arrives after a failure", async () => {
@@ -194,7 +194,7 @@ describe("ChartImpl", () => {
   it("offers the data as a table with formatted values", async () => {
     renderChart();
 
-    const toggle = screen.getByTestId("orders.chart.table.toggle");
+    const toggle = await screen.findByTestId("orders.chart.table.toggle");
     expect(toggle).toHaveTextContent("Show as table");
     expect(toggle).toHaveAttribute("aria-controls", "orders.chart.table");
     expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -203,7 +203,7 @@ describe("ChartImpl", () => {
 
     await userEvent.click(toggle);
 
-    const table = screen.getByTestId("orders.chart.table");
+    const table = await screen.findByTestId("orders.chart.table");
     expect(toggle).toHaveTextContent("Hide table");
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(table).toHaveAttribute("id", "orders.chart.table");
