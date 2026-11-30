@@ -77,6 +77,13 @@ RSpec.describe "Metrics endpoint", type: :request do
     expect(response.body).to be_empty
   end
 
+  it "does not reveal the throttle to a public caller" do
+    13.times do
+      get "/core/metrics", env: { "REMOTE_ADDR" => "203.0.113.11" }
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+
   it "answers a scrape from the internal network" do
     get "/core/metrics", env: { "REMOTE_ADDR" => "10.0.0.5" }
 

@@ -5,8 +5,11 @@ module Core
     skip_before_action :load_session, :refresh_stale_grants, :require_viewer, only: :show
     before_action :skip_authorization
     skip_after_action :verify_authorized
-    before_action :require_internal_network, only: :show
     throttle to: 12, within: 1.minute, only: :show, name: "core/metrics/ip"
+    # The internal check must run before the prepended throttle: a public
+    # caller gets the same 404 as an unknown route and never writes a counter
+    # (OPS-04, BE-12).
+    prepend_before_action :require_internal_network, only: :show
 
     def show
       response.headers["Content-Type"] = "text/plain; version=0.0.4"
