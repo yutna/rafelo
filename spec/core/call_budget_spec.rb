@@ -54,11 +54,23 @@ RSpec.describe Rafelo::Core::CallBudget do
     expect { budget.consume!(:api) }.to raise_error(Rafelo::Core::ApplicationError) { |error| expect(error.code).to eq("request.throttled") }
   end
 
-  it "exposes the deadline without a setter" do
+  it "exposes the deadline and keeps the deprecated writer for one release" do
     budget = described_class.new({ api: 1 }, deadline: deadline)
+    replacement = Rafelo::Core::RequestDeadline.new(30)
 
     expect(budget.deadline).to be(deadline)
-    expect(budget).not_to respond_to(:deadline=)
+    budget.deadline = replacement
+    expect(budget.deadline).to be(replacement)
+  end
+
+  it "keeps the v0.50.0 controller pattern working" do
+    budget = described_class.default
+    request_deadline = Rafelo::Core::RequestDeadline.new(30)
+
+    budget.deadline ||= request_deadline
+
+    expect(budget.deadline).to be_a(Rafelo::Core::RequestDeadline)
+    expect { budget.consume!(:api) }.not_to raise_error
   end
 
   it "requires the deadline on the positional form" do
