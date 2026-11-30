@@ -497,7 +497,7 @@ declare module "@design_system/tabs" {
       testId: string;
       label: string;
       tabs: TabDefinition[];
-      selectedKey?: string | null;
+      selectedKey?: string;
       onSelectionChange?: (key: string) => void;
   };
   export function Tabs({ testId, label, tabs, selectedKey, onSelectionChange }: TabsProps): import("react").JSX.Element;
