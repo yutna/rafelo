@@ -1,4 +1,11 @@
 {
+  "combobox": {
+    "show_suggestions": "แสดงคำแนะนำ",
+    "suggestions": "คำแนะนำ"
+  },
+  "select": {
+    "placeholder": "เลือกข้อมูล"
+  },
   "nav": {
     "title": "ระบบออกแบบ"
   },

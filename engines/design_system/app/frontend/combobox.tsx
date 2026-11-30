@@ -8,6 +8,8 @@ import {
   Popover,
 } from "react-aria-components";
 
+import { t } from "./i18n";
+
 type ComboBoxItem = { id: string; label: string };
 
 type ComboBoxProps = {
@@ -44,13 +46,14 @@ export function ComboBox({
         />
         <AriaButton
           data-testid={`${testId}.toggle`}
+          aria-label={t("combobox.show_suggestions")}
           className="rounded-r-card border border-l-0 border-slate-300 px-3 py-2 outline-offset-2 focus-visible:outline-2"
         >
           <span aria-hidden="true">▼</span>
         </AriaButton>
       </div>
       <Popover className="rounded-card border border-slate-200 bg-surface shadow-card">
-        <ListBox items={items} className="p-1">
+        <ListBox items={items} aria-label={t("combobox.suggestions")} className="p-1">
           {(item: ComboBoxItem) => (
             <ListBoxItem
               id={item.id}
