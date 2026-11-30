@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const inertia = vi.hoisted(() => ({
   post: vi.fn(),
   setData: vi.fn(),
+  processing: false,
 }));
 
 vi.mock("@inertiajs/react", () => ({
@@ -14,7 +15,7 @@ vi.mock("@inertiajs/react", () => ({
     post: (url: string) => {
       inertia.post(url);
     },
-    processing: false,
+    processing: inertia.processing,
     errors: {},
   }),
 }));
@@ -46,6 +47,7 @@ const props = {
 
 describe("SignIn page", () => {
   beforeEach(() => {
+    inertia.processing = false;
     inertia.post.mockClear();
     inertia.setData.mockClear();
   });
@@ -56,6 +58,15 @@ describe("SignIn page", () => {
     fireEvent.submit(screen.getByTestId("signin.submit").closest("form") as HTMLFormElement);
 
     expect(inertia.post).toHaveBeenCalledWith("/en/sign_in");
+  });
+
+  it("does not submit again while the form is processing", () => {
+    inertia.processing = true;
+    render(<SignIn {...props} />);
+
+    fireEvent.submit(screen.getByTestId("signin.submit").closest("form") as HTMLFormElement);
+
+    expect(inertia.post).not.toHaveBeenCalled();
   });
 
   it("focuses the server error summary after a failed submit", async () => {
