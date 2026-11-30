@@ -1,6 +1,28 @@
 import { describe, expect, it } from "vitest";
 
-import { chartPointSchema } from "./page_props.schema";
+import { chartPointSchema, chartSeriesSchema } from "./page_props.schema";
+
+describe("chartSeriesSchema", () => {
+  it.each(["pie", "donut", "rose"] as const)("accepts a %s series", (type) => {
+    expect(
+      chartSeriesSchema.safeParse({
+        name: "Orders",
+        type,
+        data: [{ label: "Jan", value: 1 }],
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a chart type the wrapper does not register", () => {
+    expect(
+      chartSeriesSchema.safeParse({
+        name: "Orders",
+        type: "bar",
+        data: [{ label: "Jan", value: 1 }],
+      }).success,
+    ).toBe(false);
+  });
+});
 
 describe("chartPointSchema", () => {
   it("accepts a date-only ISO date", () => {
