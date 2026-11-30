@@ -53,6 +53,13 @@ RSpec.describe Rafelo::Core::RestorePreparation do
       .to raise_error(described_class::LiveDatabase, /live database/)
   end
 
+  it "refuses the test factory outside the test environment" do
+    allow(Rails).to receive(:env).and_return(ActiveSupport::StringInquirer.new("production"))
+
+    expect { described_class::ScratchTarget.for_test(ActiveRecord::Base.connection) }
+      .to raise_error(ArgumentError, /test environment/)
+  end
+
   it "refuses a bare connection outside the test factory" do
     expect { described_class.new(connection: ActiveRecord::Base.connection) }
       .to raise_error(ArgumentError, /target/)
