@@ -6,9 +6,6 @@ module Rafelo
     # catalog code, request id, trace id and release tag, and one subscriber
     # that forwards the allow-listed context (OPS-03).
     class ErrorReporter
-      CONTEXT_KEYS = %w[code request_id trace_id release partition database_role rows].freeze
-      CLIENT_KEYS = %w[message stack page path release request_id trace_id].freeze
-
       def self.report(error, handled:, code: nil, request_id: nil, trace_id: nil)
         resolved_code = code || error_code(error)
         Metrics.record_error(resolved_code)
@@ -36,9 +33,9 @@ module Rafelo
         def report(error, handled:, severity:, context:, source: nil)
           allowed = context.to_h.stringify_keys
           allowed = if allowed.key?("message")
-            allowed.slice(*CLIENT_KEYS)
+            allowed.slice(*ReportingService::CLIENT_KEYS)
           else
-            allowed.slice(*CONTEXT_KEYS)
+            allowed.slice(*ReportingService::CONTEXT_KEYS)
           end
           allowed = allowed.merge(ProcessIdentity.to_h.stringify_keys)
           ReportingService.capture(error, handled: handled, severity: severity, context: allowed)

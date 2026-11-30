@@ -4,6 +4,10 @@ module Rafelo
   module Core
     # Process-local metrics built from the same notifications as the logs
     # (OPS-04). Labels are allow-listed and never include viewer data.
+    #
+    # The mutex guards only the in-memory snapshot: recording and reading a
+    # Snapshot are the critical sections; rendering and the database health
+    # queries run outside it (OOP-02).
     class Metrics
       BUCKETS = [ 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0 ].freeze
       CSP_DIRECTIVES = %w[
@@ -14,6 +18,139 @@ module Rafelo
         upgrade-insecure-requests worker-src
       ].freeze
       CSP_ORIGINS = %w[inline eval self data: blob: about: javascript: unknown].freeze
+
+      # A plain copy of the in-memory counters, taken under the mutex. The
+      # renderer never reads the live ivars.
+      Snapshot = Data.define(
+        :requests, :durations, :upstream_calls, :upstream_time, :circuits, :counters
+      )
+
+      # The Prometheus text format helpers, shared by the renderer and the
+      # database health series.
+      module Format
+        module_function
+
+        def metric(name, labels, value)
+          rendered = labels.map { |key, label| "#{key}=\"#{escape(label)}\"" }.join(",")
+          suffix = rendered.empty? ? name : "#{name}{#{rendered}}"
+          "#{suffix} #{value}"
+        end
+
+        def escape(value)
+          value.to_s
+            .gsub("\\") { "\\\\" }
+            .gsub('"') { '\\"' }
+            .gsub("\n") { "\\n" }
+            .gsub(/[\x00-\x1f\x7f]/, "")
+        end
+      end
+
+      # Renders one Snapshot. Pure: no mutex, no database.
+      class Renderer
+        def initialize(snapshot)
+          @snapshot = snapshot
+        end
+
+        def lines
+          request_lines + upstream_lines + counter_lines + circuit_lines
+        end
+
+        private
+
+        def request_lines
+          lines = []
+          @snapshot.requests.each do |labels, count|
+            lines << Format.metric("rafelo_requests_total", labels, count)
+          end
+          @snapshot.durations.each do |labels, data|
+            lines << Format.metric("rafelo_request_duration_seconds_count", labels, data[:requests])
+            lines << Format.metric("rafelo_request_duration_seconds_sum", labels, data[:sum].round(6))
+            data[:buckets].each do |bucket, count|
+              le = bucket == Float::INFINITY ? "+Inf" : bucket.to_s
+              lines << Format.metric("rafelo_request_duration_seconds_bucket", labels.merge(le: le), count)
+            end
+          end
+          lines
+        end
+
+        def upstream_lines
+          @snapshot.upstream_calls.map do |labels, count|
+            Format.metric("rafelo_upstream_calls_total", labels, count)
+          end + @snapshot.upstream_time.map do |labels, seconds|
+            Format.metric("rafelo_upstream_duration_seconds_sum", labels, seconds.round(6))
+          end
+        end
+
+        def counter_lines
+          @snapshot.counters.map { |(name, labels), count| Format.metric(name, labels, count) }
+        end
+
+        def circuit_lines
+          @snapshot.circuits.map do |(upstream, gateway), state|
+            Format.metric("rafelo_circuit_state", { upstream: upstream, gateway: gateway, state: state }, 1)
+          end
+        end
+      end
+
+      # The database, queue, and table health series. Each query is best
+      # effort: a scrape never fails because one of them did.
+      class Health
+        def lines
+          pool_lines + queue_lines + table_health_lines
+        end
+
+        private
+
+        def pool_lines
+          return [] unless defined?(ActiveRecord::Base) && ActiveRecord::Base.connected?
+
+          stat = ActiveRecord::Base.connection_pool.stat
+          [
+            Format.metric("rafelo_db_pool_size", {}, stat.fetch(:size)),
+            Format.metric("rafelo_db_pool_busy", {}, stat.fetch(:busy)),
+            Format.metric("rafelo_db_pool_waiting", {}, stat.fetch(:waiting))
+          ]
+        rescue StandardError
+          []
+        end
+
+        def queue_lines
+          return [] unless defined?(SolidQueue::ReadyExecution) && ActiveRecord::Base.connected?
+
+          ready = SolidQueue::ReadyExecution
+          oldest = ready.minimum(:created_at)
+          latency = oldest ? (Time.current - oldest).round(3) : 0
+          [
+            Format.metric("rafelo_jobs_ready", {}, ready.count),
+            Format.metric("rafelo_jobs_ready_latency_seconds", {}, latency)
+          ]
+        rescue StandardError
+          []
+        end
+
+        def table_health_lines
+          return [] unless defined?(ActiveRecord::Base) && ActiveRecord::Base.connected?
+
+          rows = ActiveRecord::Base.connection.select_all(<<~SQL)
+            SELECT relname, n_dead_tup, n_live_tup, n_tup_hot_upd, n_tup_upd
+            FROM pg_stat_user_tables
+            WHERE relname IN ('core_sessions', 'core_idempotency_keys', 'solid_queue_jobs')
+          SQL
+          rows.flat_map do |row|
+            live = row["n_live_tup"].to_i + row["n_dead_tup"].to_i
+            dead_ratio = live.zero? ? 0.0 : row["n_dead_tup"].to_f / live
+            updates = row["n_tup_upd"].to_i
+            hot_updates = row["n_tup_hot_upd"].to_i
+            hot_ratio = updates.zero? ? 0.0 : hot_updates.to_f / [ updates, hot_updates ].max
+            [
+              Format.metric("rafelo_db_dead_tuple_ratio", { table: row["relname"] }, dead_ratio.round(4)),
+              Format.metric("rafelo_db_hot_update_ratio", { table: row["relname"] }, hot_ratio.round(4))
+            ]
+          end
+        rescue StandardError
+          []
+        end
+      end
 
       class << self
         def install!
@@ -47,7 +184,6 @@ module Rafelo
             @upstream_calls = Hash.new(0)
             @upstream_time = Hash.new(0.0)
             @circuits = {}
-            @errors = Hash.new(0)
             @counters = Hash.new(0)
           end
         end
@@ -118,125 +254,41 @@ module Rafelo
           mutex.synchronize { @counters[[ name, labels.sort.to_h ]] += by }
         end
 
-        def text
-          lines = mutex.synchronize do
-            collected = []
-            collected.concat(request_lines)
-            collected.concat(upstream_lines)
-            @errors.each do |code, count|
-              collected << metric("rafelo_errors_total", { code: code }, count)
-            end
-            @counters.each do |(name, labels), count|
-              collected << metric(name, labels, count)
-            end
-            collected.concat(circuit_lines)
-            collected
+        # The only reader of the live ivars. The mutex is held for the copy,
+        # never for rendering or a database query.
+        def snapshot
+          mutex.synchronize do
+            Snapshot.new(
+              requests: @requests.dup,
+              durations: @durations.transform_values do |data|
+                { requests: data[:requests], sum: data[:sum], buckets: data[:buckets].dup }
+              end,
+              upstream_calls: @upstream_calls.dup,
+              upstream_time: @upstream_time.dup,
+              circuits: @circuits.dup,
+              counters: @counters.dup
+            )
           end
+        end
 
+        def text
+          lines = Renderer.new(snapshot).lines
           lines.concat(process_lines)
-          lines.concat(pool_lines)
-          lines.concat(queue_lines)
-          lines.concat(table_health_lines)
+          lines.concat(Health.new.lines)
           lines.join("\n") + "\n"
         end
 
         private
 
-        def request_lines
-          lines = []
-          @requests.each do |labels, count|
-            lines << metric("rafelo_requests_total", labels, count)
-          end
-          @durations.each do |labels, data|
-            lines << metric("rafelo_request_duration_seconds_count", labels, data[:requests])
-            lines << metric("rafelo_request_duration_seconds_sum", labels, data[:sum].round(6))
-            data[:buckets].each do |bucket, count|
-              le = bucket == Float::INFINITY ? "+Inf" : bucket.to_s
-              lines << metric("rafelo_request_duration_seconds_bucket", labels.merge(le: le), count)
-            end
-          end
-          lines
-        end
-
-        def upstream_lines
-          @upstream_calls.map do |labels, count|
-            metric("rafelo_upstream_calls_total", labels, count)
-          end + @upstream_time.map do |labels, seconds|
-            metric("rafelo_upstream_duration_seconds_sum", labels, seconds.round(6))
-          end
-        end
-
-        def circuit_lines
-          @circuits.map do |(upstream, gateway), state|
-            metric(
-              "rafelo_circuit_state",
-              { upstream: upstream, gateway: gateway, state: state },
-              1,
-              type: "gauge"
-            )
-          end
-        end
-
         def process_lines
           identity = ProcessIdentity.to_h
           [
-            metric(
+            Format.metric(
               "rafelo_process_info",
               { host: identity[:host], pid: identity[:pid], role: identity[:role] },
-              1,
-              type: "gauge"
+              1
             )
           ]
-        end
-
-        def pool_lines
-          return [] unless defined?(ActiveRecord::Base) && ActiveRecord::Base.connected?
-
-          stat = ActiveRecord::Base.connection_pool.stat
-          [
-            metric("rafelo_db_pool_size", {}, stat.fetch(:size)),
-            metric("rafelo_db_pool_busy", {}, stat.fetch(:busy)),
-            metric("rafelo_db_pool_waiting", {}, stat.fetch(:waiting))
-          ]
-        rescue StandardError
-          []
-        end
-
-        def queue_lines
-          return [] unless defined?(SolidQueue::ReadyExecution) && ActiveRecord::Base.connected?
-
-          ready = SolidQueue::ReadyExecution
-          oldest = ready.minimum(:created_at)
-          latency = oldest ? (Time.current - oldest).round(3) : 0
-          [
-            metric("rafelo_jobs_ready", {}, ready.count, type: "gauge"),
-            metric("rafelo_jobs_ready_latency_seconds", {}, latency, type: "gauge")
-          ]
-        rescue StandardError
-          []
-        end
-
-        def table_health_lines
-          return [] unless defined?(ActiveRecord::Base) && ActiveRecord::Base.connected?
-
-          rows = ActiveRecord::Base.connection.select_all(<<~SQL)
-            SELECT relname, n_dead_tup, n_live_tup, n_tup_hot_upd, n_tup_upd
-            FROM pg_stat_user_tables
-            WHERE relname IN ('core_sessions', 'core_idempotency_keys', 'solid_queue_jobs')
-          SQL
-          rows.flat_map do |row|
-            live = row["n_live_tup"].to_i + row["n_dead_tup"].to_i
-            dead_ratio = live.zero? ? 0.0 : row["n_dead_tup"].to_f / live
-            updates = row["n_tup_upd"].to_i
-            hot_updates = row["n_tup_hot_upd"].to_i
-            hot_ratio = updates.zero? ? 0.0 : hot_updates.to_f / [ updates, hot_updates ].max
-            [
-              metric("rafelo_db_dead_tuple_ratio", { table: row["relname"] }, dead_ratio.round(4), type: "gauge"),
-              metric("rafelo_db_hot_update_ratio", { table: row["relname"] }, hot_ratio.round(4), type: "gauge")
-            ]
-          end
-        rescue StandardError
-          []
         end
 
         def csp_directive(value)
@@ -250,20 +302,6 @@ module Rafelo
           return "external" if value.start_with?("http://", "https://")
 
           "other"
-        end
-
-        def metric(name, labels, value, type: nil)
-          rendered = labels.map { |key, label| "#{key}=\"#{escape(label)}\"" }.join(",")
-          suffix = rendered.empty? ? name : "#{name}{#{rendered}}"
-          "#{suffix} #{value}"
-        end
-
-        def escape(value)
-          value.to_s
-            .gsub("\\") { "\\\\" }
-            .gsub('"') { '\\"' }
-            .gsub("\n") { "\\n" }
-            .gsub(/[\x00-\x1f\x7f]/, "")
         end
 
         def mutex
