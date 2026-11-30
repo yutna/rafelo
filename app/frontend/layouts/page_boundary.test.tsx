@@ -12,9 +12,10 @@ const inertia = vi.hoisted(() => ({
       locale: "en",
       locales: ["en", "th"],
       localeHrefs: [
-        { locale: "en", href: "/en" },
-        { locale: "th", href: "/th" },
+        { locale: "en", href: "/en/invoices/1" },
+        { locale: "th", href: "/th/invoices/1" },
       ],
+      homeHref: "/en",
       signInHref: "/en/sign_in",
       timeZone: "Asia/Bangkok",
     },
