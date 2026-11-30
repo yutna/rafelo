@@ -16,6 +16,8 @@ module Rafelo
       # The one restore target. A URL is the only production entry point; the
       # test factory keeps the plain connection available to unit tests without
       # letting production code skip the live-target and role checks (OPS-07).
+      # The `url:` keyword is a one-release bridge for app-owned rake tasks
+      # written against the pre-v0.54.0 constructor (ARCH-09, CT-05).
       class ScratchTarget
         attr_reader :url, :connection
 
@@ -38,8 +40,13 @@ module Rafelo
         private_class_method :new
       end
 
-      def initialize(target:, expected_role: nil)
-        raise ArgumentError, "a ScratchTarget is required" unless target.is_a?(ScratchTarget)
+      def initialize(target: nil, url: nil, connection: nil, expected_role: nil)
+        if connection
+          raise ArgumentError, "a direct connection is for tests only; pass target: ScratchTarget.for_test(connection)"
+        end
+
+        target ||= ScratchTarget.url(url) if url.present?
+        raise ArgumentError, "a restore target is required" unless target.is_a?(ScratchTarget)
 
         @target = target
         @expected_role = expected_role

@@ -40,6 +40,19 @@ RSpec.describe Rafelo::Core::RestorePreparation do
       .to raise_error(described_class::LiveDatabase, /live database/)
   end
 
+  it "keeps the URL keyword as a one-release bridge" do
+    options = live_connection_options
+    query = URI.encode_www_form(
+      {
+        host: options[:host], port: options[:port], user: options[:user],
+        password: options[:password], dbname: options[:database]
+      }.compact
+    )
+
+    expect { described_class.new(url: "postgres:///?#{query}").empty_sessions! }
+      .to raise_error(described_class::LiveDatabase, /live database/)
+  end
+
   it "refuses a bare connection outside the test factory" do
     expect { described_class.new(connection: ActiveRecord::Base.connection) }
       .to raise_error(ArgumentError, /target/)
