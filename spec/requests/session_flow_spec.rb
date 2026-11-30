@@ -211,12 +211,38 @@ RSpec.describe "Session refresh and expiry", type: :request do
     expect(response.location).to end_with("/th/sign_in")
   end
 
+  it "drops a cross-scheme referer on a write without a session" do
+    https!
+    post "/th/dummy/widgets", headers: { "Referer" => "http://www.example.com:443/th/dummy/widgets/new" }
+
+    expect(response).to have_http_status(:see_other)
+    expect(response.location).to end_with("/th/sign_in")
+  end
+
   it "answers a write without a session to a JSON caller with 401" do
     post "/th/dummy/widgets", headers: { "Accept" => "application/json" }
 
     expect(response).to have_http_status(:unauthorized)
     expect(response.media_type).to eq("application/json")
     expect(JSON.parse(response.body).dig("error", "code")).to eq("auth.expired")
+  end
+
+  it "answers a JSON write without a session when only the content type says JSON" do
+    post "/th/dummy/widgets",
+         headers: { "Content-Type" => "application/json", "Accept" => "*/*" },
+         params: {}.to_json
+
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.media_type).to eq("application/json")
+    expect(JSON.parse(response.body).dig("error", "code")).to eq("auth.expired")
+  end
+
+  it "keeps the redirect for an Inertia write with a JSON content type" do
+    post "/th/dummy/widgets",
+         headers: { "Content-Type" => "application/json", "X-Inertia" => "true", "X-Inertia-Version" => Rafelo::Core::AssetVersion.call }
+
+    expect(response).to have_http_status(:see_other)
+    expect(response.location).to end_with("/th/sign_in")
   end
 
   it "forgets an expired session and clears its cookie" do

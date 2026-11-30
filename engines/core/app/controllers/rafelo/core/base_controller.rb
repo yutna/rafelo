@@ -283,7 +283,9 @@ module Rafelo
       end
 
       def json_request?
-        request.headers["X-Inertia"] != "true" && request.format.json?
+        return false if request.headers["X-Inertia"] == "true"
+
+        request.format.json? || request.content_mime_type&.json?
       end
 
       # SEC-04/SEC-11: the current path for a GET, the page the form came from
@@ -300,7 +302,7 @@ module Rafelo
       # same origin; ReturnTo checks the path and query that remain.
       def referer_path
         uri = URI.parse(request.referer.to_s)
-        return "/#{I18n.locale}" unless uri.host == request.host && uri.port == request.port
+        return "/#{I18n.locale}" unless uri.scheme == request.scheme && uri.host == request.host && uri.port == request.port
 
         uri.request_uri
       rescue URI::InvalidURIError
