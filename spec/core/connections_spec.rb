@@ -76,7 +76,7 @@ RSpec.describe "Connection arithmetic" do
 
   it "derives the pool from the typed executor and download sizes" do
     core = load_yaml("config/core.yml").fetch(Rails.env)
-    expected = ENV.fetch("RAILS_MAX_THREADS") { core.fetch("puma_threads") }.to_i +
+    expected = ENV.fetch("RAILS_MAX_THREADS", 3).to_i +
       core.fetch("executor").fetch("size").to_i +
       Rafelo::Core::Downloads.max_concurrent(core) + 1
 
