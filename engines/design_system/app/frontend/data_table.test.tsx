@@ -52,6 +52,7 @@ describe("DataTable", () => {
       "scope",
       "col",
     );
+    expect(screen.getByTestId("orders-table.sort.name")).toHaveClass("justify-center");
     for (const [row, values] of [
       ["ada", ["Ada", "1,200"]],
       ["grace", ["Grace", "900"]],

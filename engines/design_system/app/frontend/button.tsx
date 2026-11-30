@@ -21,7 +21,7 @@ type ButtonProps = {
   variant?: "primary" | "secondary" | "danger";
   type?: "button" | "submit" | "reset";
   className?: string;
-  onPress?: () => void;
+  onPress?: React.ComponentProps<typeof AriaButton>["onPress"];
   isDisabled?: boolean;
   isPending?: boolean;
   "aria-controls"?: string;

@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 import { Dialog as AriaDialog, Modal, ModalOverlay } from "react-aria-components";
 
+import { Button } from "./button";
+
 type DialogProps = {
   testId: string;
   title: string;
@@ -35,14 +37,14 @@ export function Dialog({
           <h2 className="text-display font-semibold">{title}</h2>
           <div className="mt-4">{children}</div>
           {showClose ? (
-            <button
-              type="button"
-              onClick={onClose}
-              data-testid={`${testId}.close`}
-              className="mt-6 rounded-card bg-muted px-4 py-2"
+            <Button
+              testId={`${testId}.close`}
+              variant="secondary"
+              className="mt-6"
+              onPress={onClose}
             >
               {closeLabel}
-            </button>
+            </Button>
           ) : null}
         </AriaDialog>
       </Modal>
