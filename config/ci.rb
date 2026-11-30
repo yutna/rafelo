@@ -55,6 +55,8 @@ CI.run do
   step "Policy: deploy preflight canary", "script/ci/deploy_preflight_canary"
   step "Policy: production routes", "script/ci/production_routes"
   step "Policy: production routes canary", "script/ci/production_routes_canary"
+  step "Policy: ops guard", "script/ci/ops_guard"
+  step "Policy: ops guard canary", "script/ci/ops_guard_canary"
   step "Policy: gem patches", "script/ci/patches"
   step "Policy: gem patches canary", "script/ci/patches_canary"
   step "Supervisor: canary", "script/ci/supervisor_canary"
