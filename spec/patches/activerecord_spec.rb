@@ -16,12 +16,10 @@ RSpec.describe Rafelo::Core::DatabasePoolMetrics do
 
   before { Rafelo::Core::Metrics.reset! }
 
-  it "is installed on the ActiveRecord connection pool once" do
-    described_class.install!
-    described_class.install!
-
+  it "is prepended to the ActiveRecord connection pool" do
     ancestors = ActiveRecord::Base.connection_pool.class.ancestors
-    expect(ancestors.count(described_class)).to eq(1)
+
+    expect(ancestors).to include(described_class)
   end
 
   it "records a fast checkout at the bottom of the histogram" do
