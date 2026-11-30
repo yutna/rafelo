@@ -49,6 +49,23 @@ RSpec.describe Rafelo::Core::UpstreamConnectionPool do
     expect(first).to be(second)
   end
 
+  it "records a pool wait on the upstream's metrics" do
+    Rafelo::Core::Metrics.reset!
+    pool = described_class.new(size: 1, name: :pool_api) { :connection }
+
+    holder = Thread.new do
+      pool.with(deadline: Rafelo::Core::RequestDeadline.new(1)) { sleep 0.05 }
+    end
+    sleep 0.01
+    pool.with(deadline: Rafelo::Core::RequestDeadline.new(1)) { :connection }
+    holder.join
+
+    snapshot = Rafelo::Core::Metrics.snapshot
+    labels = { upstream: "pool_api" }
+    expect(snapshot.upstream_pool_waits[labels]).to eq(1)
+    expect(snapshot.upstream_pool_wait_time[labels]).to be_positive
+  end
+
   it "times out when no connection is free before the deadline" do
     pool = described_class.new(size: 1) { :connection }
 

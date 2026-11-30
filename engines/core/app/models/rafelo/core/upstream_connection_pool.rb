@@ -26,7 +26,7 @@ module Rafelo
           key = [ name.to_sym, config.base_url, config.open_timeout, config.read_timeout,
                   config.write_timeout, size ]
           MUTEX.synchronize do
-            pools[key] ||= new(size: size, &factory)
+            pools[key] ||= new(size: size, name: name, &factory)
           end
         end
 
@@ -64,8 +64,9 @@ module Rafelo
         end
       end
 
-      def initialize(size:, &factory)
+      def initialize(size:, name: nil, &factory)
         @size = size
+        @name = name
         @available = Array.new(size) { factory.call }
         @mutex = Mutex.new
         @condition = ConditionVariable.new
@@ -74,7 +75,8 @@ module Rafelo
       attr_reader :size
 
       def with(deadline:)
-        connection = borrow(deadline)
+        connection, waited = borrow(deadline)
+        Metrics.upstream_pool_wait(@name, waited) if @name && waited.positive?
         begin
           yield connection
         ensure
@@ -85,14 +87,17 @@ module Rafelo
       private
 
       def borrow(deadline)
+        waited = 0.0
         @mutex.synchronize do
           loop do
-            return @available.pop unless @available.empty?
+            return [ @available.pop, waited ] unless @available.empty?
 
             remaining = deadline.remaining
             raise ApplicationError.new("upstream.timeout") if remaining <= 0
 
+            started = clock
             @condition.wait(@mutex, remaining)
+            waited += clock - started
           end
         end
       end
@@ -102,6 +107,10 @@ module Rafelo
           @available.push(connection)
           @condition.signal
         end
+      end
+
+      def clock
+        Process.clock_gettime(Process::CLOCK_MONOTONIC)
       end
     end
   end

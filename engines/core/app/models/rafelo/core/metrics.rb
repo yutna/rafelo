@@ -22,7 +22,8 @@ module Rafelo
       # A plain copy of the in-memory counters, taken under the mutex. The
       # renderer never reads the live ivars.
       Snapshot = Data.define(
-        :requests, :durations, :upstream_calls, :upstream_time, :circuits, :counters
+        :requests, :durations, :upstream_calls, :upstream_time, :upstream_pool_waits,
+        :upstream_pool_wait_time, :circuits, :counters
       )
 
       # The Prometheus text format helpers, shared by the renderer and the
@@ -52,7 +53,7 @@ module Rafelo
         end
 
         def lines
-          request_lines + upstream_lines + counter_lines + circuit_lines
+          request_lines + upstream_lines + pool_wait_lines + counter_lines + circuit_lines
         end
 
         private
@@ -78,6 +79,14 @@ module Rafelo
             Format.metric("rafelo_upstream_calls_total", labels, count)
           end + @snapshot.upstream_time.map do |labels, seconds|
             Format.metric("rafelo_upstream_duration_seconds_sum", labels, seconds.round(6))
+          end
+        end
+
+        def pool_wait_lines
+          @snapshot.upstream_pool_waits.map do |labels, count|
+            Format.metric("rafelo_upstream_pool_waits_total", labels, count)
+          end + @snapshot.upstream_pool_wait_time.map do |labels, seconds|
+            Format.metric("rafelo_upstream_pool_wait_seconds_sum", labels, seconds.round(6))
           end
         end
 
@@ -183,6 +192,8 @@ module Rafelo
             @durations = Hash.new { |hash, key| hash[key] = { requests: 0, sum: 0.0, buckets: Hash.new(0) } }
             @upstream_calls = Hash.new(0)
             @upstream_time = Hash.new(0.0)
+            @upstream_pool_waits = Hash.new(0)
+            @upstream_pool_wait_time = Hash.new(0.0)
             @circuits = {}
             @counters = Hash.new(0)
           end
@@ -208,6 +219,18 @@ module Rafelo
           mutex.synchronize do
             @upstream_calls[labels] += 1
             @upstream_time[labels] += seconds
+          end
+        end
+
+        # A pool wait is local contention (BE-21), not an upstream fault; the
+        # series keeps the two distinguishable (OPS-04).
+        def upstream_pool_wait(name, seconds)
+          return if name.to_s.empty?
+
+          labels = { upstream: name.to_s }
+          mutex.synchronize do
+            @upstream_pool_waits[labels] += 1
+            @upstream_pool_wait_time[labels] += seconds
           end
         end
 
@@ -265,6 +288,8 @@ module Rafelo
               end,
               upstream_calls: @upstream_calls.dup,
               upstream_time: @upstream_time.dup,
+              upstream_pool_waits: @upstream_pool_waits.dup,
+              upstream_pool_wait_time: @upstream_pool_wait_time.dup,
               circuits: @circuits.dup,
               counters: @counters.dup
             )

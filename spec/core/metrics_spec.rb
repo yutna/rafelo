@@ -44,6 +44,15 @@ RSpec.describe Rafelo::Core::Metrics do
     expect(lines.join("\n")).not_to include("rafelo_db_pool")
   end
 
+  it "renders a pool wait as its own series, separate from upstream faults" do
+    described_class.upstream_pool_wait("api", 0.25)
+
+    lines = described_class::Renderer.new(described_class.snapshot).lines
+
+    expect(lines).to include('rafelo_upstream_pool_waits_total{upstream="api"} 1')
+    expect(lines).to include('rafelo_upstream_pool_wait_seconds_sum{upstream="api"} 0.25')
+  end
+
   it "keeps the report allow-list in the reporting boundary" do
     expect(Rafelo::Core::ReportingService::ALLOWED_KEYS).to contain_exactly(
       "code", "request_id", "trace_id", "release", "partition", "database_role", "rows",
