@@ -3,6 +3,10 @@
     "show_suggestions": "Show suggestions",
     "suggestions": "Suggestions"
   },
+  "date_field": {
+    "previous_month": "Previous month",
+    "next_month": "Next month"
+  },
   "select": {
     "placeholder": "Select an item"
   },

@@ -1,5 +1,6 @@
 import type { CalendarIdentifier, DateValue } from "@internationalized/date";
 import type { MutableRefObject } from "react";
+import type { DateSegmentProps } from "react-aria-components";
 
 import {
   CalendarDate,
@@ -26,6 +27,7 @@ import {
 } from "react-aria-components";
 
 import { calendarFor, isValidIsoDate } from "./formatters";
+import { t } from "./i18n";
 import { useLocale } from "./i18n_provider";
 
 type DateFieldProps = {
@@ -107,6 +109,22 @@ function DateFieldMonitor({
   }, [complete, invalidRef, iso, isoRef, valid]);
 
   return null;
+}
+
+function DateSegmentItem({
+  segment,
+  testId,
+}: {
+  segment: DateSegmentProps["segment"];
+  testId: string;
+}) {
+  const state = useContext(DateFieldStateContext);
+  const index = state?.segments.indexOf(segment) ?? -1;
+  const firstIndex =
+    state?.segments.findIndex((candidate) => candidate.type === segment.type) ?? -1;
+  const suffix = index === firstIndex ? "" : `.${index}`;
+
+  return <DateSegment segment={segment} data-testid={`${testId}.${segment.type}${suffix}`} />;
 }
 
 export function DateField({ testId, label, value, min, max, onChange, name }: DateFieldProps) {
@@ -200,7 +218,7 @@ export function DateField({ testId, label, value, min, max, onChange, name }: Da
         <DateInput className="flex-1">
           {(segment) => (
             <>
-              <DateSegment segment={segment} data-testid={`${testId}.${segment.type}`} />
+              <DateSegmentItem segment={segment} testId={testId} />
               {segment.type === "day" ? (
                 <DateFieldMonitor
                   calendarId={calendarId}
@@ -225,9 +243,21 @@ export function DateField({ testId, label, value, min, max, onChange, name }: Da
         <Dialog>
           <Calendar aria-label={`${label} (${locale})`}>
             <header className="flex items-center justify-between pb-2">
-              <AriaButton slot="previous">◀</AriaButton>
+              <AriaButton
+                slot="previous"
+                aria-label={t("date_field.previous_month")}
+                data-testid={`${testId}.calendar.previous`}
+              >
+                ◀
+              </AriaButton>
               <Heading />
-              <AriaButton slot="next">▶</AriaButton>
+              <AriaButton
+                slot="next"
+                aria-label={t("date_field.next_month")}
+                data-testid={`${testId}.calendar.next`}
+              >
+                ▶
+              </AriaButton>
             </header>
             <CalendarGrid>
               {(date) => (

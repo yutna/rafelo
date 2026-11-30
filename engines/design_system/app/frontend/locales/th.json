@@ -3,6 +3,10 @@
     "show_suggestions": "แสดงคำแนะนำ",
     "suggestions": "คำแนะนำ"
   },
+  "date_field": {
+    "previous_month": "เดือนก่อนหน้า",
+    "next_month": "เดือนถัดไป"
+  },
   "select": {
     "placeholder": "เลือกข้อมูล"
   },
