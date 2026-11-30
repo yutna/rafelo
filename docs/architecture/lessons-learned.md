@@ -1053,3 +1053,25 @@ unsupported form.
 **Spec feedback.** #1414 asks whether a schema that accepted a
 non-conforming value should always take the two-release bridge or may enforce
 the existing rule immediately. Related IDs: CT-02, CT-05, CT-12.
+
+## 2026-11-30 — v0.54.0 — #837
+
+**What happened.** OPS-04 was a SHOULD with no dashboard or alert target and
+no checkout-wait history. #837 asked for the definitions and the pool-wait
+series.
+
+**Reading.** #886 answered that the template does not ship a monitoring
+service and that OPS-04 makes no series mandatory. This change therefore
+ships starter definitions the adopter loads into their own Prometheus and
+Grafana (`config/monitoring/`), documents them in
+`docs/operations/monitoring.md`, and leaves the service to the adopter. The
+upstream checkout wait is one histogram, not a total plus a sum, because the
+totals had not shipped in a release and the histogram answers both "how
+often" and "how long"; the database checkout wait is measured around
+ActiveRecord's public `ConnectionPool#checkout`, so a checkout that blocked
+on an exhausted pool lands in the upper buckets. The stated p95 target is
+500 ms at the request boundary over ten minutes.
+
+**Spec feedback.** None: #886 already asked where dashboards and alerts live,
+and the answer places them in the adopter's monitoring service. Related IDs:
+OPS-04, BE-21, SEC-08, ARCH-13.

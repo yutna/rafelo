@@ -13,6 +13,7 @@ RSpec.describe "Metrics endpoint", type: :request do
     expect(body).to include('rafelo_requests_total{controller="HomeController",action="show",status="200"}')
     expect(body).to include("rafelo_request_duration_seconds_bucket")
     expect(body).to include("rafelo_db_pool_waiting")
+    expect(body).to include("rafelo_db_pool_checkout_seconds_bucket")
     expect(body).not_to include("viewer")
     expect(body).not_to include("session_token")
     expect(body).not_to include("request_id")
@@ -29,6 +30,8 @@ RSpec.describe "Metrics endpoint", type: :request do
     Rafelo::Core::Metrics.circuit_open("api", "OrdersGateway")
     Rafelo::Core::Metrics.bulkhead_refused("api")
     Rafelo::Core::Metrics.csp_report(directive: "script-src", blocked_origin: "https://evil.test")
+    Rafelo::Core::Metrics.upstream_pool_wait("api", 0.02)
+    Rafelo::Core::Metrics.database_pool_wait(0.02)
 
     get "/core/metrics"
     body = response.body
@@ -44,6 +47,8 @@ RSpec.describe "Metrics endpoint", type: :request do
     expect(body).to include('rafelo_circuit_open_total{gateway="OrdersGateway",upstream="api"} 1')
     expect(body).to include('rafelo_bulkhead_refused_total{upstream="api"} 1')
     expect(body).to include('rafelo_csp_reports_total{blocked_origin="external",directive="script-src"} 1')
+    expect(body).to include('rafelo_upstream_pool_wait_seconds_count{upstream="api"} 1')
+    expect(body).to include("rafelo_db_pool_checkout_seconds_count")
     expect(body).to include("rafelo_jobs_ready")
     expect(body).to include('rafelo_db_dead_tuple_ratio{table="core_sessions"}')
 

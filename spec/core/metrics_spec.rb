@@ -41,16 +41,26 @@ RSpec.describe Rafelo::Core::Metrics do
     expect(lines).to include('rafelo_jobs_enqueued_total{job="Job"} 1')
     expect(lines).to include('rafelo_circuit_state{upstream="api",gateway="OrdersGateway",state="red"} 1')
     expect(lines.join("\n")).not_to include("rafelo_process_info")
-    expect(lines.join("\n")).not_to include("rafelo_db_pool")
+    expect(lines.join("\n")).not_to include("rafelo_db_pool_size")
+    expect(lines.join("\n")).not_to include("rafelo_jobs_ready")
+    expect(lines.join("\n")).not_to include("rafelo_db_dead_tuple_ratio")
   end
 
-  it "renders a pool wait as its own series, separate from upstream faults" do
+  it "renders a pool wait as a histogram, separate from upstream faults" do
     described_class.upstream_pool_wait("api", 0.25)
+    described_class.database_pool_wait(0.003)
 
     lines = described_class::Renderer.new(described_class.snapshot).lines
 
-    expect(lines).to include('rafelo_upstream_pool_waits_total{upstream="api"} 1')
+    expect(lines).to include('rafelo_upstream_pool_wait_seconds_count{upstream="api"} 1')
     expect(lines).to include('rafelo_upstream_pool_wait_seconds_sum{upstream="api"} 0.25')
+    expect(lines).to include('rafelo_upstream_pool_wait_seconds_bucket{upstream="api",le="0.1"} 0')
+    expect(lines).to include('rafelo_upstream_pool_wait_seconds_bucket{upstream="api",le="0.5"} 1')
+    expect(lines).to include('rafelo_upstream_pool_wait_seconds_bucket{upstream="api",le="+Inf"} 1')
+    expect(lines).to include("rafelo_db_pool_checkout_seconds_count 1")
+    expect(lines).to include("rafelo_db_pool_checkout_seconds_sum 0.003")
+    expect(lines).to include('rafelo_db_pool_checkout_seconds_bucket{le="0.005"} 1')
+    expect(lines).to include('rafelo_db_pool_checkout_seconds_bucket{le="+Inf"} 1')
   end
 
   it "keeps the report allow-list in the reporting boundary" do

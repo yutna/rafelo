@@ -62,8 +62,10 @@ RSpec.describe Rafelo::Core::UpstreamConnectionPool do
 
     snapshot = Rafelo::Core::Metrics.snapshot
     labels = { upstream: "pool_api" }
-    expect(snapshot.upstream_pool_waits[labels]).to eq(1)
-    expect(snapshot.upstream_pool_wait_time[labels]).to be_positive
+    histogram = snapshot.upstream_pool_waits[labels]
+    expect(histogram[:count]).to eq(1)
+    expect(histogram[:sum]).to be_positive
+    expect(histogram[:buckets][Float::INFINITY]).to eq(1)
   end
 
   it "times out when no connection is free before the deadline" do

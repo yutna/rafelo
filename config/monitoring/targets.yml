@@ -1,0 +1,19 @@
+# The app's stated monitoring targets (OPS-04). The alert expressions in
+# `alerts.yml` carry the same literals, because a Prometheus rule file cannot
+# template a value; `docs/operations/monitoring.md` repeats the table, and
+# `spec/ops/monitoring_spec.rb` proves the p95 expression and the runbook use
+# the value here. Change a target with the app.
+
+# The p95 target at the request boundary, over ten minutes.
+latency_p95_seconds: 0.5
+upstream_error_ratio: 0.05
+token_refresh_failure_ratio: 0.2
+# A checkout above this p95 made callers wait under normal load (BE-21).
+pool_wait_p95_seconds: 0.05
+job_ready_count: 100
+job_ready_latency_seconds: 60
+dead_tuple_ratio: 0.2
+hot_update_ratio: 0.9
+# Ratios over a nearly empty table are noise; the counts gate the alert.
+table_updates_floor: 1000
+table_dead_tuples_floor: 1000
