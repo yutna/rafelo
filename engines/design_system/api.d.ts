@@ -168,7 +168,7 @@ declare module "@design_system/data_table.types" {
   } | null;
   export type DataTableProps<T extends DataTableRow> = {
       testId: string;
-      caption: string;
+      caption?: string;
       data: T[];
       columns: DataTableColumn<T>[];
       emptyLabel: string;

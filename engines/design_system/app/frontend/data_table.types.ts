@@ -15,7 +15,9 @@ export type DataTableSort = { columnId: string; direction: "asc" | "desc" } | nu
 
 export type DataTableProps<T extends DataTableRow> = {
   testId: string;
-  caption: string;
+  // Additive rollout (ARCH-05): optional in v0.53.0 so an existing call still
+  // compiles; the next release makes it required.
+  caption?: string;
   data: T[];
   columns: DataTableColumn<T>[];
   emptyLabel: string;
