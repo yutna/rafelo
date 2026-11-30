@@ -4,6 +4,7 @@ import { flexRender, useTable } from "@tanstack/react-table";
 
 import type { DataTableProps, DataTableSort } from "./data_table.types";
 
+import { Button } from "./button";
 import { dataTableFeatures } from "./data_table.types";
 
 function sortingState(sort: DataTableSort): SortingState {
@@ -63,17 +64,17 @@ export default function DataTableImpl<T extends { id: string }>({
                   className="border-b px-2 py-2"
                 >
                   {header.isPlaceholder ? null : sortable ? (
-                    <button
-                      type="button"
-                      data-testid={`${testId}.sort.${header.column.id}`}
-                      onClick={header.column.getToggleSortingHandler()}
-                      className="inline-flex items-center gap-1 rounded-card outline-offset-2 hover:underline focus-visible:outline-2"
+                    <Button
+                      testId={`${testId}.sort.${header.column.id}`}
+                      variant="secondary"
+                      className="inline-flex items-center gap-1 rounded-card bg-transparent px-0 py-0 font-normal text-inherit hover:bg-transparent hover:underline"
+                      onPress={(event) => header.column.getToggleSortingHandler()?.(event)}
                     >
                       {flexRender(header.column.columnDef.header, header.getContext())}
                       <span aria-hidden="true">
                         {direction === "asc" ? "▲" : direction === "desc" ? "▼" : ""}
                       </span>
-                    </button>
+                    </Button>
                   ) : (
                     flexRender(header.column.columnDef.header, header.getContext())
                   )}
