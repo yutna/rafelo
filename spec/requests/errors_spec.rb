@@ -101,43 +101,100 @@ RSpec.describe "Error responder", type: :request do
     expect(response.headers["Content-Security-Policy"]).to be_present
   end
 
-  def with_forgery_protection
-    previous = ActionController::Base.allow_forgery_protection
-    ActionController::Base.allow_forgery_protection = true
-    yield
-  ensure
-    ActionController::Base.allow_forgery_protection = previous
+  def csrf_session
+    get "/en/sign_in"
+    cookie = Array(response.headers["Set-Cookie"]).flat_map { |header| header.split("\n") }
+      .find { |value| value.start_with?("acme_session=") }&.split(";")&.first
+    [ csrf_token_from_response, cookie ]
   end
 
-  it "renders a forged write as request.csrf_failed" do
-    with_forgery_protection do
-      post "/en/dummy/widgets/crash", headers: auth_headers
-    end
+  it "renders a forged write as request.csrf_failed", :csrf do
+    post "/en/dummy/widgets/crash", headers: auth_headers
 
     expect(response).to have_http_status(422)
     page = page_from(response.body)
     expect(page.dig("props", "data", "code")).to eq("request.csrf_failed")
+    expect(page.dig("props", "data", "requestId")).to be_present
+    expect(page.dig("props", "data", "traceId")).to be_present
+    expect(response.headers["Cache-Control"]).to include("no-store")
+    expect(response.headers["Content-Security-Policy"]).to be_present
   end
 
-  it "renders an unhandled failure for an Inertia visit" do
-    post "/th/dummy/widgets/crash",
+  it "renders a forged Inertia write as request.csrf_failed", :csrf do
+    post "/en/dummy/widgets/crash",
          headers: auth_headers.merge("X-Inertia" => "true", "X-Inertia-Version" => Rafelo::Core::AssetVersion.call)
+
+    expect(response).to have_http_status(422)
+    body = JSON.parse(response.body)
+    expect(body["component"]).to eq("errors/show")
+    expect(body.dig("props", "data", "code")).to eq("request.csrf_failed")
+    expect(body.dig("props", "data", "requestId")).to be_present
+    expect(body.dig("props", "data", "traceId")).to be_present
+    expect(response.headers["Cache-Control"]).to include("no-store")
+    expect(response.headers["Content-Security-Policy"]).to be_present
+  end
+
+  it "renders a forged JSON write as request.csrf_failed", :csrf do
+    post "/en/dummy/widgets/crash", headers: auth_headers.merge("Accept" => "application/json")
+
+    expect(response).to have_http_status(422)
+    body = JSON.parse(response.body).fetch("error")
+    expect(body["code"]).to eq("request.csrf_failed")
+    expect(body["requestId"]).to be_present
+    expect(body["traceId"]).to be_present
+    expect(response.headers["Cache-Control"]).to include("no-store")
+    expect(response.headers["Content-Security-Policy"]).to be_present
+  end
+
+  it "keeps the original status for a forged request that reaches the exceptions app", :csrf do
+    post "/th/missing-page"
+
+    expect(response).to have_http_status(:not_found)
+    page = page_from(response.body)
+    expect(page["component"]).to eq("errors/show")
+    expect(page.dig("props", "data", "code")).to eq("resource.not_found")
+    expect(page.dig("props", "data", "requestId")).to be_present
+    expect(page.dig("props", "data", "traceId")).to be_present
+    expect(response.headers["Cache-Control"]).to include("no-store")
+    expect(response.headers["Content-Security-Policy"]).to be_present
+  end
+
+  it "renders an unhandled failure for an Inertia visit with a valid token", :csrf do
+    token, session_cookie = csrf_session
+    post "/th/dummy/widgets/crash",
+         headers: auth_headers.merge(
+           "X-Inertia" => "true",
+           "X-Inertia-Version" => Rafelo::Core::AssetVersion.call,
+           "X-CSRF-Token" => token,
+           "Cookie" => [ auth_headers["Cookie"], session_cookie ].compact.join("; ")
+         )
 
     expect(response).to have_http_status(:internal_server_error)
     body = JSON.parse(response.body)
     expect(body["component"]).to eq("errors/show")
     expect(body.dig("props", "data", "code")).to eq("unexpected")
+    expect(body.dig("props", "data", "requestId")).to be_present
+    expect(body.dig("props", "data", "traceId")).to be_present
     expect(response.headers["Cache-Control"]).to include("no-store")
+    expect(response.headers["Content-Security-Policy"]).to be_present
   end
 
-  it "renders an unhandled failure as JSON for a non-Inertia caller" do
-    post "/th/dummy/widgets/crash", headers: auth_headers.merge("Accept" => "application/json")
+  it "renders an unhandled failure as JSON for a non-Inertia caller with a valid token", :csrf do
+    token, session_cookie = csrf_session
+    post "/th/dummy/widgets/crash",
+         headers: auth_headers.merge(
+           "Accept" => "application/json",
+           "X-CSRF-Token" => token,
+           "Cookie" => [ auth_headers["Cookie"], session_cookie ].compact.join("; ")
+         )
 
     expect(response).to have_http_status(:internal_server_error)
     body = JSON.parse(response.body).fetch("error")
     expect(body["code"]).to eq("unexpected")
     expect(body["requestId"]).to be_present
+    expect(body["traceId"]).to be_present
     expect(response.headers["Cache-Control"]).to include("no-store")
+    expect(response.headers["Content-Security-Policy"]).to be_present
   end
 
   it "proves the error page contract" do
