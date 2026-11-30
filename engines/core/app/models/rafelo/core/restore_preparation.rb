@@ -13,22 +13,47 @@ module Rafelo
     class RestorePreparation
       class LiveDatabase < StandardError; end
 
-      def initialize(connection: nil, url: nil, expected_role: nil)
-        @connection = connection || (ActiveRecord::Base.connection if url.nil?)
-        @url = url
+      # The one restore target. A URL is the only production entry point; the
+      # test factory keeps the plain connection available to unit tests without
+      # letting production code skip the live-target and role checks (OPS-07).
+      class ScratchTarget
+        attr_reader :url, :connection
+
+        def self.url(url)
+          raise ArgumentError, "a restore URL is required" if url.blank?
+
+          new(url: url)
+        end
+
+        def self.for_test(connection)
+          raise ArgumentError, "a test connection is required" if connection.nil?
+
+          new(connection: connection)
+        end
+
+        def initialize(url: nil, connection: nil)
+          @url = url
+          @connection = connection
+        end
+        private_class_method :new
+      end
+
+      def initialize(target:, expected_role: nil)
+        raise ArgumentError, "a ScratchTarget is required" unless target.is_a?(ScratchTarget)
+
+        @target = target
         @expected_role = expected_role
-        raise ArgumentError, "a connection or URL is required" if @connection.nil? && @url.blank?
       end
 
       def empty_sessions!
-        if @url.present?
-          with_restore_connection do |connection|
+        if @target.url.present?
+          with_restore_connection(@target.url) do |connection|
             refuse_live_database!(connection)
             refuse_wrong_role!(connection)
             connection.exec("TRUNCATE TABLE core_sessions")
           end
         else
-          @connection.execute("TRUNCATE TABLE core_sessions")
+          @target.connection.execute("TRUNCATE TABLE core_sessions")
         end
       end
 
@@ -82,8 +107,8 @@ module Rafelo
         target == live
       end
 
-      def with_restore_connection
-        connection = PG.connect(@url)
+      def with_restore_connection(url)
+        connection = PG.connect(url)
         yield connection
       ensure
         connection&.close

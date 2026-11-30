@@ -22,7 +22,7 @@ RSpec.describe Rafelo::Core::RestorePreparation do
       }.compact
     )
 
-    expect { described_class.new(url: "postgres:///?#{query}").empty_sessions! }
+    expect { described_class.new(target: described_class::ScratchTarget.url("postgres:///?#{query}")).empty_sessions! }
       .to raise_error(described_class::LiveDatabase, /live database/)
   end
 
@@ -36,8 +36,19 @@ RSpec.describe Rafelo::Core::RestorePreparation do
       }.compact
     ).gsub("+", "%20")
 
-    expect { described_class.new(url: "postgres:///?#{query}").empty_sessions! }
+    expect { described_class.new(target: described_class::ScratchTarget.url("postgres:///?#{query}")).empty_sessions! }
       .to raise_error(described_class::LiveDatabase, /live database/)
+  end
+
+  it "refuses a bare connection outside the test factory" do
+    expect { described_class.new(connection: ActiveRecord::Base.connection) }
+      .to raise_error(ArgumentError, /target/)
+    expect { described_class.new }
+      .to raise_error(ArgumentError, /target/)
+    expect { described_class::ScratchTarget.url("") }
+      .to raise_error(ArgumentError, /restore URL/)
+    expect { described_class::ScratchTarget.for_test(nil) }
+      .to raise_error(ArgumentError, /test connection/)
   end
 
   it "empties every restored session before traffic" do
@@ -47,7 +58,9 @@ RSpec.describe Rafelo::Core::RestorePreparation do
       expires_at: 1.hour.from_now
     )
 
-    described_class.new.empty_sessions!
+    described_class.new(
+      target: described_class::ScratchTarget.for_test(ActiveRecord::Base.connection)
+    ).empty_sessions!
 
     expect(Rafelo::Core::Session.count).to eq(0)
   end
