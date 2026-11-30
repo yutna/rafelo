@@ -15,7 +15,8 @@ RSpec.describe "bin/kernel_update" do
       ".prettierignore", ".prettierrc.json", "config/ratchets.yml", "docs/contracts.md",
       "script/contracts", "script/docs", "playwright.config.ts", "spec/core", "spec/upstream",
       "app/controllers/core", ".kamal/secrets.example", "docs/deployment.md",
-      "docs/operations/audit.md", "docs/operations/backup-restore.md", "docs/operations/database-roles.md"
+      "docs/operations/audit.md", "docs/operations/backup-restore.md", "docs/operations/database-roles.md",
+      "docs/operations/monitoring.md"
     )
   end
 
@@ -232,7 +233,7 @@ RSpec.describe "bin/kernel_update" do
     expect(KernelUpdate::APP_OWNED_PATHS).to include(
       "app/controllers/application_controller.rb", "app/controllers/sessions_controller.rb",
       "app/frontend", "app/models", "app/policies", "app/props",
-      "config/contracts/pages", "config/locales", "e2e", "engines/design_system/e2e", "AGENTS.md", "config/application.rb",
+      "config/contracts/pages", "config/locales", "config/monitoring", "e2e", "engines/design_system/e2e", "AGENTS.md", "config/application.rb",
       "config/database.yml", "config/storage.yml", "config/frontend_react.mts", "lib/tasks",
       "package.json", "package-lock.json", "renovate.json5", ".devcontainer", "Dockerfile",
       "spec/config", "spec/requests", "spec/support", "spec/tasks",
