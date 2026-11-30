@@ -59,6 +59,27 @@ describe("chartHoverText", () => {
       ),
     ).toBe("Nov: 1,200 · 12 พ.ย. 2569");
   });
+
+  it("keeps a date-only point on its calendar day in a negative-offset zone", () => {
+    const series: ChartSeries[] = [
+      {
+        name: "Revenue",
+        type: "pie",
+        data: [{ label: "New Year", value: 1, date: "2027-01-01" }],
+      },
+    ];
+
+    expect(
+      chartHoverText(
+        series,
+        { seriesName: "Revenue", name: "New Year", value: 1 },
+        { locale: "th", timeZone: "America/New_York" },
+      ),
+    ).toBe("New Year: 1 · 1 ม.ค. 2570");
+    expect(chartTableRows(series, { locale: "th", timeZone: "America/New_York" })[0]?.date).toBe(
+      "1 ม.ค. 2570",
+    );
+  });
 });
 
 describe("chartTableRows", () => {

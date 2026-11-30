@@ -39,7 +39,10 @@ export function chartHoverText(
   if (!point) return "";
 
   const parts = [`${point.label}: ${formatNumber(point.value, context.locale)}`];
-  if (point.date) parts.push(formatDate(point.date, context.locale, context.timeZone));
+  // CT-02/FE-20: a chart point's date is a calendar date, not an instant. It is
+  // formatted in UTC so a negative-offset zone cannot shift the day or the
+  // Buddhist year across New Year.
+  if (point.date) parts.push(formatDate(point.date, context.locale, "UTC"));
   return parts.join(" · ");
 }
 
@@ -51,7 +54,7 @@ export function chartTableRows(
     entry.data.map((point) => ({
       series: entry.name,
       label: point.label,
-      date: point.date ? formatDate(point.date, context.locale, context.timeZone) : "",
+      date: point.date ? formatDate(point.date, context.locale, "UTC") : "",
       value: formatNumber(point.value, context.locale),
     })),
   );

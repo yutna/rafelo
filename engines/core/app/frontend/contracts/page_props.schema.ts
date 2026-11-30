@@ -38,7 +38,7 @@ export const paginationSchema = z.discriminatedUnion("kind", [
 export const chartPointSchema = z.object({
   label: z.string(),
   value: z.number(),
-  date: z.string().optional(),
+  date: z.iso.date().optional(),
 });
 
 export const chartSeriesSchema = z.object({
