@@ -11,9 +11,10 @@ type LinkProps = {
   href: Href;
   children: ReactNode;
   className?: string;
+  ariaCurrent?: "page" | "true";
 };
 
-export function Link({ testId, href, children, className }: LinkProps) {
+export function Link({ testId, href, children, className, ariaCurrent }: LinkProps) {
   if (!isSafeUrl(href)) {
     return (
       <span data-testid={testId} className={className}>
@@ -24,14 +25,14 @@ export function Link({ testId, href, children, className }: LinkProps) {
 
   if (!isAppPath(href)) {
     return (
-      <a data-testid={testId} href={href} className={className}>
+      <a data-testid={testId} href={href} className={className} aria-current={ariaCurrent}>
         {children}
       </a>
     );
   }
 
   return (
-    <InertiaLink data-testid={testId} href={href} className={className}>
+    <InertiaLink data-testid={testId} href={href} className={className} aria-current={ariaCurrent}>
       {children}
     </InertiaLink>
   );
