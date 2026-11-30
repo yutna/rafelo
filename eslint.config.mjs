@@ -83,7 +83,9 @@ const IMPORTS = {
           "react-aria-components",
           "@internationalized/date",
           "tailwind-variants",
+          "tailwind-variants/*",
           "tailwind-merge",
+          "tailwind-merge/*",
           "echarts",
           "echarts/*",
           "@tanstack/react-table",
@@ -93,7 +95,9 @@ const IMPORTS = {
     ],
   },
   icons: {
-    patterns: [{ group: ["lucide-react"], message: "Use @design_system/icon (FE-17)." }],
+    patterns: [
+      { group: ["lucide-react", "lucide-react/*"], message: "Use @design_system/icon (FE-17)." },
+    ],
   },
   designSystemInertia: {
     paths: [
