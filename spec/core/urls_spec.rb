@@ -24,4 +24,20 @@ RSpec.describe Rafelo::Core::Urls do
     expect { urls.route(:billing, :missing) }.to raise_error(ArgumentError, /billing\.missing/)
     expect { urls.route(:missing, :new_invoice) }.to raise_error(ArgumentError, /missing\.new_invoice/)
   end
+
+  it "answers the mount check from a per-request cache" do
+    calls = Hash.new(0)
+    tracked = Object.new
+    tracked.define_singleton_method(:respond_to?) do |name, *|
+      calls[name] += 1
+      name == :billing
+    end
+    urls = described_class.new(locale: :th, router: tracked)
+
+    expect(urls.mounted?(:billing)).to be(true)
+    expect(urls.mounted?(:billing)).to be(true)
+    expect(urls.mounted?(:missing)).to be(false)
+    expect(urls.mounted?(:missing)).to be(false)
+    expect(calls).to eq(billing: 1, missing: 1)
+  end
 end
