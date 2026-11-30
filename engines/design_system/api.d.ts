@@ -23,8 +23,11 @@ declare module "@design_system/chart" {
 declare module "@design_system/chart_color" {
   import type { ChartTheme } from "@design_system/chart.types";
   type StyleSource = Pick<CSSStyleDeclaration, "getPropertyValue">;
+  type ChartThemeOptions = {
+      strict?: boolean;
+  };
   export function toSrgbHex(input: string): string;
-  export function chartTheme(styles: StyleSource): ChartTheme;
+  export function chartTheme(styles: StyleSource, { strict }?: ChartThemeOptions): ChartTheme;
   export {};
 }
 

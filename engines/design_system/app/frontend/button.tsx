@@ -24,8 +24,6 @@ type ButtonProps = {
   onPress?: () => void;
   isDisabled?: boolean;
   isPending?: boolean;
-  "aria-controls"?: string;
-  "aria-expanded"?: boolean;
   children: ReactNode;
 };
 

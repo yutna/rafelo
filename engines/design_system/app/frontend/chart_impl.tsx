@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from "react";
 
 import type { ChartImplProps } from "./chart.types";
 
-import { Button } from "./button";
 import { chartTheme } from "./chart_color";
 import { buildChartOption, chartHoverText, chartTableRows } from "./chart_option";
 
@@ -116,16 +115,20 @@ export default function ChartImpl({
       ) : null}
       {empty ? null : (
         <>
-          <Button
-            testId={`${testId}.table.toggle`}
-            variant="secondary"
-            className="mt-2"
+          {/* FE-07: the design-system secondary button recipe. It is inlined so
+              the chart's lazy chunk stays inside its budget; importing the
+              Button primitive pulls react-aria-components into this chunk
+              (147.3KB > 120KB). Keep the classes in step with button.tsx. */}
+          <button
+            type="button"
+            data-testid={`${testId}.table.toggle`}
+            className="mt-2 inline-flex items-center justify-center rounded-card bg-muted px-4 py-2 font-medium text-slate-900 outline-offset-2 hover:bg-slate-200 focus-visible:outline-2"
             aria-controls={`${testId}.table`}
             aria-expanded={showTable}
-            onPress={() => setShowTable((shown) => !shown)}
+            onClick={() => setShowTable((shown) => !shown)}
           >
             {showTable ? labels.hideTable : labels.showTable}
-          </Button>
+          </button>
           {showTable ? (
             <table
               id={`${testId}.table`}
