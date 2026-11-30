@@ -1,0 +1,31 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+import { Menu } from "./menu";
+
+const MENU_LABEL = "Actions";
+const EDIT_LABEL = "Edit";
+
+describe("Menu", () => {
+  it("names the popup with the trigger's label", async () => {
+    render(
+      <Menu
+        testId="actions"
+        label={MENU_LABEL}
+        items={[
+          { id: "edit", label: EDIT_LABEL },
+          { id: "delete", label: "Delete" },
+        ]}
+        onAction={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(screen.getByTestId("actions"));
+
+    const menu = await screen.findByRole("menu", { name: MENU_LABEL });
+    expect(menu).toBeVisible();
+    expect(menu).toHaveAttribute("aria-label", MENU_LABEL);
+    expect(screen.getByRole("menuitem", { name: EDIT_LABEL })).toBeVisible();
+  });
+});

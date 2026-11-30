@@ -15,6 +15,7 @@ export type DataTableSort = { columnId: string; direction: "asc" | "desc" } | nu
 
 export type DataTableProps<T extends DataTableRow> = {
   testId: string;
+  caption: string;
   data: T[];
   columns: DataTableColumn<T>[];
   emptyLabel: string;

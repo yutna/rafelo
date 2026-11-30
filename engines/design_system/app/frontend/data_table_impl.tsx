@@ -24,6 +24,7 @@ function ariaSort(direction: false | "asc" | "desc"): "ascending" | "descending"
 
 export default function DataTableImpl<T extends { id: string }>({
   testId,
+  caption,
   data,
   columns,
   emptyLabel,
@@ -46,6 +47,7 @@ export default function DataTableImpl<T extends { id: string }>({
 
   return (
     <table data-testid={testId} className="w-full text-left text-sm">
+      <caption className="sr-only">{caption}</caption>
       <thead>
         {table.getHeaderGroups().map((group) => (
           <tr key={group.id}>
@@ -56,6 +58,7 @@ export default function DataTableImpl<T extends { id: string }>({
               return (
                 <th
                   key={header.id}
+                  scope="col"
                   aria-sort={sortable ? ariaSort(direction) : undefined}
                   className="border-b px-2 py-2"
                 >

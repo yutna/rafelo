@@ -149,7 +149,7 @@ declare module "@design_system/data_table_impl" {
   import type { DataTableProps } from "@design_system/data_table.types";
   export default function DataTableImpl<T extends {
       id: string;
-  }>({ testId, data, columns, emptyLabel, sort, onSortChange, }: DataTableProps<T>): import("react").JSX.Element;
+  }>({ testId, caption, data, columns, emptyLabel, sort, onSortChange, }: DataTableProps<T>): import("react").JSX.Element;
 }
 
 declare module "@design_system/data_table.types" {
@@ -167,6 +167,7 @@ declare module "@design_system/data_table.types" {
   } | null;
   export type DataTableProps<T extends DataTableRow> = {
       testId: string;
+      caption: string;
       data: T[];
       columns: DataTableColumn<T>[];
       emptyLabel: string;

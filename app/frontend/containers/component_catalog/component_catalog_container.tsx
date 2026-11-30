@@ -66,6 +66,7 @@ export function ComponentCatalogContainer() {
         <h2 className="text-xl font-semibold">{t("app:catalog.data")}</h2>
         <DataTable
           testId="catalog-table"
+          caption={t("app:catalog.table_caption")}
           data={[{ id: "ada", name: "Ada", total: "1,200" }]}
           columns={columns}
           emptyLabel={t("app:catalog.empty")}
