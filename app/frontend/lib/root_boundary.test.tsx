@@ -21,13 +21,18 @@ describe("RootBoundary", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
 
     render(
-      <RootBoundary pageUrl="/en" trace={{ requestId: "request-1", traceId: "trace-1" }}>
+      <RootBoundary
+        pageUrl="/en"
+        trace={{ requestId: "request-1", traceId: "trace-1" }}
+        homeHref="/en"
+      >
         <Broken />
       </RootBoundary>,
     );
 
     const alert = screen.getByTestId("app.root_error");
     expect(alert).toHaveTextContent("request-1");
+    expect(screen.getByTestId("app.root_error.home")).toHaveAttribute("href", "/en");
     expect(reporter).toHaveBeenCalledTimes(1);
   });
 
@@ -35,19 +40,31 @@ describe("RootBoundary", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
 
     const { rerender } = render(
-      <RootBoundary pageUrl="/en">
+      <RootBoundary pageUrl="/en" homeHref="/en">
         <Broken />
       </RootBoundary>,
     );
     expect(screen.getByTestId("app.root_error")).toBeVisible();
 
     rerender(
-      <RootBoundary pageUrl="/en/orders">
+      <RootBoundary pageUrl="/en/orders" homeHref="/en">
         <p data-testid="recovered">Recovered</p>
       </RootBoundary>,
     );
 
     expect(screen.getByTestId("recovered")).toBeVisible();
     expect(screen.queryByTestId("app.root_error")).not.toBeInTheDocument();
+  });
+
+  it("does not render an unsafe home link", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    render(
+      <RootBoundary pageUrl="/en" homeHref={"javascript:alert(1)"}>
+        <Broken />
+      </RootBoundary>,
+    );
+
+    expect(screen.queryByTestId("app.root_error.home")).not.toBeInTheDocument();
   });
 });

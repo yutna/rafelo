@@ -12,10 +12,12 @@ export function RootBoundary({
   children,
   pageUrl,
   trace,
+  homeHref,
 }: {
   children: ReactNode;
   pageUrl: string;
   trace?: unknown;
+  homeHref: string;
 }) {
   const parsedTrace = traceSchema.safeParse(trace);
 
@@ -25,7 +27,7 @@ export function RootBoundary({
       title={t("app:errors.page_title")}
       homeLabel={t("app:errors.go_home")}
       retryLabel={t("app:errors.retry")}
-      homeHref="/"
+      homeHref={homeHref}
       resetKey={pageUrl}
       requestId={parsedTrace.success ? parsedTrace.data.requestId : undefined}
       traceId={parsedTrace.success ? parsedTrace.data.traceId : undefined}

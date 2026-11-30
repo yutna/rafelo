@@ -2,12 +2,31 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const inertia = vi.hoisted(() => ({ url: "/en/invoices/1" }));
+const inertia = vi.hoisted(() => ({
+  url: "/en/invoices/1",
+  props: {
+    auth: { viewer: null },
+    trace: { requestId: "request-1", traceId: "trace-1" },
+    app: {
+      name: "Rafelo",
+      locale: "en",
+      locales: ["en", "th"],
+      localeHrefs: [
+        { locale: "en", href: "/en" },
+        { locale: "th", href: "/th" },
+      ],
+      signInHref: "/en/sign_in",
+      timeZone: "Asia/Bangkok",
+    },
+    nav: [],
+    errors: {},
+  },
+}));
 const reporter = vi.hoisted(() => vi.fn());
 
 vi.mock("@inertiajs/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@inertiajs/react")>()),
-  usePage: () => ({ flash: {}, props: {}, url: inertia.url }),
+  usePage: () => ({ flash: {}, props: inertia.props, url: inertia.url }),
 }));
 vi.mock("@/lib/report_client_error", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/report_client_error")>();
@@ -44,7 +63,7 @@ describe("PageBoundary", () => {
 
     expect(screen.getByTestId("page.error")).toHaveTextContent("request-1");
     expect(screen.getByTestId("page.error.retry")).toBeVisible();
-    expect(screen.getByTestId("page.error.home")).toHaveAttribute("href", "/");
+    expect(screen.getByTestId("page.error.home")).toHaveAttribute("href", "/en");
     expect(screen.getByTestId("page.error.title")).toHaveFocus();
     expect(reporter).toHaveBeenCalledTimes(1);
     expect(reporter).toHaveBeenCalledWith(expect.any(Error), expect.anything(), {

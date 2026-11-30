@@ -2,12 +2,14 @@ import type { ErrorInfo, ReactNode } from "react";
 
 import { Component } from "react";
 
+import { isSafeUrl } from "./safe_url";
+
 type Props = {
   testId: string;
   title: string;
   homeLabel: string;
   retryLabel: string;
-  homeHref: string;
+  homeHref?: string;
   resetKey: string;
   requestId?: string;
   traceId?: string;
@@ -74,13 +76,15 @@ export class ErrorBoundary extends Component<Props, State> {
           >
             {this.props.retryLabel}
           </button>
-          <a
-            href={this.props.homeHref}
-            data-testid={`${this.props.testId}.home`}
-            className="mt-4 ml-4 inline-block underline"
-          >
-            {this.props.homeLabel}
-          </a>
+          {isSafeUrl(this.props.homeHref) ? (
+            <a
+              href={this.props.homeHref}
+              data-testid={`${this.props.testId}.home`}
+              className="mt-4 ml-4 inline-block underline"
+            >
+              {this.props.homeLabel}
+            </a>
+          ) : null}
         </section>
       );
     }

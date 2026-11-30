@@ -265,7 +265,7 @@ declare module "@design_system/error_boundary" {
       title: string;
       homeLabel: string;
       retryLabel: string;
-      homeHref: string;
+      homeHref?: string;
       resetKey: string;
       requestId?: string;
       traceId?: string;
