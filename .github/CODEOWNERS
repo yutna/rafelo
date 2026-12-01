@@ -14,6 +14,7 @@
 # Configuration guards
 /config/budgets.yml                      @yutna
 /config/ci.rb                            @yutna
+/config/ci_time.yml                      @yutna
 /config/contracts/_shared.json           @yutna
 /config/database.yml                     @yutna
 /config/deploy.yml                       @yutna

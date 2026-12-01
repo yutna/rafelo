@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+# TS-07: every script/ci check fails on its own fixture classes and passes on
+# the legal counterpart, at a real path, with its own configuration.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+cases=0
+fail() {
+  echo "ci_time_canary: $1" >&2
+  exit 1
+}
+
+# A legal root: one job, a marker step, the test lane timing bin/check, and the
+# finish step under if: always().
+legal_root() {
+  local dir="$1"
+  mkdir -p "$dir/config" "$dir/.github/workflows" "$dir/engines/core"
+  cat > "$dir/config/ci_time.yml" <<'YAML'
+engine_check_seconds: 180
+jobs:
+  test: 300
+YAML
+  cat > "$dir/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    timeout-minutes: 10
+    steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+      - name: Time bin/check
+        run: script/ci/ci_time record core 1
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish test
+YAML
+  cases=$((cases + 1))
+}
+
+# 1. A missing workflow (and a missing budget file) is an empty root.
+empty="$work/empty"
+mkdir -p "$empty"
+if "$root/script/ci/ci_time" --check-config --root "$empty" >/dev/null 2>&1; then
+  fail "an empty root passed the config check"
+fi
+cases=$((cases + 1))
+
+# 2. The legal root passes.
+legal="$work/legal"
+legal_root "$legal"
+if ! "$root/script/ci/ci_time" --check-config --root "$legal" >/dev/null 2>&1; then
+  fail "the legal root failed the config check"
+fi
+
+# 3. The engine budget is required.
+bad="$work/no-engine-budget"
+legal_root "$bad"
+printf 'jobs:\n  test: 300\n' > "$bad/config/ci_time.yml"
+if "$root/script/ci/ci_time" --check-config --root "$bad" >/dev/null 2>&1; then
+  fail "a missing engine budget passed"
+fi
+cases=$((cases + 1))
+
+# 4. Every workflow job needs a budget.
+bad="$work/no-job-budget"
+legal_root "$bad"
+printf 'engine_check_seconds: 180\njobs:\n  other: 300\n' > "$bad/config/ci_time.yml"
+if "$root/script/ci/ci_time" --check-config --root "$bad" >/dev/null 2>&1; then
+  fail "a job without a budget passed"
+fi
+cases=$((cases + 1))
+
+# 5. A budget at or above the job's timeout is dead.
+bad="$work/dead-budget"
+legal_root "$bad"
+printf 'engine_check_seconds: 180\njobs:\n  test: 600\n' > "$bad/config/ci_time.yml"
+if "$root/script/ci/ci_time" --check-config --root "$bad" >/dev/null 2>&1; then
+  fail "a budget at the job timeout passed"
+fi
+cases=$((cases + 1))
+
+# 6. The first step must export the start marker.
+bad="$work/no-marker"
+legal_root "$bad"
+sed -i 's/RAFELO_CI_TIME_START=.*$/noop/' "$bad/.github/workflows/ci.yml"
+if "$root/script/ci/ci_time" --check-config --root "$bad" >/dev/null 2>&1; then
+  fail "a job without the start marker passed"
+fi
+cases=$((cases + 1))
+
+# 7. The last step must finish the measurement under if: always().
+bad="$work/no-finish"
+legal_root "$bad"
+sed -i 's/        if: always()/        if: success()/' "$bad/.github/workflows/ci.yml"
+if "$root/script/ci/ci_time" --check-config --root "$bad" >/dev/null 2>&1; then
+  fail "a finish step without if: always() passed"
+fi
+cases=$((cases + 1))
+
+# 8. The finish step must be the last step.
+bad="$work/finish-not-last"
+legal_root "$bad"
+cat > "$bad/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    timeout-minutes: 10
+    steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish test
+      - name: Time bin/check
+        run: script/ci/ci_time record core 1
+YAML
+if "$root/script/ci/ci_time" --check-config --root "$bad" >/dev/null 2>&1; then
+  fail "a finish step that is not last passed"
+fi
+cases=$((cases + 1))
+
+# 9. A job without timeout-minutes has no ceiling for its budget.
+bad="$work/no-timeout"
+legal_root "$bad"
+sed -i '/    timeout-minutes: 10/d' "$bad/.github/workflows/ci.yml"
+if "$root/script/ci/ci_time" --check-config --root "$bad" >/dev/null 2>&1; then
+  fail "a job without timeout-minutes passed"
+fi
+cases=$((cases + 1))
+
+# 10. A budget for a job this workflow does not run is harmless: the payload
+#    workflow ships fewer jobs than the repository's own workflow.
+extra="$work/extra-budget"
+legal_root "$extra"
+printf 'engine_check_seconds: 180\njobs:\n  test: 300\n  gone: 60\n' > "$extra/config/ci_time.yml"
+output="$("$root/script/ci/ci_time" --check-config --root "$extra" 2>&1)" ||
+  fail "an extra job budget failed the config check"
+[[ "$output" == *"budget(s) for jobs this repository does not run: gone"* ]] ||
+  fail "the extra budget was not named in the log"
+cases=$((cases + 1))
+
+# 11. The test lane must record the engine loop.
+bad="$work/no-record"
+legal_root "$bad"
+sed -i 's/script\/ci\/ci_time record core 1/noop/' "$bad/.github/workflows/ci.yml"
+if "$root/script/ci/ci_time" --check-config --root "$bad" >/dev/null 2>&1; then
+  fail "a test lane without the bin/check record passed"
+fi
+cases=$((cases + 1))
+
+# 12. finish without the marker fails instead of silently passing.
+if env -u RAFELO_CI_TIME_START "$root/script/ci/ci_time" finish test --root "$legal" >/dev/null 2>&1; then
+  fail "finish without a start marker passed"
+fi
+cases=$((cases + 1))
+
+# 13. finish within budget records the line in the summary.
+summary="$work/summary.md"
+: > "$summary"
+if ! RAFELO_CI_TIME_START="$(( $(date +%s) - 5 ))" \
+  "$root/script/ci/ci_time" finish test --root "$legal" --event schedule --summary "$summary" >/dev/null 2>&1; then
+  fail "a within-budget job failed"
+fi
+grep -q '\*\*job test\*\*' "$summary" || fail "the job line is missing from the summary"
+cases=$((cases + 1))
+
+# 14. finish over budget fails a scheduled run.
+if RAFELO_CI_TIME_START="$(( $(date +%s) - 301 ))" \
+  "$root/script/ci/ci_time" finish test --root "$legal" --event schedule --summary "$summary" >/dev/null 2>&1; then
+  fail "an over-budget job passed the scheduled run"
+fi
+cases=$((cases + 1))
+
+# 15. finish over budget only warns on a pull request.
+output="$(RAFELO_CI_TIME_START="$(( $(date +%s) - 301 ))" \
+  "$root/script/ci/ci_time" finish test --root "$legal" --event pull_request --summary "$summary" 2>&1)"
+[[ "$output" == *"::warning title=CI time over budget::"* ]] || fail "the pull request warning is missing"
+cases=$((cases + 1))
+
+# 16. record over budget fails a scheduled run and passes a pull request.
+if "$root/script/ci/ci_time" record core 181 --root "$legal" --event schedule >/dev/null 2>&1; then
+  fail "an over-budget bin/check passed the scheduled run"
+fi
+if ! "$root/script/ci/ci_time" record core 181 --root "$legal" --event pull_request >/dev/null 2>&1; then
+  fail "an over-budget bin/check failed a pull request"
+fi
+cases=$((cases + 1))
+
+# 17. record rejects an unknown engine and invalid seconds.
+if "$root/script/ci/ci_time" record missing 1 --root "$legal" >/dev/null 2>&1; then
+  fail "an unknown engine passed"
+fi
+if "$root/script/ci/ci_time" record core nope --root "$legal" >/dev/null 2>&1; then
+  fail "invalid seconds passed"
+fi
+cases=$((cases + 1))
+
+# 18. The repository's own configuration passes.
+if ! "$root/script/ci/ci_time" --check-config --root "$root" >/dev/null 2>&1; then
+  fail "the repository's own ci_time configuration failed"
+fi
+cases=$((cases + 1))
+
+echo "ci_time_canary: checked $cases cases"

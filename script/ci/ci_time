@@ -1,0 +1,200 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Wall-time measurement against the budgets of config/ci_time.yml (TS-07,
+# WF-03).
+#
+#   script/ci/ci_time finish JOB
+#     The last step of every ci.yml job, under `if: always()`. It reads the
+#     RAFELO_CI_TIME_START marker the job's first step exported, prints the
+#     wall time, and compares it with the job's budget. A run over budget
+#     warns on a pull request and fails the scheduled run, so runner noise
+#     never blocks a merge while a sustained rise is seen.
+#
+#   script/ci/ci_time record ENGINE SECONDS
+#     The test lane times each of its bin/check <engine> runs with this, one
+#     call per affected engine.
+#
+#   script/ci/ci_time --check-config
+#     Fails when a ci.yml job has no budget, a budget is at or above the job's
+#     timeout, a job lacks the start marker or the finish step, or the test
+#     lane does not time bin/check. A budget for a job this repository does
+#     not run is named and ignored, because the payload workflow ships fewer
+#     jobs.
+
+require "optparse"
+require "yaml"
+
+BUDGET_FILE = "config/ci_time.yml"
+FULL_RUN_EVENTS = %w[schedule workflow_dispatch].freeze
+START_ENV = "RAFELO_CI_TIME_START"
+WORKFLOWS = [ ".github/workflows/ci.yml", "template/.github/workflows/ci.yml" ].freeze
+
+options = {
+  root: Dir.pwd,
+  event: ENV["GITHUB_EVENT_NAME"].to_s,
+  summary: ENV["GITHUB_STEP_SUMMARY"].to_s,
+  check_config: false
+}
+
+OptionParser.new do |parser|
+  parser.banner = "Usage: script/ci/ci_time finish JOB | record ENGINE SECONDS | --check-config " \
+                  "[--root DIR] [--event EVENT] [--summary FILE]"
+  parser.on("--root DIR") { |value| options[:root] = value }
+  parser.on("--event EVENT") { |value| options[:event] = value }
+  parser.on("--summary FILE") { |value| options[:summary] = value }
+  parser.on("--check-config") { options[:check_config] = true }
+end.parse!
+
+root = File.expand_path(options[:root])
+abort "ci_time: root does not exist: #{root}" unless Dir.exist?(root)
+
+budget_path = File.join(root, BUDGET_FILE)
+abort "ci_time: missing #{BUDGET_FILE} under #{root}" unless File.file?(budget_path)
+budgets = YAML.safe_load_file(budget_path, aliases: false)
+abort "ci_time: #{BUDGET_FILE} must be a mapping" unless budgets.is_a?(Hash)
+
+def positive_integer?(value)
+  value.is_a?(Integer) && value.positive?
+end
+
+def jobs_mapping!(budgets)
+  jobs = budgets["jobs"]
+  abort "ci_time: #{BUDGET_FILE} must map live job names under jobs:" unless jobs.is_a?(Hash)
+  jobs
+end
+
+def engine_budget!(budgets)
+  budget = budgets["engine_check_seconds"]
+  abort "ci_time: #{BUDGET_FILE} must set a positive engine_check_seconds" unless positive_integer?(budget)
+  budget
+end
+
+def job_budget!(budgets, job)
+  budget = jobs_mapping!(budgets)[job]
+  abort "ci_time: no budget for job #{job.inspect} in #{BUDGET_FILE}" unless positive_integer?(budget)
+  budget
+end
+
+# Prints the measurement (a job or one engine's bin/check), appends it to the
+# job summary, and applies the budget: a full run fails, anything else warns.
+def report(name, elapsed, budget, options)
+  over = elapsed > budget
+  line = "#{name}: #{elapsed}s (#{over ? 'over' : 'within'} budget #{budget}s)"
+  puts line
+  unless options[:summary].empty?
+    File.open(options[:summary], "a") { |file| file.puts("- **#{name}**: #{elapsed}s (budget: #{budget}s)") }
+  end
+  return unless over
+
+  if FULL_RUN_EVENTS.include?(options[:event])
+    warn "ci_time: #{line}"
+    exit 1
+  end
+
+  puts "::warning title=CI time over budget::#{line}"
+end
+
+def check_config!(root, budgets, errors)
+  errors << "#{BUDGET_FILE}: engine_check_seconds must be a positive integer" unless positive_integer?(budgets["engine_check_seconds"])
+  jobs = budgets["jobs"].is_a?(Hash) ? budgets["jobs"] : {}
+  errors << "#{BUDGET_FILE}: jobs must be a mapping with at least one job" if jobs.empty?
+  jobs.each do |name, value|
+    errors << "#{BUDGET_FILE}: jobs.#{name} must be a positive integer" unless positive_integer?(value)
+  end
+
+  paths = WORKFLOWS.map { |path| File.join(root, path) }.select { |path| File.file?(path) }
+  errors << "ci_time: no CI workflow under #{root}" if paths.empty?
+  seen = []
+  paths.each do |path|
+    check_workflow!(path, path.delete_prefix("#{root}/"), jobs, seen, errors)
+  end
+
+  stale = jobs.keys - seen
+  unless stale.empty?
+    puts "ci_time: #{stale.length} budget(s) for jobs this repository does not run: #{stale.join(', ')}"
+  end
+  return if errors.any?
+
+  puts "ci_time: checked #{seen.length} job(s) across #{paths.length} workflow(s) against #{jobs.length} budget(s)"
+end
+
+def check_workflow!(path, relative, budgets, seen, errors)
+  workflow = YAML.safe_load_file(path, aliases: true)
+  workflow_jobs = workflow.is_a?(Hash) ? workflow["jobs"] : nil
+  unless workflow_jobs.is_a?(Hash) && workflow_jobs.any?
+    errors << "#{relative}: has no jobs"
+    return
+  end
+  seen.concat(workflow_jobs.keys)
+  workflow_jobs.each do |name, job|
+    check_job!(relative, name, job, budgets, errors)
+  end
+  records = Array(workflow_jobs.dig("test", "steps")).any? do |step|
+    step.is_a?(Hash) && step["run"].to_s.include?("script/ci/ci_time record")
+  end
+  errors << "#{relative}: the test lane must time bin/check with `script/ci/ci_time record`" unless records
+end
+
+def check_job!(relative, name, job, budgets, errors)
+  steps = job.is_a?(Hash) ? job["steps"] : nil
+  timeout = job.is_a?(Hash) ? job["timeout-minutes"] : nil
+  budget = budgets[name]
+  errors << "#{relative}: job #{name} has no budget in #{BUDGET_FILE}" unless positive_integer?(budget)
+  errors << "#{relative}: job #{name} has no integer timeout-minutes" unless positive_integer?(timeout)
+  if positive_integer?(budget) && positive_integer?(timeout) && budget >= timeout * 60
+    errors << "#{relative}: job #{name} budget #{budget}s is not below its timeout #{timeout * 60}s"
+  end
+  unless steps.is_a?(Array) && steps.any?
+    errors << "#{relative}: job #{name} has no steps"
+    return
+  end
+
+  marker = steps.first.is_a?(Hash) ? steps.first["run"].to_s : ""
+  unless marker.include?("#{START_ENV}=") && marker.include?("GITHUB_ENV")
+    errors << "#{relative}: job #{name} must start with the CI time marker step"
+  end
+  finish = steps.last.is_a?(Hash) ? steps.last : {}
+  unless finish["run"].to_s.include?("script/ci/ci_time finish #{name}") && finish["if"].to_s == "always()"
+    errors << "#{relative}: job #{name} must end with `script/ci/ci_time finish #{name}` under if: always()"
+  end
+end
+
+if options[:check_config]
+  errors = []
+  check_config!(root, budgets, errors)
+  if errors.any?
+    errors.each { |error| warn "ci_time: #{error}" }
+    warn "ci_time: checked 0 job(s); errors=#{errors.length}"
+    exit 1
+  end
+  exit
+end
+
+mode = ARGV.shift
+case mode
+when "finish"
+  job = ARGV.shift
+  abort "ci_time: usage: ci_time finish JOB" if job.nil? || job.empty? || ARGV.any?
+  abort "ci_time: invalid job name #{job.inspect}" unless job.match?(/\A[a-z0-9_-]+\z/)
+
+  start = ENV[START_ENV].to_s
+  unless start.match?(/\A\d+\z/)
+    abort "ci_time: no #{START_ENV} marker for job #{job}; the job must start with the marker step"
+  end
+  elapsed = Time.now.to_i - Integer(start)
+  abort "ci_time: the start marker for job #{job} is in the future" if elapsed.negative?
+
+  report("job #{job}", elapsed, job_budget!(budgets, job), options)
+when "record"
+  engine = ARGV.shift
+  seconds = ARGV.shift
+  abort "ci_time: usage: ci_time record ENGINE SECONDS" if engine.nil? || seconds.nil? || ARGV.any?
+  abort "ci_time: invalid engine name #{engine.inspect}" unless engine.match?(/\A[a-z0-9_]+\z/)
+  abort "ci_time: unknown engine #{engine.inspect}" unless Dir.exist?(File.join(root, "engines", engine))
+  abort "ci_time: seconds must be a non-negative integer" unless seconds.match?(/\A\d+\z/)
+
+  report("bin/check #{engine}", Integer(seconds), engine_budget!(budgets), options)
+else
+  abort "ci_time: usage: script/ci/ci_time finish JOB | record ENGINE SECONDS | --check-config"
+end
