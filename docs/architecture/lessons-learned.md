@@ -705,6 +705,12 @@ uncovered, expired, missing-issue, missing-expiry, inactive, and empty cases.
 is empty. The exception is removed in the pull request that pins a patched
 picomatch or a tree without it.
 
+**Withdrawn (2026-12-01).** GitHub withdrew GHSA-fc5q-39xc-vjpf on 2026-11-18
+(also withdrawn in OSV), and `npm audit --audit-level=high` now reports no high
+advisory. The exception was removed in its own pull request, so no entry
+remains and the audit runs with nothing allowed. A future high advisory is a
+new issue, not a reopening of this one.
+
 **Spec feedback.** `WF-06` has no rule for an advisory with no patched version;
 the exception mechanism and its owner-only renewal belong in the spec. See the
 "spec: WF-06" Backlog issue. Related IDs: SEC-07, SEC-14, WF-06, OPS-06.
