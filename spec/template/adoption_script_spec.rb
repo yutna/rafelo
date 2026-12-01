@@ -21,28 +21,41 @@ RSpec.describe "script/ci/adoption" do
   end
 
   it "generates a module and a page with the N-1 generator before the update" do
-    module_call = script.index("rafelo:module legacy_check")
-    page_call = script.index("rafelo:page legacy_check widgets --actions=index,new,edit")
-    grants_call = script.index('File.join(root, "config/grants.json")')
-    update_call = script.index('bin/kernel_update "$version"')
-    setup_call = script.index("bin/setup --skip-server", script.index("adopting release"))
-
+    body = function_body(script, "generate_legacy_slice")
+    module_call = body.index("rafelo:module legacy_check")
+    page_call = body.index("rafelo:page legacy_check widgets --actions=index,new,edit")
     expect(module_call).not_to be_nil
     expect(page_call).to be > module_call
-    expect(setup_call).to be < module_call
-    expect(grants_call).to be > page_call
-    expect(update_call).to be > grants_call
+
+    setup_call = script.index("bin/setup --skip-server", script.index("adopting release"))
+    generate_call = script.index('generate_legacy_slice "$work/smoke_shop_prev"')
+    grants_call = script.index('File.join(root, "config/grants.json")', generate_call)
+    update_call = script.index('bin/kernel_update "$version"', grants_call)
+
+    expect(setup_call).to be < generate_call
+    expect(generate_call).to be < grants_call
+    expect(grants_call).to be < update_call
     expect(script).to include("BUNDLE_FROZEN=false bundle check")
   end
 
-  it "keeps the generated-page leg unconditional" do
+  # The leg is a function body of exactly two commands and one unconditional
+  # call, so a comment block, a conditional call, or a `test`/`&&` wrapper
+  # cannot hide a parked generation (GEN-02, GEN-07).
+  it "keeps the generated-page leg a single unconditional call" do
     expect(script).not_to include('"0.36.0" "$base_version"')
     expect(script).not_to include("bin/rubocop -A")
-    expect(control_depth_at(script, "rafelo:module legacy_check")).to eq(0)
-    expect(control_depth_at(script, "rafelo:page legacy_check widgets")).to eq(0)
-    block = generated_page_block(script)
-    expect(block).not_to match(/^\s*(?:if|while|until|for|case)\b/)
-    expect(block).not_to match(/^\s*\[/)
+
+    body = function_body(script, "generate_legacy_slice")
+    commands = body.lines.map(&:strip).reject do |line|
+      line.empty? || line.start_with?("#") || line.start_with?("local ")
+    end
+    expect(commands.length).to eq(2)
+    expect(commands[0]).to match(%r{^\( cd "\$app" && BUNDLE_FROZEN=false bin/rails generate rafelo:module legacy_check})
+    expect(commands[1]).to match(%r{^\( cd "\$app" && BUNDLE_FROZEN=false bin/rails generate rafelo:page legacy_check widgets --actions=index,new,edit})
+    expect(body).not_to match(/^\s*(?:if|while|until|for|case|test)\b|^\s*\[/)
+    expect(body).not_to match(/^\s*(?:&&|\|\|)/)
+    expect(script.scan(/generate_legacy_slice "/).length).to eq(1)
+    expect(control_depth_at(script, 'generate_legacy_slice "$work/smoke_shop_prev"')).to eq(0)
   end
 
   it "runs the documented rails new command and checks the template commit" do
@@ -193,12 +206,13 @@ RSpec.describe "script/ci/adoption" do
     end
   end
 
-  def generated_page_block(text)
-    start = text.index("# The N-1 generator's post-write steps")
-    finish = text.index("# The generated slice's permission keys")
+  def function_body(text, name)
+    start = text.index(/^#{Regexp.escape(name)}\(\) \{$/)
     expect(start).not_to be_nil
-    expect(finish).to be > start
-    text[start...finish]
+    first_line = text.index("\n", start)
+    finish = text.index(/^\}$/, first_line)
+    expect(finish).not_to be_nil
+    text[(first_line + 1)...finish]
   end
 
   def control_depth_at(text, needle)
