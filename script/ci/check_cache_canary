@@ -4,6 +4,9 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
+# The image resolves Ruby through a mise shim from the repository's mise.toml;
+# a case that runs from another directory needs the interpreter by path.
+ruby_bin="$(cd "$root" && ruby -e 'print RbConfig.ruby')"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
@@ -138,7 +141,7 @@ checks:
       - input.txt
 YAML
 rm -f "$rooted/ran.txt" "$work/ran.txt"
-if ! (cd "$work" && "$root/script/ci/check_cache" rooted --root "$rooted" --cache "$rooted/cache" >/dev/null 2>&1); then
+if ! (cd "$work" && "$ruby_bin" "$root/script/ci/check_cache" rooted --root "$rooted" --cache "$rooted/cache" >/dev/null 2>&1); then
   fail "the check with --root failed"
 fi
 [ -f "$rooted/ran.txt" ] || fail "the check did not run in its --root"
