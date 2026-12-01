@@ -61,12 +61,12 @@ RSpec.describe "script/ci/adoption" do
   # behavioural: run_update is executed in a stubbed flow and must reach the
   # leg, and a failing leg must fail the update (GEN-07, TS-07).
   it "runs the generated-page leg and fails the update when it fails" do
-    output, status = run_n1_update(script)
+    output, status, marker = run_n1_update(script)
     expect(status).to be_success, output
-    expect(output).to include("LEG-RAN:")
+    expect(marker).to include("smoke_shop_prev")
     expect(output).to include("updated to 0.0.1 and passed")
 
-    output, status = run_n1_update(script, "LEG_FAIL" => "true")
+    output, status, = run_n1_update(script, "LEG_FAIL" => "true")
     expect(status).not_to be_success
     expect(output).not_to include("updated to 0.0.1 and passed")
   end
@@ -84,10 +84,17 @@ RSpec.describe "script/ci/adoption" do
     }
 
     mutations.each do |name, text|
-      output, status = run_n1_update(text)
+      output, status, marker = run_n1_update(text)
       expect(status).to be_success, "#{name} failed early: #{output}"
-      expect(output).not_to include("LEG-RAN:"), "#{name} ran the leg"
+      expect(marker).to be_empty, "#{name} ran the leg"
     end
+  end
+
+  # The behavioural run calls run_update directly; the dispatcher that CI uses
+  # (`script/ci/adoption update`) must still reach it (GEN-07, TS-07).
+  it "dispatches the update proof from main" do
+    expect(script).to match(/^\s*update\) run_update ;;$/)
+    expect(script).to match(/^\s*all\)\n\s*run_current\n\s*run_update\n\s*;;$/)
   end
 
   it "runs the documented rails new command and checks the template commit" do
@@ -304,13 +311,17 @@ RSpec.describe "script/ci/adoption" do
       printf '{"grants":[]}\\n' > "$2/config/grants.json"
     }
     assert_template_commit_clean() { :; }
-    generate_legacy_slice() { printf 'LEG-RAN:%s\\n' "$1"; if [ "${LEG_FAIL:-}" = "true" ]; then return 1; fi; }
+    generate_legacy_slice() {
+      printf '%s\\n' "$1" >> "$LEG_MARKER"
+      if [ "${LEG_FAIL:-}" = "true" ]; then return 1; fi
+    }
     gate() { :; }
     run_update
   BASH
 
   def run_n1_update(text, environment = {})
     Dir.mktmpdir("rafelo-n1-") do |root|
+      marker_path = File.join(root, "leg-ran")
       script_path = File.join(root, "adoption")
       File.write(script_path, text)
       repo = File.join(root, "repo")
@@ -334,10 +345,14 @@ RSpec.describe "script/ci/adoption" do
           "ADOPTION_REPO" => repo,
           "ADOPTION_WORK" => work,
           "ADOPTION_CURRENT" => current,
+          "LEG_MARKER" => marker_path,
           "PATH" => "#{bin}:#{ENV.fetch("PATH", "")}"
         }.merge(environment),
         "bash", "-c", N1_HARNESS
-      )
+      ).tap do
+        output, status = _1
+        return [ output, status, File.exist?(marker_path) ? File.read(marker_path) : "" ]
+      end
     end
   end
 end
