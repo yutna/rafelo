@@ -274,10 +274,9 @@ and lists synonyms to avoid so a concept does not get a second name.
 1. **Inputs.** Give the AI the Rafelo spec (`00`–`14`) and the ADRs, the
    generators' output, the example engines or your exemplar module, the
    upstream API documentation, and the team's conventions.
-2. **Approval.** The AI drafts; a person reviews and approves each file in a
-   normal pull request, checking that it cites IDs instead of restating
-   rules. Putting the AI files under CODEOWNERS as well keeps that approval
-   path.
+2. **Approval.** The AI drafts and may adapt each file; a person approves only
+   a guard-file change or a change to the AI files' never-list (ADR-32), in a
+   normal pull request. `docs:check` validates the IDs they cite.
 3. **Trial requests in a fresh session.** A session with no history sees
    only what the files give it. Pick a few representative requests, for
    example a read page, a write action, a new module, exposing a public
