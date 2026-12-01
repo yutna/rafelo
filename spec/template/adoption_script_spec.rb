@@ -54,8 +54,29 @@ RSpec.describe "script/ci/adoption" do
     expect(commands[1]).to match(%r{^\( cd "\$app" && BUNDLE_FROZEN=false bin/rails generate rafelo:page legacy_check widgets --actions=index,new,edit})
     expect(body).not_to match(/^\s*(?:if|while|until|for|case|test)\b|^\s*\[/)
     expect(body).not_to match(/^\s*(?:&&|\|\|)/)
-    expect(script.scan(/generate_legacy_slice "/).length).to eq(1)
-    expect(control_depth_at(script, 'generate_legacy_slice "$work/smoke_shop_prev"')).to eq(0)
+    expect(live_generated_leg_failure(script)).to be_nil
+  end
+
+  # #1521: a commented call or a trailing `|| true` left the example green. The
+  # call must be one bare command in live code, at control depth 0; each
+  # parking form is a canary for the check itself (GEN-07, TS-07).
+  it "fails the live-call check when the generated-page leg is parked" do
+    call = 'generate_legacy_slice "$work/smoke_shop_prev"'
+    anchor = /^(\s*)generate_legacy_slice "\$work\/smoke_shop_prev"$/
+
+    commented = script.sub(anchor) { "#{Regexp.last_match(1)}# #{call}" }
+    expect(live_generated_leg_failure(commented)).to include("appears 0 times")
+
+    ignored = script.sub(anchor) { "#{Regexp.last_match(1)}#{call} || true" }
+    expect(live_generated_leg_failure(ignored)).to include("not a bare command")
+
+    chained = script.sub(anchor) { "#{Regexp.last_match(1)}#{call} && true" }
+    expect(live_generated_leg_failure(chained)).to include("not a bare command")
+
+    wrapped = script.sub(anchor) { "  if false; then\n    #{call}\n  fi" }
+    expect(live_generated_leg_failure(wrapped)).to include("control depth 1")
+
+    expect(live_generated_leg_failure(script)).to be_nil
   end
 
   it "runs the documented rails new command and checks the template commit" do
@@ -251,6 +272,25 @@ RSpec.describe "script/ci/adoption" do
     finish = text.index(/^\}$/, first_line)
     expect(finish).not_to be_nil
     text[(first_line + 1)...finish]
+  end
+
+  # #1521: the call is live only as exactly one bare command in code (never a
+  # comment) and outside any control structure. A failure string is returned
+  # for the canaries above; nil means the leg runs.
+  def live_generated_leg_failure(text)
+    call = 'generate_legacy_slice "$work/smoke_shop_prev"'
+    code = text.lines.reject { |line| line.strip.start_with?("#") }.join
+    occurrences = code.scan(call).length
+    return "the generated-page call appears #{occurrences} times in live code" unless occurrences == 1
+
+    line = code.lines.find { |candidate| candidate.include?(call) }
+    stripped = line.to_s.strip
+    return "the generated-page call is not a bare command: #{stripped.inspect}" unless stripped == call
+
+    depth = control_depth_at(code, call)
+    return "the generated-page call sits at control depth #{depth}" unless depth.zero?
+
+    nil
   end
 
   def control_depth_at(text, needle)
