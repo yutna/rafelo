@@ -4,6 +4,8 @@
 require "optparse"
 require "yaml"
 
+require_relative "job_conditions"
+
 root = Dir.pwd
 OptionParser.new do |parser|
   parser.banner = "Usage: script/ci/workflow_policy [--root DIR]"
@@ -36,6 +38,44 @@ PRIVILEGED_TRIGGERS = %w[pull_request_target workflow_run].freeze
 GUARDED_RELEASE_IF = "github.event.workflow_run.conclusion == 'success' && " \
                      "github.event.workflow_run.event == 'push' && " \
                      "github.event.workflow_run.head_repository.full_name == github.repository"
+
+# WF-03: the aggregator is the required check, so it must run even after a
+# failure, need every job, and accept a skip only for a job whose own `if:` is
+# the declared condition in script/ci/job_conditions.rb.
+def check_aggregator(relative, jobs, errors)
+  aggregator = jobs["ci-ok"]
+  if aggregator.nil?
+    errors << "#{relative}: no ci-ok aggregator"
+    return
+  end
+
+  errors << "#{relative}: ci-ok must run under if: always()" unless aggregator["if"].to_s.strip == "always()"
+
+  needs = Array(aggregator["needs"]).map(&:to_s)
+  expected = jobs.keys.map(&:to_s) - [ "ci-ok" ]
+  missing = expected - needs
+  extra = needs - expected
+  errors << "#{relative}: ci-ok needs is missing #{missing.join(', ')}" if missing.any?
+  errors << "#{relative}: ci-ok needs names unknown jobs #{extra.join(', ')}" if extra.any?
+
+  jobs.each do |name, job|
+    name = name.to_s
+    next if name == "ci-ok"
+
+    unless JobConditions.declared?(name)
+      errors << "#{relative}: job #{name} has no declared condition in script/ci/job_conditions.rb"
+      next
+    end
+
+    declared = JobConditions::CONDITIONS[name]
+    actual = job.is_a?(Hash) ? job["if"] : nil
+    if declared.nil?
+      errors << "#{relative}: job #{name} must have no if: (it must always run)" unless actual.nil?
+    elsif !JobConditions.declares?(name, actual)
+      errors << "#{relative}: job #{name} if: is #{actual.inspect}, declared #{declared.inspect}"
+    end
+  end
+end
 
 def trigger_names(on_config)
   case on_config
@@ -134,15 +174,7 @@ files.each do |path|
   end
 
   if File.basename(path) == "ci.yml"
-    aggregator = jobs["ci-ok"]
-    if aggregator
-      needs = Array(aggregator["needs"]).map(&:to_s)
-      expected = jobs.keys.map(&:to_s) - [ "ci-ok" ]
-      missing = expected - needs
-      errors << "#{relative}: ci-ok needs is missing #{missing.join(', ')}" if missing.any?
-    else
-      errors << "#{relative}: no ci-ok aggregator"
-    end
+    check_aggregator(relative, jobs, errors)
 
     adoption_jobs = %w[adoption adoption-needed adoption-update]
     if (jobs.keys.map(&:to_s) & adoption_jobs).any?
@@ -167,6 +199,19 @@ files.each do |path|
         errors << "#{relative}: #{job_name} must run only when #{expected}" unless job["if"].to_s.include?(expected)
       end
     end
+  end
+end
+
+template = File.join(root, "template", ".github", "workflows", "ci.yml")
+if File.file?(template)
+  relative = template.delete_prefix("#{root}/")
+  data = YAML.load_file(template, aliases: true)
+  jobs = data.is_a?(Hash) ? data["jobs"] : nil
+  if jobs.is_a?(Hash) && jobs.any?
+    jobs_checked += jobs.length
+    check_aggregator(relative, jobs, errors)
+  else
+    errors << "#{relative}: has no jobs"
   end
 end
 
