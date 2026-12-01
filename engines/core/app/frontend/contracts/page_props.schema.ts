@@ -47,7 +47,7 @@ export const chartPointSchema = z.object({
 
 export const chartSeriesSchema = z.object({
   name: z.string(),
-  type: z.enum(["pie"]),
+  type: z.enum(["pie", "donut", "rose"]),
   data: z.array(chartPointSchema),
 });
 
