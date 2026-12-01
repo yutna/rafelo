@@ -25,6 +25,8 @@ module KernelUpdate
     script/contracts
     script/docs
     playwright.config.ts
+    tsconfig.base.json
+    tsconfig.tooling.json
     vite.config.mts
     vitest.config.mts
     vitest.setup.ts
