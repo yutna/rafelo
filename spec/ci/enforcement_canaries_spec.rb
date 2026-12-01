@@ -118,8 +118,8 @@ RSpec.describe "enforcement_canaries" do
 
       plugin = File.join(directory, "script", "ci", "eslint", "rafelo.mjs")
       File.write(plugin, File.read(plugin).sub(
-        '"skip-needs-issue": skipNeedsIssue }',
-        '"skip-needs-issue": skipNeedsIssue, "fake-rule": skipNeedsIssue }'
+        "rules: {",
+        'rules: { "fake-rule": skipNeedsIssue,'
       ))
       File.write(eslint_config, File.read(eslint_config).sub(
         %("rafelo/skip-needs-issue": "error",),

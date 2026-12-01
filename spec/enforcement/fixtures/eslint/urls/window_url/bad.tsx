@@ -1,3 +1,3 @@
 export function report(): void {
-  void new window.URL("/orders");
+  void new window.URL("/orders", window.location.origin);
 }

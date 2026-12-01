@@ -30,7 +30,6 @@ const STATE_WRAPPERS = [
 ];
 const STATE_HOOKS = ["useState", "useReducer", "useActionState", "useOptimistic"];
 const STATE_HOOKS_MESSAGE = "Use useDomainReducer or useUiState from @core/lib (FE-04).";
-const URL_MESSAGE = "Do not build URLs in TypeScript; use the href Rails sends in props (ARCH-10).";
 const USE_PAGE_MESSAGE =
   "Pages parse their props and pass them down; only layouts and the page resolver call usePage (CT-04).";
 const SELECTOR_MESSAGE = "Select by role with an accessible name, or by test id (TS-04).";
@@ -149,193 +148,6 @@ const SYNTAX = {
       message: "Only the page resolver uses import.meta.glob (ARCH-10).",
     },
   ],
-  urlBuilding: [
-    {
-      selector:
-        "TemplateLiteral[quasis.0.value.raw=/^\\x2F(\\w|$)/]:not([quasis.length=1][quasis.0.value.raw='/core/client_errors'])",
-      message: URL_MESSAGE,
-    },
-    {
-      selector: "BinaryExpression[operator='+'][left.type='Literal'][left.value=/^\\x2F(\\w|$)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      // Absolute and protocol-relative bases are fixed URLs too, and the
-      // concatenation is the ordinary way to build one (FE-18, ARCH-10).
-      selector:
-        "BinaryExpression[operator='+'][left.type='Literal'][left.value=/^(?:https?:)?\\/\\//]",
-      message: URL_MESSAGE,
-    },
-  ],
-  urlCalls: [
-    // The kernel error endpoint is the one fixed URL browser code may call:
-    // the root boundary runs when the page props, including any Rails-built
-    // href, did not arrive. Every other app-path or absolute literal, a
-    // template that starts with one, a matching concatenation, and the same
-    // wrapped in a TypeScript cast is a URL built in TypeScript (FE-18,
-    // ARCH-10). A server-provided href, a relative module asset ("./x") and
-    // a template that starts with an interpolation stay legal.
-    {
-      selector:
-        "CallExpression[callee.name='fetch'][arguments.0.type='Literal']:not([arguments.0.value='/core/client_errors'])",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "CallExpression[callee.property.name='fetch'][arguments.0.type='Literal']:not([arguments.0.value='/core/client_errors'])",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "CallExpression[callee.name='fetch'][arguments.0.type='TemplateLiteral'][arguments.0.quasis.0.value.raw=/^(?:\\x2F|(?:https?|data|javascript):)/]:not([arguments.0.quasis.length=1][arguments.0.quasis.0.value.raw='/core/client_errors'])",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "CallExpression[callee.property.name='fetch'][arguments.0.type='TemplateLiteral'][arguments.0.quasis.0.value.raw=/^(?:\\x2F|(?:https?|data|javascript):)/]:not([arguments.0.quasis.length=1][arguments.0.quasis.0.value.raw='/core/client_errors'])",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "CallExpression[callee.name='fetch'][arguments.0.type='BinaryExpression'][arguments.0.left.type='Literal'][arguments.0.left.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "CallExpression[callee.property.name='fetch'][arguments.0.type='BinaryExpression'][arguments.0.left.type='Literal'][arguments.0.left.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "CallExpression[callee.name='fetch'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='Literal'][arguments.0.expression.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "CallExpression[callee.property.name='fetch'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='Literal'][arguments.0.expression.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "CallExpression[callee.name='fetch'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='TemplateLiteral'][arguments.0.expression.quasis.0.value.raw=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "CallExpression[callee.property.name='fetch'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='TemplateLiteral'][arguments.0.expression.quasis.0.value.raw=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "CallExpression[callee.name='fetch'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='BinaryExpression'][arguments.0.expression.left.type='Literal'][arguments.0.expression.left.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "CallExpression[callee.property.name='fetch'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='BinaryExpression'][arguments.0.expression.left.type='Literal'][arguments.0.expression.left.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "NewExpression[callee.name='URL'][arguments.0.type='Literal'][arguments.0.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "NewExpression[callee.property.name='URL'][arguments.0.type='Literal'][arguments.0.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "NewExpression[callee.name='URL'][arguments.0.type='TemplateLiteral'][arguments.0.quasis.0.value.raw=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "NewExpression[callee.property.name='URL'][arguments.0.type='TemplateLiteral'][arguments.0.quasis.0.value.raw=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "NewExpression[callee.name='URL'][arguments.0.type='BinaryExpression'][arguments.0.left.type='Literal'][arguments.0.left.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "NewExpression[callee.property.name='URL'][arguments.0.type='BinaryExpression'][arguments.0.left.type='Literal'][arguments.0.left.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "NewExpression[callee.name='URL'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='Literal'][arguments.0.expression.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "NewExpression[callee.property.name='URL'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='Literal'][arguments.0.expression.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "NewExpression[callee.name='URL'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='TemplateLiteral'][arguments.0.expression.quasis.0.value.raw=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "NewExpression[callee.property.name='URL'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='TemplateLiteral'][arguments.0.expression.quasis.0.value.raw=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "NewExpression[callee.name='URL'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='BinaryExpression'][arguments.0.expression.left.type='Literal'][arguments.0.expression.left.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "NewExpression[callee.property.name='URL'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='BinaryExpression'][arguments.0.expression.left.type='Literal'][arguments.0.expression.left.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
-      message: URL_MESSAGE,
-    },
-    {
-      // An external literal, template or concatenated base makes even a
-      // server-provided href absolute; origin and import.meta.url are members.
-      selector:
-        "NewExpression[callee.name='URL'][arguments.1.type='Literal'][arguments.1.value=/^(?:https?:)?\\/\\//]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "NewExpression[callee.property.name='URL'][arguments.1.type='Literal'][arguments.1.value=/^(?:https?:)?\\/\\//]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector: "NewExpression[callee.name='URL'][arguments.1.type='TemplateLiteral']",
-      message: URL_MESSAGE,
-    },
-    {
-      selector: "NewExpression[callee.property.name='URL'][arguments.1.type='TemplateLiteral']",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "NewExpression[callee.name='URL'][arguments.1.type='BinaryExpression'][arguments.1.left.type='Literal'][arguments.1.left.value=/^(?:https?:)?\\/\\//]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "NewExpression[callee.property.name='URL'][arguments.1.type='BinaryExpression'][arguments.1.left.type='Literal'][arguments.1.left.value=/^(?:https?:)?\\/\\//]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "NewExpression[callee.name='URL'][arguments.1.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.1.expression.type='Literal'][arguments.1.expression.value=/^(?:https?:)?\\/\\//]",
-      message: URL_MESSAGE,
-    },
-    {
-      selector:
-        "NewExpression[callee.property.name='URL'][arguments.1.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.1.expression.type='Literal'][arguments.1.expression.value=/^(?:https?:)?\\/\\//]",
-      message: URL_MESSAGE,
-    },
-  ],
   typeExports: [
     {
       selector:
@@ -406,6 +218,7 @@ export default [
       react,
       "react-hooks": reactHooks,
       "jsx-a11y": jsxA11y,
+      rafelo,
       unicorn,
       perfectionist,
       "@eslint-community/eslint-comments": comments,
@@ -427,6 +240,8 @@ export default [
       "better-tailwindcss/no-unknown-classes": "error",
       "@eslint-community/eslint-comments/require-description": "error",
       "react/no-danger": "error",
+      // FE-18, ARCH-10: the one evaluated URL rule, with a canary per class.
+      "rafelo/no-built-url": "error",
       "no-restricted-imports": restrictImports(
         "base",
         "stateHooks",
@@ -440,8 +255,6 @@ export default [
         "formatting",
         "dateGetters",
         "glob",
-        "urlBuilding",
-        "urlCalls",
         "classComponents",
       ),
     },
@@ -466,8 +279,6 @@ export default [
         "formatting",
         "dateGetters",
         "glob",
-        "urlBuilding",
-        "urlCalls",
         "typeExports",
         "classComponents",
       ),
@@ -525,7 +336,6 @@ export default [
       "no-restricted-syntax": restrictSyntax(
         "formatting",
         "dateGetters",
-        "urlCalls",
         "typeExports",
         "classComponents",
       ),
@@ -534,30 +344,17 @@ export default [
   {
     files: DOMAIN_CODE,
     rules: {
-      "no-restricted-syntax": restrictSyntax(
-        "formatting",
-        "glob",
-        "urlBuilding",
-        "urlCalls",
-        "classComponents",
-      ),
+      "no-restricted-syntax": restrictSyntax("formatting", "glob", "classComponents"),
     },
   },
   {
     files: [FORMATTERS],
-    rules: { "no-restricted-syntax": restrictSyntax("glob", "urlCalls", "classComponents") },
+    rules: { "no-restricted-syntax": restrictSyntax("glob", "classComponents") },
   },
   {
     files: [ERROR_BOUNDARY],
     rules: {
-      "no-restricted-syntax": restrictSyntax(
-        "formatting",
-        "dateGetters",
-        "glob",
-        "urlBuilding",
-        "urlCalls",
-        "typeExports",
-      ),
+      "no-restricted-syntax": restrictSyntax("formatting", "dateGetters", "glob", "typeExports"),
     },
   },
   {
@@ -579,11 +376,12 @@ export default [
   },
   {
     files: TESTS,
-    plugins: { rafelo },
     rules: {
       // Test fixtures may render literal copy; the feature copy rule applies
       // to shipped feature code, not to the assertions that prove it.
       "react/jsx-no-literals": "off",
+      // A test may name the URL it asserts on; the page code it covers does not.
+      "rafelo/no-built-url": "off",
       "no-restricted-syntax": restrictSyntax(
         "formatting",
         "dateGetters",
@@ -597,6 +395,7 @@ export default [
   {
     files: ["**/*.test.tsx"],
     rules: {
+      "rafelo/no-built-url": "off",
       "no-restricted-syntax": restrictSyntax(
         "formatting",
         "dateGetters",

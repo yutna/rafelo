@@ -34,7 +34,7 @@ function send(payload: {
   const token = csrfToken();
   // The kernel error endpoint is the one fixed URL TypeScript may call: the
   // boundary runs when page props are unavailable, so Rails cannot send it.
-  // eslint.config.mjs's urlBuilding selectors allow exactly this path.
+  // The rafelo/no-built-url rule allows exactly this path.
   void fetch("/core/client_errors", {
     method: "POST",
     headers: {
