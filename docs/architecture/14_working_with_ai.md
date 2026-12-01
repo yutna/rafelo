@@ -13,14 +13,15 @@ each new engine), a request workflow that takes a plain-language request to a
 merged change, one task skill per recipe, and a pinned copy of the
 object-oriented design skills pack. They are the adopter's from adoption on:
 the adopter's AI adapts them to the project's domain, upstreams, and tools,
-and a person approves each change.
+and a person approves only a change to a guard file or to the AI files'
+never-list (ADR-32).
 
 ## The principle: tools guard, people decide, AI builds (ADR-32)
 
 | Who | Does | Never |
 | --- | --- | --- |
 | Tools | check every rule that can be checked: linters, cops, Packwerk, dependency-cruiser, strict schemas, budgets, ratchets, and CI, each proven by a canary (TS-07, `09_enforcement.md`) | depend on someone remembering a rule |
-| People | decide: ADRs, guard-file changes, budget and baseline raises, migration maps, review-gate severity (WF-04), and approval of AI instruction files | hand a decision to an AI reviewer |
+| People | decide: ADRs, guard-file changes and the AI files' never-list, budget and baseline raises, migration maps, and a P0 or P1 still open after the second review round (WF-04) | hand an ADR-32 decision to an AI, or act as a guard |
 | AI | builds: fills generated slices, writes code, tests, and copy, and drafts instruction files and migration maps | act as a guard, or loosen one to make something pass |
 
 Three consequences follow:
