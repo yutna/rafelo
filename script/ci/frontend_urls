@@ -17,8 +17,8 @@ files = Dir[File.join(root, "app/frontend/**/*.{ts,tsx}")] +
 files.select! { |path| File.file?(path) && !path.end_with?(".test.ts", ".test.tsx") }
 abort "frontend_urls: checked 0 files under #{root}" if files.empty?
 
-# URL literals in fetch/new URL are guarded by ESLint's AST selectors in
-# eslint.config.mjs (urlBuilding): a raw text scan cannot tell a comment from a
+# URL literals in fetch/new URL are guarded by rafelo/no-built-url in
+# script/ci/eslint/rafelo.mjs: a raw text scan cannot tell a comment from a
 # call or a literal prefix from the whole argument (ARCH-10, FE-18).
 errors = []
 files.each do |path|

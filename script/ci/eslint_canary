@@ -173,6 +173,10 @@ print_config.each do |test|
   if test[:skip_rule] == :on && severity(config, "rafelo/skip-needs-issue") != 2
     problems << "rafelo/skip-needs-issue is off"
   end
+  case test[:url_rule]
+  when :on then problems << "rafelo/no-built-url is off" unless severity(config, "rafelo/no-built-url") == 2
+  when :off then problems << "rafelo/no-built-url is on" if severity(config, "rafelo/no-built-url") == 2
+  end
   if test[:prefer_readonly] == :on && severity(config, "@typescript-eslint/prefer-readonly") != 2
     problems << "@typescript-eslint/prefer-readonly is off"
   end

@@ -1096,3 +1096,35 @@ database pool's Puma term follows `RAILS_MAX_THREADS` (Puma's source), and
 release as a bridge (#1444 removes it). The test factory is test-only.
 
 **Spec feedback.** #1445. Related IDs: BE-08, BE-21, OPS-07, SEC-16, ARCH-09.
+
+## 2026-12-01 — v0.56.0 — #1505
+
+**What happened.** The built-URL guard drew findings in three consecutive fix
+rounds (rounds 1, 2 and 3/3b): each round added a selector for the form the
+last audit named, and the next form was still open, while the growing selector
+set also rejected same-origin template bases. Protocol section 5's loop
+detection applies to the component.
+
+**Root cause.** A `no-restricted-syntax` selector matches one AST shape instead
+of evaluating what the expression is worth. The guard's rule is about the
+static value of a URL argument, not about the shape that produced it.
+
+**What changed.** `rafelo/no-built-url` in `script/ci/eslint/rafelo.mjs`
+replaces the `urlBuilding` and `urlCalls` selector groups with one evaluator
+(literals, no-expression templates, casts, static concatenations, leading
+quasis, conditional and logical alternatives). It reports a fetch argument, a
+`new URL` first argument, or a JSX `href`/`src`/`action`/`formAction`/`poster`
+whose static value is an app path or an absolute URL, and a `new URL` base with
+an absolute origin; it keeps the exact `/core/client_errors` fetch. The
+05_frontend.md form (a template or concatenation that starts with an app path)
+stays reported anywhere else. Same-origin template bases (`/${locale}/`,
+`${origin}/`) and every relative fetch form (literal, concatenation, cast) are
+now consistent. The static boundary is explicit: a literal held in a variable
+and read later (`const d = "/orders"; fetch(d)`) and a URL assembled by a
+function stay legal; that is #1490, and #1500's ordinary expression forms are
+evaluated where they are static.
+
+**Spec feedback.** 05_frontend.md (line ~918) and 07_testing.md name the
+`urlBuilding` selector as the mechanism. The rule and its canary classes are
+unchanged, but the mechanism is now an evaluated local rule; #1508 asks the
+spec to name the rule instead. Related IDs: FE-18, ARCH-10, TS-07.
