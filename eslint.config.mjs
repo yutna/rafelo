@@ -170,9 +170,11 @@ const SYNTAX = {
   urlCalls: [
     // The kernel error endpoint is the one fixed URL browser code may call:
     // the root boundary runs when the page props, including any Rails-built
-    // href, did not arrive. Every other literal, template, cast literal or
-    // concatenation passed to fetch, or to new URL, is a URL built in
-    // TypeScript (FE-18, ARCH-10).
+    // href, did not arrive. Every other app-path or absolute literal, a
+    // template that starts with one, a matching concatenation, and the same
+    // wrapped in a TypeScript cast is a URL built in TypeScript (FE-18,
+    // ARCH-10). A server-provided href, a relative module asset ("./x") and
+    // a template that starts with an interpolation stay legal.
     {
       selector:
         "CallExpression[callee.name='fetch'][arguments.0.type='Literal']:not([arguments.0.value='/core/client_errors'])",
@@ -185,30 +187,52 @@ const SYNTAX = {
     },
     {
       selector:
-        "CallExpression[callee.name='fetch'][arguments.0.type='TemplateLiteral']:not([arguments.0.quasis.length=1][arguments.0.quasis.0.value.raw='/core/client_errors'])",
+        "CallExpression[callee.name='fetch'][arguments.0.type='TemplateLiteral'][arguments.0.quasis.0.value.raw=/^(?:\\x2F|(?:https?|data|javascript):)/]:not([arguments.0.quasis.length=1][arguments.0.quasis.0.value.raw='/core/client_errors'])",
       message: URL_MESSAGE,
     },
     {
       selector:
-        "CallExpression[callee.property.name='fetch'][arguments.0.type='TemplateLiteral']:not([arguments.0.quasis.length=1][arguments.0.quasis.0.value.raw='/core/client_errors'])",
-      message: URL_MESSAGE,
-    },
-    {
-      selector: "CallExpression[callee.name='fetch'][arguments.0.type='BinaryExpression']",
-      message: URL_MESSAGE,
-    },
-    {
-      selector: "CallExpression[callee.property.name='fetch'][arguments.0.type='BinaryExpression']",
+        "CallExpression[callee.property.name='fetch'][arguments.0.type='TemplateLiteral'][arguments.0.quasis.0.value.raw=/^(?:\\x2F|(?:https?|data|javascript):)/]:not([arguments.0.quasis.length=1][arguments.0.quasis.0.value.raw='/core/client_errors'])",
       message: URL_MESSAGE,
     },
     {
       selector:
-        "CallExpression[callee.name='fetch'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type=/^(Literal|TemplateLiteral|BinaryExpression)$/]",
+        "CallExpression[callee.name='fetch'][arguments.0.type='BinaryExpression'][arguments.0.left.type='Literal'][arguments.0.left.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
       message: URL_MESSAGE,
     },
     {
       selector:
-        "CallExpression[callee.property.name='fetch'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type=/^(Literal|TemplateLiteral|BinaryExpression)$/]",
+        "CallExpression[callee.property.name='fetch'][arguments.0.type='BinaryExpression'][arguments.0.left.type='Literal'][arguments.0.left.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "CallExpression[callee.name='fetch'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='Literal'][arguments.0.expression.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "CallExpression[callee.property.name='fetch'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='Literal'][arguments.0.expression.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "CallExpression[callee.name='fetch'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='TemplateLiteral'][arguments.0.expression.quasis.0.value.raw=/^(?:\\x2F|(?:https?|data|javascript):)/]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "CallExpression[callee.property.name='fetch'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='TemplateLiteral'][arguments.0.expression.quasis.0.value.raw=/^(?:\\x2F|(?:https?|data|javascript):)/]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "CallExpression[callee.name='fetch'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='BinaryExpression'][arguments.0.expression.left.type='Literal'][arguments.0.expression.left.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "CallExpression[callee.property.name='fetch'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='BinaryExpression'][arguments.0.expression.left.type='Literal'][arguments.0.expression.left.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
       message: URL_MESSAGE,
     },
     {
@@ -222,33 +246,58 @@ const SYNTAX = {
       message: URL_MESSAGE,
     },
     {
-      selector: "NewExpression[callee.name='URL'][arguments.0.type='TemplateLiteral']",
-      message: URL_MESSAGE,
-    },
-    {
-      selector: "NewExpression[callee.property.name='URL'][arguments.0.type='TemplateLiteral']",
-      message: URL_MESSAGE,
-    },
-    {
-      selector: "NewExpression[callee.name='URL'][arguments.0.type='BinaryExpression']",
-      message: URL_MESSAGE,
-    },
-    {
-      selector: "NewExpression[callee.property.name='URL'][arguments.0.type='BinaryExpression']",
+      selector:
+        "NewExpression[callee.name='URL'][arguments.0.type='TemplateLiteral'][arguments.0.quasis.0.value.raw=/^(?:\\x2F|(?:https?|data|javascript):)/]",
       message: URL_MESSAGE,
     },
     {
       selector:
-        "NewExpression[callee.name='URL'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type=/^(Literal|TemplateLiteral|BinaryExpression)$/]",
+        "NewExpression[callee.property.name='URL'][arguments.0.type='TemplateLiteral'][arguments.0.quasis.0.value.raw=/^(?:\\x2F|(?:https?|data|javascript):)/]",
       message: URL_MESSAGE,
     },
     {
       selector:
-        "NewExpression[callee.property.name='URL'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type=/^(Literal|TemplateLiteral|BinaryExpression)$/]",
+        "NewExpression[callee.name='URL'][arguments.0.type='BinaryExpression'][arguments.0.left.type='Literal'][arguments.0.left.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
       message: URL_MESSAGE,
     },
     {
-      // An external literal base makes even a server-provided href absolute.
+      selector:
+        "NewExpression[callee.property.name='URL'][arguments.0.type='BinaryExpression'][arguments.0.left.type='Literal'][arguments.0.left.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "NewExpression[callee.name='URL'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='Literal'][arguments.0.expression.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "NewExpression[callee.property.name='URL'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='Literal'][arguments.0.expression.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "NewExpression[callee.name='URL'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='TemplateLiteral'][arguments.0.expression.quasis.0.value.raw=/^(?:\\x2F|(?:https?|data|javascript):)/]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "NewExpression[callee.property.name='URL'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='TemplateLiteral'][arguments.0.expression.quasis.0.value.raw=/^(?:\\x2F|(?:https?|data|javascript):)/]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "NewExpression[callee.name='URL'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='BinaryExpression'][arguments.0.expression.left.type='Literal'][arguments.0.expression.left.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "NewExpression[callee.property.name='URL'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type='BinaryExpression'][arguments.0.expression.left.type='Literal'][arguments.0.expression.left.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
+      message: URL_MESSAGE,
+    },
+    {
+      // An external literal, template or concatenated base makes even a
+      // server-provided href absolute; origin and import.meta.url are members.
       selector:
         "NewExpression[callee.name='URL'][arguments.1.type='Literal'][arguments.1.value=/^(?:https?:)?\\/\\//]",
       message: URL_MESSAGE,
@@ -256,6 +305,34 @@ const SYNTAX = {
     {
       selector:
         "NewExpression[callee.property.name='URL'][arguments.1.type='Literal'][arguments.1.value=/^(?:https?:)?\\/\\//]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector: "NewExpression[callee.name='URL'][arguments.1.type='TemplateLiteral']",
+      message: URL_MESSAGE,
+    },
+    {
+      selector: "NewExpression[callee.property.name='URL'][arguments.1.type='TemplateLiteral']",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "NewExpression[callee.name='URL'][arguments.1.type='BinaryExpression'][arguments.1.left.type='Literal'][arguments.1.left.value=/^(?:https?:)?\\/\\//]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "NewExpression[callee.property.name='URL'][arguments.1.type='BinaryExpression'][arguments.1.left.type='Literal'][arguments.1.left.value=/^(?:https?:)?\\/\\//]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "NewExpression[callee.name='URL'][arguments.1.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.1.expression.type='Literal'][arguments.1.expression.value=/^(?:https?:)?\\/\\//]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "NewExpression[callee.property.name='URL'][arguments.1.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.1.expression.type='Literal'][arguments.1.expression.value=/^(?:https?:)?\\/\\//]",
       message: URL_MESSAGE,
     },
   ],
