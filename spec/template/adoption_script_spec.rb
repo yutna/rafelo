@@ -178,6 +178,41 @@ RSpec.describe "script/ci/adoption" do
     )
   end
 
+  # #826: prove the caller's status branch, not only git_matches: a git that
+  # lists files but cannot search must abort the guard, not read as a match.
+  it "aborts the placeholder guard when git cannot search" do
+    Dir.mktmpdir("rafelo-fake-git-") do |bin_dir|
+      Dir.mktmpdir("rafelo-placeholder-") do |root|
+        fake_git = File.join(bin_dir, "git")
+        File.write(fake_git, <<~SH)
+          #!/usr/bin/env bash
+          for argument in "$@"; do
+            if [ "$argument" = "grep" ]; then
+              echo "fatal: cannot search" >&2
+              exit 2
+            fi
+          done
+          printf '%s\n' "README.md"
+        SH
+        FileUtils.chmod(0o755, fake_git)
+
+        env = {
+          "ADOPTION_SCRIPT" => path,
+          "ADOPTION_APP" => root,
+          "ADOPTION_SCOPE" => "examples",
+          "PATH" => "#{bin_dir}:#{ENV.fetch("PATH", "")}"
+        }
+        _out, err, status = Open3.capture3(
+          env, "bash", "-c",
+          'source "$ADOPTION_SCRIPT"; check_no_placeholder "$ADOPTION_APP" "$ADOPTION_SCOPE"'
+        )
+
+        expect(status.exitstatus).to eq(1)
+        expect(err).to include("cannot search")
+      end
+    end
+  end
+
   it "finds a kernel example namespace anywhere in the app and skips app-owned docs" do
     git_repository do |root|
       write_and_commit(root, "docs/architecture/example.md", "Rafelo::Example\n")
