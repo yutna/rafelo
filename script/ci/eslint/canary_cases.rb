@@ -77,6 +77,18 @@ module Rafelo
           rules: [ "no-restricted-syntax" ] },
         { name: "new URL literal", fixture: "urls/new_url/bad.tsx", path: path[:engine_page],
           rules: [ "no-restricted-syntax" ] },
+        { name: "cast fetch URL", fixture: "urls/fetch_as_const/bad.tsx", path: path[:engine_page],
+          rules: [ "no-restricted-syntax" ] },
+        { name: "absolute fetch concatenation", fixture: "urls/fetch_concat_absolute/bad.tsx",
+          path: path[:engine_page], rules: [ "no-restricted-syntax" ] },
+        { name: "member new URL", fixture: "urls/window_url/bad.tsx", path: path[:engine_page],
+          rules: [ "no-restricted-syntax" ] },
+        { name: "external new URL base", fixture: "urls/new_url_external_base/bad.tsx",
+          path: path[:engine_page], rules: [ "no-restricted-syntax" ] },
+        { name: "page resolver fetch URL", fixture: "urls/fetch_page_resolver/bad.tsx",
+          path: path[:page_resolver], rules: [ "no-restricted-syntax" ] },
+        { name: "formatter fetch URL", fixture: "urls/fetch_formatters/bad.tsx",
+          path: path[:formatters], rules: [ "no-restricted-syntax" ] },
         { name: "type exports", fixture: "type_exports/bad.tsx", path: path[:engine_page],
           rules: [ "no-restricted-syntax" ] },
         { name: "readonly fields", fixture: "prefer_readonly/bad.ts", path: path[:core_domain],
@@ -137,6 +149,10 @@ module Rafelo
           path: path[:public_component] },
         { name: "literal test fixture", fixture: "jsx_literals/test_legal.tsx",
           path: path[:unit_test] },
+        { name: "module asset new URL", fixture: "urls/new_url_asset/legal.tsx",
+          path: path[:engine_page] },
+        { name: "server-built fetch href", fixture: "urls/fetch_variable/legal.tsx",
+          path: path[:engine_page] },
         { name: "error boundary class", fixture: "class_components/legal.tsx",
           path: path[:error_boundary] },
         { name: "readonly fields legal", fixture: "prefer_readonly/legal.ts", path: path[:core_domain] },
@@ -202,8 +218,8 @@ module Rafelo
           path: path[:page_resolver],
           imports: { names: [ "react" ], absent_names: [ "@inertiajs/react" ],
                      absent_groups: [ "@engines/*" ] },
-          syntax: { include: [ "ExportDefaultDeclaration", "getFullYear" ],
-                    exclude: [ "TemplateLiteral", "property.name='glob'" ] }
+          syntax: { include: [ "ExportDefaultDeclaration", "getFullYear", "callee.name='fetch'" ],
+                    exclude: [ "TemplateLiteral[quasis.0.value.raw", "property.name='glob'" ] }
         },
         {
           path: path[:core_domain],
@@ -213,8 +229,8 @@ module Rafelo
         },
         {
           path: path[:formatters],
-          syntax: { include: [ "property.name='glob'" ],
-                    exclude: [ "Intl", "toFixed", "TemplateLiteral", "getFullYear" ] }
+          syntax: { include: [ "property.name='glob'", "callee.name='fetch'" ],
+                    exclude: [ "Intl", "toFixed", "TemplateLiteral[quasis.0.value.raw", "getFullYear" ] }
         },
         {
           path: path[:error_boundary],

@@ -159,10 +159,20 @@ const SYNTAX = {
       selector: "BinaryExpression[operator='+'][left.type='Literal'][left.value=/^\\x2F(\\w|$)/]",
       message: URL_MESSAGE,
     },
+    {
+      // Absolute and protocol-relative bases are fixed URLs too, and the
+      // concatenation is the ordinary way to build one (FE-18, ARCH-10).
+      selector:
+        "BinaryExpression[operator='+'][left.type='Literal'][left.value=/^(?:https?:)?\\/\\//]",
+      message: URL_MESSAGE,
+    },
+  ],
+  urlCalls: [
     // The kernel error endpoint is the one fixed URL browser code may call:
     // the root boundary runs when the page props, including any Rails-built
-    // href, did not arrive. Every other string or template literal passed to
-    // fetch, or to new URL, is a URL built in TypeScript (FE-18, ARCH-10).
+    // href, did not arrive. Every other literal, template, cast literal or
+    // concatenation passed to fetch, or to new URL, is a URL built in
+    // TypeScript (FE-18, ARCH-10).
     {
       selector:
         "CallExpression[callee.name='fetch'][arguments.0.type='Literal']:not([arguments.0.value='/core/client_errors'])",
@@ -184,13 +194,68 @@ const SYNTAX = {
       message: URL_MESSAGE,
     },
     {
-      selector:
-        "NewExpression[callee.name='URL'][arguments.0.type='Literal']:not([arguments.0.value='/core/client_errors'])",
+      selector: "CallExpression[callee.name='fetch'][arguments.0.type='BinaryExpression']",
+      message: URL_MESSAGE,
+    },
+    {
+      selector: "CallExpression[callee.property.name='fetch'][arguments.0.type='BinaryExpression']",
       message: URL_MESSAGE,
     },
     {
       selector:
-        "NewExpression[callee.name='URL'][arguments.0.type='TemplateLiteral']:not([arguments.0.quasis.length=1][arguments.0.quasis.0.value.raw='/core/client_errors'])",
+        "CallExpression[callee.name='fetch'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type=/^(Literal|TemplateLiteral|BinaryExpression)$/]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "CallExpression[callee.property.name='fetch'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type=/^(Literal|TemplateLiteral|BinaryExpression)$/]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "NewExpression[callee.name='URL'][arguments.0.type='Literal'][arguments.0.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "NewExpression[callee.property.name='URL'][arguments.0.type='Literal'][arguments.0.value=/^(?:\\x2F|(?:https?|data|javascript):)/]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector: "NewExpression[callee.name='URL'][arguments.0.type='TemplateLiteral']",
+      message: URL_MESSAGE,
+    },
+    {
+      selector: "NewExpression[callee.property.name='URL'][arguments.0.type='TemplateLiteral']",
+      message: URL_MESSAGE,
+    },
+    {
+      selector: "NewExpression[callee.name='URL'][arguments.0.type='BinaryExpression']",
+      message: URL_MESSAGE,
+    },
+    {
+      selector: "NewExpression[callee.property.name='URL'][arguments.0.type='BinaryExpression']",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "NewExpression[callee.name='URL'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type=/^(Literal|TemplateLiteral|BinaryExpression)$/]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "NewExpression[callee.property.name='URL'][arguments.0.type=/^TS(As|Satisfies|NonNull)Expression$/][arguments.0.expression.type=/^(Literal|TemplateLiteral|BinaryExpression)$/]",
+      message: URL_MESSAGE,
+    },
+    {
+      // An external literal base makes even a server-provided href absolute.
+      selector:
+        "NewExpression[callee.name='URL'][arguments.1.type='Literal'][arguments.1.value=/^(?:https?:)?\\/\\//]",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "NewExpression[callee.property.name='URL'][arguments.1.type='Literal'][arguments.1.value=/^(?:https?:)?\\/\\//]",
       message: URL_MESSAGE,
     },
   ],
@@ -299,6 +364,7 @@ export default [
         "dateGetters",
         "glob",
         "urlBuilding",
+        "urlCalls",
         "classComponents",
       ),
     },
@@ -324,6 +390,7 @@ export default [
         "dateGetters",
         "glob",
         "urlBuilding",
+        "urlCalls",
         "typeExports",
         "classComponents",
       ),
@@ -381,6 +448,7 @@ export default [
       "no-restricted-syntax": restrictSyntax(
         "formatting",
         "dateGetters",
+        "urlCalls",
         "typeExports",
         "classComponents",
       ),
@@ -393,13 +461,14 @@ export default [
         "formatting",
         "glob",
         "urlBuilding",
+        "urlCalls",
         "classComponents",
       ),
     },
   },
   {
     files: [FORMATTERS],
-    rules: { "no-restricted-syntax": restrictSyntax("glob", "classComponents") },
+    rules: { "no-restricted-syntax": restrictSyntax("glob", "urlCalls", "classComponents") },
   },
   {
     files: [ERROR_BOUNDARY],
@@ -409,6 +478,7 @@ export default [
         "dateGetters",
         "glob",
         "urlBuilding",
+        "urlCalls",
         "typeExports",
       ),
     },
