@@ -903,9 +903,14 @@ bin/packwerk validate
 bin/packwerk check "${dir}"
 npx depcruise --config .dependency-cruiser.cjs "${dir}"
 npx tsc -b "${dir}"
-npx vitest run --project "${engine}" --project "${engine}:node" # jsdom: *.test.tsx, hooks; node: other *.test.ts
-bundle exec rspec "${dir}/spec"
+if [ -f "${dir}/vitest.config.mts" ]; then
+  npx vitest run --config "${dir}/vitest.config.mts"       # an engine with its own projects
+else
+  npx vitest run --project engines --project engines:node "${dir}" # core and design_system
+fi
+bundle exec rspec "${dir}/spec" "spec/${engine}" # the directories that hold specs
 npx eslint --cache --cache-location "tmp/cache/eslint/${engine}/" --max-warnings 0 "${dir}"
+npx prettier --check --cache "${dir}"
 ```
 
 ## Affected engines: `script/ci/affected`
