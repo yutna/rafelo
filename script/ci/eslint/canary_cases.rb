@@ -26,6 +26,9 @@ module Rafelo
         formatters: existing_path(root, "engines/design_system/app/frontend/formatters.ts"),
         page_resolver: existing_path(root, "app/frontend/lib/page_resolver.tsx"),
         layout: existing_path(root, "app/frontend/layouts/layout_root.tsx"),
+        public_component: existing_path(root,
+                                        "engines/example_customers/app/frontend/public/customer_badge.tsx",
+                                        "app/frontend/components/component_catalog/primitives_section.tsx"),
         unit_test: existing_path(root, "app/frontend/components/page_heading.test.tsx"),
         core_domain: existing_path(root, "engines/core/app/frontend/domain/money.ts"),
         core_domain_test: existing_path(root, "engines/core/app/frontend/domain/money.test.ts"),
@@ -86,6 +89,8 @@ module Rafelo
           rules: [ "react/forbid-elements" ] },
         { name: "literal JSX copy", fixture: "jsx_literals/bad.tsx", path: path[:engine_page],
           rules: [ "react/jsx-no-literals" ] },
+        { name: "literal public JSX copy", fixture: "jsx_literals/bad.tsx", path: path[:public_component],
+          rules: [ "react/jsx-no-literals" ] },
         { name: "dangerous HTML", fixture: "danger/bad.tsx", path: path[:engine_page],
           rules: [ "react/no-danger" ] },
         { name: "filename case", fixture: "filename/bad.tsx",
@@ -128,6 +133,10 @@ module Rafelo
           path: path[:engine_page] },
         { name: "translated JSX copy", fixture: "jsx_literals/legal.tsx",
           path: path[:engine_page] },
+        { name: "translated public JSX copy", fixture: "jsx_literals/legal.tsx",
+          path: path[:public_component] },
+        { name: "literal test fixture", fixture: "jsx_literals/test_legal.tsx",
+          path: path[:unit_test] },
         { name: "error boundary class", fixture: "class_components/legal.tsx",
           path: path[:error_boundary] },
         { name: "readonly fields legal", fixture: "prefer_readonly/legal.ts", path: path[:core_domain] },
@@ -182,7 +191,12 @@ module Rafelo
         },
         {
           path: path[:layout],
-          imports: { names: [ "react" ], absent_names: [ "@inertiajs/react" ] }
+          imports: { names: [ "react" ], absent_names: [ "@inertiajs/react" ] },
+          jsx_no_literals: :on
+        },
+        {
+          path: path[:public_component],
+          jsx_no_literals: :on
         },
         {
           path: path[:page_resolver],
@@ -215,7 +229,8 @@ module Rafelo
           imports: { names: [ "react" ] },
           syntax: { include: [ "ByRole", "Property[key.name='name']", "ExportDefaultDeclaration" ],
                     exclude: [ "TemplateLiteral" ] },
-          skip_rule: :on
+          skip_rule: :on,
+          jsx_no_literals: :off
         },
         {
           path: path[:engine_e2e],

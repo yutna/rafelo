@@ -309,7 +309,9 @@ export default [
     // attributes ("review of typography" covers the rest).
     files: [
       "app/frontend/{pages,screens,containers,components}/**/*.{ts,tsx}",
+      "app/frontend/layouts/**/*.{ts,tsx}",
       "engines/*/app/frontend/{pages,screens,containers,components}/**/*.{ts,tsx}",
+      "engines/*/app/frontend/public/**/*.{ts,tsx}",
     ],
     ignores: [`${DESIGN_SYSTEM}/**`],
     rules: { "react/jsx-no-literals": ["error", { allowedStrings: ["·"] }] },
@@ -432,6 +434,9 @@ export default [
     files: TESTS,
     plugins: { rafelo },
     rules: {
+      // Test fixtures may render literal copy; the feature copy rule applies
+      // to shipped feature code, not to the assertions that prove it.
+      "react/jsx-no-literals": "off",
       "no-restricted-syntax": restrictSyntax(
         "formatting",
         "dateGetters",
