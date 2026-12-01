@@ -39,6 +39,7 @@ CI.run do
   step "Enforcement: cops", "script/ci/cops_canary"
   step "Tests: skips", "script/ci/skips"
   step "Tests: skips canary", "script/ci/skips_canary"
+  step "Tests: skip forms canary", "script/ci/skip_forms_canary"
   step "Tests: selectors", "script/ci/test_selectors"
   step "Tests: selectors canary", "script/ci/test_selectors_canary"
   step "Pins: runtime and packages", "script/ci/pins"

@@ -1,0 +1,63 @@
+{
+  "forms": [
+    {
+      "id": "bare-skip",
+      "source": "(?<![\\w.:])skip(?![\\w:])",
+      "ruby": "skip()",
+      "js": "skip();"
+    },
+    {
+      "id": "rspec-x-methods",
+      "source": "\\b(?:xit|xspecify|xexample|xdescribe|xcontext)\\b",
+      "ruby": "xit 'works'",
+      "js": "xit(\"works\");"
+    },
+    {
+      "id": "member-skip",
+      "source": "\\.skip\\b",
+      "ruby": "it.skip 'works'",
+      "js": "it.skip(\"works\");"
+    },
+    {
+      "id": "bare-pending",
+      "source": "\\bpending(?!\\s*:)\\b",
+      "ruby": "pending()",
+      "js": "void pending;"
+    },
+    {
+      "id": "skip-or-pending-key",
+      "source": "\\b(?:skip|pending):",
+      "ruby": "export const options = { skip: true }",
+      "js": "export const options = { skip: true };"
+    },
+    {
+      "id": "rspec-group-metadata",
+      "source": "\\b(?:it|specify|example|describe|context|feature|scenario)\\b.*(?<![\\w:]):skip\\b",
+      "ruby": "it 'works', :skip do"
+    },
+    {
+      "id": "prosopite-key",
+      "source": "\\bprosopite:\\s*false\\b",
+      "ruby": "export const options = { prosopite: false }",
+      "js": "export const options = { prosopite: false };"
+    },
+    {
+      "id": "prosopite-pause",
+      "source": "\\bProsopite\\.pause\\b",
+      "ruby": "Prosopite.pause()",
+      "js": "Prosopite.pause();"
+    },
+    {
+      "id": "javascript-todo",
+      "source": "\\b(?:it|test|describe)\\.(?:todo|skipIf|fixme)\\b",
+      "ruby": "it.todo 'works'",
+      "js": "it.todo(\"works\");"
+    },
+    {
+      "id": "javascript-test-describe",
+      "source": "\\btest\\.describe\\.(?:skip|fixme)\\b",
+      "ruby": "test.describe.skip 'works'",
+      "js": "test.describe.skip(\"works\", () => {});"
+    }
+  ]
+}

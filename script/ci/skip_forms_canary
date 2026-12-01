@@ -1,0 +1,102 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "fileutils"
+require "json"
+require "open3"
+require "tmpdir"
+
+# TS-05, TS-07: the Ruby scanner (script/ci/skips) and the local ESLint rule
+# (rafelo/skip-needs-issue) read one list, script/ci/skip_forms.json. Prove that
+# both consume it by running every form's sample through both checks; a form
+# added once therefore has a canary on each side.
+root = File.expand_path("../..", __dir__)
+forms_path = File.join(root, "script", "ci", "skip_forms.json")
+skips = File.join(root, "script", "ci", "skips")
+rule = File.join(root, "script", "ci", "eslint", "rafelo.mjs")
+
+abort "skip_forms_canary: #{forms_path} is missing; checked 0" unless File.file?(forms_path)
+
+forms = JSON.parse(File.read(forms_path)).fetch("forms")
+abort "skip_forms_canary: no forms; checked 0" if forms.empty?
+
+# Neither implementation may keep its own copy of the list.
+unless File.read(skips).include?("skip_forms.json") && File.read(rule).include?("skip_forms.json")
+  abort "skip_forms_canary: the scanner and the ESLint rule must both read skip_forms.json; checked 0"
+end
+
+failures = 0
+checks = 0
+ruby_forms = forms.select { |form| form["ruby"] }
+javascript_forms = forms.select { |form| form["js"] }
+
+ruby_files = {}
+Dir.mktmpdir("rafelo-skip-forms-") do |tmp|
+  ruby_forms.each do |form|
+    relative = "engines/sample/spec/#{form.fetch("id").tr("-", "_")}_spec.rb"
+    absolute = File.join(tmp, relative)
+    FileUtils.mkdir_p(File.dirname(absolute))
+    File.write(absolute, "it 'works' do\n  #{form.fetch("ruby")}\nend\n")
+    ruby_files[form.fetch("id")] = relative
+  end
+
+  output, status = Open3.capture2e(skips, "--root", tmp)
+  checks += ruby_forms.length
+  unless status.exitstatus == 1
+    failures += 1
+    warn "skip_forms_canary: the Ruby scanner exited #{status.exitstatus}, expected 1"
+  end
+  ruby_forms.each do |form|
+    relative = ruby_files.fetch(form.fetch("id"))
+    next if output.include?("#{relative}:2: skip-needs-issue")
+
+    failures += 1
+    warn "skip_forms_canary: the Ruby scanner missed #{form.fetch("id")}"
+  end
+end
+
+unless javascript_forms.empty?
+  jobs = []
+  Dir.mktmpdir("rafelo-skip-forms-js-") do |tmp|
+    javascript_forms.each do |form|
+      source = File.join(tmp, "#{form.fetch("id").tr("-", "_")}.tsx")
+      File.write(source, "// skip form: #{form.fetch("id")}\n#{form.fetch("js")}\n")
+      jobs << {
+        id: form.fetch("id"),
+        source: source,
+        path: "app/frontend/components/page_heading.test.tsx"
+      }
+    end
+
+    output, error, status = Open3.capture3(
+      ENV.fetch("NODE_BIN", "node"), File.join(root, "script", "ci", "eslint", "lint_batch.mjs"),
+      stdin_data: JSON.generate(jobs), chdir: root
+    )
+    checks += javascript_forms.length
+    unless status.success?
+      failures += 1
+      warn "skip_forms_canary: the ESLint batch failed: #{error.lines.last}"
+      next
+    end
+
+    results = JSON.parse(output)
+    javascript_forms.each_with_index do |form, index|
+      rules = Array(results[index]["messages"]).map { |message| message["ruleId"] }
+      next if rules.include?("rafelo/skip-needs-issue")
+
+      failures += 1
+      warn "skip_forms_canary: the ESLint rule missed #{form.fetch("id")}"
+    end
+  end
+end
+
+if checks.zero?
+  warn "skip_forms_canary: checked 0 forms"
+  exit 1
+end
+if failures.positive?
+  warn "skip_forms_canary: checked #{checks} forms; failures=#{failures}"
+  exit 1
+end
+
+warn "skip_forms_canary: checked #{checks} forms; failures=0"
