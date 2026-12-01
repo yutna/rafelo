@@ -37,7 +37,8 @@ Three consequences follow:
 
 `09_enforcement.md` lists the guard files: in short, the lint, architecture,
 and RuboCop configurations and custom cops, every `package.yml` (it holds the
-`dependencies:` list, ARCH-08), the budgets and ratchets files, the canary
+`dependencies:` list, ARCH-08), the budgets, CI time, check-cache, and ratchets
+files, the canary
 fixtures (TS-07), `config/production_routes.yml` (SEC-12), `script/ci/`,
 `config/ci.rb`, and `.github/` with the CI workflows. CODEOWNERS requires a
 person's approval for every change to them except the ratchet files, and also
