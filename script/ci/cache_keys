@@ -1,10 +1,11 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Every actions/cache step in a workflow must key on its dependency lock and
-# its tool configuration (TS-07, OPS-09): a key without the lock can restore a
-# cache built for different dependency versions, and a key without hashFiles()
-# can never be invalidated. A cache step also needs a path and a restore key.
+# Every actions/cache step in a workflow or a composite action must key on its
+# dependency lock and its tool configuration (TS-07, OPS-09): a key without the
+# lock can restore a cache built for different dependency versions, and a key
+# without hashFiles() can never be invalidated. A cache step also needs a path,
+# runner.os, and restore keys that carry the key's hash.
 
 require "optparse"
 require "yaml"
@@ -19,13 +20,64 @@ root = File.expand_path(root)
 abort "cache_keys: root does not exist: #{root}" unless Dir.exist?(root)
 
 WORKFLOWS = [ ".github/workflows/*.{yml,yaml}", "template/.github/workflows/*.{yml,yaml}" ].freeze
+ACTIONS = [ ".github/actions/**/action.{yml,yaml}", "template/.github/actions/**/action.{yml,yaml}" ].freeze
 LOCKFILES = %w[Gemfile.lock package-lock.json].freeze
 
 files = WORKFLOWS.flat_map { |pattern| Dir[File.join(root, pattern)] }.sort
+actions = ACTIONS.flat_map { |pattern| Dir[File.join(root, pattern)] }.sort
 abort "cache_keys: no workflow under #{root}; checked 0" if files.empty?
 
 errors = []
 steps = 0
+
+# A key may reference a step or job env variable that holds hashFiles(); only
+# the values the key actually references decide the cache's identity. A lock
+# must be an argument of hashFiles(), not a literal beside it.
+check = lambda do |where, step, job_env|
+  unless step.is_a?(Hash) && step["uses"].to_s.start_with?("actions/cache")
+    next
+  end
+
+  steps += 1
+  with = step["with"]
+  unless with.is_a?(Hash)
+    errors << "#{where} has no with:"
+    next
+  end
+
+  step_env = step["env"].is_a?(Hash) ? step["env"] : {}
+  key = with["key"].to_s
+  referenced = key.scan(/\benv\.([A-Za-z_][A-Za-z0-9_]*)/).flatten.uniq
+  key_values = referenced.filter_map { |name| step_env[name] || job_env[name] }
+  material = [ key, *key_values ].join("\n")
+
+  errors << "#{where} must use hashFiles() in its key" unless material.include?("hashFiles(")
+  hashed = material.scan(/hashFiles\(([^)]*)\)/).flatten.join(",")
+  unless LOCKFILES.any? { |lock| hashed.include?(lock) }
+    errors << "#{where} must hash a dependency lock (#{LOCKFILES.join(' or ')}) with hashFiles() in its key"
+  end
+  errors << "#{where} must include runner.os in its key" unless key.include?("runner.os")
+  errors << "#{where} has no path" if with["path"].to_s.strip.empty?
+
+  hash_expressions = key.scan(/\$\{\{[^}]*\}\}/).select do |expression|
+    expression.include?("hashFiles(") ||
+      expression.scan(/\benv\.([A-Za-z_][A-Za-z0-9_]*)/).flatten.any? do |name|
+        value = step_env[name] || job_env[name]
+        value.to_s.include?("hashFiles(")
+      end
+  end
+  restore = with["restore-keys"].to_s.lines.map(&:strip).reject(&:empty?)
+  if restore.empty?
+    errors << "#{where} has no restore-keys"
+  else
+    restore.each do |line|
+      next if hash_expressions.any? { |expression| line.include?(expression) }
+
+      errors << "#{where} restore key #{line.inspect} must carry the key's hash"
+    end
+  end
+end
+
 files.each do |path|
   relative = path.delete_prefix("#{root}/")
   workflow = YAML.safe_load_file(path, aliases: true)
@@ -35,33 +87,19 @@ files.each do |path|
   jobs.each do |job, body|
     next unless body.is_a?(Hash) && body["steps"].is_a?(Array)
 
-    body["steps"].each do |step|
-      next unless step.is_a?(Hash) && step["uses"].to_s.start_with?("actions/cache")
-
-      steps += 1
-      where = "#{relative}: job #{job} cache #{step["name"].inspect}"
-      with = step["with"]
-      unless with.is_a?(Hash)
-        errors << "#{where} has no with:"
-        next
-      end
-      key = with["key"].to_s
-      # A key may reference a step or job env variable that holds hashFiles();
-      # the material that decides the cache's identity is the key plus those
-      # values.
-      material = [ key, *Array(body["env"]&.values), *Array(step["env"]&.values) ].join("\n")
-      errors << "#{where} must use hashFiles() in its key or env" unless material.include?("hashFiles(")
-      # The lock must be an argument of hashFiles(), not a literal alongside
-      # it: `hashFiles('tsconfig.json')-Gemfile.lock` names the lock without
-      # invalidating on it.
-      hashed = material.scan(/hashFiles\(([^)]*)\)/).flatten.join(",")
-      unless LOCKFILES.any? { |lock| hashed.include?(lock) }
-        errors << "#{where} must hash a dependency lock (#{LOCKFILES.join(' or ')}) with hashFiles()"
-      end
-      errors << "#{where} has no path" if with["path"].to_s.strip.empty?
-      errors << "#{where} has no restore-keys" if with["restore-keys"].to_s.strip.empty?
-    end
+    job_env = body["env"].is_a?(Hash) ? body["env"] : {}
+    body["steps"].each { |step| check.call("#{relative}: job #{job}", step, job_env) }
   end
+end
+
+actions.each do |path|
+  relative = path.delete_prefix("#{root}/")
+  action = YAML.safe_load_file(path, aliases: true)
+  runs = action.is_a?(Hash) ? action["runs"] : nil
+  action_steps = runs.is_a?(Hash) ? runs["steps"] : nil
+  next unless action_steps.is_a?(Array)
+
+  action_steps.each { |step| check.call("#{relative}: action", step, {}) }
 end
 
 abort "cache_keys: no actions/cache step under #{root}; checked 0" if steps.zero?
