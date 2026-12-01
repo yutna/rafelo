@@ -3,61 +3,75 @@
     {
       "id": "bare-skip",
       "source": "(?<![\\w.:])skip(?![\\w:])",
+      "sides": ["ruby", "js"],
       "ruby": "skip()",
       "js": "skip();"
     },
     {
       "id": "rspec-x-methods",
       "source": "\\b(?:xit|xspecify|xexample|xdescribe|xcontext)\\b",
+      "sides": ["ruby", "js"],
       "ruby": "xit 'works'",
       "js": "xit(\"works\");"
     },
     {
       "id": "member-skip",
       "source": "\\.skip\\b",
+      "sides": ["ruby", "js"],
       "ruby": "it.skip 'works'",
       "js": "it.skip(\"works\");"
     },
     {
       "id": "bare-pending",
       "source": "\\bpending(?!\\s*:)\\b",
+      "sides": ["ruby", "js"],
       "ruby": "pending()",
       "js": "void pending;"
     },
     {
       "id": "skip-or-pending-key",
       "source": "\\b(?:skip|pending):",
+      "sides": ["ruby", "js"],
       "ruby": "export const options = { skip: true }",
       "js": "export const options = { skip: true };"
     },
     {
       "id": "rspec-group-metadata",
       "source": "\\b(?:it|specify|example|describe|context|feature|scenario)\\b.*(?<![\\w:]):skip\\b",
+      "sides": ["ruby"],
       "ruby": "it 'works', :skip do"
     },
     {
       "id": "prosopite-key",
       "source": "\\bprosopite:\\s*false\\b",
+      "sides": ["ruby", "js"],
       "ruby": "export const options = { prosopite: false }",
       "js": "export const options = { prosopite: false };"
     },
     {
       "id": "prosopite-pause",
       "source": "\\bProsopite\\.pause\\b",
+      "sides": ["ruby", "js"],
       "ruby": "Prosopite.pause()",
       "js": "Prosopite.pause();"
     },
     {
       "id": "javascript-todo",
       "source": "\\b(?:it|test|describe)\\.(?:todo|skipIf|fixme)\\b",
+      "sides": ["ruby", "js"],
       "ruby": "it.todo 'works'",
       "js": "it.todo(\"works\");"
     },
     {
       "id": "javascript-test-describe",
       "source": "\\btest\\.describe\\.(?:skip|fixme)\\b",
+      "sides": ["ruby", "js"],
       "ruby": "test.describe.skip 'works'",
       "js": "test.describe.skip(\"works\", () => {});"
     }
-  ]
+  ],
+  "legal": {
+    "ruby": "RSpec.describe \"rows\" do\n  it \"shows the skip button\" do\n    expect(true).to be(true)\n  end\nend\n",
+    "js": "it(\"shows the skip button\", () => {\n  // the skip link is visible\n});\n"
+  }
 }

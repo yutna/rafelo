@@ -9,7 +9,9 @@ require "tmpdir"
 # TS-05, TS-07: the Ruby scanner (script/ci/skips) and the local ESLint rule
 # (rafelo/skip-needs-issue) read one list, script/ci/skip_forms.json. Prove that
 # both consume it by running every form's sample through both checks; a form
-# added once therefore has a canary on each side.
+# declares the sides it applies to, and a sample missing for a declared side is
+# a failure (#1522), not a silently untested form. The legal samples prove the
+# two checks agree on prose that names a skip without being one.
 root = File.expand_path("../..", __dir__)
 forms_path = File.join(root, "script", "ci", "skip_forms.json")
 skips = File.join(root, "script", "ci", "skips")
@@ -17,7 +19,9 @@ rule = File.join(root, "script", "ci", "eslint", "rafelo.mjs")
 
 abort "skip_forms_canary: #{forms_path} is missing; checked 0" unless File.file?(forms_path)
 
-forms = JSON.parse(File.read(forms_path)).fetch("forms")
+document = JSON.parse(File.read(forms_path))
+forms = document.fetch("forms")
+legal = document.fetch("legal", {})
 abort "skip_forms_canary: no forms; checked 0" if forms.empty?
 
 # Neither implementation may keep its own copy of the list.
@@ -25,10 +29,32 @@ unless File.read(skips).include?("skip_forms.json") && File.read(rule).include?(
   abort "skip_forms_canary: the scanner and the ESLint rule must both read skip_forms.json; checked 0"
 end
 
+sides = %w[ruby js]
+problems = []
+forms.each do |form|
+  declared = form["sides"]
+  unless declared.is_a?(Array) && declared.any? && (declared - sides).empty?
+    problems << "#{form.fetch("id")} has no valid sides"
+    next
+  end
+  declared.each do |side|
+    sample = form[side]
+    problems << "#{form.fetch("id")} has no #{side} sample" unless sample.is_a?(String) && !sample.empty?
+  end
+  (sides - declared).each do |side|
+    problems << "#{form.fetch("id")} declares a #{side} sample it does not test" if form.key?(side)
+  end
+end
+sides.each do |side|
+  sample = legal[side]
+  problems << "no legal #{side} sample" unless sample.is_a?(String) && !sample.empty?
+end
+abort "skip_forms_canary: #{problems.join("; ")}; checked 0" if problems.any?
+
 failures = 0
 checks = 0
-ruby_forms = forms.select { |form| form["ruby"] }
-javascript_forms = forms.select { |form| form["js"] }
+ruby_forms = forms.select { |form| form.fetch("sides").include?("ruby") }
+javascript_forms = forms.select { |form| form.fetch("sides").include?("js") }
 
 ruby_files = {}
 Dir.mktmpdir("rafelo-skip-forms-") do |tmp|
@@ -86,6 +112,47 @@ unless javascript_forms.empty?
 
       failures += 1
       warn "skip_forms_canary: the ESLint rule missed #{form.fetch("id")}"
+    end
+  end
+end
+
+# The legal prose names a skip without being one, in a string and a comment;
+# both checks must stay silent (#1522).
+Dir.mktmpdir("rafelo-skip-legal-ruby-") do |tmp|
+  relative = "engines/sample/spec/legal_prose_spec.rb"
+  path = File.join(tmp, relative)
+  FileUtils.mkdir_p(File.dirname(path))
+  File.write(path, legal.fetch("ruby"))
+
+  output, status = Open3.capture2e(skips, "--root", tmp)
+  checks += 1
+  unless status.exitstatus.zero?
+    failures += 1
+    warn "skip_forms_canary: the Ruby scanner flagged legal prose: #{output.lines.last}"
+  end
+end
+
+Dir.mktmpdir("rafelo-skip-legal-js-") do |tmp|
+  source = File.join(tmp, "legal.tsx")
+  File.write(source, legal.fetch("js"))
+  jobs = [ { id: "legal", source: source, path: "app/frontend/components/page_heading.test.tsx" } ]
+
+  output, error, status = Open3.capture3(
+    ENV.fetch("NODE_BIN", "node"), File.join(root, "script", "ci", "eslint", "lint_batch.mjs"),
+    stdin_data: JSON.generate(jobs), chdir: root
+  )
+  checks += 1
+  unless status.success?
+    failures += 1
+    warn "skip_forms_canary: the ESLint batch failed on legal prose: #{error.lines.last}"
+  else
+    messages = Array(JSON.parse(output).first["messages"])
+    if messages.any? { |message| message["ruleId"] == "rafelo/skip-needs-issue" }
+      failures += 1
+      warn "skip_forms_canary: the ESLint rule flagged legal prose"
+    elsif messages.any? { |message| message["ruleId"].nil? }
+      failures += 1
+      warn "skip_forms_canary: the ESLint batch could not parse legal prose"
     end
   end
 end
