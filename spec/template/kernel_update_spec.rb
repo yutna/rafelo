@@ -388,9 +388,18 @@ RSpec.describe "bin/kernel_update" do
     end
   end
 
+  # #502: the kernel test helpers are kernel-owned paths; a base-to-target
+  # change to spec/rails_helper.rb must reach the app through the default
+  # update, not only appear in DEFAULT_PATHS.
   it "updates a kernel-owned spec change from the base release" do
-    base = { "spec/core/audit_spec.rb" => "resource = \"rafelo/example_orders/orders\"\n" }
-    target = { "spec/core/audit_spec.rb" => "resource = \"admin/orders\"\n" }
+    base = {
+      "spec/core/audit_spec.rb" => "resource = \"rafelo/example_orders/orders\"\n",
+      "spec/rails_helper.rb" => "require \"rafelo/rails_helper\"\n"
+    }
+    target = {
+      "spec/core/audit_spec.rb" => "resource = \"admin/orders\"\n",
+      "spec/rails_helper.rb" => "require \"rafelo/rails_helper\"\nrequire \"rafelo/audit_helper\"\n"
+    }
 
     Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
       Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
@@ -405,6 +414,7 @@ RSpec.describe "bin/kernel_update" do
 
           expect(status).to be_success, err
           expect(File.read(File.join(app_root, "spec/core/audit_spec.rb"))).to eq(target.fetch("spec/core/audit_spec.rb"))
+          expect(File.read(File.join(app_root, "spec/rails_helper.rb"))).to eq(target.fetch("spec/rails_helper.rb"))
         end
       end
     end
