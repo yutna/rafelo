@@ -54,29 +54,40 @@ RSpec.describe "script/ci/adoption" do
     expect(commands[1]).to match(%r{^\( cd "\$app" && BUNDLE_FROZEN=false bin/rails generate rafelo:page legacy_check widgets --actions=index,new,edit})
     expect(body).not_to match(/^\s*(?:if|while|until|for|case|test)\b|^\s*\[/)
     expect(body).not_to match(/^\s*(?:&&|\|\|)/)
-    expect(live_generated_leg_failure(script)).to be_nil
   end
 
-  # #1521: a commented call or a trailing `|| true` left the example green. The
-  # call must be one bare command in live code, at control depth 0; each
-  # parking form is a canary for the check itself (GEN-07, TS-07).
-  it "fails the live-call check when the generated-page leg is parked" do
+  # #1521: a text check on the call line passed when the leg was unreachable
+  # (a comment, `|| true`, an early return, or an env gate). The proof is now
+  # behavioural: run_update is executed in a stubbed flow and must reach the
+  # leg, and a failing leg must fail the update (GEN-07, TS-07).
+  it "runs the generated-page leg and fails the update when it fails" do
+    output, status = run_n1_update(script)
+    expect(status).to be_success, output
+    expect(output).to include("LEG-RAN:")
+    expect(output).to include("updated to 0.0.1 and passed")
+
+    output, status = run_n1_update(script, "LEG_FAIL" => "true")
+    expect(status).not_to be_success
+    expect(output).not_to include("updated to 0.0.1 and passed")
+  end
+
+  it "catches a parked generated-page leg" do
     call = 'generate_legacy_slice "$work/smoke_shop_prev"'
     anchor = /^(\s*)generate_legacy_slice "\$work\/smoke_shop_prev"$/
 
-    commented = script.sub(anchor) { "#{Regexp.last_match(1)}# #{call}" }
-    expect(live_generated_leg_failure(commented)).to include("appears 0 times")
+    mutations = {
+      "a comment" => script.sub(anchor) { "#{Regexp.last_match(1)}# #{call}" },
+      "an early return" => script.sub(anchor) { "  return 0\n#{Regexp.last_match(1)}#{call}" },
+      "an env gate" => script.sub(anchor) do
+        "  if [ -z \"${RUN_LEGACY_LEG:-}\" ]; then\n    return 0\n  fi\n#{Regexp.last_match(1)}#{call}"
+      end
+    }
 
-    ignored = script.sub(anchor) { "#{Regexp.last_match(1)}#{call} || true" }
-    expect(live_generated_leg_failure(ignored)).to include("not a bare command")
-
-    chained = script.sub(anchor) { "#{Regexp.last_match(1)}#{call} && true" }
-    expect(live_generated_leg_failure(chained)).to include("not a bare command")
-
-    wrapped = script.sub(anchor) { "  if false; then\n    #{call}\n  fi" }
-    expect(live_generated_leg_failure(wrapped)).to include("control depth 1")
-
-    expect(live_generated_leg_failure(script)).to be_nil
+    mutations.each do |name, text|
+      output, status = run_n1_update(text)
+      expect(status).to be_success, "#{name} failed early: #{output}"
+      expect(output).not_to include("LEG-RAN:"), "#{name} ran the leg"
+    end
   end
 
   it "runs the documented rails new command and checks the template commit" do
@@ -274,36 +285,59 @@ RSpec.describe "script/ci/adoption" do
     text[(first_line + 1)...finish]
   end
 
-  # #1521: the call is live only as exactly one bare command in code (never a
-  # comment) and outside any control structure. A failure string is returned
-  # for the canaries above; nil means the leg runs.
-  def live_generated_leg_failure(text)
-    call = 'generate_legacy_slice "$work/smoke_shop_prev"'
-    code = text.lines.reject { |line| line.strip.start_with?("#") }.join
-    occurrences = code.scan(call).length
-    return "the generated-page call appears #{occurrences} times in live code" unless occurrences == 1
+  N1_HARNESS = <<~BASH
+    set -euo pipefail
+    source "$ADOPTION_SCRIPT"
+    repo="$ADOPTION_REPO"
+    work="$ADOPTION_WORK"
+    current_src="$ADOPTION_CURRENT"
+    version="0.0.1"
+    base_version="0.0.0"
+    base_tag="v0.0.0"
+    ruby_bin="true"
+    rails_bin="true"
+    archive() { mkdir -p "$2/template"; printf 'x\\n' > "$2/template/template.rb"; }
+    adopt() {
+      mkdir -p "$2/bin" "$2/config"
+      printf '#!/bin/sh\\nexit 0\\n' > "$2/bin/setup"; chmod +x "$2/bin/setup"
+      printf '#!/bin/sh\\nexit 0\\n' > "$2/bin/kernel_update"; chmod +x "$2/bin/kernel_update"
+      printf '{"grants":[]}\\n' > "$2/config/grants.json"
+    }
+    assert_template_commit_clean() { :; }
+    generate_legacy_slice() { printf 'LEG-RAN:%s\\n' "$1"; if [ "${LEG_FAIL:-}" = "true" ]; then return 1; fi; }
+    gate() { :; }
+    run_update
+  BASH
 
-    line = code.lines.find { |candidate| candidate.include?(call) }
-    stripped = line.to_s.strip
-    return "the generated-page call is not a bare command: #{stripped.inspect}" unless stripped == call
+  def run_n1_update(text, environment = {})
+    Dir.mktmpdir("rafelo-n1-") do |root|
+      script_path = File.join(root, "adoption")
+      File.write(script_path, text)
+      repo = File.join(root, "repo")
+      work = File.join(root, "work")
+      current = File.join(root, "current")
+      bin = File.join(root, "bin")
+      [ repo, work, current, bin ].each { |directory| FileUtils.mkdir_p(directory) }
+      %w[Gemfile Gemfile.lock .ruby-version mise.toml].each do |name|
+        File.write(File.join(current, name), "")
+      end
+      FileUtils.mkdir_p(File.join(current, "script", "ci"))
+      File.write(File.join(current, "script", "ci", "kernel_update"), "")
+      %w[git bundle].each do |name|
+        File.write(File.join(bin, name), "#!/bin/sh\nexit 0\n")
+        File.chmod(0o755, File.join(bin, name))
+      end
 
-    depth = control_depth_at(code, call)
-    return "the generated-page call sits at control depth #{depth}" unless depth.zero?
-
-    nil
-  end
-
-  def control_depth_at(text, needle)
-    index = text.index(needle)
-    expect(index).not_to be_nil
-    depth = 0
-    text[0...index].each_line do |line|
-      stripped = line.strip
-      next if stripped.start_with?("#")
-
-      depth += stripped.scan(/\b(?:if|case|while|until|for)\b/).length
-      depth -= stripped.scan(/\b(?:fi|esac|done)\b/).length
+      Open3.capture2e(
+        {
+          "ADOPTION_SCRIPT" => script_path,
+          "ADOPTION_REPO" => repo,
+          "ADOPTION_WORK" => work,
+          "ADOPTION_CURRENT" => current,
+          "PATH" => "#{bin}:#{ENV.fetch("PATH", "")}"
+        }.merge(environment),
+        "bash", "-c", N1_HARNESS
+      )
     end
-    depth
   end
 end
