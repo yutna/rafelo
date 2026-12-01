@@ -51,8 +51,12 @@ files.each do |path|
       # values.
       material = [ key, *Array(body["env"]&.values), *Array(step["env"]&.values) ].join("\n")
       errors << "#{where} must use hashFiles() in its key or env" unless material.include?("hashFiles(")
-      unless LOCKFILES.any? { |lock| material.include?(lock) }
-        errors << "#{where} must hash a dependency lock (#{LOCKFILES.join(' or ')})"
+      # The lock must be an argument of hashFiles(), not a literal alongside
+      # it: `hashFiles('tsconfig.json')-Gemfile.lock` names the lock without
+      # invalidating on it.
+      hashed = material.scan(/hashFiles\(([^)]*)\)/).flatten.join(",")
+      unless LOCKFILES.any? { |lock| hashed.include?(lock) }
+        errors << "#{where} must hash a dependency lock (#{LOCKFILES.join(' or ')}) with hashFiles()"
       end
       errors << "#{where} has no path" if with["path"].to_s.strip.empty?
       errors << "#{where} has no restore-keys" if with["restore-keys"].to_s.strip.empty?

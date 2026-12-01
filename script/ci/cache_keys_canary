@@ -81,6 +81,37 @@ if "$root/script/ci/cache_keys" --root "$nolock" >/dev/null 2>&1; then
   fail "a key without a dependency lock passed"
 fi
 
+# 4b. A lock named beside hashFiles() instead of inside it fails: the cache
+#     would never invalidate when the lock changes.
+literal="$work/literal"
+workflow "$literal" "name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+$(cache literal tmp/cache 'key-\${{ hashFiles('"'"'README.md'"'"') }}-Gemfile.lock' key-)
+"
+if "$root/script/ci/cache_keys" --root "$literal" >/dev/null 2>&1; then
+  fail "a literal lock name outside hashFiles passed"
+fi
+cases=$((cases + 1))
+
+# 4c. A lock hashed in a second hashFiles() call passes.
+second="$work/second"
+workflow "$second" "name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+$(cache second tmp/cache 'key-\${{ hashFiles('"'"'tsconfig.json'"'"') }}-\${{ hashFiles('"'"'package-lock.json'"'"') }}' key-)
+"
+if ! "$root/script/ci/cache_keys" --root "$second" >/dev/null 2>&1; then
+  fail "a lock in a second hashFiles failed"
+fi
+cases=$((cases + 1))
+
 # 5. A cache without a restore key fails.
 norestore="$work/norestore"
 mkdir -p "$norestore/.github/workflows"
