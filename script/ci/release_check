@@ -16,7 +16,7 @@ if base.empty?
   base = status.success? ? output.strip : "HEAD~1"
 end
 
-output, status = Open3.capture2("git", "-C", root, "diff", "--name-only", "#{base}...HEAD", "--", "VERSION")
+output, status = Open3.capture2("git", "-C", root, "diff", "--name-only", "--no-renames", "#{base}...HEAD", "--", "VERSION")
 unless status.success?
   # A first push of a new repository has the 40-zero SHA as its before commit
   # (an adopted app's normal first push), so there is no change set to read.

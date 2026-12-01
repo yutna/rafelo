@@ -7,8 +7,10 @@ body:
         A review gate covers one completed slice. Freeze its scope when the
         review starts, and use at most two rounds: round one reviews the
         slice; round two verifies the fixes and checks for regressions only.
-        An AI reviewer may draft findings; a person confirms their severity
-        and closes the gate.
+        An AI reviewer drafts the findings and sets their severity from the
+        table; the builder fixes them and the reviewer verifies them in round
+        two, which closes the gate. A person is asked only when a P0 or P1
+        remains after round two, or when a finding needs an ADR-32 decision.
 
         | Severity | Meaning | Action |
         | --- | --- | --- |
@@ -68,13 +70,13 @@ body:
         - label: Every P2 and P3 finding is filed as a backlog issue.
         - label: The scope stayed frozen after the review started.
         - label: If a P0 or P1 remains after round two, I recorded the risk and split the work.
-        - label: The person closing the gate confirmed the severities.
+        - label: The reviewer model set the severities from the table and verified the fixes in round two.
     validations:
       required: true
   - type: textarea
     id: decision
     attributes:
       label: Decision and sign-off
-      description: The person closing the gate records the decision and any accepted risk.
+      description: The reviewer records the decision and any accepted risk; a person records it when a P0 or P1 remains after round two (WF-04).
     validations:
       required: true
