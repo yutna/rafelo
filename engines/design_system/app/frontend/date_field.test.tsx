@@ -20,6 +20,22 @@ afterEach(async () => {
   await i18next.changeLanguage("en");
 });
 
+// The empty field opens on the current month; walk to the fixture's month
+// through the calendar's own buttons so the test does not depend on today.
+async function showCalendarMonth(testId: string, target: string): Promise<void> {
+  for (let step = 0; step < 24 && !screen.queryByTestId(target); step += 1) {
+    const button = screen.getByTestId(`${testId}.calendar.previous`) as HTMLButtonElement;
+    if (button.disabled) break;
+    await userEvent.click(button);
+  }
+  for (let step = 0; step < 24 && !screen.queryByTestId(target); step += 1) {
+    const button = screen.getByTestId(`${testId}.calendar.next`) as HTMLButtonElement;
+    if (button.disabled) break;
+    await userEvent.click(button);
+  }
+  await screen.findByTestId(target);
+}
+
 describe("DateField", () => {
   it("renders the value in the locale calendar", () => {
     render(
@@ -290,7 +306,8 @@ describe("DateField", () => {
     await userEvent.keyboard("2026");
     await userEvent.click(document.body);
     await userEvent.click(screen.getByTestId("date.calendar"));
-    await userEvent.click(await screen.findByTestId("date.calendar.2026-11-12"));
+    await showCalendarMonth("date", "date.calendar.2026-11-12");
+    await userEvent.click(screen.getByTestId("date.calendar.2026-11-12"));
 
     expect(onChange).toHaveBeenLastCalledWith("2026-11-12");
   });
