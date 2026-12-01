@@ -37,6 +37,8 @@ jobs:
       - name: Record the CI time
         if: always()
         run: script/ci/ci_time finish test
+  reuse:
+    uses: ./.github/workflows/other.yml
 YAML
   cases=$((cases + 1))
 }
@@ -197,6 +199,21 @@ if "$root/script/ci/ci_time" record missing 1 --root "$legal" >/dev/null 2>&1; t
 fi
 if "$root/script/ci/ci_time" record core nope --root "$legal" >/dev/null 2>&1; then
   fail "invalid seconds passed"
+fi
+cases=$((cases + 1))
+
+# 17b. A commented-out finish command is not a finish step.
+commented="$work/commented"
+cp -R "$legal" "$commented"
+ruby -e '
+  path = ARGV[0]
+  text = File.read(path)
+  text.sub!("        run: script/ci/ci_time finish test\n",
+            "        run: |\n          # script/ci/ci_time finish test\n          echo skipped\n")
+  File.write(path, text)
+' "$commented/.github/workflows/ci.yml"
+if "$root/script/ci/ci_time" --check-config --root "$commented" >/dev/null 2>&1; then
+  fail "a commented-out finish command passed"
 fi
 cases=$((cases + 1))
 
