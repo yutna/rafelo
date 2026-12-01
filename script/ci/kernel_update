@@ -27,6 +27,7 @@ module KernelUpdate
     playwright.config.ts
     vite.config.mts
     vitest.config.mts
+    vitest.setup.ts
     bin/check
     bin/kernel_update
     spec/fixtures/hostile_urls.json
