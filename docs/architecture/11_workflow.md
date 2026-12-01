@@ -37,7 +37,9 @@ One coherent outcome per issue is the intent.
   `feat/42-invoice-export`.
 - Open a draft pull request early with `Closes #42`. Push small, logical
   commits so progress is visible.
-- Mark it ready when acceptance checks pass and `bin/ci` is green.
+- Mark it ready when the acceptance checks and the narrow lanes pass; the
+  full `bin/ci` gate runs on ready, in the merge queue, and on schedule
+  (WF-03).
 
 ### WF-03 — Titles, merges, and `main` (MUST · ADR-19)
 
