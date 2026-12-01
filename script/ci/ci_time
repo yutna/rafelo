@@ -23,7 +23,7 @@
 #     jobs.
 
 require "optparse"
-require "yaml"
+require_relative "config_yaml"
 
 BUDGET_FILE = "config/ci_time.yml"
 FULL_RUN_EVENTS = %w[schedule workflow_dispatch].freeze
@@ -51,7 +51,11 @@ abort "ci_time: root does not exist: #{root}" unless Dir.exist?(root)
 
 budget_path = File.join(root, BUDGET_FILE)
 abort "ci_time: missing #{BUDGET_FILE} under #{root}" unless File.file?(budget_path)
-budgets = YAML.safe_load_file(budget_path, aliases: false)
+budgets = begin
+  ConfigYaml.load(budget_path)
+rescue ConfigYaml::DuplicateKey => error
+  abort "ci_time: #{error.message}"
+end
 abort "ci_time: #{BUDGET_FILE} must be a mapping" unless budgets.is_a?(Hash)
 
 def positive_integer?(value)
