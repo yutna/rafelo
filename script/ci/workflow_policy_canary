@@ -181,30 +181,35 @@ Dir.mktmpdir("rafelo-workflow-canary-") do |dir|
   end
   FileUtils.cp(File.join(root, ".github", "workflows", "ci.yml"), ci)
 
-  # WF-03: the payload workflow carries the same aggregator invariants.
-  template_dir = File.join(dir, "template", ".github", "workflows")
-  FileUtils.mkdir_p(template_dir)
-  template = File.join(template_dir, "ci.yml")
-  FileUtils.cp(File.join(root, "template", ".github", "workflows", "ci.yml"), template)
+  # WF-03: the payload workflow carries the same aggregator invariants. An
+  # adopted app has no template/ directory: its own .github/workflows/ci.yml
+  # is the payload copy, so the extra cases run only in the template repo.
+  payload = File.join(root, "template", ".github", "workflows", "ci.yml")
+  if File.file?(payload)
+    template_dir = File.join(dir, "template", ".github", "workflows")
+    FileUtils.mkdir_p(template_dir)
+    template = File.join(template_dir, "ci.yml")
+    FileUtils.cp(payload, template)
 
-  cases += 1
-  output, status = run(script, dir)
-  unless status.success?
-    failures += 1
-    warn "workflow_policy_canary: payload ci.yml: #{output}"
+    cases += 1
+    output, status = run(script, dir)
+    unless status.success?
+      failures += 1
+      warn "workflow_policy_canary: payload ci.yml: #{output}"
+    end
+
+    data = YAML.load_file(template, aliases: true)
+    data["jobs"]["ci-ok"].delete("if")
+    File.write(template, YAML.dump(data))
+
+    cases += 1
+    output, status = run(script, dir)
+    if status.success? || !output.include?("ci-ok must run under if: always()")
+      failures += 1
+      warn "workflow_policy_canary: payload ci-ok without always(): #{output}"
+    end
+    FileUtils.rm_rf(File.join(dir, "template"))
   end
-
-  data = YAML.load_file(template, aliases: true)
-  data["jobs"]["ci-ok"].delete("if")
-  File.write(template, YAML.dump(data))
-
-  cases += 1
-  output, status = run(script, dir)
-  if status.success? || !output.include?("ci-ok must run under if: always()")
-    failures += 1
-    warn "workflow_policy_canary: payload ci-ok without always(): #{output}"
-  end
-  FileUtils.rm_rf(File.join(dir, "template"))
 
   # The adoption proofs must follow the decision job, not run everywhere.
   ci = File.join(workflows, "ci.yml")
