@@ -48,6 +48,7 @@ CI.run do
   step "Policy: workflows canary", "script/ci/workflow_policy_canary"
   step "Policy: cache keys", "script/ci/cache_keys"
   step "Policy: cache keys canary", "script/ci/cache_keys_canary"
+  step "Policy: CI aggregator canary", "script/ci/ci_ok_canary"
   step "Policy: CI time budgets", "script/ci/ci_time --check-config"
   step "Policy: CI time canary", "script/ci/ci_time_canary"
   step "Policy: title canary", "script/ci/title_canary"

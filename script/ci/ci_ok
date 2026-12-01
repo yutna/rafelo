@@ -1,0 +1,48 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# The ci-ok aggregator (WF-03): every job passed, and a pull request that is
+# ready for review got the full gate. A draft runs the narrow lanes only, so
+# its skipped gate is expected; marking it ready runs the gate, and a ready
+# run whose gate did not pass fails here. Merge queue, push, and schedule runs
+# always require the gate. A lockfile-only run is the one exception: the
+# lockfile lane stands in for the gate by design.
+
+require "optparse"
+
+options = {
+  event: ENV["GITHUB_EVENT_NAME"].to_s,
+  draft: ENV["PR_DRAFT"].to_s,
+  gate: ENV["GATE_RESULT"].to_s,
+  mode: ENV["AFFECTED_MODE"].to_s,
+  failed: ENV["FAILED"].to_s
+}
+
+OptionParser.new do |parser|
+  parser.banner = "Usage: script/ci/ci_ok [--event EVENT] [--draft true|false] " \
+                  "[--gate RESULT] [--mode MODE] [--failed true|false]"
+  parser.on("--event EVENT") { |value| options[:event] = value }
+  parser.on("--draft VALUE") { |value| options[:draft] = value }
+  parser.on("--gate RESULT") { |value| options[:gate] = value }
+  parser.on("--mode MODE") { |value| options[:mode] = value }
+  parser.on("--failed VALUE") { |value| options[:failed] = value }
+end.parse!
+
+abort "ci_ok: --failed must be true or false" unless %w[true false].include?(options[:failed])
+
+if options[:failed] == "true"
+  warn "ci_ok: at least one job failed or was cancelled (gate=#{options[:gate].inspect}, mode=#{options[:mode].inspect})"
+  exit 1
+end
+
+if options[:mode] == "lockfile"
+  puts "ci_ok: lockfile-only run; the lockfile lane stands in for the gate (gate=#{options[:gate].inspect})"
+elsif options[:event] == "pull_request" && options[:draft] == "true"
+  puts "ci_ok: draft; the full gate runs when the pull request is ready for review (gate=#{options[:gate].inspect})"
+elsif options[:gate] != "success"
+  warn "ci_ok: the full gate did not pass on #{options[:event]} (gate=#{options[:gate].inspect}, " \
+       "draft=#{options[:draft].inspect})"
+  exit 1
+else
+  puts "ci_ok: checked the aggregate result (event=#{options[:event]}, gate=#{options[:gate]}, mode=#{options[:mode]})"
+end

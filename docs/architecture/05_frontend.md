@@ -1057,8 +1057,10 @@ design_system is a change to all of them.
   `engines/core`. That report narrows the parallel `test` and `e2e` lanes:
   when the API file is unchanged, `test` keeps running every Vitest project,
   and `e2e` runs only the design_system project, its visual regression suite
-  included. The `gate` lane still runs the complete `bin/ci` on every
-  non-lockfile run, so every module's RSpec suite runs; the narrowed `e2e`
+  included. The `gate` lane runs the complete `bin/ci` on every non-lockfile
+  run once the pull request is ready for review, in the merge queue, and on
+  schedule (`11_workflow.md`); a draft runs the narrow lanes only, so every
+  module's RSpec suite runs once ready; the narrowed `e2e`
   lane is not restored, so module Playwright suites stay unrun until a
   non-narrow run selects the module (the API file changes, the module does,
   or a global input does). When the API file changes, everything runs. A behaviour change behind an unchanged

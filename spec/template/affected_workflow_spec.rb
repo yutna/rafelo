@@ -73,14 +73,20 @@ RSpec.describe "affected selection in CI" do
       end
 
       # FE-21: the gate restores every module's RSpec suite on every
-      # non-lockfile run, but the narrowed e2e lane is not restored, so module
-      # Playwright suites stay unrun until the API file changes. 05, 09 and
-      # 12_hardening state exactly that (the old claim, "the gate runs
-      # Playwright too", was false).
+      # non-lockfile run once the pull request is ready, but the narrowed e2e
+      # lane is not restored, so module Playwright suites stay unrun until the
+      # API file changes. 05, 09 and 12_hardening state exactly that (the old
+      # claim, "the gate runs Playwright too", was false).
       it "documents that the gate restores RSpec but not the narrowed e2e lane" do
+        ready = "github.event_name != 'pull_request' || github.event.pull_request.draft == false"
         gate = jobs.fetch("gate")
         expect(gate.fetch("steps").map { |step| step["run"].to_s }).to include("bin/ci")
-        expect(gate.fetch("if")).to eq("needs.affected.outputs.mode != 'lockfile'")
+        expect(gate.fetch("if")).to eq("needs.affected.outputs.mode != 'lockfile' && (#{ready})")
+        expect(jobs.dig("examples-removable", "if")).to eq(
+          "needs.affected.outputs.mode != 'lockfile' && (#{ready})"
+        )
+        ci_ok = jobs.fetch("ci-ok").fetch("steps").map { |step| step["run"].to_s }.join("\n")
+        expect(ci_ok).to include("script/ci/ci_ok")
 
         ci = File.read(Rails.root.join("config/ci.rb"))
         expect(ci).to include('step "Tests: RSpec"')
@@ -141,9 +147,14 @@ RSpec.describe "affected selection in CI" do
 
         next unless jobs.key?("adoption-needed")
 
+        ready = "github.event_name != 'pull_request' || github.event.pull_request.draft == false"
         expect(jobs.fetch("adoption-needed")).not_to have_key("if")
-        expect(jobs.dig("adoption", "if")).to eq("needs.adoption-needed.outputs.current == 'true'")
-        expect(jobs.dig("adoption-update", "if")).to eq("needs.adoption-needed.outputs.update == 'true'")
+        expect(jobs.dig("adoption", "if")).to eq(
+          "needs.adoption-needed.outputs.current == 'true' && (#{ready})"
+        )
+        expect(jobs.dig("adoption-update", "if")).to eq(
+          "needs.adoption-needed.outputs.update == 'true' && (#{ready})"
+        )
       end
 
       it "selects every lane on scheduled and manual runs" do

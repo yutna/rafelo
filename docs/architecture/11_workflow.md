@@ -65,8 +65,9 @@ One coherent outcome per issue is the intent.
   every other job and which runs `if: always()`. It fails unless each needed
   result is `success`, or `skipped` for a job whose own `if:` declares that
   skip (visual regression, generator smoke, a per-engine suite that the
-  affected set leaves out). GitHub reports a skipped job as passing, so a plain
-  `needs:` aggregator that is skipped after a failure would pass, and job
+  affected set leaves out, and the full gate on a draft, WF-03). GitHub
+  reports a skipped job as passing, so a plain `needs:` aggregator that is
+  skipped after a failure would pass, and job
   names produced by a matrix or a condition cannot be required. The only
   required check names are `ci-ok` and the three jobs of the pull request
   workflow below: `title` (the title lint), `ratchet` (the ratchet check), and
@@ -106,6 +107,12 @@ One coherent outcome per issue is the intent.
   check compares counts against the queue's base and, for a rise, reads the
   approvals of the pull request numbered in `merge_group.head_ref` (verify
   the ref format when adopting).
+- A draft pull request runs the narrow lanes only: `script/ci/affected`
+  selects the changed engines, their dependents, and the repo-wide checks
+  whose inputs changed, and the full `bin/ci` gate stays skipped. Marking it
+  ready for review (and every push while ready), the merge queue, and the
+  schedule run the full gate; `ci-ok` fails a ready pull request whose gate
+  did not run or did not pass, and a draft's skipped gate is expected.
 - CI also runs on `push` to `main`, so the commit that lands has a CI run of
   its own, and "`main` is green" is a result the release workflow can read
   (WF-05). That run checks again the tree the merge queue already tested. The

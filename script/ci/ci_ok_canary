@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# TS-07: the aggregator's draft/ready rule fails on each class it guards and
+# passes on the legal counterpart.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+script="$root/script/ci/ci_ok"
+
+cases=0
+check() {
+  local description="$1" expected="$2"
+  shift 2
+  local status=0
+  "$script" "$@" >/dev/null 2>&1 || status=$?
+  if [ "$expected" = "pass" ] && [ "$status" -ne 0 ]; then
+    echo "ci_ok_canary: $description failed unexpectedly (exit $status)" >&2
+    exit 1
+  fi
+  if [ "$expected" = "fail" ] && [ "$status" -eq 0 ]; then
+    echo "ci_ok_canary: $description passed unexpectedly" >&2
+    exit 1
+  fi
+  cases=$((cases + 1))
+}
+
+# 1. A failed or cancelled job fails the aggregate.
+check "a failed job" fail --event pull_request --draft false --gate success --mode all --failed true
+
+# 2. A ready pull request needs the full gate.
+check "a ready pull request without the gate" fail --event pull_request --draft false --gate skipped --mode all --failed false
+
+# 3. A draft runs the narrow lanes; the skipped gate is expected.
+check "a draft without the gate" pass --event pull_request --draft true --gate skipped --mode all --failed false
+
+# 4. A ready pull request with the gate passes.
+check "a ready pull request with the gate" pass --event pull_request --draft false --gate success --mode all --failed false
+
+# 5. A draft with a passing gate also passes.
+check "a draft with the gate" pass --event pull_request --draft true --gate success --mode all --failed false
+
+# 6. A merge queue run always needs the gate.
+check "a merge queue run without the gate" fail --event merge_group --draft false --gate skipped --mode all --failed false
+
+# 7. A scheduled run with the gate passes.
+check "a scheduled run with the gate" pass --event schedule --draft false --gate success --mode all --failed false
+
+# 8. A cancelled gate fails a push.
+check "a push with a cancelled gate" fail --event push --draft false --gate cancelled --mode all --failed false
+
+# 9. A lockfile-only run is the one exception: the lockfile lane stands in.
+check "a lockfile-only run without the gate" pass --event pull_request --draft false --gate skipped --mode lockfile --failed false
+
+# 10. A lockfile-only run still fails when a job failed.
+check "a lockfile-only run with a failed job" fail --event pull_request --draft false --gate skipped --mode lockfile --failed true
+
+# 11. A missing --failed is not a pass.
+status=0
+"$script" --event schedule --draft false --gate success --mode all >/dev/null 2>&1 || status=$?
+if [ "$status" -eq 0 ]; then
+  echo "ci_ok_canary: a missing --failed passed" >&2
+  exit 1
+fi
+cases=$((cases + 1))
+
+echo "ci_ok_canary: checked $cases cases"

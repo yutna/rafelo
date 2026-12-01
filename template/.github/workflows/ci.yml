@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   push:
     branches: [main]
@@ -596,6 +597,9 @@ jobs:
           script/ci/cache_keys
           script/ci/cache_keys_canary
 
+      - name: Check the CI aggregator
+        run: script/ci/ci_ok_canary
+
       - name: Check the CI time guard
         run: script/ci/ci_time_canary
 
@@ -737,7 +741,7 @@ jobs:
       run:
         working-directory: ${{ github.workspace }}
     needs: [image, affected]
-    if: needs.affected.outputs.mode != 'lockfile'
+    if: needs.affected.outputs.mode != 'lockfile' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.image.outputs.ref }}
@@ -1145,7 +1149,7 @@ jobs:
       run:
         working-directory: ${{ github.workspace }}
     needs: [image, affected]
-    if: needs.affected.outputs.mode != 'lockfile'
+    if: needs.affected.outputs.mode != 'lockfile' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.image.outputs.ref }}
@@ -1312,7 +1316,12 @@ jobs:
       - name: All required jobs passed
         env:
           FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
-        run: test "$FAILED" = false
+          GATE_RESULT: ${{ needs.gate.result }}
+          PR_DRAFT: ${{ github.event.pull_request.draft || false }}
+          AFFECTED_MODE: ${{ needs.affected.outputs.mode }}
+        run: |
+          script/ci/ci_ok --event "$GITHUB_EVENT_NAME" --draft "$PR_DRAFT" \
+            --gate "$GATE_RESULT" --mode "$AFFECTED_MODE" --failed "$FAILED"
 
       - name: Record the CI time
         if: always()
