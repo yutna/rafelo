@@ -5,23 +5,16 @@
 # two-word name and run the gate, and/or adopt release N-1, update it to N with
 # bin/kernel_update, and run the gate again. The workflow decides which proof
 # runs; pass "current", "update", or "all" (the default) as the first argument.
-set -euo pipefail
-
-repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
-
-ruby_bin="$(cd "$repo" && ruby -e 'puts RbConfig.ruby')"
-rails_bin="$(cd "$repo" && bundle exec ruby -e 'puts Gem.bin_path("railties", "rails")')"
-
-version="${ADOPTION_VERSION:-$(cat "$repo/VERSION")}"
-IFS=. read -r major minor patch <<< "$version"
-if [ "$patch" -gt 0 ]; then
-  base_version="${major}.${minor}.$((patch - 1))"
-else
-  base_version="${major}.$((minor - 1)).0"
-fi
-base_tag="v${base_version}"
+#
+# This file is also sourced by spec/template/adoption_script_spec.rb to test the
+# guard functions directly, so sourcing must not touch the caller's shell:
+# every function is defined without running, and main owns the shell options,
+# the temporary work tree, the EXIT trap, the tool paths, and the mode dispatch.
+cleanup() {
+  if [ -n "${work:-}" ]; then
+    rm -rf "$work"
+  fi
+}
 
 archive() {
   local revision="$1" destination="$2"
@@ -293,8 +286,26 @@ run_update() {
   echo "adoption: $base_tag updated to $version and passed"
 }
 
-if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-  mode="${1:-all}"
+main() {
+  set -euo pipefail
+
+  repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+  work="$(mktemp -d)"
+  trap cleanup EXIT
+
+  ruby_bin="$(cd "$repo" && ruby -e 'puts RbConfig.ruby')"
+  rails_bin="$(cd "$repo" && bundle exec ruby -e 'puts Gem.bin_path("railties", "rails")')"
+
+  version="${ADOPTION_VERSION:-$(cat "$repo/VERSION")}"
+  IFS=. read -r major minor patch <<< "$version"
+  if [ "$patch" -gt 0 ]; then
+    base_version="${major}.${minor}.$((patch - 1))"
+  else
+    base_version="${major}.$((minor - 1)).0"
+  fi
+  base_tag="v${base_version}"
+
+  local mode="${1:-all}"
   case "$mode" in
     current|update|all) ;;
     *)
@@ -312,4 +323,8 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
       run_update
       ;;
   esac
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  main "$@"
 fi

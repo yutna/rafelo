@@ -71,6 +71,23 @@ RSpec.describe "script/ci/adoption" do
     expect(adopt[1].gsub("\\\n", " ").split.join(" ")).to eq(documented.first)
   end
 
+  # The guard specs source the script; a sourcing caller must keep its own
+  # shell options, EXIT trap, and environment (GEN-07, TS-07).
+  it "sources without changing the caller's shell options or trap" do
+    out, err, status = Open3.capture3(
+      { "ADOPTION_SCRIPT" => path },
+      "bash", "-c",
+      'set +eu; before_options=$-; before_trap="$(trap -p EXIT)"; ' \
+      'source "$ADOPTION_SCRIPT"; after_options=$-; after_trap="$(trap -p EXIT)"; ' \
+      'type -t check_no_placeholder; type -t main; ' \
+      '[ "$before_options" = "$after_options" ] && ' \
+      '[ "$before_trap" = "$after_trap" ] && echo "options-trap-unchanged"'
+    )
+
+    expect(status).to be_success, err
+    expect(out).to include("function\nfunction\noptions-trap-unchanged")
+  end
+
   it "fails when the template leaves a modified or untracked file" do
     git_repository do |root|
       write_and_commit(root, "README.md", "clean\n")
