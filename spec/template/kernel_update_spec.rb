@@ -16,7 +16,7 @@ RSpec.describe "bin/kernel_update" do
       "script/contracts", "script/docs", "playwright.config.ts", "spec/core", "spec/upstream",
       "app/controllers/core", ".kamal/secrets.example", "docs/deployment.md",
       "docs/operations/audit.md", "docs/operations/backup-restore.md", "docs/operations/database-roles.md",
-      "docs/operations/monitoring.md"
+      "docs/operations/monitoring.md", "vitest.setup.ts"
     )
   end
 
