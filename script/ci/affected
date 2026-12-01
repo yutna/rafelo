@@ -40,7 +40,7 @@ DERIVED = %w[
 ].freeze
 
 def paths_from_git(root, base)
-  command = [ "git", "-C", root, "diff", "--name-only", "#{base}...HEAD" ]
+  command = [ "git", "-C", root, "diff", "--name-only", "--no-renames", "#{base}...HEAD" ]
   output = IO.popen(command, &:read)
   abort "affected: git command failed: #{command.join(' ')}" unless $?.success?
 

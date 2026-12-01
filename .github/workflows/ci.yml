@@ -975,7 +975,7 @@ jobs:
             run=true
             reason="run: $EVENT_NAME"
           elif [ -n "$BASE_SHA" ]; then
-            if ! changed=$(git diff --name-only "$BASE_SHA" HEAD); then
+            if ! changed=$(git diff --name-only --no-renames "$BASE_SHA" HEAD); then
               run=true
               reason="run: cannot read the change set"
             elif printf '%s\n' "$changed" | script/ci/path_match --list production_image >/dev/null; then
@@ -1227,7 +1227,7 @@ jobs:
             run=true
             reason="run: $EVENT_NAME"
           elif [ -n "$BASE_SHA" ]; then
-            if ! changed=$(git diff --name-only "$BASE_SHA" HEAD); then
+            if ! changed=$(git diff --name-only --no-renames "$BASE_SHA" HEAD); then
               run=true
               reason="run: cannot read the change set"
             elif printf '%s\n' "$changed" | script/ci/path_match --list generator_smoke >/dev/null; then
