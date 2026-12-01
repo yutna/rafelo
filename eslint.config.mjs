@@ -150,14 +150,47 @@ const SYNTAX = {
     },
   ],
   urlBuilding: [
-    { selector: "TemplateLiteral[quasis.0.value.raw=/^\\x2F(\\w|$)/]", message: URL_MESSAGE },
+    {
+      selector:
+        "TemplateLiteral[quasis.0.value.raw=/^\\x2F(\\w|$)/]:not([quasis.length=1][quasis.0.value.raw='/core/client_errors'])",
+      message: URL_MESSAGE,
+    },
     {
       selector: "BinaryExpression[operator='+'][left.type='Literal'][left.value=/^\\x2F(\\w|$)/]",
       message: URL_MESSAGE,
     },
+    // The kernel error endpoint is the one fixed URL browser code may call:
+    // the root boundary runs when the page props, including any Rails-built
+    // href, did not arrive. Every other string or template literal passed to
+    // fetch, or to new URL, is a URL built in TypeScript (FE-18, ARCH-10).
     {
       selector:
-        "CallExpression[callee.name='fetch'][arguments.0.type='Literal'][arguments.0.value=/^\\x2F(\\w|$)/]:not([arguments.0.value='/core/client_errors'])",
+        "CallExpression[callee.name='fetch'][arguments.0.type='Literal']:not([arguments.0.value='/core/client_errors'])",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "CallExpression[callee.property.name='fetch'][arguments.0.type='Literal']:not([arguments.0.value='/core/client_errors'])",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "CallExpression[callee.name='fetch'][arguments.0.type='TemplateLiteral']:not([arguments.0.quasis.length=1][arguments.0.quasis.0.value.raw='/core/client_errors'])",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "CallExpression[callee.property.name='fetch'][arguments.0.type='TemplateLiteral']:not([arguments.0.quasis.length=1][arguments.0.quasis.0.value.raw='/core/client_errors'])",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "NewExpression[callee.name='URL'][arguments.0.type='Literal']:not([arguments.0.value='/core/client_errors'])",
+      message: URL_MESSAGE,
+    },
+    {
+      selector:
+        "NewExpression[callee.name='URL'][arguments.0.type='TemplateLiteral']:not([arguments.0.quasis.length=1][arguments.0.quasis.0.value.raw='/core/client_errors'])",
       message: URL_MESSAGE,
     },
   ],

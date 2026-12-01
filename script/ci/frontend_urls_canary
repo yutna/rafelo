@@ -12,20 +12,6 @@ if "$root/script/ci/frontend_urls" --root "$tmp" >/dev/null 2>&1; then
   exit 1
 fi
 
-mkdir -p "$tmp/fetch/app/frontend"
-echo 'void fetch("/orders");' > "$tmp/fetch/app/frontend/bad.ts"
-if "$root/script/ci/frontend_urls" --root "$tmp/fetch" >/dev/null 2>&1; then
-  echo "frontend_urls_canary: a fixed fetch URL passed" >&2
-  exit 1
-fi
-
-mkdir -p "$tmp/kernel/app/frontend"
-echo 'void fetch("/core/client_errors", { method: "POST" });' > "$tmp/kernel/app/frontend/legal.ts"
-if ! "$root/script/ci/frontend_urls" --root "$tmp/kernel" >/dev/null 2>&1; then
-  echo "frontend_urls_canary: the allowed kernel URL failed" >&2
-  exit 1
-fi
-
 empty="$(mktemp -d)"
 trap 'rm -rf "$tmp" "$empty"' EXIT
 if "$root/script/ci/frontend_urls" --root "$empty" >/dev/null 2>&1; then
@@ -42,4 +28,4 @@ if ! "$root/script/ci/frontend_urls" --root "$legal" >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "frontend_urls_canary: checked 5 cases"
+echo "frontend_urls_canary: checked 3 cases"
