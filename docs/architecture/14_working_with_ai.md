@@ -200,9 +200,12 @@ points:
 | Moving legacy code into an engine | `oo-working-with-legacy-code` |
 | Reviewing a diff | `oo-reviewing-object-design`; it assists a person and never counts as a guard (ADR-32) |
 
-`bin/kernel_update` never touches the AI files or the pack. A template release
-lists the AI files it changed, so an adopter can merge them by hand, and
-replacing the pack snapshot is an ordinary pull request.
+By default `bin/kernel_update` never touches the AI files or the pack. The
+root `AGENTS.md` is app-owned, so `--app-owned` may refresh it when the app has
+not customized it; the engine guides (`engines/*/AGENTS.md`) and the pack
+snapshot are never updated. A template release lists the AI files it changed,
+so an adopter can merge them by hand, and replacing the pack snapshot is an
+ordinary pull request.
 
 ### Domain glossary
 
