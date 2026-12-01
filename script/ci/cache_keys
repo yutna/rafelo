@@ -4,8 +4,11 @@
 # Every actions/cache step in a workflow or a composite action must key on its
 # dependency lock and its tool configuration (TS-07, OPS-09): a key without the
 # lock can restore a cache built for different dependency versions, and a key
-# without hashFiles() can never be invalidated. A cache step also needs a path,
-# runner.os, and restore keys that carry the key's hash.
+# without hashFiles() can never be invalidated. The hashed argument's basename
+# must be the lock itself, so a backup such as Gemfile.lock.bak never replaces
+# it. A cache step also needs a path, an OS dimension (runner.os or matrix.os,
+# directly or through a referenced env value), and restore keys that carry the
+# key's hash.
 
 require "optparse"
 require "yaml"
@@ -52,11 +55,13 @@ check = lambda do |where, step, job_env|
   material = [ key, *key_values ].join("\n")
 
   errors << "#{where} must use hashFiles() in its key" unless material.include?("hashFiles(")
-  hashed = material.scan(/hashFiles\(([^)]*)\)/).flatten.join(",")
-  unless LOCKFILES.any? { |lock| hashed.include?(lock) }
+  hashed = material.scan(/hashFiles\(([^)]*)\)/).flatten
+    .flat_map { |arguments| arguments.split(",") }
+    .map { |argument| File.basename(argument.strip.gsub(/\A["']|["']\z/, "")) }
+  unless hashed.any? { |argument| LOCKFILES.include?(argument) }
     errors << "#{where} must hash a dependency lock (#{LOCKFILES.join(' or ')}) with hashFiles() in its key"
   end
-  errors << "#{where} must include runner.os in its key" unless key.include?("runner.os")
+  errors << "#{where} must include an OS dimension (runner.os or matrix.os) in its key" unless material.match?(/\b(?:runner|matrix)\.os\b/)
   errors << "#{where} has no path" if with["path"].to_s.strip.empty?
 
   hash_expressions = key.scan(/\$\{\{[^}]*\}\}/).select do |expression|

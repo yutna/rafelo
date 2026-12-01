@@ -115,16 +115,24 @@ cases=$((cases + 1))
 # 4d. A hashFiles() in an env variable the key does not reference does not
 #     satisfy the key's own hash.
 unrelated="$work/unrelated"
-workflow "$unrelated" "name: CI
+mkdir -p "$unrelated/.github/workflows"
+cat > "$unrelated/.github/workflows/ci.yml" <<'YAML'
+name: CI
 on: push
 jobs:
   test:
     runs-on: ubuntu-latest
     env:
-      UNRELATED_HASH: \${{ hashFiles('"'"'Gemfile.lock'"'"') }}
+      UNRELATED_HASH: ${{ hashFiles('Gemfile.lock') }}
     steps:
-$(cache unrelated tmp/cache 'key-\${{ runner.os }}' 'key-\${{ runner.os }}-')
-"
+      - name: Cache unrelated
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}
+          restore-keys: |
+            key-${{ runner.os }}-
+YAML
 if "$root/script/ci/cache_keys" --root "$unrelated" >/dev/null 2>&1; then
   fail "a key that referenced no hashFiles passed"
 fi
@@ -132,22 +140,30 @@ cases=$((cases + 1))
 
 # 4e. An env-held hash the key references passes.
 envheld="$work/envheld"
-workflow "$envheld" "name: CI
+mkdir -p "$envheld/.github/workflows"
+cat > "$envheld/.github/workflows/ci.yml" <<'YAML'
+name: CI
 on: push
 jobs:
   test:
     runs-on: ubuntu-latest
     env:
-      GEMS_HASH: \${{ hashFiles('"'"'Gemfile.lock'"'"') }}
+      GEMS_HASH: ${{ hashFiles('Gemfile.lock') }}
     steps:
-$(cache envheld tmp/cache 'key-\${{ runner.os }}-\${{ env.GEMS_HASH }}' 'key-\${{ runner.os }}-\${{ env.GEMS_HASH }}-')
-"
+      - name: Cache envheld
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ env.GEMS_HASH }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ env.GEMS_HASH }}-
+YAML
 if ! "$root/script/ci/cache_keys" --root "$envheld" >/dev/null 2>&1; then
   fail "an env-held hash the key referenced failed"
 fi
 cases=$((cases + 1))
 
-# 4f. A key without runner.os fails (cross-OS collision).
+# 4f. A key without an OS dimension fails (cross-OS collision).
 noos="$work/noos"
 workflow "$noos" "name: CI
 on: push
@@ -158,7 +174,82 @@ jobs:
 $(cache noos tmp/cache 'key-\${{ hashFiles('"'"'Gemfile.lock'"'"') }}' 'key-\${{ hashFiles('"'"'Gemfile.lock'"'"') }}-')
 "
 if "$root/script/ci/cache_keys" --root "$noos" >/dev/null 2>&1; then
-  fail "a key without runner.os passed"
+  fail "a key without an OS dimension passed"
+fi
+cases=$((cases + 1))
+
+# 4f2. matrix.os is a valid OS dimension: a per-OS matrix must not be rejected.
+matrixos="$work/matrix-os"
+mkdir -p "$matrixos/.github/workflows"
+cat > "$matrixos/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - name: Cache matrix
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ matrix.os }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            key-${{ matrix.os }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$matrixos" >/dev/null 2>&1; then
+  fail "a matrix.os key failed"
+fi
+cases=$((cases + 1))
+
+# 4f3. An env-held key that composes runner.os and the hash passes.
+envkey="$work/env-key"
+mkdir -p "$envkey/.github/workflows"
+cat > "$envkey/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      CACHE_KEY: ${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+    steps:
+      - name: Cache envkey
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: node_modules
+          key: ${{ env.CACHE_KEY }}
+          restore-keys: |
+            ${{ env.CACHE_KEY }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$envkey" >/dev/null 2>&1; then
+  fail "an env-composed key failed"
+fi
+cases=$((cases + 1))
+
+# 4f4. A backup lock name is not the lock: hashing it never invalidates when
+#      the real lock changes.
+backup="$work/backup"
+mkdir -p "$backup/.github/workflows"
+cat > "$backup/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache backup
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock.bak') }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock.bak') }}-
+YAML
+if "$root/script/ci/cache_keys" --root "$backup" >/dev/null 2>&1; then
+  fail "a backup lock name passed"
 fi
 cases=$((cases + 1))
 
@@ -178,9 +269,26 @@ if "$root/script/ci/cache_keys" --root "$loose" >/dev/null 2>&1; then
 fi
 cases=$((cases + 1))
 
-# 4h. A composite action's cache step is checked too.
+# 4h. A composite action's cache step is checked too. The workflow carries a
+#     legal cache step so the scan reaches the action; removing the action scan
+#     would let this fixture pass.
 action="$work/action"
-mkdir -p "$action/.github/actions/deps"
+mkdir -p "$action/.github/actions/deps" "$action/.github/workflows"
+cat > "$action/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache deps
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: deps-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            deps-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
 cat > "$action/.github/actions/deps/action.yml" <<'YAML'
 name: deps
 runs:
