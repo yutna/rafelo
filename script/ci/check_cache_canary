@@ -126,4 +126,57 @@ if ! "$root/script/ci/check_cache" errors --root "$root" --cache "$work/real-cac
 fi
 cases=$((cases + 1))
 
+# 10b. The command runs in --root, not in the caller's working directory.
+rooted="$work/rooted"
+mkdir -p "$rooted/config"
+printf 'input\n' > "$rooted/input.txt"
+cat > "$rooted/config/check_cache.yml" <<YAML
+checks:
+  rooted:
+    command: test -f input.txt
+    inputs:
+      - input.txt
+YAML
+if ! (cd "$work" && "$root/script/ci/check_cache" rooted --root "$rooted" --cache "$rooted/cache" >/dev/null 2>&1); then
+  fail "the check ran outside its --root"
+fi
+cases=$((cases + 1))
+
+# 11. A duplicate key in the config fails instead of silently last-winning.
+duplicate="$work/duplicate"
+mkdir -p "$duplicate/config" "$duplicate/input"
+printf 'one\n' > "$duplicate/input/a.txt"
+cat > "$duplicate/config/check_cache.yml" <<YAML
+checks:
+  probe:
+    command: true
+    inputs:
+      - input/*.txt
+  probe:
+    command: true
+    inputs:
+      - input/*.txt
+YAML
+if output="$("$root/script/ci/check_cache" probe --root "$duplicate" 2>&1)"; then
+  fail "a duplicate key passed"
+fi
+[[ "$output" == *"duplicate"* ]] || fail "a duplicate key did not name the key: $output"
+cases=$((cases + 1))
+
+# 12. The real config names the input classes the checks read: the npm script
+#     (package.json), the toolchain and runner pins, and the engine set.
+if ! ruby -ryaml -e '
+  checks = YAML.safe_load_file(ARGV[0])["checks"]
+  required = %w[package.json tsconfig.tooling.json .devcontainer/image_digest .ruby-version mise.toml engines/*/package.yml]
+  %w[errors i18n].each do |name|
+    missing = required - checks.fetch(name).fetch("inputs")
+    abort "#{name} is missing #{missing.join(", ")}" if missing.any?
+  end
+  graph = %w[package_todo.yml engines/*/package_todo.yml tsconfig.tooling.json] - checks.fetch("graph").fetch("inputs")
+  abort "graph is missing #{graph.join(", ")}" if graph.any?
+' "$root/config/check_cache.yml"; then
+  fail "the real config does not name every input class"
+fi
+cases=$((cases + 1))
+
 echo "check_cache_canary: checked $cases cases"
