@@ -1,48 +1,102 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# The ci-ok aggregator (WF-03): every job passed, and a pull request that is
-# ready for review got the full gate. A draft runs the narrow lanes only, so
-# its skipped gate is expected; marking it ready runs the gate, and a ready
-# run whose gate did not pass fails here. Merge queue, push, and schedule runs
-# always require the gate. A lockfile-only run is the one exception: the
-# lockfile lane stands in for the gate by design.
+# The ci-ok aggregator (WF-03): every needed job's result must be success, or
+# a skip its own `if:` declares in script/ci/job_conditions.rb. A ready pull
+# request's full gate must pass; a draft or a lockfile-only run may skip it.
+# Merge queue, push, and schedule always require the gate.
 
+require "json"
 require "optparse"
+require "yaml"
+
+require_relative "job_conditions"
 
 options = {
+  root: Dir.pwd,
   event: ENV["GITHUB_EVENT_NAME"].to_s,
   draft: ENV["PR_DRAFT"].to_s,
   gate: ENV["GATE_RESULT"].to_s,
   mode: ENV["AFFECTED_MODE"].to_s,
-  failed: ENV["FAILED"].to_s
+  needs: ENV["NEEDS"].to_s
 }
 
 OptionParser.new do |parser|
   parser.banner = "Usage: script/ci/ci_ok [--event EVENT] [--draft true|false] " \
-                  "[--gate RESULT] [--mode MODE] [--failed true|false]"
+                  "[--gate RESULT] [--mode MODE] [--needs JSON] [--root DIR]"
+  parser.on("--root DIR") { |value| options[:root] = value }
   parser.on("--event EVENT") { |value| options[:event] = value }
   parser.on("--draft VALUE") { |value| options[:draft] = value }
   parser.on("--gate RESULT") { |value| options[:gate] = value }
   parser.on("--mode MODE") { |value| options[:mode] = value }
-  parser.on("--failed VALUE") { |value| options[:failed] = value }
+  parser.on("--needs JSON") { |value| options[:needs] = value }
 end.parse!
 
-abort "ci_ok: --failed must be true or false" unless %w[true false].include?(options[:failed])
+abort "ci_ok: --draft must be true or false" unless %w[true false].include?(options[:draft])
+abort "ci_ok: --needs is required" if options[:needs].strip.empty?
 
-if options[:failed] == "true"
-  warn "ci_ok: at least one job failed or was cancelled (gate=#{options[:gate].inspect}, mode=#{options[:mode].inspect})"
+root = File.expand_path(options[:root])
+workflow_path = File.join(root, ".github", "workflows", "ci.yml")
+abort "ci_ok: missing #{workflow_path}" unless File.file?(workflow_path)
+workflow = YAML.safe_load_file(workflow_path, aliases: true)
+jobs = workflow.is_a?(Hash) ? workflow["jobs"] : nil
+abort "ci_ok: #{workflow_path} has no jobs" unless jobs.is_a?(Hash) && jobs.any?
+
+needs = begin
+  JSON.parse(options[:needs])
+rescue JSON::ParserError => error
+  abort "ci_ok: --needs is not valid JSON: #{error.message}"
+end
+abort "ci_ok: --needs must map jobs to results" unless needs.is_a?(Hash) && needs.any?
+
+errors = []
+expected = jobs.keys.map(&:to_s) - [ "ci-ok" ]
+missing = expected - needs.keys.map(&:to_s)
+extra = needs.keys.map(&:to_s) - expected
+errors << "needs is missing #{missing.join(', ')}" if missing.any?
+errors << "needs names jobs not in the workflow: #{extra.join(', ')}" if extra.any?
+
+needs.each do |name, need|
+  name = name.to_s
+  next unless jobs.key?(name)
+
+  result = need.is_a?(Hash) ? need["result"].to_s : need.to_s
+  unless JobConditions.declared?(name)
+    errors << "job #{name} has no declared condition in script/ci/job_conditions.rb"
+    next
+  end
+
+  case result
+  when "success"
+    next
+  when "skipped"
+    statement = jobs.dig(name, "if")
+    unless JobConditions.declares?(name, statement)
+      errors << "job #{name} was skipped but its if: (#{statement.inspect}) is not the declared condition"
+    end
+  else
+    errors << "job #{name} is #{result.inspect}"
+  end
+end
+
+gate = options[:gate]
+gate_allowed = case gate
+when "success" then true
+when "skipped"
+                 (options[:event] == "pull_request" && options[:draft] == "true") ||
+                   options[:mode] == "lockfile"
+else false
+end
+unless gate_allowed
+  errors << "the full gate is #{gate.inspect} on #{options[:event]} " \
+            "(draft=#{options[:draft]}, mode=#{options[:mode]})"
+end
+
+if errors.any?
+  errors.each { |error| warn "ci_ok: #{error}" }
+  warn "ci_ok: checked #{needs.length} need(s); errors=#{errors.length}"
   exit 1
 end
 
-if options[:mode] == "lockfile"
-  puts "ci_ok: lockfile-only run; the lockfile lane stands in for the gate (gate=#{options[:gate].inspect})"
-elsif options[:event] == "pull_request" && options[:draft] == "true"
-  puts "ci_ok: draft; the full gate runs when the pull request is ready for review (gate=#{options[:gate].inspect})"
-elsif options[:gate] != "success"
-  warn "ci_ok: the full gate did not pass on #{options[:event]} (gate=#{options[:gate].inspect}, " \
-       "draft=#{options[:draft].inspect})"
-  exit 1
-else
-  puts "ci_ok: checked the aggregate result (event=#{options[:event]}, gate=#{options[:gate]}, mode=#{options[:mode]})"
-end
+puts "ci_ok: checked #{needs.length} need(s), gate=#{gate}, event=#{options[:event]}, " \
+     "mode=#{options[:mode]}, draft=#{options[:draft]}"
