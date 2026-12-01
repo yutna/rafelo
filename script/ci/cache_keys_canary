@@ -67,7 +67,7 @@ if "$root/script/ci/cache_keys" --root "$plain" >/dev/null 2>&1; then
   fail "a key without hashFiles passed"
 fi
 
-# 4. A key that hashes something other than a dependency lock fails.
+# 4. A key that hashes no dependency lock fails.
 nolock="$work/nolock"
 workflow "$nolock" "name: CI
 on: push
@@ -75,11 +75,129 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-$(cache nolock tmp/cache 'key-\${{ hashFiles('"'"'README.md'"'"') }}' key-)
+$(cache nolock tmp/cache 'key-\${{ runner.os }}-\${{ hashFiles('"'"'README.md'"'"') }}' 'key-\${{ runner.os }}-\${{ hashFiles('"'"'README.md'"'"') }}-')
 "
 if "$root/script/ci/cache_keys" --root "$nolock" >/dev/null 2>&1; then
   fail "a key without a dependency lock passed"
 fi
+
+# 4b. A lock named beside hashFiles() instead of inside it fails: the cache
+#     would never invalidate when the lock changes.
+literal="$work/literal"
+workflow "$literal" "name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+$(cache literal tmp/cache 'key-\${{ runner.os }}-\${{ hashFiles('"'"'README.md'"'"') }}-Gemfile.lock' 'key-\${{ runner.os }}-\${{ hashFiles('"'"'README.md'"'"') }}-')
+"
+if "$root/script/ci/cache_keys" --root "$literal" >/dev/null 2>&1; then
+  fail "a literal lock name outside hashFiles passed"
+fi
+cases=$((cases + 1))
+
+# 4c. A lock hashed in a second hashFiles() call passes.
+second="$work/second"
+workflow "$second" "name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+$(cache second tmp/cache 'key-\${{ runner.os }}-\${{ hashFiles('"'"'tsconfig.json'"'"') }}-\${{ hashFiles('"'"'package-lock.json'"'"') }}' 'key-\${{ runner.os }}-\${{ hashFiles('"'"'tsconfig.json'"'"') }}-')
+"
+if ! "$root/script/ci/cache_keys" --root "$second" >/dev/null 2>&1; then
+  fail "a lock in a second hashFiles failed"
+fi
+cases=$((cases + 1))
+
+# 4d. A hashFiles() in an env variable the key does not reference does not
+#     satisfy the key's own hash.
+unrelated="$work/unrelated"
+workflow "$unrelated" "name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      UNRELATED_HASH: \${{ hashFiles('"'"'Gemfile.lock'"'"') }}
+    steps:
+$(cache unrelated tmp/cache 'key-\${{ runner.os }}' 'key-\${{ runner.os }}-')
+"
+if "$root/script/ci/cache_keys" --root "$unrelated" >/dev/null 2>&1; then
+  fail "a key that referenced no hashFiles passed"
+fi
+cases=$((cases + 1))
+
+# 4e. An env-held hash the key references passes.
+envheld="$work/envheld"
+workflow "$envheld" "name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      GEMS_HASH: \${{ hashFiles('"'"'Gemfile.lock'"'"') }}
+    steps:
+$(cache envheld tmp/cache 'key-\${{ runner.os }}-\${{ env.GEMS_HASH }}' 'key-\${{ runner.os }}-\${{ env.GEMS_HASH }}-')
+"
+if ! "$root/script/ci/cache_keys" --root "$envheld" >/dev/null 2>&1; then
+  fail "an env-held hash the key referenced failed"
+fi
+cases=$((cases + 1))
+
+# 4f. A key without runner.os fails (cross-OS collision).
+noos="$work/noos"
+workflow "$noos" "name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+$(cache noos tmp/cache 'key-\${{ hashFiles('"'"'Gemfile.lock'"'"') }}' 'key-\${{ hashFiles('"'"'Gemfile.lock'"'"') }}-')
+"
+if "$root/script/ci/cache_keys" --root "$noos" >/dev/null 2>&1; then
+  fail "a key without runner.os passed"
+fi
+cases=$((cases + 1))
+
+# 4g. A restore key that drops the key's hash fails: it can restore a cache
+#     built for different dependencies.
+loose="$work/loose"
+workflow "$loose" "name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+$(cache loose tmp/cache 'key-\${{ runner.os }}-\${{ hashFiles('"'"'Gemfile.lock'"'"') }}' 'key-\${{ runner.os }}-')
+"
+if "$root/script/ci/cache_keys" --root "$loose" >/dev/null 2>&1; then
+  fail "a restore key without the key's hash passed"
+fi
+cases=$((cases + 1))
+
+# 4h. A composite action's cache step is checked too.
+action="$work/action"
+mkdir -p "$action/.github/actions/deps"
+cat > "$action/.github/actions/deps/action.yml" <<'YAML'
+name: deps
+runs:
+  using: composite
+  steps:
+    - name: Cache deps
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: tmp/cache
+        key: deps-${{ runner.os }}
+        restore-keys: |
+          deps-${{ runner.os }}-
+YAML
+if "$root/script/ci/cache_keys" --root "$action" >/dev/null 2>&1; then
+  fail "a composite action cache without a lock passed"
+fi
+cases=$((cases + 1))
 
 # 5. A cache without a restore key fails.
 norestore="$work/norestore"
@@ -95,7 +213,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: tmp/cache
-          key: key-${{ hashFiles('Gemfile.lock') }}
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
 YAML
 if "$root/script/ci/cache_keys" --root "$norestore" >/dev/null 2>&1; then
   fail "a cache without restore-keys passed"
@@ -115,9 +233,9 @@ jobs:
       - name: Cache gems
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          key: key-${{ hashFiles('Gemfile.lock') }}
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
           restore-keys: |
-            key-
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
 YAML
 if "$root/script/ci/cache_keys" --root "$nopath" >/dev/null 2>&1; then
   fail "a cache without a path passed"
@@ -132,7 +250,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-$(cache legal tmp/cache 'key-\${{ hashFiles('"'"'Gemfile.lock'"'"', '"'"'config/boot.rb'"'"') }}' key-)
+$(cache legal tmp/cache 'key-\${{ runner.os }}-\${{ hashFiles('"'"'Gemfile.lock'"'"', '"'"'config/boot.rb'"'"') }}' 'key-\${{ runner.os }}-\${{ hashFiles('"'"'Gemfile.lock'"'"', '"'"'config/boot.rb'"'"') }}-')
 "
 if ! "$root/script/ci/cache_keys" --root "$legal" >/dev/null 2>&1; then
   fail "the legal cache failed"
