@@ -159,7 +159,10 @@ RSpec.describe "script/ci/adoption" do
     FileUtils.mkdir_p(File.dirname(full))
     File.write(full, content)
     system("git", "-C", root, "add", relative, exception: true)
-    system("git", "-C", root, "commit", "--quiet", "-m", "fixture", exception: true)
+    # A host with commit signing enabled but no usable key must not fail the
+    # fixture setup; the reference commits pass the flag explicitly too.
+    system("git", "-c", "commit.gpgsign=false", "-C", root, "commit", "--quiet",
+           "-m", "fixture", exception: true)
   end
 
   def run_guard(root, scope)
