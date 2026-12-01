@@ -22,10 +22,11 @@ this template" button: that button copies the repository's own state without
 rendering the app namespace, writing `KERNEL_VERSION`, or running the template
 checks (GEN-07). The tested path is:
 
-1. Clone the release you want to build on:
+1. Clone the release you want to build on (the latest release at the time
+   of writing; check the releases page before you start):
 
    ```sh
-   git clone --branch v0.38.0 --depth 1 https://github.com/yutna/rafelo.git
+   git clone --branch v0.55.0 --depth 1 https://github.com/yutna/rafelo.git
    ```
 
 2. Run the documented `rails new` command inside a throwaway container, passing
@@ -51,9 +52,12 @@ checks (GEN-07). The tested path is:
    the application name, credentials, deployment settings and community files
    are all meant to be replaced.
 
-The template's own CI proves this path on every release: the `adoption` job
-adopts the commit under test and the `adoption-update` job adopts release N-1,
-updates it to N, and runs `bin/ci`. Both live in
+The template's own CI proves the `rails new` command and the update path on
+every release: the `adoption` job adopts the commit under test with the same
+command and flags, and the `adoption-update` job adopts release N-1, updates it
+to N, and runs `bin/ci`. CI uses its own checkout and Ruby, so the `git clone`
+and `docker run` wrapper above are the documented host path, not the exact
+commands the job runs. Both jobs live in
 [.github/workflows/ci.yml](.github/workflows/ci.yml) and are described in
 [docs/architecture/09_enforcement.md](docs/architecture/09_enforcement.md).
 
@@ -86,7 +90,7 @@ for you.
 
 Development runs in the Dev Container definition under `.devcontainer/`. It
 uses a prebuilt image published to GitHub Container Registry and pinned by
-digest in `.devcontainer/image_digest`: the Ruby 4.0.9 base, Node 26.13.0 and
+digest in `.devcontainer/image_digest`: the Ruby 4.0.10 base, Node 26.13.0 and
 npm 12.2.2 from `mise.toml`, the Playwright browsers, and the PostgreSQL
 client. PostgreSQL 18.6 runs as a service pinned by digest. The same image is
 what CI runs, so a local pass and a CI pass use the same tools.
