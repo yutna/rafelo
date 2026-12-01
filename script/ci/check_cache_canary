@@ -3,6 +3,11 @@
 # reuses a failure, at real paths, with the repository's own script.
 set -euo pipefail
 
+# The gate job exports CHECK_CACHE=off for schedule and manual runs so no
+# result is reused there; the canary sets the value per case, so an outer value
+# must not leak into the reuse cases (#1566).
+unset CHECK_CACHE
+
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 # The image resolves Ruby through a mise shim from the repository's mise.toml;
 # a case that runs from another directory needs the interpreter by path.
@@ -184,5 +189,14 @@ if ! ruby -ryaml -e '
   fail "the real config does not name every input class"
 fi
 cases=$((cases + 1))
+
+# 13. The canary isolates itself from an outer CHECK_CACHE=off, as the gate
+#     job sets on schedule and manual runs; a nested run proves it.
+if [ -z "${CHECK_CACHE_CANARY_NESTED:-}" ]; then
+  if ! CHECK_CACHE=off CHECK_CACHE_CANARY_NESTED=1 "$root/script/ci/check_cache_canary" >/dev/null 2>&1; then
+    fail "the canary failed under an outer CHECK_CACHE=off"
+  fi
+  cases=$((cases + 1))
+fi
 
 echo "check_cache_canary: checked $cases cases"
