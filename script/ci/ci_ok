@@ -81,12 +81,12 @@ end
 
 gate = options[:gate]
 gate_allowed = case gate
-               when "success" then true
-               when "skipped"
+when "success" then true
+when "skipped"
                  (options[:event] == "pull_request" && options[:draft] == "true") ||
                    options[:mode] == "lockfile"
-               else false
-               end
+else false
+end
 unless gate_allowed
   errors << "the full gate is #{gate.inspect} on #{options[:event]} " \
             "(draft=#{options[:draft]}, mode=#{options[:mode]})"
