@@ -206,4 +206,14 @@ if ! "$root/script/ci/ci_time" --check-config --root "$root" >/dev/null 2>&1; th
 fi
 cases=$((cases + 1))
 
+# 19. A duplicate budget key fails instead of silently last-winning.
+duplicate="$work/duplicate"
+cp -R "$legal" "$duplicate"
+printf '  test: 200\n' >> "$duplicate/config/ci_time.yml"
+if output="$("$root/script/ci/ci_time" --check-config --root "$duplicate" 2>&1)"; then
+  fail "a duplicate budget passed"
+fi
+[[ "$output" == *"duplicate"* ]] || fail "a duplicate budget did not name the key: $output"
+cases=$((cases + 1))
+
 echo "ci_time_canary: checked $cases cases"

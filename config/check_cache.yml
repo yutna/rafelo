@@ -1,8 +1,10 @@
 # Repo-wide checks whose passing result may be reused when every input is
 # unchanged (TS-07, WF-03). Each `inputs` glob is an input class; the canary
 # changes one file per class and proves the check runs again. A failing run is
-# never cached. `CHECK_CACHE=off` (schedule and manual runs) ignores markers,
-# and VERSION is part of every key, so the release commit runs everything.
+# never cached. The key covers the command, the config, this runner, the
+# runner image, the toolchain pins, and the engine set. `CHECK_CACHE=off`
+# (schedule and manual runs) ignores markers, and VERSION is part of every
+# key, so the release commit runs everything.
 #
 # `docs` and `contracts` stay uncached: they read through a TypeScript import
 # graph and the whole AI/spec tree, so their inputs cannot be listed
@@ -15,7 +17,13 @@ checks:
       - engines/*/config/errors.yml
       - engines/*/app/frontend/errors.generated.ts
       - script/contracts/errors.mts
+      - package.json
       - package-lock.json
+      - tsconfig.tooling.json
+      - engines/*/package.yml
+      - .devcontainer/image_digest
+      - .ruby-version
+      - mise.toml
   i18n:
     command: npm run i18n:check
     inputs:
@@ -26,12 +34,20 @@ checks:
       - engines/*/app/frontend/locales/*.json
       - engines/core/app/frontend/contracts/locales.generated.ts
       - script/contracts/i18n.mts
+      - package.json
       - package-lock.json
+      - tsconfig.tooling.json
+      - engines/*/package.yml
+      - .devcontainer/image_digest
+      - .ruby-version
+      - mise.toml
   graph:
     command: script/ci/engine_graph --check
     inputs:
       - package.yml
       - engines/*/package.yml
+      - package_todo.yml
+      - engines/*/package_todo.yml
       - script/ci/engine_graph
       - tsconfig.base.json
       - tsconfig.json
@@ -39,3 +55,6 @@ checks:
       - app/frontend/tsconfig.json
       - engines/*/tsconfig.json
       - .dependency-cruiser.engines.generated.json
+      - .devcontainer/image_digest
+      - .ruby-version
+      - mise.toml

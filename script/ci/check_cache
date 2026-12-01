@@ -11,10 +11,10 @@
 require "digest"
 require "fileutils"
 require "optparse"
-require "yaml"
+require_relative "config_yaml"
 
 CONFIG_FILE = "config/check_cache.yml"
-DEFAULT_CACHE = "tmp/cache/checks"
+DEFAULT_CACHE = "tmp/check-cache"
 OFF_VALUES = %w[off 0 false].freeze
 
 options = { root: Dir.pwd, cache: nil }
@@ -29,7 +29,12 @@ abort "check_cache: root does not exist: #{root}" unless Dir.exist?(root)
 
 config_path = File.join(root, CONFIG_FILE)
 abort "check_cache: missing #{CONFIG_FILE} under #{root}; checked 0" unless File.file?(config_path)
-config = YAML.safe_load_file(config_path, aliases: false)
+config = begin
+  ConfigYaml.load(config_path)
+rescue ConfigYaml::DuplicateKey => error
+  abort "check_cache: #{error.message}"
+end
+
 checks = config.is_a?(Hash) ? config["checks"] : nil
 abort "check_cache: #{CONFIG_FILE} must map checks: under checks" unless checks.is_a?(Hash) && checks.any?
 
@@ -66,7 +71,7 @@ if !off && File.file?(marker)
 end
 
 puts "check_cache: #{name} #{off ? 'cache off' : 'changed or never passed'}; running #{command}"
-abort "check_cache: #{name} failed; no pass cached" unless system(command)
+abort "check_cache: #{name} failed; no pass cached" unless system(command, chdir: root)
 
 FileUtils.mkdir_p(File.dirname(marker))
 File.write(marker, "passed\n")

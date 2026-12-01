@@ -396,7 +396,7 @@ jobs:
         env:
           CHECK_CACHE_HASH: ${{ hashFiles('config/check_cache.yml', 'script/ci/check_cache', 'package-lock.json') }}
         with:
-          path: tmp/cache/checks
+          path: tmp/check-cache
           key: checks-${{ runner.os }}-${{ env.CHECK_CACHE_HASH }}-${{ github.run_id }}
           restore-keys: |
             checks-${{ runner.os }}-${{ env.CHECK_CACHE_HASH }}-
@@ -1390,7 +1390,7 @@ jobs:
         env:
           CHECK_CACHE_HASH: ${{ hashFiles('config/check_cache.yml', 'script/ci/check_cache', 'package-lock.json') }}
         with:
-          path: tmp/cache/checks
+          path: tmp/check-cache
           key: checks-${{ runner.os }}-${{ env.CHECK_CACHE_HASH }}-${{ github.run_id }}
           restore-keys: |
             checks-${{ runner.os }}-${{ env.CHECK_CACHE_HASH }}-
