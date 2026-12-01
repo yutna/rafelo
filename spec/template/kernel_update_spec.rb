@@ -195,6 +195,47 @@ RSpec.describe "bin/kernel_update" do
     end
   end
 
+  # #1068: the update must say why it skipped the generated docs, or a later
+  # docs:check failure has no traceable cause.
+  it "names a missing docs:generate script when it skips the generated docs" do
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: { "engines/core/app/models/core_file.rb" => "base\n" })
+          write_release(target_root, version: "0.2.0", files: { "engines/core/app/models/core_file.rb" => "target\n" })
+          write_app(app_root, version: "0.1.0", files: {
+            "engines/core/app/models/core_file.rb" => "base\n",
+            "package.json" => JSON.generate("scripts" => { "lint" => "eslint ." })
+          })
+
+          out, err, status = run_update("0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root)
+
+          expect(status).to be_success, err
+          expect(out).to include("skipped the generated docs: package.json has no docs:generate script")
+          expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+        end
+      end
+    end
+  end
+
+  it "names a missing package.json when it skips the generated docs" do
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: { "engines/core/app/models/core_file.rb" => "base\n" })
+          write_release(target_root, version: "0.2.0", files: { "engines/core/app/models/core_file.rb" => "target\n" })
+          write_app(app_root, version: "0.1.0", files: { "engines/core/app/models/core_file.rb" => "base\n" })
+
+          out, err, status = run_update("0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root)
+
+          expect(status).to be_success, err
+          expect(out).to include("skipped the generated docs: package.json is missing")
+          expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+        end
+      end
+    end
+  end
+
   it "regenerates the app-owned generated docs after --continue" do
     Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
       Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
