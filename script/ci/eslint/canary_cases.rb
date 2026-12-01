@@ -146,6 +146,8 @@ module Rafelo
           rules: [ "better-tailwindcss/no-unknown-classes" ] },
         { name: "skipped tests", fixture: "skip/bad.tsx", path: path[:engine_test],
           rules: [ "rafelo/skip-needs-issue" ], count: 16 },
+        { name: "skip issue reference inside a title", fixture: "skip/issue_in_string.tsx",
+          path: path[:engine_test], rules: [ "rafelo/skip-needs-issue" ], count: 1 },
         { name: "dummy engine schema", fixture: "urls/bad.tsx", path: path[:dummy_schema],
           rules: [ "rafelo/no-built-url" ] }
       ]
@@ -230,7 +232,8 @@ module Rafelo
         { name: "disable description legal", fixture: "directives/legal.tsx",
           path: path[:engine_page] },
         { name: "known Tailwind classes", fixture: "tailwind/legal.tsx", path: path[:engine_page] },
-        { name: "skips with issues", fixture: "skip/legal.tsx", path: path[:engine_test] }
+        { name: "skips with issues", fixture: "skip/legal.tsx", path: path[:engine_test] },
+        { name: "prose that names a skip", fixture: "skip/prose.tsx", path: path[:engine_test] }
       ]
     end
 

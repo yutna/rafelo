@@ -9,6 +9,22 @@ const SKIP_FORMS = JSON.parse(
 ).forms.map((form) => new RegExp(form.source, form.flags ?? ""));
 const ISSUE_REFERENCE = /(?:#\d+|https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+)/;
 
+// A form only counts in code, and only a comment can carry the issue
+// reference: a "#123" inside a test title is not an issue link (TS-04). The
+// tokens are ESLint's own, so prose in strings, JSX text, templates, regexes
+// and comments never reads as a skip (#1522).
+const MASKED_TOKEN_TYPES = new Set(["String", "Template", "JSXText", "RegularExpression"]);
+
+const mask = (text, ranges) => {
+  const characters = text.split("");
+  for (const { range } of ranges) {
+    for (let index = range[0]; index < range[1]; index += 1) {
+      if (characters[index] !== "\n" && characters[index] !== "\r") characters[index] = " ";
+    }
+  }
+  return characters.join("");
+};
+
 const skipNeedsIssue = {
   meta: {
     type: "problem",
@@ -23,11 +39,17 @@ const skipNeedsIssue = {
     return {
       Program() {
         const source = context.sourceCode ?? context.getSourceCode();
-        source.lines.forEach((line, index) => {
-          const code = line.split(/\s+#\s*/, 2)[0] ?? "";
-          if (code.trimStart().startsWith("#") || code.trimStart().startsWith("//")) return;
-          if (!SKIP_FORMS.some((form) => form.test(code))) return;
-          if (ISSUE_REFERENCE.test(line)) return;
+        const tokens = (source.ast.tokens ?? []).filter((token) =>
+          MASKED_TOKEN_TYPES.has(token.type),
+        );
+        const comments = source.ast.comments ?? [];
+        const code = mask(source.text, [...tokens, ...comments]).split("\n");
+        const seen = mask(source.text, tokens).split("\n");
+
+        code.forEach((line, index) => {
+          if (line.trim() === "") return;
+          if (!SKIP_FORMS.some((form) => form.test(line))) return;
+          if (ISSUE_REFERENCE.test(seen[index] ?? "")) return;
           context.report({
             loc: { line: index + 1, column: 0 },
             messageId: "missing",
