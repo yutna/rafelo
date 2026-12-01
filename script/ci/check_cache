@@ -1,0 +1,73 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Runs a repo-wide check through the pass cache of config/check_cache.yml
+# (TS-07, WF-03). The cache key is a SHA-256 over every declared input file,
+# the check command, the config, VERSION, and this runner; a marker exists only
+# after a passing run, so a failure never caches. A changed input, config,
+# command, VERSION, or runner runs the check again. `CHECK_CACHE=off` ignores
+# every marker for the schedule, manual runs, and the release commit.
+
+require "digest"
+require "fileutils"
+require "optparse"
+require "yaml"
+
+CONFIG_FILE = "config/check_cache.yml"
+DEFAULT_CACHE = "tmp/cache/checks"
+OFF_VALUES = %w[off 0 false].freeze
+
+options = { root: Dir.pwd, cache: nil }
+OptionParser.new do |parser|
+  parser.banner = "Usage: script/ci/check_cache CHECK [--root DIR] [--cache DIR]"
+  parser.on("--root DIR") { |value| options[:root] = value }
+  parser.on("--cache DIR") { |value| options[:cache] = value }
+end.parse!
+
+root = File.expand_path(options[:root])
+abort "check_cache: root does not exist: #{root}" unless Dir.exist?(root)
+
+config_path = File.join(root, CONFIG_FILE)
+abort "check_cache: missing #{CONFIG_FILE} under #{root}; checked 0" unless File.file?(config_path)
+config = YAML.safe_load_file(config_path, aliases: false)
+checks = config.is_a?(Hash) ? config["checks"] : nil
+abort "check_cache: #{CONFIG_FILE} must map checks: under checks" unless checks.is_a?(Hash) && checks.any?
+
+name = ARGV.shift
+abort "check_cache: usage: script/ci/check_cache CHECK [--root DIR] [--cache DIR]" if name.nil? || name.empty? || ARGV.any?
+entry = checks[name]
+abort "check_cache: unknown check #{name.inspect}; known: #{checks.keys.join(', ')}" unless entry.is_a?(Hash)
+
+command = entry["command"].to_s
+inputs = entry["inputs"]
+unless !command.strip.empty? && inputs.is_a?(Array) && inputs.any? && inputs.all? { |glob| glob.is_a?(String) && !glob.empty? }
+  abort "check_cache: #{name} needs a command and a non-empty inputs list"
+end
+
+files = inputs.flat_map { |glob| Dir[File.join(root, glob)] }.select { |path| File.file?(path) }.uniq.sort
+abort "check_cache: #{name} matched 0 input files; checked 0" if files.empty?
+
+digest = Digest::SHA256.new
+files.each do |path|
+  digest << path.delete_prefix("#{root}/") << "\0" << File.binread(path) << "\0"
+end
+digest << File.binread(config_path) << "\0" << command << "\0" << File.binread(__FILE__)
+version = File.join(root, "VERSION")
+digest << File.binread(version) if File.file?(version)
+key = digest.hexdigest
+
+cache_dir = File.expand_path(options[:cache] || File.join(root, DEFAULT_CACHE))
+marker = File.join(cache_dir, name, "#{key}.ok")
+off = OFF_VALUES.include?(ENV["CHECK_CACHE"].to_s.strip.downcase)
+
+if !off && File.file?(marker)
+  puts "check_cache: #{name} unchanged since a passing run (#{key[0, 12]}); skipping"
+  exit 0
+end
+
+puts "check_cache: #{name} #{off ? 'cache off' : 'changed or never passed'}; running #{command}"
+abort "check_cache: #{name} failed; no pass cached" unless system(command)
+
+FileUtils.mkdir_p(File.dirname(marker))
+File.write(marker, "passed\n")
+puts "check_cache: #{name} passed (#{key[0, 12]}); checked #{files.length} input file(s)"
