@@ -54,8 +54,47 @@ RSpec.describe "script/ci/adoption" do
     expect(commands[1]).to match(%r{^\( cd "\$app" && BUNDLE_FROZEN=false bin/rails generate rafelo:page legacy_check widgets --actions=index,new,edit})
     expect(body).not_to match(/^\s*(?:if|while|until|for|case|test)\b|^\s*\[/)
     expect(body).not_to match(/^\s*(?:&&|\|\|)/)
-    expect(script.scan(/generate_legacy_slice "/).length).to eq(1)
-    expect(control_depth_at(script, 'generate_legacy_slice "$work/smoke_shop_prev"')).to eq(0)
+  end
+
+  # #1521: a text check on the call line passed when the leg was unreachable
+  # (a comment, `|| true`, an early return, or an env gate). The proof is now
+  # behavioural: run_update is executed in a stubbed flow and must reach the
+  # leg, and a failing leg must fail the update (GEN-07, TS-07).
+  it "runs the generated-page leg and fails the update when it fails" do
+    output, status, marker = run_n1_update(script)
+    expect(status).to be_success, output
+    expect(marker).to include("smoke_shop_prev")
+    expect(output).to include("updated to 0.0.1 and passed")
+
+    output, status, = run_n1_update(script, "LEG_FAIL" => "true")
+    expect(status).not_to be_success
+    expect(output).not_to include("updated to 0.0.1 and passed")
+  end
+
+  it "catches a parked generated-page leg" do
+    call = 'generate_legacy_slice "$work/smoke_shop_prev"'
+    anchor = /^(\s*)generate_legacy_slice "\$work\/smoke_shop_prev"$/
+
+    mutations = {
+      "a comment" => script.sub(anchor) { "#{Regexp.last_match(1)}# #{call}" },
+      "an early return" => script.sub(anchor) { "  return 0\n#{Regexp.last_match(1)}#{call}" },
+      "an env gate" => script.sub(anchor) do
+        "  if [ -z \"${RUN_LEGACY_LEG:-}\" ]; then\n    return 0\n  fi\n#{Regexp.last_match(1)}#{call}"
+      end
+    }
+
+    mutations.each do |name, text|
+      output, status, marker = run_n1_update(text)
+      expect(status).to be_success, "#{name} failed early: #{output}"
+      expect(marker).to be_empty, "#{name} ran the leg"
+    end
+  end
+
+  # The behavioural run calls run_update directly; the dispatcher that CI uses
+  # (`script/ci/adoption update`) must still reach it (GEN-07, TS-07).
+  it "dispatches the update proof from main" do
+    expect(script).to match(/^\s*update\) run_update ;;$/)
+    expect(script).to match(/^\s*all\)\n\s*run_current\n\s*run_update\n\s*;;$/)
   end
 
   it "runs the documented rails new command and checks the template commit" do
@@ -253,17 +292,67 @@ RSpec.describe "script/ci/adoption" do
     text[(first_line + 1)...finish]
   end
 
-  def control_depth_at(text, needle)
-    index = text.index(needle)
-    expect(index).not_to be_nil
-    depth = 0
-    text[0...index].each_line do |line|
-      stripped = line.strip
-      next if stripped.start_with?("#")
+  N1_HARNESS = <<~BASH
+    set -euo pipefail
+    source "$ADOPTION_SCRIPT"
+    repo="$ADOPTION_REPO"
+    work="$ADOPTION_WORK"
+    current_src="$ADOPTION_CURRENT"
+    version="0.0.1"
+    base_version="0.0.0"
+    base_tag="v0.0.0"
+    ruby_bin="true"
+    rails_bin="true"
+    archive() { mkdir -p "$2/template"; printf 'x\\n' > "$2/template/template.rb"; }
+    adopt() {
+      mkdir -p "$2/bin" "$2/config"
+      printf '#!/bin/sh\\nexit 0\\n' > "$2/bin/setup"; chmod +x "$2/bin/setup"
+      printf '#!/bin/sh\\nexit 0\\n' > "$2/bin/kernel_update"; chmod +x "$2/bin/kernel_update"
+      printf '{"grants":[]}\\n' > "$2/config/grants.json"
+    }
+    assert_template_commit_clean() { :; }
+    generate_legacy_slice() {
+      printf '%s\\n' "$1" >> "$LEG_MARKER"
+      if [ "${LEG_FAIL:-}" = "true" ]; then return 1; fi
+    }
+    gate() { :; }
+    run_update
+  BASH
 
-      depth += stripped.scan(/\b(?:if|case|while|until|for)\b/).length
-      depth -= stripped.scan(/\b(?:fi|esac|done)\b/).length
+  def run_n1_update(text, environment = {})
+    Dir.mktmpdir("rafelo-n1-") do |root|
+      marker_path = File.join(root, "leg-ran")
+      script_path = File.join(root, "adoption")
+      File.write(script_path, text)
+      repo = File.join(root, "repo")
+      work = File.join(root, "work")
+      current = File.join(root, "current")
+      bin = File.join(root, "bin")
+      [ repo, work, current, bin ].each { |directory| FileUtils.mkdir_p(directory) }
+      %w[Gemfile Gemfile.lock .ruby-version mise.toml].each do |name|
+        File.write(File.join(current, name), "")
+      end
+      FileUtils.mkdir_p(File.join(current, "script", "ci"))
+      File.write(File.join(current, "script", "ci", "kernel_update"), "")
+      %w[git bundle].each do |name|
+        File.write(File.join(bin, name), "#!/bin/sh\nexit 0\n")
+        File.chmod(0o755, File.join(bin, name))
+      end
+
+      Open3.capture2e(
+        {
+          "ADOPTION_SCRIPT" => script_path,
+          "ADOPTION_REPO" => repo,
+          "ADOPTION_WORK" => work,
+          "ADOPTION_CURRENT" => current,
+          "LEG_MARKER" => marker_path,
+          "PATH" => "#{bin}:#{ENV.fetch("PATH", "")}"
+        }.merge(environment),
+        "bash", "-c", N1_HARNESS
+      ).tap do
+        output, status = _1
+        return [ output, status, File.exist?(marker_path) ? File.read(marker_path) : "" ]
+      end
     end
-    depth
   end
 end
