@@ -133,13 +133,16 @@ printf 'input\n' > "$rooted/input.txt"
 cat > "$rooted/config/check_cache.yml" <<YAML
 checks:
   rooted:
-    command: test -f input.txt
+    command: touch ran.txt
     inputs:
       - input.txt
 YAML
+rm -f "$rooted/ran.txt" "$work/ran.txt"
 if ! (cd "$work" && "$root/script/ci/check_cache" rooted --root "$rooted" --cache "$rooted/cache" >/dev/null 2>&1); then
-  fail "the check ran outside its --root"
+  fail "the check with --root failed"
 fi
+[ -f "$rooted/ran.txt" ] || fail "the check did not run in its --root"
+[ ! -f "$work/ran.txt" ] || fail "the check ran in the caller's working directory"
 cases=$((cases + 1))
 
 # 11. A duplicate key in the config fails instead of silently last-winning.
