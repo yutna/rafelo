@@ -188,6 +188,7 @@ declare module "@design_system/data_table.features" {
 declare module "@design_system/data_table.types" {
   import type { ColumnDef } from "@tanstack/react-table";
   import { dataTableFeatures } from "@design_system/data_table.features";
+  export { dataTableFeatures };
   export type DataTableRow = {
       id: string;
   };
