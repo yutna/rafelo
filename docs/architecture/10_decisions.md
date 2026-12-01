@@ -542,7 +542,8 @@ build. An AI reviewer shares the blind spots of an AI author.
 
 Every rule names what enforces it (`09_enforcement.md`): a tool that fails the
 build, a kernel spec, a check to verify at adoption, or review by people. AI
-builds, and may assist a reviewer, but an AI review never counts as a guard.
+builds and reviews, but an AI review never counts as a guard: what
+blocks a merge is a tool.
 Guard files (ESLint, dependency-cruiser, Packwerk, and RuboCop configuration
 and custom cops, every `package.yml` dependency change, budgets, ratchets,
 canary fixtures, `config/production_routes.yml`, `script/ci/`, `config/ci.rb`,
@@ -557,9 +558,16 @@ to make something pass; it proposes the
 change in the pull request for a person to decide. Guard messages name the
 rule ID and the fix. The template ships the AI files an agent works from
 (root and engine guides, a request workflow, one task skill per recipe, and
-a pinned copy of the object-oriented design skills pack); the adopter's AI adapts them and a person
-approves each change (`14_working_with_ai.md`), and `docs:check` validates the
-IDs they cite.
+a pinned copy of the object-oriented design skills pack); the adopter's AI
+adapts them, `docs:check` validates them, and a person approves only a change
+to a guard file or to the AI files' never-list (`14_working_with_ai.md`).
+
+People decide only what needs a person: loosening a guard or raising a
+ratchet, an ADR or a framework-level library, secrets, credentials,
+accounts and repository settings, a requirement question the code and the
+docs cannot answer, and a P0 or P1 still open after the second review
+round (WF-04). Everything else, review included, is AI work checked by
+tools.
 
 Consequence: the speed of AI without delegating judgement. The cost is that
 every rule must be expressible as a check, or be labelled review honestly.

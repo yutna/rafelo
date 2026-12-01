@@ -56,6 +56,26 @@ The root `AGENTS.md` carries the matching line in its "Never" list: never
 loosen a guard to make something pass; propose the change in the pull request
 for a person to approve. Every AI file follows from that line.
 
+## Running with a low-cost builder model
+
+The guards decide whether a change is done, so a cheaper model can build;
+it may need more rounds. Make each round cheap:
+
+- The builder loops on `bin/check <engine>` and works in a draft pull
+  request, which runs only the affected lanes. It marks the pull request
+  ready when they pass; the full gate runs then, in the merge queue, and on
+  schedule (WF-03).
+- The guards cannot see three things: whether the change does what the
+  issue asked, whether a new test proves the behaviour or only mirrors the
+  code, and whether a change to a fixture, snapshot, or guard file makes a
+  check pass instead of the code. A reviewer model, stronger than the
+  builder where the budget allows, reads the issue and the diff and checks
+  those three as WF-04 findings. It never becomes a required check.
+- People are asked only for the decisions ADR-32 lists. The builder works
+  under its own identity, never a person's account, so
+  `script/ci/guard_approval` counts a person's approval when a guard does
+  change (WF-03).
+
 ## The AI files the template ships
 
 | Artifact | File | Loaded | Contains | Never contains |
