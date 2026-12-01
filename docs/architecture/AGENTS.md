@@ -34,7 +34,7 @@ Everything runs inside the Dev Container (OPS-09).
 bin/setup --skip-server      # gems, npm packages, database
 bin/dev                      # Rails + Vite
 bin/check <engine>           # fast checks for one engine; run after each change
-bin/ci                       # the full gate; must pass before a PR is ready
+bin/ci                       # the full gate; runs on ready, the merge queue, and schedule
 npm run e2e:smoke            # Playwright, Chromium
 
 bin/rails generate rafelo:module <name>                  # product module
