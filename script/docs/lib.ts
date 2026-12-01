@@ -104,17 +104,49 @@ export function checkPackConflicts(text: string): Finding[] {
   const rest = text.slice(start + heading.length);
   const next = rest.search(/\n## /);
   const section = next < 0 ? rest : rest.slice(0, next);
+  // Several rows name more than one skill, so the skills list is not the row
+  // count: the lessons-learned section resolves 16 conflicts in 16 rows.
+  const rows: { names: string[]; label: string; rule: string; resolution: string }[] = [];
+  for (const line of section.split("\n")) {
+    if (!/^\|\s*`oo-/.test(line)) continue;
+    const cells = line.match(/^\|\s*(.*?)\s*\|\s*(.*?)\s*\|\s*(.*?)\s*\|\s*$/);
+    if (!cells) {
+      findings.push({
+        file: "AGENTS.md",
+        message: `a "${heading}" row is malformed: ${line.slice(0, 80)}`,
+      });
+      continue;
+    }
+    const names = [...cells[1].matchAll(/`(oo-[\w-]+)`/g)].map((match) => match[1]);
+    rows.push({ names, label: names[0] ?? "a row", rule: cells[2], resolution: cells[3] });
+  }
+
+  const named = new Set(rows.flatMap((row) => row.names));
   for (const name of PACK_CONFLICTS) {
-    if (!section.includes(`\`${name}\``)) {
+    if (!named.has(name)) {
       findings.push({ file: "AGENTS.md", message: `resolved pack conflict is missing: ${name}` });
     }
   }
 
-  const rows = section.split("\n").filter((line) => /^\|\s*`oo-/.test(line)).length;
-  if (rows < 16) {
+  for (const row of rows) {
+    if (!/\b(?:ADR-\d+|[A-Z]{2,4}-\d{2,3})\b/.test(row.rule)) {
+      findings.push({
+        file: "AGENTS.md",
+        message: `the pack conflict for ${row.label} has no project rule or ADR`,
+      });
+    }
+    if (row.resolution.length === 0 || /^(?:—|-|n\/a|tbd|todo)$/i.test(row.resolution)) {
+      findings.push({
+        file: "AGENTS.md",
+        message: `the pack conflict for ${row.label} has no resolution`,
+      });
+    }
+  }
+
+  if (rows.length < 16) {
     findings.push({
       file: "AGENTS.md",
-      message: `the "${heading}" section names ${rows} of the 16 pack conflicts`,
+      message: `the "${heading}" section names ${rows.length} of the 16 pack conflicts`,
     });
   }
 

@@ -330,16 +330,44 @@ try {
   rmSync(aiRoot, { recursive: true, force: true });
 }
 
-// Pack-versus-project conflicts.
-const packRows = PACK_CONFLICTS.map((name) => `| \`${name}\` | rule | resolution |`).join("\n");
-const packSection = `## Pack versus project\n\n${packRows}\n\n## Next\n`;
-expectNone("pack conflicts section", checkPackConflicts(packSection));
+// Pack-versus-project conflicts: each row carries a skill, a project rule or
+// ADR, and a resolution; a missing row, a rule-less row, and an empty or
+// placeholder resolution each fail.
+const packTable = (rows: string[]) => `## Pack versus project\n\n${rows.join("\n")}\n\n## Next\n`;
+const packRows = PACK_CONFLICTS.map((name) => `| \`${name}\` | ARCH-05 | the resolution |`);
+expectNone("pack conflicts section", checkPackConflicts(packTable(packRows)));
 expectFinding(
   "missing pack conflict",
-  checkPackConflicts(packSection.replace(`\`${PACK_CONFLICTS[0]}\``, "")),
+  checkPackConflicts(packTable(packRows.slice(1))),
   /resolved pack conflict is missing/,
 );
 expectFinding("missing pack section", checkPackConflicts("# Guide\n"), /section is missing/);
+expectFinding(
+  "pack conflict without a rule",
+  checkPackConflicts(
+    packTable([`| \`${PACK_CONFLICTS[0]}\` | none | the resolution |`, ...packRows.slice(1)]),
+  ),
+  /has no project rule or ADR/,
+);
+expectFinding(
+  "pack conflict with an empty resolution",
+  checkPackConflicts(
+    packTable([`| \`${PACK_CONFLICTS[0]}\` | ARCH-05 |  |`, ...packRows.slice(1)]),
+  ),
+  /has no resolution/,
+);
+expectFinding(
+  "pack conflict with a placeholder resolution",
+  checkPackConflicts(
+    packTable([`| \`${PACK_CONFLICTS[0]}\` | ARCH-05 | — |`, ...packRows.slice(1)]),
+  ),
+  /has no resolution/,
+);
+expectFinding(
+  "too few pack conflict rows",
+  checkPackConflicts(packTable(packRows.slice(0, 15))),
+  /names 15 of the 16 pack conflicts/,
+);
 
 // Generated table.
 const start = "<!-- generated:envelope:start -->";
