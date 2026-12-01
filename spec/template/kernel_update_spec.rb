@@ -16,8 +16,36 @@ RSpec.describe "bin/kernel_update" do
       "script/contracts", "script/docs", "playwright.config.ts", "spec/core", "spec/upstream",
       "app/controllers/core", ".kamal/secrets.example", "docs/deployment.md",
       "docs/operations/audit.md", "docs/operations/backup-restore.md", "docs/operations/database-roles.md",
-      "docs/operations/monitoring.md", "vitest.setup.ts"
+      "docs/operations/monitoring.md", "vitest.setup.ts", "config/ci_time.yml", "config/check_cache.yml"
     )
+  end
+
+  # GEN-07: a config a shipped guard entry point names must reach an adopter's
+  # app through the default update, or be app-owned on purpose. #972 and #975
+  # added config/ci_time.yml and config/check_cache.yml: the workflow and the
+  # scripts that read them ship, but the update left the files behind, so every
+  # job aborted on the missing file.
+  it "ships every config file a shipped CI entry point names" do
+    sources = [ "config/ci.rb", ".github/workflows/ci.yml", *Dir["script/ci/*"].select { |path| File.file?(path) } ]
+    named = sources.flat_map { |path| File.read(path).scan(%r{\bconfig/[\w./-]+\.yml\b}) }
+      .uniq.select { |path| File.file?(path) }
+
+    expect(named).not_to be_empty
+    covered = KernelUpdate::DEFAULT_PATHS + KernelUpdate::APP_OWNED_PATHS
+    uncovered = named.reject do |path|
+      covered.any? { |entry| path == entry || path.start_with?("#{entry}/") }
+    end
+    expect(uncovered).to be_empty
+  end
+
+  # WF-03: the payload's CODEOWNERS is the guard list an adopter's
+  # guard_approval reads. It must name the same guard paths as this
+  # repository's, or a guard change merges there without an owner.
+  it "lists the same guard paths in the payload CODEOWNERS" do
+    guard_paths = lambda do |path|
+      File.readlines(path).filter_map { |line| line[/\A\/(\S+)/, 1] }
+    end
+    expect(guard_paths.call("template/.github/CODEOWNERS")).to match_array(guard_paths.call(".github/CODEOWNERS"))
   end
 
   # GEN-07: the updater reads the same payload as the template renderer. A
