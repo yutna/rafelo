@@ -125,7 +125,7 @@ generated from the Renovate rules by `npm run docs:generate`, and
 ```toml
 # mise.toml
 [tools]
-ruby = "4.0.9"   # must equal .ruby-version and the Dev Container image tag (script/ci/pins)
+ruby = "4.0.10"  # must equal .ruby-version and the Dev Container image tag (script/ci/pins)
 node = "26.13.0"
 npm = "12.2.2"   # Node 26.13.0 bundles npm 11.20.0; without this pin the container runs that one
 ```
@@ -150,7 +150,7 @@ Ruby is pinned by the Dev Container image tag (and its digest);
 the Gemfile), the production `Dockerfile`'s `ARG RUBY_VERSION`, and the image
 tag agree, and that `devcontainer.json` names the image digest recorded in
 `.devcontainer/image_digest`, the only place CI reads it. The `Dockerfile`
-cannot read `.ruby-version` (Rails writes it as `ruby-4.0.9`, a prefix only
+cannot read `.ruby-version` (Rails writes it as `ruby-4.0.10`, a prefix only
 Bundler strips), so it pins the same version and the check parses its `ARG`
 and `FROM` lines. Node and npm are pinned by `mise.toml` and installed inside
 the container from it (not by the Dev Container Node feature, which brings
