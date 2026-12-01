@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
+require "json"
 require "optparse"
 
 root = Dir.pwd
@@ -12,18 +13,20 @@ end.parse!
 root = File.expand_path(root)
 abort "skips: root does not exist: #{root}" unless Dir.exist?(root)
 
-SKIP_FORMS = [
-  /(?<![\w.:])skip(?![\w:])/,
-  /\b(?:xit|xspecify|xexample|xdescribe|xcontext)\b/,
-  /\.skip\b/,
-  /\bpending(?!\s*:)\b/,
-  /\b(?:skip|pending):/,
-  /\b(?:it|specify|example|describe|context|feature|scenario)\b.*(?<![\w:]):skip\b/,
-  /\bprosopite:\s*false\b/,
-  /\bProsopite\.pause\b/,
-  /\b(?:it|test|describe)\.(?:todo|skipIf|fixme)\b/,
-  /\btest\.describe\.(?:skip|fixme)\b/
-].freeze
+# One list for the Ruby scanner and the local ESLint rule (TS-05): both read
+# script/ci/skip_forms.json, and script/ci/skip_forms_canary proves that every
+# form's sample is reported by both. A new form carries a Ruby sample, a
+# JavaScript sample, or both.
+SKIP_FORMS = JSON.parse(File.read(File.join(__dir__, "skip_forms.json")))
+                 .fetch("forms")
+                 .map do |form|
+                   options = 0
+                   flags = form.fetch("flags", "")
+                   options |= Regexp::IGNORECASE if flags.include?("i")
+                   options |= Regexp::MULTILINE if flags.include?("m")
+                   Regexp.new(form.fetch("source"), options)
+                 end
+                 .freeze
 
 ISSUE_REFERENCE = /(?:#\d+|https:\/\/github\.com\/[^\/\s]+\/[^\/\s]+\/issues\/\d+)/
 

@@ -1,16 +1,12 @@
 // Local ESLint rules (TS-05). The TS-07 meta-check lists these names and
-// requires a canary for each.
-const SKIP_FORMS = [
-  /(?<![\w.:])skip(?![\w:])/,
-  /\b(?:xit|xspecify|xexample|xdescribe|xcontext)\b/,
-  /\.skip\b/,
-  /\bpending(?!\s*:)/,
-  /\b(?:skip|pending):/,
-  /\bprosopite:\s*false\b/,
-  /\bProsopite\.pause\b/,
-  /\b(?:it|test|describe)\.(?:todo|skipIf|fixme)\b/,
-  /\btest\.describe\.(?:skip|fixme)\b/,
-];
+// requires a canary for each. The skip forms are one list shared with the Ruby
+// scanner (script/ci/skips); script/ci/skip_forms_canary runs every form's
+// sample through both checks.
+import { readFileSync } from "node:fs";
+
+const SKIP_FORMS = JSON.parse(
+  readFileSync(new URL("../skip_forms.json", import.meta.url), "utf8"),
+).forms.map((form) => new RegExp(form.source, form.flags ?? ""));
 const ISSUE_REFERENCE = /(?:#\d+|https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+)/;
 
 const skipNeedsIssue = {
