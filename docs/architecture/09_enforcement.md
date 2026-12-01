@@ -1235,7 +1235,7 @@ it proposes the change in the pull request and a person decides.
 | --- | --- |
 | Lint and dependency rules | `eslint.config.mjs`, `.dependency-cruiser.cjs`, `packwerk.yml`, `.rubocop.yml`, `script/ci/cops/`, `script/ci/eslint/` |
 | The declared graph | every `package.yml` (each `dependencies:` change) |
-| Budgets and ratchets | `config/budgets.yml` (CODEOWNERS); `config/ratchets.yml` and `engines/*/config/ratchets.yml` (no CODEOWNERS entry; a rise needs an owner through the ratchet check, see Ratchets) |
+| Budgets, the check cache, and ratchets | `config/budgets.yml`, `config/ci_time.yml`, `config/check_cache.yml` (CODEOWNERS); `config/ratchets.yml` and `engines/*/config/ratchets.yml` (no CODEOWNERS entry; a rise needs an owner through the ratchet check, see Ratchets) |
 | Canaries | `spec/enforcement/` |
 | Production routes | `config/production_routes.yml` (the routes no registry entry declares, SEC-12) |
 | CI | `script/ci/`, `config/ci.rb`, `.github/` |
