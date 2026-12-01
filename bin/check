@@ -4,29 +4,42 @@
 engine = ARGV.fetch(0) { abort("usage: bin/check <engine>") }
 abort("unknown engine: #{engine}") unless Dir.exist?(File.join("engines", engine))
 
-def run!(command)
+def timed(command)
   puts "==> #{command}"
-  system(command) || abort("command failed: #{command}")
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  success = system(command)
+  elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+  puts format("    %<seconds>.1fs", seconds: elapsed)
+  success
 end
 
+def run!(command)
+  abort("command failed: #{command}") unless timed(command)
+end
+
+# The fast loop for one engine (09_enforcement.md). Repo-wide scans stay in
+# bin/ci: the scoped graph check keeps this engine's dependency-cruiser rules,
+# and `npm run lint` owns the ESLint configuration check.
 run!("bin/packwerk check engines/#{engine}")
-run!("npm run arch:check")
+run!("npx depcruise --config .dependency-cruiser.cjs engines/#{engine}")
 run!("npx tsc -b engines/#{engine}/tsconfig.json")
 
 engine_vitest = File.join("engines", engine, "vitest.config.mts")
+engine_frontend = File.join("engines", engine, "app/frontend")
 if File.exist?(engine_vitest)
   run!("npx vitest run --config #{engine_vitest}")
-elsif system("npx vitest run --project #{engine} --project #{engine}:node")
-  # ok
+elsif Dir[File.join(engine_frontend, "**", "*.test.{ts,tsx}")].any?
+  # The root config's engine projects include every engine; the path filter
+  # keeps this run on the named engine instead of the whole frontend suite.
+  run!("npx vitest run --project engines --project engines:node engines/#{engine}")
 else
-  run!("npm test")
+  puts "==> no frontend tests under #{engine_frontend}"
 end
 
 if Dir.exist?(File.join("engines", engine, "spec"))
   run!("bundle exec rspec engines/#{engine}/spec")
 end
 
-run!("node script/ci/eslint/check_config.mjs")
 run!("npx eslint --cache --cache-location tmp/cache/eslint/#{engine}/ --max-warnings 0 engines/#{engine}")
 run!("npx prettier --check --cache engines/#{engine}")
 
