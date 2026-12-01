@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# TS-07: the check-result cache runs on each changed input class and never
+# reuses a failure, at real paths, with the repository's own script.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+cases=0
+fail() {
+  echo "check_cache_canary: $1" >&2
+  exit 1
+}
+
+# One check whose command appends a line to the log, over one input file.
+probe="$work/probe"
+mkdir -p "$probe/config" "$probe/input"
+printf 'one\n' > "$probe/input/a.txt"
+printf '1.0.0\n' > "$probe/VERSION"
+log="$probe/runs.log"
+: > "$log"
+cat > "$probe/config/check_cache.yml" <<YAML
+checks:
+  probe:
+    command: printf 'run\n' >> '$log'
+    inputs:
+      - input/*.txt
+YAML
+run_probe() {
+  "$root/script/ci/check_cache" probe --root "$probe" --cache "$probe/cache" "$@"
+}
+
+# 1. An empty root fails.
+empty="$work/empty"
+mkdir -p "$empty"
+if "$root/script/ci/check_cache" probe --root "$empty" >/dev/null 2>&1; then
+  fail "an empty root passed"
+fi
+cases=$((cases + 1))
+
+# 2. An unknown check fails.
+if "$root/script/ci/check_cache" missing --root "$probe" >/dev/null 2>&1; then
+  fail "an unknown check passed"
+fi
+cases=$((cases + 1))
+
+# 3. The first run executes, the second reuses the pass.
+run_probe >/dev/null
+[ "$(wc -l < "$log")" -eq 1 ] || fail "the first run did not execute"
+output="$(run_probe 2>&1)"
+[[ "$output" == *"unchanged since a passing run"* ]] || fail "the second run did not reuse the pass"
+[ "$(wc -l < "$log")" -eq 1 ] || fail "the second run executed again"
+cases=$((cases + 1))
+
+# 4. A changed input runs the check again.
+printf 'two\n' > "$probe/input/a.txt"
+run_probe >/dev/null
+[ "$(wc -l < "$log")" -eq 2 ] || fail "a changed input did not run the check"
+cases=$((cases + 1))
+
+# 5. A changed input list (the config) runs the check again.
+cat > "$probe/config/check_cache.yml" <<YAML
+checks:
+  probe:
+    command: printf 'run\n' >> '$log'
+    inputs:
+      - input/*.txt
+      - VERSION
+YAML
+run_probe >/dev/null
+[ "$(wc -l < "$log")" -eq 3 ] || fail "a changed input list did not run the check"
+cases=$((cases + 1))
+
+# 6. A changed VERSION runs the check again.
+printf '1.0.1\n' > "$probe/VERSION"
+run_probe >/dev/null
+[ "$(wc -l < "$log")" -eq 4 ] || fail "a changed VERSION did not run the check"
+cases=$((cases + 1))
+
+# 7. A failing check is never cached.
+failure="$work/failure"
+mkdir -p "$failure/config" "$failure/input"
+printf 'one\n' > "$failure/input/a.txt"
+flog="$failure/runs.log"
+: > "$flog"
+cat > "$failure/config/check_cache.yml" <<YAML
+checks:
+  broken:
+    command: printf 'run\n' >> '$flog'; exit 1
+    inputs:
+      - input/*.txt
+YAML
+for _ in 1 2; do
+  if "$root/script/ci/check_cache" broken --root "$failure" --cache "$failure/cache" >/dev/null 2>&1; then
+    fail "a failing check passed"
+  fi
+done
+[ "$(wc -l < "$flog")" -eq 2 ] || fail "a failure was cached"
+cases=$((cases + 1))
+
+# 8. CHECK_CACHE=off ignores an existing pass.
+before="$(wc -l < "$log")"
+CHECK_CACHE=off run_probe >/dev/null
+[ "$(wc -l < "$log")" -eq $((before + 1)) ] || fail "CHECK_CACHE=off reused a pass"
+cases=$((cases + 1))
+
+# 9. A check whose inputs match no file fails instead of caching nothing.
+empty_match="$work/empty-match"
+mkdir -p "$empty_match/config"
+cat > "$empty_match/config/check_cache.yml" <<YAML
+checks:
+  nothing:
+    command: true
+    inputs:
+      - missing/*.txt
+YAML
+if "$root/script/ci/check_cache" nothing --root "$empty_match" >/dev/null 2>&1; then
+  fail "a check with no input files passed"
+fi
+cases=$((cases + 1))
+
+# 10. The repository's own config runs its errors check.
+if ! "$root/script/ci/check_cache" errors --root "$root" --cache "$work/real-cache" >/dev/null 2>&1; then
+  fail "the repository's own errors check failed"
+fi
+cases=$((cases + 1))
+
+echo "check_cache_canary: checked $cases cases"
