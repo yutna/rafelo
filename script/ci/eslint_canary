@@ -30,66 +30,69 @@ abort "eslint_canary: missing fixture #{missing_fixtures.first}; checked 0" if m
 failures = 0
 checks = 0
 
-def lint(eslint, root, path, content)
-  Open3.capture3(
-    eslint, "--stdin", "--stdin-filename", path, "--format", "json", "--max-warnings", "0",
-    stdin_data: content, chdir: root
+def batch(node, root, jobs)
+  output, error, status = Open3.capture3(
+    node, File.join(root, "script", "ci", "eslint", "lint_batch.mjs"),
+    stdin_data: JSON.generate(jobs), chdir: root
   )
+  abort "eslint_canary: batch lint failed: #{error.lines.last}" unless status.success?
+
+  JSON.parse(output)
+rescue JSON::ParserError
+  abort "eslint_canary: batch lint returned invalid JSON"
 end
 
-cases.each do |test|
-  checks += 1
-  content = File.read(File.join(FIXTURES, test[:fixture]))
+node = ENV.fetch("NODE_BIN", "node")
+all = cases + legal_cases
+jobs = all.map do |test|
+  { name: test[:name], source: File.join(FIXTURES, test[:fixture]), path: test[:path] }
+end
+
+written = all.select { |test| test[:write] }.map do |test|
   absolute = File.join(root, test[:path])
-  begin
-    if test[:write]
-      FileUtils.mkdir_p(File.dirname(absolute))
-      File.write(absolute, content)
-    end
+  FileUtils.mkdir_p(File.dirname(absolute))
+  File.write(absolute, File.read(File.join(FIXTURES, test[:fixture])))
+  absolute
+end
 
-    output, error, status = lint(eslint, root, test[:path], content)
-  ensure
-    FileUtils.rm_f(absolute) if test[:write]
-  end
-  if status.exitstatus != 1
+begin
+  results = batch(node, root, jobs)
+ensure
+  written.each { |absolute| FileUtils.rm_f(absolute) }
+end
+abort "eslint_canary: batch lint returned #{results.length} of #{jobs.length} results; checked 0" unless
+  results.length == jobs.length
+
+cases.each_with_index do |test, index|
+  checks += 1
+  messages = results[index]["messages"]
+  reported = messages.map { |message| message["ruleId"] }
+  if messages.none? { |message| message["severity"] == 2 }
     failures += 1
-    warn "eslint_canary: #{test[:name]} exited #{status.exitstatus}, expected 1: #{error.lines.last}"
+    warn "eslint_canary: #{test[:name]} reported no error; got #{reported.compact.uniq.join(', ')}"
     next
   end
 
-  begin
-    reports = JSON.parse(output).flat_map { |file| file["messages"] }
-  rescue JSON::ParserError => e
-    failures += 1
-    warn "eslint_canary: #{test[:name]} returned invalid JSON: #{e.message}"
-    next
-  end
-
-  reported = reports.map { |report| report["ruleId"] }
   missing = test[:rules] - reported.compact
   if missing.any?
     failures += 1
-    warn "eslint_canary: #{test[:name]} did not report #{missing.join(', ')}; got #{reported.reject(&:nil?).uniq.join(', ')}"
+    warn "eslint_canary: #{test[:name]} did not report #{missing.join(', ')}; got #{reported.compact.uniq.join(', ')}"
   end
-  if test[:count] && reports.length != test[:count]
+  if test[:count] && messages.length != test[:count]
     failures += 1
-    warn "eslint_canary: #{test[:name]} reported #{reports.length} times, expected #{test[:count]}"
+    warn "eslint_canary: #{test[:name]} reported #{messages.length} times, expected #{test[:count]}"
   end
 end
 
-legal_cases.each do |test|
+offset = cases.length
+legal_cases.each_with_index do |test, index|
   checks += 1
-  content = File.read(File.join(FIXTURES, test[:fixture]))
-  output, error, status = lint(eslint, root, test[:path], content)
-  next if status.exitstatus.zero? && JSON.parse(output).all? { |file| file["messages"].empty? }
+  messages = results[offset + index]["messages"]
+  next if messages.empty?
 
   failures += 1
-  reports = begin
-    JSON.parse(output).flat_map { |file| file["messages"] }.map { |report| report["ruleId"] }
-  rescue JSON::ParserError
-    []
-  end
-  warn "eslint_canary: legal #{test[:name]} failed (#{status.exitstatus}): #{reports.compact.uniq.join(', ')} #{error.lines.last}"
+  reported = messages.map { |message| message["ruleId"] }.compact.uniq
+  warn "eslint_canary: legal #{test[:name]} failed: #{reported.join(', ')}"
 end
 
 def rule(config, name)
@@ -204,7 +207,6 @@ else
   end
 end
 
-node = ENV.fetch("NODE_BIN", "node")
 check_config_fixtures = File.join(FIXTURES, "check_config")
 [ [ "check_config legal", [], 0, nil, nil ],
   [ "check_config project", [ "--root", File.join(check_config_fixtures, "project") ], 1, nil, nil ],
