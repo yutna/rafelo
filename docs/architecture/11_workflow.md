@@ -237,8 +237,10 @@ At most two rounds: round one reviews the slice, round two verifies fixes and
 regressions only. Scope is frozen once review starts. If P0 or P1 findings
 remain after round two, stop, record the risk, and split the work. Style
 questions are settled by formatters and linters, not review comments. An AI
-reviewer may draft findings; a person confirms their severity and closes the
-gate (ADR-32).
+reviewer drafts the findings and sets their severity from this table; the
+builder fixes them and the reviewer verifies them in round two, which closes
+the gate. A person is asked only when a P0 or P1 remains after round two, or
+when a finding needs a decision ADR-32 reserves for a person.
 
 ### WF-05 — Releases come from `VERSION` (MUST · ADR-19)
 
