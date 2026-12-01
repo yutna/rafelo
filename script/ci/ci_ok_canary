@@ -1,65 +1,93 @@
-#!/usr/bin/env bash
-# TS-07: the aggregator's draft/ready rule fails on each class it guards and
-# passes on the legal counterpart.
-set -euo pipefail
+#!/usr/bin/env ruby
+# frozen_string_literal: true
 
-root="$(cd "$(dirname "$0")/../.." && pwd)"
-script="$root/script/ci/ci_ok"
+# TS-07: the aggregator fails on each result class it guards and passes on the
+# declared counterpart, against the repository's own workflow and table.
+require "fileutils"
+require "json"
+require "open3"
+require "tmpdir"
+require "yaml"
 
-cases=0
-check() {
-  local description="$1" expected="$2"
-  shift 2
-  local status=0
-  "$script" "$@" >/dev/null 2>&1 || status=$?
-  if [ "$expected" = "pass" ] && [ "$status" -ne 0 ]; then
-    echo "ci_ok_canary: $description failed unexpectedly (exit $status)" >&2
-    exit 1
-  fi
-  if [ "$expected" = "fail" ] && [ "$status" -eq 0 ]; then
-    echo "ci_ok_canary: $description passed unexpectedly" >&2
-    exit 1
-  fi
-  cases=$((cases + 1))
-}
+root = File.expand_path("../..", __dir__)
+script = File.join(root, "script", "ci", "ci_ok")
+cases = 0
+failures = 0
 
-# 1. A failed or cancelled job fails the aggregate.
-check "a failed job" fail --event pull_request --draft false --gate success --mode all --failed true
+Dir.mktmpdir("rafelo-ci-ok-") do |dir|
+  workflows = File.join(dir, ".github", "workflows")
+  FileUtils.mkdir_p(workflows)
+  workflow_path = File.join(workflows, "ci.yml")
+  FileUtils.cp(File.join(root, ".github", "workflows", "ci.yml"), workflow_path)
+  jobs = YAML.load_file(workflow_path, aliases: true).fetch("jobs").keys - [ "ci-ok" ]
 
-# 2. A ready pull request needs the full gate.
-check "a ready pull request without the gate" fail --event pull_request --draft false --gate skipped --mode all --failed false
+  needs = lambda do |result, overrides = {}|
+    jobs.to_h { |name| [ name, { "result" => result } ] }.merge(overrides)
+  end
 
-# 3. A draft runs the narrow lanes; the skipped gate is expected.
-check "a draft without the gate" pass --event pull_request --draft true --gate skipped --mode all --failed false
+  run = lambda do |needs_json:, event: "pull_request", draft: "false", gate: "success", mode: "all", path: dir|
+    Open3.capture2e(
+      script, "--root", path, "--event", event, "--draft", draft, "--gate", gate,
+      "--mode", mode, "--needs", JSON.generate(needs_json)
+    )
+  end
 
-# 4. A ready pull request with the gate passes.
-check "a ready pull request with the gate" pass --event pull_request --draft false --gate success --mode all --failed false
+  check = lambda do |description, expected, **options|
+    cases += 1
+    output, status = run.call(**options)
+    passed = expected == :pass ? status.success? : !status.success?
+    unless passed
+      failures += 1
+      warn "ci_ok_canary: #{description}: #{output}"
+    end
+  end
 
-# 5. A draft with a passing gate also passes.
-check "a draft with the gate" pass --event pull_request --draft true --gate success --mode all --failed false
+  success = needs.call("success")
 
-# 6. A merge queue run always needs the gate.
-check "a merge queue run without the gate" fail --event merge_group --draft false --gate skipped --mode all --failed false
+  check.call("all jobs success", :pass, needs_json: success)
+  check.call("a failed job", :fail, needs_json: needs.call("success", "lint" => { "result" => "failure" }))
+  check.call("a cancelled job", :fail, needs_json: needs.call("success", "guards" => { "result" => "cancelled" }))
+  check.call("an unconditional job skipped", :fail, needs_json: needs.call("success", "lint" => { "result" => "skipped" }))
+  check.call("a declared job skipped", :pass, needs_json: needs.call("success", "e2e" => { "result" => "skipped" }))
+  check.call("a draft without the gate", :pass, needs_json: needs.call("success", "gate" => { "result" => "skipped" }),
+             draft: "true", gate: "skipped")
+  check.call("a ready pull request without the gate", :fail, needs_json: needs.call("success", "gate" => { "result" => "skipped" }),
+             gate: "skipped")
+  check.call("a merge queue run without the gate", :fail, needs_json: needs.call("success", "gate" => { "result" => "skipped" }),
+             event: "merge_group", gate: "skipped")
+  check.call("a lockfile run without the gate", :pass, needs_json: needs.call("success", "gate" => { "result" => "skipped" }),
+             mode: "lockfile", gate: "skipped")
+  check.call("a lockfile run with a cancelled gate", :fail,
+             needs_json: needs.call("success", "gate" => { "result" => "cancelled" }), mode: "lockfile", gate: "cancelled")
+  check.call("a cancelled gate on push", :fail, needs_json: needs.call("success", "gate" => { "result" => "cancelled" }),
+             event: "push", gate: "cancelled")
+  check.call("a missing need", :fail, needs_json: success.reject { |name, _| name == "lint" })
+  check.call("an extra need", :fail, needs_json: success.merge("stray" => { "result" => "success" }))
+  check.call("a result class other than the four", :fail, needs_json: needs.call("success", "lint" => { "result" => "timed_out" }))
 
-# 7. A scheduled run with the gate passes.
-check "a scheduled run with the gate" pass --event schedule --draft false --gate success --mode all --failed false
+  # A declared job whose own if: drifted is no longer a declared skip.
+  data = YAML.load_file(workflow_path, aliases: true)
+  original = data["jobs"]["e2e"]["if"]
+  data["jobs"]["e2e"]["if"] = "false"
+  File.write(workflow_path, YAML.dump(data))
+  check.call("a declared job whose if: changed", :fail,
+             needs_json: needs.call("success", "e2e" => { "result" => "skipped" }), path: dir)
+  data["jobs"]["e2e"]["if"] = original
+  File.write(workflow_path, YAML.dump(data))
+end
 
-# 8. A cancelled gate fails a push.
-check "a push with a cancelled gate" fail --event push --draft false --gate cancelled --mode all --failed false
+# The JSON is required; an empty one is not a pass.
+cases += 1
+output, status = Open3.capture2e(script, "--root", root, "--event", "push", "--draft", "false",
+                                 "--gate", "success", "--mode", "all")
+if status.success? || !output.include?("--needs is required")
+  failures += 1
+  warn "ci_ok_canary: a missing --needs: #{output}"
+end
 
-# 9. A lockfile-only run is the one exception: the lockfile lane stands in.
-check "a lockfile-only run without the gate" pass --event pull_request --draft false --gate skipped --mode lockfile --failed false
-
-# 10. A lockfile-only run still fails when a job failed.
-check "a lockfile-only run with a failed job" fail --event pull_request --draft false --gate skipped --mode lockfile --failed true
-
-# 11. A missing --failed is not a pass.
-status=0
-"$script" --event schedule --draft false --gate success --mode all >/dev/null 2>&1 || status=$?
-if [ "$status" -eq 0 ]; then
-  echo "ci_ok_canary: a missing --failed passed" >&2
+if failures.positive?
+  warn "ci_ok_canary: checked #{cases} cases; failures=#{failures}"
   exit 1
-fi
-cases=$((cases + 1))
+end
 
-echo "ci_ok_canary: checked $cases cases"
+warn "ci_ok_canary: checked #{cases} cases"
