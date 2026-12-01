@@ -157,6 +157,16 @@ gate() {
   fi
 }
 
+# The generated-page leg (GEN-02, GEN-07): the N-1 generator writes a module
+# and a page slice before the update, so the gate proves that generated code
+# survives a kernel update. The leg is two unconditional commands and its only
+# caller is the update; the spec proves both, not a comment block around them.
+generate_legacy_slice() {
+  local app="$1"
+  ( cd "$app" && BUNDLE_FROZEN=false bin/rails generate rafelo:module legacy_check >/dev/null )
+  ( cd "$app" && BUNDLE_FROZEN=false bin/rails generate rafelo:page legacy_check widgets --actions=index,new,edit >/dev/null )
+}
+
 prepare_sources() {
   echo "adoption: packing HEAD"
   archive HEAD "$work/current-src"
@@ -209,11 +219,7 @@ run_update() {
   # The N-1 generator's post-write steps run the app's npm scripts, so install
   # the app's toolchain before generating.
   ( cd "$work/smoke_shop_prev" && BUNDLE_FROZEN=false bin/setup --skip-server >/dev/null )
-  # The generated-page leg (GEN-02, GEN-07): the N-1 generator writes a module
-  # and a page slice before the update, so the gate proves that generated code
-  # survives a kernel update. Never park this behind a version condition.
-  ( cd "$work/smoke_shop_prev" && BUNDLE_FROZEN=false bin/rails generate rafelo:module legacy_check >/dev/null && \
-      BUNDLE_FROZEN=false bin/rails generate rafelo:page legacy_check widgets --actions=index,new,edit >/dev/null )
+  generate_legacy_slice "$work/smoke_shop_prev"
   # The generated slice's permission keys belong to the app-owned grant catalog
   # (BE-03). The v0.37 generator syncs it; older N-1 generators need this merge.
   "$ruby_bin" -rjson -ryaml -e '
