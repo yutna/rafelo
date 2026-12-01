@@ -23,7 +23,7 @@
 #     jobs.
 
 require "optparse"
-require "yaml"
+require_relative "config_yaml"
 
 BUDGET_FILE = "config/ci_time.yml"
 FULL_RUN_EVENTS = %w[schedule workflow_dispatch].freeze
@@ -51,7 +51,11 @@ abort "ci_time: root does not exist: #{root}" unless Dir.exist?(root)
 
 budget_path = File.join(root, BUDGET_FILE)
 abort "ci_time: missing #{BUDGET_FILE} under #{root}" unless File.file?(budget_path)
-budgets = YAML.safe_load_file(budget_path, aliases: false)
+budgets = begin
+  ConfigYaml.load(budget_path)
+rescue ConfigYaml::DuplicateKey => error
+  abort "ci_time: #{error.message}"
+end
 abort "ci_time: #{BUDGET_FILE} must be a mapping" unless budgets.is_a?(Hash)
 
 def positive_integer?(value)
@@ -136,7 +140,17 @@ def check_workflow!(path, relative, budgets, seen, errors)
   errors << "#{relative}: the test lane must time bin/check with `script/ci/ci_time record`" unless records
 end
 
+# The first line of a run block that is not blank and not a shell comment.
+def command_line(text)
+  text.to_s.lines.map(&:strip).find { |line| !line.empty? && !line.start_with?("#") }
+end
+
 def check_job!(relative, name, job, budgets, errors)
+  # A job-level `uses:` calls a reusable workflow: GitHub allows neither
+  # timeout-minutes nor steps there, and the called workflow's own jobs carry
+  # their CI time budgets.
+  return if job.is_a?(Hash) && job["uses"]
+
   steps = job.is_a?(Hash) ? job["steps"] : nil
   timeout = job.is_a?(Hash) ? job["timeout-minutes"] : nil
   budget = budgets[name]
@@ -150,12 +164,13 @@ def check_job!(relative, name, job, budgets, errors)
     return
   end
 
-  marker = steps.first.is_a?(Hash) ? steps.first["run"].to_s : ""
-  unless marker.include?("#{START_ENV}=") && marker.include?("GITHUB_ENV")
+  marker = command_line(steps.first.is_a?(Hash) ? steps.first["run"] : nil).to_s
+  unless marker.start_with?("echo ") && marker.include?("#{START_ENV}=") && marker.include?("GITHUB_ENV")
     errors << "#{relative}: job #{name} must start with the CI time marker step"
   end
   finish = steps.last.is_a?(Hash) ? steps.last : {}
-  unless finish["run"].to_s.include?("script/ci/ci_time finish #{name}") && finish["if"].to_s == "always()"
+  finish_command = command_line(finish["run"]).to_s
+  unless finish_command == "script/ci/ci_time finish #{name}" && finish["if"].to_s.strip == "always()"
     errors << "#{relative}: job #{name} must end with `script/ci/ci_time finish #{name}` under if: always()"
   end
 end

@@ -396,7 +396,7 @@ jobs:
         env:
           CHECK_CACHE_HASH: ${{ hashFiles('config/check_cache.yml', 'script/ci/check_cache', 'package-lock.json') }}
         with:
-          path: tmp/cache/checks
+          path: tmp/check-cache
           key: checks-${{ runner.os }}-${{ env.CHECK_CACHE_HASH }}-${{ github.run_id }}
           restore-keys: |
             checks-${{ runner.os }}-${{ env.CHECK_CACHE_HASH }}-
@@ -1251,7 +1251,7 @@ jobs:
         env:
           CHECK_CACHE_HASH: ${{ hashFiles('config/check_cache.yml', 'script/ci/check_cache', 'package-lock.json') }}
         with:
-          path: tmp/cache/checks
+          path: tmp/check-cache
           key: checks-${{ runner.os }}-${{ env.CHECK_CACHE_HASH }}-${{ github.run_id }}
           restore-keys: |
             checks-${{ runner.os }}-${{ env.CHECK_CACHE_HASH }}-
@@ -1340,13 +1340,13 @@ jobs:
 
       - name: All required jobs passed
         env:
-          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          NEEDS: ${{ toJSON(needs) }}
           GATE_RESULT: ${{ needs.gate.result }}
           PR_DRAFT: ${{ github.event.pull_request.draft || false }}
           AFFECTED_MODE: ${{ needs.affected.outputs.mode }}
         run: |
           script/ci/ci_ok --event "$GITHUB_EVENT_NAME" --draft "$PR_DRAFT" \
-            --gate "$GATE_RESULT" --mode "$AFFECTED_MODE" --failed "$FAILED"
+            --gate "$GATE_RESULT" --mode "$AFFECTED_MODE"
 
       - name: Record the CI time
         if: always()

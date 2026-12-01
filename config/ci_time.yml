@@ -4,9 +4,9 @@
 # a budget warns on a pull request and fails the scheduled run, so runner
 # noise never blocks a merge while a sustained rise is seen.
 #
-# Lowering a budget needs no approval. Raising one loosens a guard (ADR-32):
-# a person approves it, like a ratchet rise, and this file is a CODEOWNERS
-# guard file. `script/ci/ci_time --check-config` fails when a workflow job has
+# Raising a budget loosens a guard (ADR-32): a person approves it, like a
+# ratchet rise, and this file is a CODEOWNERS guard file. `script/ci/ci_time
+# --check-config` fails when a workflow job has
 # no budget, when a budget is at or above the job's own timeout (a dead
 # budget), when a job lacks the marker or finish step, or when the test lane
 # does not time bin/check. A budget for a job this repository does not run is

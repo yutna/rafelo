@@ -20,6 +20,7 @@ end
 # The fast loop for one engine (09_enforcement.md). Repo-wide scans stay in
 # bin/ci: the scoped graph check keeps this engine's dependency-cruiser rules,
 # and `npm run lint` owns the ESLint configuration check.
+run!("bin/packwerk validate")
 run!("bin/packwerk check engines/#{engine}")
 run!("npx depcruise --config .dependency-cruiser.cjs engines/#{engine}")
 run!("npx tsc -b engines/#{engine}/tsconfig.json")
@@ -36,8 +37,15 @@ else
   puts "==> no frontend tests under #{engine_frontend}"
 end
 
-if Dir.exist?(File.join("engines", engine, "spec"))
-  run!("bundle exec rspec engines/#{engine}/spec")
+# The kernel's Ruby specs live in spec/<engine> (spec/core for core); the other
+# engines keep theirs in engines/<engine>/spec. Run both when each holds specs.
+spec_dirs = [ File.join("engines", engine, "spec"), File.join("spec", engine) ].select do |dir|
+  Dir[File.join(dir, "**", "*_spec.rb")].any?
+end
+if spec_dirs.empty?
+  puts "==> no Ruby specs under engines/#{engine}/spec or spec/#{engine}"
+else
+  run!("bundle exec rspec #{spec_dirs.join(' ')}")
 end
 
 run!("npx eslint --cache --cache-location tmp/cache/eslint/#{engine}/ --max-warnings 0 engines/#{engine}")

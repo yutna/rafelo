@@ -37,6 +37,8 @@ jobs:
       - name: Record the CI time
         if: always()
         run: script/ci/ci_time finish test
+  reuse:
+    uses: ./.github/workflows/other.yml
 YAML
   cases=$((cases + 1))
 }
@@ -200,10 +202,35 @@ if "$root/script/ci/ci_time" record core nope --root "$legal" >/dev/null 2>&1; t
 fi
 cases=$((cases + 1))
 
+# 17b. A commented-out finish command is not a finish step.
+commented="$work/commented"
+cp -R "$legal" "$commented"
+ruby -e '
+  path = ARGV[0]
+  text = File.read(path)
+  text.sub!("        run: script/ci/ci_time finish test\n",
+            "        run: |\n          # script/ci/ci_time finish test\n          echo skipped\n")
+  File.write(path, text)
+' "$commented/.github/workflows/ci.yml"
+if "$root/script/ci/ci_time" --check-config --root "$commented" >/dev/null 2>&1; then
+  fail "a commented-out finish command passed"
+fi
+cases=$((cases + 1))
+
 # 18. The repository's own configuration passes.
 if ! "$root/script/ci/ci_time" --check-config --root "$root" >/dev/null 2>&1; then
   fail "the repository's own ci_time configuration failed"
 fi
+cases=$((cases + 1))
+
+# 19. A duplicate budget key fails instead of silently last-winning.
+duplicate="$work/duplicate"
+cp -R "$legal" "$duplicate"
+printf '  test: 200\n' >> "$duplicate/config/ci_time.yml"
+if output="$("$root/script/ci/ci_time" --check-config --root "$duplicate" 2>&1)"; then
+  fail "a duplicate budget passed"
+fi
+[[ "$output" == *"duplicate"* ]] || fail "a duplicate budget did not name the key: $output"
 cases=$((cases + 1))
 
 echo "ci_time_canary: checked $cases cases"

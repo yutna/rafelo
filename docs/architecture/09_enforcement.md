@@ -903,9 +903,14 @@ bin/packwerk validate
 bin/packwerk check "${dir}"
 npx depcruise --config .dependency-cruiser.cjs "${dir}"
 npx tsc -b "${dir}"
-npx vitest run --project "${engine}" --project "${engine}:node" # jsdom: *.test.tsx, hooks; node: other *.test.ts
-bundle exec rspec "${dir}/spec"
+if [ -f "${dir}/vitest.config.mts" ]; then
+  npx vitest run --config "${dir}/vitest.config.mts"       # an engine with its own projects
+else
+  npx vitest run --project engines --project engines:node "${dir}" # core and design_system
+fi
+bundle exec rspec "${dir}/spec" "spec/${engine}" # the directories that hold specs
 npx eslint --cache --cache-location "tmp/cache/eslint/${engine}/" --max-warnings 0 "${dir}"
+npx prettier --check --cache "${dir}"
 ```
 
 ## Affected engines: `script/ci/affected`
@@ -1235,7 +1240,7 @@ it proposes the change in the pull request and a person decides.
 | --- | --- |
 | Lint and dependency rules | `eslint.config.mjs`, `.dependency-cruiser.cjs`, `packwerk.yml`, `.rubocop.yml`, `script/ci/cops/`, `script/ci/eslint/` |
 | The declared graph | every `package.yml` (each `dependencies:` change) |
-| Budgets and ratchets | `config/budgets.yml` (CODEOWNERS); `config/ratchets.yml` and `engines/*/config/ratchets.yml` (no CODEOWNERS entry; a rise needs an owner through the ratchet check, see Ratchets) |
+| Budgets, the check cache, and ratchets | `config/budgets.yml`, `config/ci_time.yml`, `config/check_cache.yml` (CODEOWNERS); `config/ratchets.yml` and `engines/*/config/ratchets.yml` (no CODEOWNERS entry; a rise needs an owner through the ratchet check, see Ratchets) |
 | Canaries | `spec/enforcement/` |
 | Production routes | `config/production_routes.yml` (the routes no registry entry declares, SEC-12) |
 | CI | `script/ci/`, `config/ci.rb`, `.github/` |
