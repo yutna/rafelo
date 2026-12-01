@@ -32,6 +32,9 @@ jobs:
     outputs:
       ref: ${{ steps.read.outputs.ref }}
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -40,6 +43,10 @@ jobs:
       - name: Read the prebuilt Dev Container reference
         id: read
         run: echo "ref=$(cat .devcontainer/image_digest)" >> "$GITHUB_OUTPUT"
+
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish image
   affected:
     defaults:
       run:
@@ -55,6 +62,9 @@ jobs:
       options: --user root
     timeout-minutes: 5
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -83,6 +93,10 @@ jobs:
             script/ci/affected --all --format github >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish affected
+
   lockfile:
     defaults:
       run:
@@ -108,6 +122,9 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -144,6 +161,10 @@ jobs:
           DB_PASSWORD: postgres
         run: script/ci/e2e --project app
 
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish lockfile
+
   actionlint:
     defaults:
       run:
@@ -155,6 +176,9 @@ jobs:
       options: --user root
     timeout-minutes: 5
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -163,6 +187,10 @@ jobs:
           curl -sSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash -o /tmp/actionlint.sh
           bash /tmp/actionlint.sh 1.7.12
           ./actionlint -color
+
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish actionlint
 
   scan_ruby:
     defaults:
@@ -175,6 +203,9 @@ jobs:
       options: --user root
     timeout-minutes: 10
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -189,6 +220,10 @@ jobs:
       - name: Scan for known security vulnerabilities in gems used
         run: bin/bundler-audit
 
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish scan_ruby
+
   scan_js:
     defaults:
       run:
@@ -200,6 +235,9 @@ jobs:
       options: --user root
     timeout-minutes: 10
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -214,6 +252,10 @@ jobs:
       - name: Check the npm audit canary
         run: script/ci/npm_audit_canary
 
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish scan_js
+
   lint:
     defaults:
       run:
@@ -227,6 +269,9 @@ jobs:
     env:
       RUBOCOP_CACHE_ROOT: tmp/rubocop
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -278,6 +323,10 @@ jobs:
       - name: Lint - @apply canary
         run: script/ci/apply_check_canary
 
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish lint
+
   test:
     defaults:
       run:
@@ -303,6 +352,9 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -381,6 +433,27 @@ jobs:
           AFFECTED_ENGINES: ${{ needs.affected.outputs.engines }}
         run: script/ci/engine_specs
 
+      - name: Time bin/check for each affected engine
+        if: needs.affected.outputs.engines != ''
+        shell: bash
+        env:
+          RAILS_ENV: test
+          DB_HOST: postgres
+          DB_USER: postgres
+          DB_PASSWORD: postgres
+          AFFECTED_ENGINES: ${{ needs.affected.outputs.engines }}
+        run: |
+          IFS=',' read -ra engines <<< "$AFFECTED_ENGINES"
+          for engine in "${engines[@]}"; do
+            start="$(date +%s)"
+            bin/check "$engine"
+            script/ci/ci_time record "$engine" "$(( $(date +%s) - start ))"
+          done
+
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish test
+
   guards:
     defaults:
       run:
@@ -392,6 +465,9 @@ jobs:
       options: --user root
     timeout-minutes: 5
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -439,6 +515,10 @@ jobs:
           script/ci/clones
           script/ci/clones_canary
 
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish guards
+
   canaries:
     defaults:
       run:
@@ -450,6 +530,9 @@ jobs:
       options: --user root
     timeout-minutes: 7
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -495,6 +578,13 @@ jobs:
       - name: Check boundary cops
         run: script/ci/cops_canary
 
+      - name: Check the CI time guard
+        run: script/ci/ci_time_canary
+
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish canaries
+
   concurrency:
     defaults:
       run:
@@ -520,6 +610,9 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -535,6 +628,10 @@ jobs:
           DB_USER: postgres
           DB_PASSWORD: postgres
         run: script/ci/concurrency
+
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish concurrency
 
   e2e:
     defaults:
@@ -561,6 +658,9 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -610,6 +710,10 @@ jobs:
           fi
           script/ci/e2e "${args[@]}"
 
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish e2e
+
   examples-removable:
     defaults:
       run:
@@ -639,6 +743,9 @@ jobs:
       DB_USER: postgres
       DB_PASSWORD: postgres
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -654,6 +761,10 @@ jobs:
       - name: Remove examples and run the gate
         run: script/ci/example_removal
 
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish examples-removable
+
   adoption-needed:
     defaults:
       run:
@@ -668,6 +779,9 @@ jobs:
       current: ${{ steps.decide.outputs.current }}
       update: ${{ steps.decide.outputs.update }}
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -680,6 +794,10 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
         run: script/ci/adoption_needed
+
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish adoption-needed
 
   adoption:
     defaults:
@@ -710,6 +828,9 @@ jobs:
       DB_USER: postgres
       DB_PASSWORD: postgres
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -721,6 +842,10 @@ jobs:
 
       - name: Adopt the commit under test and run its gate
         run: script/ci/adoption current
+
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish adoption
 
   adoption-update:
     defaults:
@@ -751,6 +876,9 @@ jobs:
       DB_USER: postgres
       DB_PASSWORD: postgres
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -762,6 +890,10 @@ jobs:
 
       - name: Adopt N-1 and update it to this release
         run: script/ci/adoption update
+
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish adoption-update
 
   production-image-needed:
     defaults:
@@ -776,6 +908,9 @@ jobs:
     outputs:
       run: ${{ steps.decide.outputs.run }}
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -809,6 +944,10 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "$reason"
 
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish production-image-needed
+
   production-image:
     defaults:
       run:
@@ -833,6 +972,9 @@ jobs:
     env:
       BUNDLE_FROZEN: "false" # the throwaway module changes Gemfile.lock (OPS-06)
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1000,6 +1142,10 @@ jobs:
         if: always()
         run: docker rm -f rafelo-boot 2>/dev/null || true
 
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish production-image
+
   smoke-needed:
     defaults:
       run:
@@ -1014,6 +1160,9 @@ jobs:
     outputs:
       run: ${{ steps.decide.outputs.run }}
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1047,6 +1196,10 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "$reason"
 
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish smoke-needed
+
   generator-smoke:
     defaults:
       run:
@@ -1072,6 +1225,9 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1091,6 +1247,10 @@ jobs:
           DB_USER: postgres
           DB_PASSWORD: postgres
         run: script/ci/generator_smoke
+
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish generator-smoke
 
   gate:
     defaults:
@@ -1121,6 +1281,9 @@ jobs:
       DB_USER: postgres
       DB_PASSWORD: postgres
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1134,6 +1297,10 @@ jobs:
 
       - name: Run the gate
         run: bin/ci
+
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish gate
 
   touch-rate:
     defaults:
@@ -1150,6 +1317,9 @@ jobs:
       contents: read
       issues: write
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1161,6 +1331,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: script/ci/touch_rate --open-issue
+
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish touch-rate
 
   ci-ok:
     defaults:
@@ -1198,7 +1372,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
       - name: All required jobs passed
         env:
           FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: test "$FAILED" = false
+
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish ci-ok
