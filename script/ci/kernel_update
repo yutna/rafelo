@@ -814,15 +814,20 @@ module KernelUpdate
   end
 
 
-  # The generated docs are app-owned; a kernel update that changes their source
-  # must regenerate them or the updated copy fails docs:check (CT-01, CT-09,
-  # GEN-08).
+  # The generated tables are app-owned; a kernel update that changes their
+  # source must regenerate them or the updated copy fails docs:check (CT-01,
+  # CT-09, WF-06; GEN-07 for the update). An app that has no generator is
+  # skipped with a named reason, so the later docs:check failure is traceable.
   def regenerate_docs(root, version)
     package_path = File.join(root, "package.json")
-    return unless File.file?(package_path)
+    unless File.file?(package_path)
+      return puts("kernel_update: skipped the generated docs: package.json is missing")
+    end
 
     scripts = JSON.parse(File.read(package_path)).fetch("scripts", {})
-    return unless scripts.is_a?(Hash) && scripts["docs:generate"].is_a?(String)
+    unless scripts.is_a?(Hash) && scripts["docs:generate"].is_a?(String)
+      return puts("kernel_update: skipped the generated docs: package.json has no docs:generate script")
+    end
 
     output, status = Open3.capture2e("npm", "run", "--silent", "docs:generate", chdir: root)
     return puts("kernel_update: regenerated the app-owned generated docs") if status.success?
