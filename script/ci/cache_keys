@@ -1,0 +1,70 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Every actions/cache step in a workflow must key on its dependency lock and
+# its tool configuration (TS-07, OPS-09): a key without the lock can restore a
+# cache built for different dependency versions, and a key without hashFiles()
+# can never be invalidated. A cache step also needs a path and a restore key.
+
+require "optparse"
+require "yaml"
+
+root = Dir.pwd
+OptionParser.new do |parser|
+  parser.banner = "Usage: script/ci/cache_keys [--root DIR]"
+  parser.on("--root DIR") { |value| root = value }
+end.parse!
+
+root = File.expand_path(root)
+abort "cache_keys: root does not exist: #{root}" unless Dir.exist?(root)
+
+WORKFLOWS = [ ".github/workflows/*.{yml,yaml}", "template/.github/workflows/*.{yml,yaml}" ].freeze
+LOCKFILES = %w[Gemfile.lock package-lock.json].freeze
+
+files = WORKFLOWS.flat_map { |pattern| Dir[File.join(root, pattern)] }.sort
+abort "cache_keys: no workflow under #{root}; checked 0" if files.empty?
+
+errors = []
+steps = 0
+files.each do |path|
+  relative = path.delete_prefix("#{root}/")
+  workflow = YAML.safe_load_file(path, aliases: true)
+  jobs = workflow.is_a?(Hash) ? workflow["jobs"] : nil
+  next unless jobs.is_a?(Hash)
+
+  jobs.each do |job, body|
+    next unless body.is_a?(Hash) && body["steps"].is_a?(Array)
+
+    body["steps"].each do |step|
+      next unless step.is_a?(Hash) && step["uses"].to_s.start_with?("actions/cache")
+
+      steps += 1
+      where = "#{relative}: job #{job} cache #{step["name"].inspect}"
+      with = step["with"]
+      unless with.is_a?(Hash)
+        errors << "#{where} has no with:"
+        next
+      end
+      key = with["key"].to_s
+      # A key may reference a step or job env variable that holds hashFiles();
+      # the material that decides the cache's identity is the key plus those
+      # values.
+      material = [ key, *Array(body["env"]&.values), *Array(step["env"]&.values) ].join("\n")
+      errors << "#{where} must use hashFiles() in its key or env" unless material.include?("hashFiles(")
+      unless LOCKFILES.any? { |lock| material.include?(lock) }
+        errors << "#{where} must hash a dependency lock (#{LOCKFILES.join(' or ')})"
+      end
+      errors << "#{where} has no path" if with["path"].to_s.strip.empty?
+      errors << "#{where} has no restore-keys" if with["restore-keys"].to_s.strip.empty?
+    end
+  end
+end
+
+abort "cache_keys: no actions/cache step under #{root}; checked 0" if steps.zero?
+
+if errors.any?
+  errors.each { |error| warn "cache_keys: #{error}" }
+  warn "cache_keys: checked #{steps} cache step(s); errors=#{errors.length}"
+  exit 1
+end
+puts "cache_keys: checked #{steps} cache step(s)"

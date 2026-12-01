@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# TS-07: the cache-key check fails on each shard of its input class and passes
+# on the legal counterpart, at a real path, with the repository's own scripts.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+cases=0
+fail() {
+  echo "cache_keys_canary: $1" >&2
+  exit 1
+}
+
+workflow() {
+  local dir="$1" body="$2"
+  mkdir -p "$dir/.github/workflows"
+  printf '%s\n' "$body" > "$dir/.github/workflows/ci.yml"
+  cases=$((cases + 1))
+}
+
+cache() {
+  cat <<YAML
+      - name: Cache $1
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: $2
+          key: $3
+          restore-keys: |
+            $4
+YAML
+}
+
+# 1. An empty root fails.
+empty="$work/empty"
+mkdir -p "$empty"
+if "$root/script/ci/cache_keys" --root "$empty" >/dev/null 2>&1; then
+  fail "an empty root passed"
+fi
+cases=$((cases + 1))
+
+# 2. A workflow with no cache step fails (it checked nothing).
+none="$work/none"
+workflow "$none" "name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi"
+if "$root/script/ci/cache_keys" --root "$none" >/dev/null 2>&1; then
+  fail "a workflow without a cache step passed"
+fi
+
+# 3. A key without hashFiles() fails.
+plain="$work/plain"
+workflow "$plain" "name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+$(cache plain tmp/cache plain-key plain-)
+"
+if "$root/script/ci/cache_keys" --root "$plain" >/dev/null 2>&1; then
+  fail "a key without hashFiles passed"
+fi
+
+# 4. A key that hashes something other than a dependency lock fails.
+nolock="$work/nolock"
+workflow "$nolock" "name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+$(cache nolock tmp/cache 'key-\${{ hashFiles('"'"'README.md'"'"') }}' key-)
+"
+if "$root/script/ci/cache_keys" --root "$nolock" >/dev/null 2>&1; then
+  fail "a key without a dependency lock passed"
+fi
+
+# 5. A cache without a restore key fails.
+norestore="$work/norestore"
+mkdir -p "$norestore/.github/workflows"
+cat > "$norestore/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ hashFiles('Gemfile.lock') }}
+YAML
+if "$root/script/ci/cache_keys" --root "$norestore" >/dev/null 2>&1; then
+  fail "a cache without restore-keys passed"
+fi
+cases=$((cases + 1))
+
+# 6. A cache without a path fails.
+nopath="$work/nopath"
+mkdir -p "$nopath/.github/workflows"
+cat > "$nopath/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          key: key-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            key-
+YAML
+if "$root/script/ci/cache_keys" --root "$nopath" >/dev/null 2>&1; then
+  fail "a cache without a path passed"
+fi
+cases=$((cases + 1))
+
+# 7. The legal cache passes.
+legal="$work/legal"
+workflow "$legal" "name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+$(cache legal tmp/cache 'key-\${{ hashFiles('"'"'Gemfile.lock'"'"', '"'"'config/boot.rb'"'"') }}' key-)
+"
+if ! "$root/script/ci/cache_keys" --root "$legal" >/dev/null 2>&1; then
+  fail "the legal cache failed"
+fi
+
+# 8. The repository's own workflows pass.
+if ! "$root/script/ci/cache_keys" --root "$root" >/dev/null 2>&1; then
+  fail "the repository's own cache steps failed"
+fi
+cases=$((cases + 1))
+
+echo "cache_keys_canary: checked $cases cases"
