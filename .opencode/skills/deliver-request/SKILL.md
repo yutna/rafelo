@@ -49,10 +49,12 @@ One issue at a time (WF-02):
   - a guard-file change;
   - a budget, ratchet, or baseline raise (including a visual baseline, TS-11);
   - an ADR (a framework-level library needs one, WF-06);
-  - a change to an AI instruction file;
+  - a change to the AI files' never-list (ADR-32);
   - a real secret (BE-08).
-- At the end of a slice, open the review gate with drafted findings; a person
-  confirms their severity and closes it (WF-04).
+- At the end of a slice, open the review gate with drafted findings; the
+  reviewer model sets their severity and verifies the fixes in round two,
+  which closes the gate (WF-04). A person is asked only for a remaining P0 or
+  P1, or an ADR-32 decision.
 
 ## 5. Report
 
