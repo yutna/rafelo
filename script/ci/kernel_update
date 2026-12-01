@@ -50,7 +50,9 @@ module KernelUpdate
     eslint.config.mjs
     config/audit_exceptions.yml
     config/budgets.yml
+    config/check_cache.yml
     config/ci.rb
+    config/ci_time.yml
     config/contracts/_shared.json
     config/docs.yml
     config/errors.yml
