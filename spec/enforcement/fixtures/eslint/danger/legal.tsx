@@ -1,1 +1,3 @@
-export const safe = <div>safe</div>;
+const text = "safe";
+
+export const safe = <div>{text}</div>;

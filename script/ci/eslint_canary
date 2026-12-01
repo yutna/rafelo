@@ -166,6 +166,10 @@ print_config.each do |test|
   when :on then problems << "react/forbid-elements is off" unless severity(config, "react/forbid-elements") == 2
   when :off then problems << "react/forbid-elements is on" if severity(config, "react/forbid-elements") == 2
   end
+  case test[:jsx_no_literals]
+  when :on then problems << "react/jsx-no-literals is off" unless severity(config, "react/jsx-no-literals") == 2
+  when :off then problems << "react/jsx-no-literals is on" if severity(config, "react/jsx-no-literals") == 2
+  end
   if test[:skip_rule] == :on && severity(config, "rafelo/skip-needs-issue") != 2
     problems << "rafelo/skip-needs-issue is off"
   end
