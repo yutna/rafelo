@@ -876,7 +876,13 @@ module KernelUpdate
       end
 
       current = @options[:base_version] || current_version(root)
-      return report_current(current) if current == @version && @options[:base_version].nil?
+      if current == @version && @options[:base_version].nil?
+        # A version-equal run has no merge to do, but it may follow an updater
+        # that finished the merge without regenerating the tables (an N-1
+        # updater, #1067); the regeneration is idempotent, so run it.
+        KernelUpdate.regenerate_docs(root, @version)
+        return report_current(current)
+      end
 
       workspace = Dir.mktmpdir("rafelo-kernel-update-")
       base = Release.new(version: current, source: @options[:base_source], workspace: workspace)
@@ -973,6 +979,9 @@ module KernelUpdate
       end
 
       if current == @version
+        # The update already wrote the target version; --continue still
+        # regenerates the tables, as the merge path does (#1067).
+        KernelUpdate.regenerate_docs(root, @version)
         puts "kernel_update: KERNEL_VERSION is already #{@version}"
         return
       end

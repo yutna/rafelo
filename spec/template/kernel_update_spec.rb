@@ -260,6 +260,36 @@ RSpec.describe "bin/kernel_update" do
     end
   end
 
+  # #1067: an older updater can finish a merge without the tables, leaving
+  # KERNEL_VERSION at the target. The installed updater's version-equal run is
+  # the recovery path; the regeneration is idempotent.
+  it "regenerates the generated docs on a version-equal run" do
+    Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+      write_app(app_root, version: "0.2.0", files: docs_generator_files("node script/docs/generate.js"))
+
+      out, err, status = run_update("0.2.0", "--root", app_root)
+
+      expect(status).to be_success, err
+      expect(out).to include("regenerated the app-owned generated docs")
+      expect(out).to include("KERNEL_VERSION is already 0.2.0")
+      expect(File.read(File.join(app_root, "docs/architecture/00_README.md"))).to eq("generated\n")
+      expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+    end
+  end
+
+  it "regenerates the generated docs on a version-equal --continue" do
+    Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+      write_app(app_root, version: "0.2.0", files: docs_generator_files("node script/docs/generate.js"))
+
+      out, err, status = run_update("0.2.0", "--root", app_root, "--continue")
+
+      expect(status).to be_success, err
+      expect(out).to include("regenerated the app-owned generated docs")
+      expect(out).to include("KERNEL_VERSION is already 0.2.0")
+      expect(File.read(File.join(app_root, "docs/architecture/00_README.md"))).to eq("generated\n")
+    end
+  end
+
   it "refreshes the core controllers, the deploy secrets example, and the operations docs" do
     base = {
       "app/controllers/core/metrics_controller.rb" => "module Rafelo::Core\n  class MetricsController\n  end\nend\n",
