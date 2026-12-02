@@ -14,9 +14,9 @@ gem "net-http-persistent", "4.0.8"
 gem "stoplight", "6.0.1"
 gem "pg", "1.7.0"
 # Use the Puma web server [https://github.com/puma/puma]
-gem "puma", "8.1.2"
+gem "puma", "8.1.3"
 # Render React pages from Rails [https://inertiajs.com]
-gem "inertia_rails", "3.23.0"
+gem "inertia_rails", "3.24.0"
 # Build frontend assets with Vite [https://vite-ruby.netlify.app]
 gem "vite_rails", "3.11.1"
 
@@ -83,4 +83,4 @@ gem "strong_migrations", "= 2.8.0"
 
 gem "lograge", "0.16.0"
 
-gem "aws-sdk-s3", "= 1.242.0"
+gem "aws-sdk-s3", "1.245.2"
