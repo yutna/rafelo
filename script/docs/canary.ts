@@ -454,6 +454,31 @@ expectFinding(
   checkEnvelopeTable(ct01.replace("| `trace` |", "| `traceX` |")),
   /unknown shared key traceX/,
 );
+expectFinding(
+  "CT-01 table missing nav.icon",
+  checkEnvelopeTable(ct01.replace("a `path`, an `icon`, and `current`", "a `path`, and `current`")),
+  /missing nav\.icon/,
+);
+expectFinding(
+  "CT-01 table naming an unknown nav key",
+  checkEnvelopeTable(ct01.replace("an `icon`", "an `iconX`")),
+  /unknown nav key iconX/,
+);
+expectFinding(
+  "CT-01 table gives errors a wrong type",
+  checkEnvelopeTable(ct01.replace("| `errors` | object |", "| `errors` | array |")),
+  /gives errors type "array", expected "object"/,
+);
+expectFinding(
+  "CT-01 table gives data a wrong type",
+  checkEnvelopeTable(ct01.replace("| `data` | object |", "| `data` | array |")),
+  /gives data type "array", expected "object"/,
+);
+expectFinding(
+  "CT-01 table drops the errors value",
+  checkEnvelopeTable(ct01.replace("a message translated", "a value translated")),
+  /does not name the errors value message/,
+);
 
 if (failures > 0) {
   console.error(`docs:canary: checked ${cases} case(s); failures=${failures}`);

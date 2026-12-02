@@ -801,15 +801,25 @@ export function loadHeldBack(root: string): { rows?: HeldBackRow[]; findings: Fi
 }
 
 // CT-01/CT-09: the CT-01 table in the spec is descriptive, so docs:check
-// compares the shared keys it names with sharedPropsSchema. Top-level keys are
-// compared as a set; `app`, `auth`, and `trace` are compared one level down
-// (auth also names viewer's own fields).
+// compares the shared keys and their types with sharedPropsSchema. Top-level
+// keys are compared as a set; `app`, `auth`, `trace`, and `nav` are compared
+// one level down (auth also names viewer's own fields, nav names its item
+// keys), and `errors` must name the message value of its record.
 const PAGE_KEYS = new Set(["data", "meta", "query", "pagination", "can"]);
-const NESTED_SCOPE: Record<string, "direct" | "tree"> = {
+const PAGE_TYPES = new Map([
+  ["data", "object"],
+  ["meta", "object"],
+  ["query", "object"],
+  ["pagination", "object or null"],
+  ["can", "object"],
+]);
+const NESTED_SCOPE: Record<string, "direct" | "tree" | "items"> = {
   app: "direct",
   auth: "tree",
   trace: "direct",
+  nav: "items",
 };
+const RECORD_VALUE_TERMS: Record<string, string> = { errors: "message" };
 const PROSE_TOKENS = new Set(["null", "object", "array", "string", "boolean", "number"]);
 
 function sharedSchemaProperties(): Record<string, Record<string, unknown>> {
@@ -820,7 +830,7 @@ function sharedSchemaProperties(): Record<string, Record<string, unknown>> {
   return (schema.properties ?? {}) as Record<string, Record<string, unknown>>;
 }
 
-function identifiers(node: unknown, tree: boolean): Set<string> {
+function identifiers(node: unknown, mode: "direct" | "tree" | "items"): Set<string> {
   const found = new Set<string>();
   const walk = (value: unknown): void => {
     if (!value || typeof value !== "object") return;
@@ -829,21 +839,25 @@ function identifiers(node: unknown, tree: boolean): Set<string> {
       object.anyOf.forEach(walk);
       return;
     }
+    if (object.type === "array") {
+      if (mode === "items") walk(object.items);
+      return;
+    }
     if (object.type !== "object" || !object.properties) return;
     for (const [key, entry] of Object.entries(object.properties as Record<string, unknown>)) {
       found.add(key);
-      if (tree) walk(entry);
+      if (mode === "tree") walk(entry);
     }
   };
   walk(node);
   return found;
 }
 
-function ct01Rows(text: string): { key: string; purpose: string }[] | undefined {
+function ct01Rows(text: string): { key: string; type: string; purpose: string }[] | undefined {
   const heading = text.indexOf("### CT-01");
   if (heading < 0) return undefined;
 
-  const rows: { key: string; purpose: string }[] = [];
+  const rows: { key: string; type: string; purpose: string }[] = [];
   let inTable = false;
   for (const line of text.slice(heading).split("\n")) {
     if (!line.trimStart().startsWith("|")) {
@@ -858,9 +872,21 @@ function ct01Rows(text: string): { key: string; purpose: string }[] | undefined 
     const key = cells[0].match(/^`([^`]+)`$/);
     if (!key) continue;
     inTable = true;
-    rows.push({ key: key[1], purpose: cells.slice(2).join(" | ") });
+    rows.push({ key: key[1], type: cells[1] ?? "", purpose: cells.slice(2).join(" | ") });
   }
   return inTable ? rows : undefined;
+}
+
+function schemaType(node: unknown): string {
+  if (!node || typeof node !== "object") return "unknown";
+  const object = node as Record<string, unknown>;
+  if (Array.isArray(object.anyOf)) return object.anyOf.map(schemaType).join(" or ");
+  if (Array.isArray(object.type)) return object.type.map((type) => String(type)).join(" or ");
+  return String(object.type ?? "unknown");
+}
+
+function normalizeType(value: string): string {
+  return value.replace(/`/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 export function checkEnvelopeTable(text: string): Finding[] {
@@ -897,10 +923,35 @@ export function checkEnvelopeTable(text: string): Finding[] {
     }
   }
 
+  const expectedTypes = new Map<string, string>();
+  for (const [key, node] of Object.entries(schema)) expectedTypes.set(key, schemaType(node));
+  for (const [key, type] of PAGE_TYPES) expectedTypes.set(key, type);
+  for (const row of rows) {
+    const expectedType = expectedTypes.get(row.key);
+    if (!expectedType) continue;
+    const actualType = normalizeType(row.type);
+    if (actualType !== expectedType) {
+      findings.push({
+        file: "docs/architecture/04_contracts.md",
+        message: `the CT-01 table gives ${row.key} type "${actualType}", expected "${expectedType}"`,
+      });
+    }
+  }
+
+  for (const [key, term] of Object.entries(RECORD_VALUE_TERMS)) {
+    const row = rows.find((candidate) => candidate.key === key);
+    if (row && !row.purpose.includes(term)) {
+      findings.push({
+        file: "docs/architecture/04_contracts.md",
+        message: `the CT-01 table does not name the ${key} value ${term}`,
+      });
+    }
+  }
+
   for (const [key, scope] of Object.entries(NESTED_SCOPE)) {
     const row = rows.find((candidate) => candidate.key === key);
     if (!row) continue;
-    const wanted = identifiers(schema[key], scope === "tree");
+    const wanted = identifiers(schema[key], scope);
     const named = new Set(
       [...row.purpose.matchAll(/`([^`]+)`/g)]
         .map((match) => match[1])
