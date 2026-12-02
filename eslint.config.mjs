@@ -171,6 +171,14 @@ const SYNTAX = {
     { selector: `CallExpression[callee.property.name=${TEXT_QUERY}]`, message: SELECTOR_MESSAGE },
     { selector: `CallExpression[callee.name=${TEXT_QUERY}]`, message: SELECTOR_MESSAGE },
     {
+      selector: `CallExpression[callee.property.name=${ROLE_QUERY}]:not(:has(Property[key.name='name']))`,
+      message: SELECTOR_MESSAGE,
+    },
+    {
+      selector: `CallExpression[callee.name=${ROLE_QUERY}]:not(:has(Property[key.name='name']))`,
+      message: SELECTOR_MESSAGE,
+    },
+    {
       selector: `CallExpression[callee.property.name=${ROLE_QUERY}] Property[key.name='name'] > Literal`,
       message: "Take the accessible name from the i18n helper, not a literal (TS-04).",
     },

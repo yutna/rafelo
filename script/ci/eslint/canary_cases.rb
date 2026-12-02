@@ -319,7 +319,8 @@ module Rafelo
         {
           path: path[:unit_test],
           imports: { names: [ "react" ] },
-          syntax: { include: [ "ByRole", "Property[key.name='name']", "ExportDefaultDeclaration" ] },
+          syntax: { include: [ "ByRole", "Property[key.name='name']",
+                               ":not(:has(Property[key.name='name']))", "ExportDefaultDeclaration" ] },
           url_rule: :off,
           skip_rule: :on,
           jsx_no_literals: :off
