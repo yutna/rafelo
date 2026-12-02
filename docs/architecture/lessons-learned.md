@@ -933,9 +933,10 @@ retyping the bullet to the owner.
 request, and nothing above it owned a process-wide pool.
 
 **What changed.** `Rafelo::Core::UpstreamConnectionPool` keeps one bounded
-pool per named upstream for the process. A call borrows a connection for the
-whole request and returns it afterwards; the just-returned connection is
-handed out first, so a client's sequential calls reuse one socket. The size is the
+pool per named upstream for the process. A call borrows a connection for that
+call and returns it afterwards, and a download holds it for the stream; the
+just-returned connection is handed out first, so a client's sequential calls
+reuse one socket. The size is the
 smaller of the process capacity (Puma threads, the executor's calls, and the
 download streams, all from typed configuration, BE-21) and
 `max_concurrent_calls`, BE-05's upper bound; the pool spec records it. A
