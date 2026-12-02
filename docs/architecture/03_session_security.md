@@ -601,6 +601,20 @@ therefore be readable by two consecutive releases.
   adds in `serialize` (BE-11), idempotency outcomes (BE-15), and serialized values in
   BFF-owned tables. Caches are exempt because their key namespace carries the
   release, or an explicit schema version declared for that cache (BE-17).
+- **A job class is removed in two steps.** `formats:dump` writes one row for
+  every job class, and `formats:check` loads the class that each row in every
+  kept folder names, so a class that still exists is named again by each new
+  folder. Fixture folders are pruned only by `formats:dump`; deleting one by
+  hand to make the check pass loses the N-2 proof.
+  1. The release N that removes the class's last caller keeps the class,
+     still able to run, and marks it retired: `self.retired = true`, a class
+     attribute on core's `Rafelo::Core::BaseJob` that defaults to `false`.
+     `formats:dump` and the check's list of required job classes skip a
+     retired class, so `v<N>` no longer names it, and jobs that release N−1
+     enqueued still run.
+  2. The class is deleted once no kept folder names it: in the release pull
+     request for N+2, whose `formats:dump` prunes the `v<N−1>` folder, or
+     later. Deleting it earlier fails `formats:check`.
 - **Sessions may be revoked instead.** When a release changes the session
   format incompatibly, it MAY revoke all sessions instead of reading the old
   format: losing sessions only forces sign-in (OPS-07). Job arguments and
