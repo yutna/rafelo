@@ -7,8 +7,8 @@
 # without hashFiles() can never be invalidated. The hashed argument's basename
 # must be the lock itself, so a backup such as Gemfile.lock.bak never replaces
 # it. A cache step also needs a path, an OS dimension (runner.os or matrix.os,
-# directly or through a referenced env value), and restore keys that carry the
-# key's hash.
+# directly or through an env value at any level), and restore keys that carry
+# the key's hash.
 
 require "optparse"
 require "yaml"
@@ -33,10 +33,37 @@ abort "cache_keys: no workflow under #{root}; checked 0" if files.empty?
 errors = []
 steps = 0
 
-# A key may reference a step or job env variable that holds hashFiles(); only
-# the values the key actually references decide the cache's identity. A lock
-# must be an argument of hashFiles(), not a literal beside it.
-check = lambda do |where, step, job_env|
+# The env context merges the workflow, job, and step maps (the step wins).
+# A key may reference env.NAME that holds hashFiles() or the OS dimension;
+# only the resolved value the key actually uses decides the cache's identity.
+# A lock must be an argument of hashFiles(), not a literal beside it.
+class EnvContext
+  def initialize(workflow:, job:, step:)
+    @maps = [ step, job, workflow ]
+  end
+
+  def resolve(value, seen = [])
+    value.to_s.gsub(/\benv\.([A-Za-z_][A-Za-z0-9_]*)/) do
+      name = Regexp.last_match(1)
+      next "" if seen.include?(name)
+
+      referenced = lookup(name)
+      referenced.nil? ? "" : resolve(referenced, seen + [ name ])
+    end
+  end
+
+  private
+
+  def lookup(name)
+    @maps.each do |map|
+      next unless map.is_a?(Hash)
+      return map[name] if map.key?(name)
+    end
+    nil
+  end
+end
+
+check = lambda do |where, step, job_env, workflow_env|
   unless step.is_a?(Hash) && step["uses"].to_s.start_with?("actions/cache")
     next
   end
@@ -49,10 +76,8 @@ check = lambda do |where, step, job_env|
   end
 
   step_env = step["env"].is_a?(Hash) ? step["env"] : {}
-  key = with["key"].to_s
-  referenced = key.scan(/\benv\.([A-Za-z_][A-Za-z0-9_]*)/).flatten.uniq
-  key_values = referenced.filter_map { |name| step_env[name] || job_env[name] }
-  material = [ key, *key_values ].join("\n")
+  env = EnvContext.new(workflow: workflow_env, job: job_env, step: step_env)
+  material = env.resolve(with["key"])
 
   errors << "#{where} must use hashFiles() in its key" unless material.include?("hashFiles(")
   hashed = material.scan(/hashFiles\(([^)]*)\)/).flatten
@@ -64,19 +89,13 @@ check = lambda do |where, step, job_env|
   errors << "#{where} must include an OS dimension (runner.os or matrix.os) in its key" unless material.match?(/\b(?:runner|matrix)\.os\b/)
   errors << "#{where} has no path" if with["path"].to_s.strip.empty?
 
-  hash_expressions = key.scan(/\$\{\{[^}]*\}\}/).select do |expression|
-    expression.include?("hashFiles(") ||
-      expression.scan(/\benv\.([A-Za-z_][A-Za-z0-9_]*)/).flatten.any? do |name|
-        value = step_env[name] || job_env[name]
-        value.to_s.include?("hashFiles(")
-      end
-  end
+  hash_calls = material.scan(/hashFiles\([^)]*\)/)
   restore = with["restore-keys"].to_s.lines.map(&:strip).reject(&:empty?)
   if restore.empty?
     errors << "#{where} has no restore-keys"
   else
     restore.each do |line|
-      next if hash_expressions.any? { |expression| line.include?(expression) }
+      next if hash_calls.any? { |call| env.resolve(line).include?(call) }
 
       errors << "#{where} restore key #{line.inspect} must carry the key's hash"
     end
@@ -93,7 +112,8 @@ files.each do |path|
     next unless body.is_a?(Hash) && body["steps"].is_a?(Array)
 
     job_env = body["env"].is_a?(Hash) ? body["env"] : {}
-    body["steps"].each { |step| check.call("#{relative}: job #{job}", step, job_env) }
+    workflow_env = workflow["env"].is_a?(Hash) ? workflow["env"] : {}
+    body["steps"].each { |step| check.call("#{relative}: job #{job}", step, job_env, workflow_env) }
   end
 end
 
@@ -104,7 +124,7 @@ actions.each do |path|
   action_steps = runs.is_a?(Hash) ? runs["steps"] : nil
   next unless action_steps.is_a?(Array)
 
-  action_steps.each { |step| check.call("#{relative}: action", step, {}) }
+  action_steps.each { |step| check.call("#{relative}: action", step, {}, {}) }
 end
 
 abort "cache_keys: no actions/cache step under #{root}; checked 0" if steps.zero?
