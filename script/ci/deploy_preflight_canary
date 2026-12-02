@@ -996,6 +996,12 @@ write_production_credentials "secret_key_base: fixture\n"
 expect_fail_with_deploy "partial production credentials at deploy" "missing=active_record_encryption.primary_key"
 
 reset
+write_production_credentials "$(non_dummy_credentials_yaml)
+extra:
+  key: fixture-extra"
+expect_fail "an extra production credential path" "extra=extra.key"
+
+reset
 mkdir -p "$tmp/config/credentials"
 cp "$root/config/credentials/dummy.key" "$tmp/config/credentials/dummy.key"
 cp "$root/config/credentials/dummy.yml.enc" "$tmp/config/credentials/dummy.yml.enc"
