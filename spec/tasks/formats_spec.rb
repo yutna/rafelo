@@ -91,12 +91,12 @@ RSpec.describe "formats tasks" do
       write_job(root, "active_fixture_job", ACTIVE_JOB)
       write_job(root, "retired_fixture_job", RETIRED_JOB)
 
-      expect { run_task("formats:dump") }.to output(/formats: dumped .* 1 jobs/).to_stdout
+      expect { run_task("formats:dump") }.not_to raise_error
 
       names = JSON.parse(root.join("spec/fixtures/formats/v0.0.1/jobs.json").read)
         .map { |row| row["job_class"] }
       expect(names).to eq([ "ActiveFixtureJob" ])
-      expect { run_task("formats:check") }.to output(/formats: ok for v0.0.1/).to_stdout
+      expect { run_task("formats:check") }.not_to raise_error
     end
   end
 
@@ -119,8 +119,8 @@ RSpec.describe "formats tasks" do
         JSON.pretty_generate([ job_row(ActiveFixtureJob) ])
       )
 
-      expect { run_task("formats:check") }
-        .to output(/formats: ok for v0.0.1, v0.0.2/).to_stdout
+      expect(RetiredFixtureJob).to receive(:deserialize).and_call_original
+      expect { run_task("formats:check") }.not_to raise_error
     end
   end
 

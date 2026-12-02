@@ -199,10 +199,11 @@ Releases are created from version milestones, not from tag pushes:
 1. Update `VERSION` in a pull request, run `bin/rails formats:dump`, and merge
    it. `formats:check` constantizes every job class named by a kept fixture
    folder. A job class is retired before it is deleted: release N keeps the
-   class and sets `self.retired = true`; `formats:dump` and the check's
-   required list skip it, while older rows still load. Delete the class in the
-   release pull request for N+2 (or later), after `formats:dump` has pruned
-   `v<N-1>`; folders are pruned only by `formats:dump` (SEC-16).
+   class, still able to run, and sets `self.retired = true`; `formats:dump` and
+   the check's required list skip it, while older rows still load. Delete the
+   class in the release pull request for N+2 (or later), after `formats:dump`
+   has pruned `v<N-1>`; deleting it earlier fails `formats:check`, and folders
+   are pruned only by `formats:dump` (SEC-16).
 2. Move any unfinished work out of the `vX.Y.Z` milestone.
 3. Close the milestone. The release workflow tags the default branch and
    creates the GitHub Release with generated notes.

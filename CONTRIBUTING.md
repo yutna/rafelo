@@ -89,11 +89,12 @@ above the highest `v*` tag (`script/ci/release --check`).
 
 `formats:check` reads every kept fixture folder and constantizes the job class
 named in it. A job class is retired before it is deleted: the release N that
-removes its last caller keeps the class and sets `self.retired = true` (the
-class attribute on `Rafelo::Core::BaseJob`, default `false`). `formats:dump`
-and the check's required-class list skip a retired class, so `v<N>` no longer
-names it while rows in older folders still load. Delete the class in the
-release pull request for N+2 (or later), whose `formats:dump` prunes `v<N-1>`;
+removes its last caller keeps the class, still able to run, and sets
+`self.retired = true` (the class attribute on `Rafelo::Core::BaseJob`, default
+`false`). `formats:dump` and the check's required-class list skip a retired
+class, so `v<N>` no longer names it while rows in older folders still load.
+Delete the class in the release pull request for N+2 (or later), whose
+`formats:dump` prunes `v<N-1>`; deleting it earlier fails `formats:check`, and
 folders are pruned only by `formats:dump`. This is the SEC-16 tombstone rule
 (#1662).
 
