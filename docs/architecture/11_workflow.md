@@ -420,20 +420,19 @@ updates follow its own process and are not part of the payload.
 - A new dependency needs an issue that states why; a new framework-level
   library needs an ADR.
 
-```json5
-// renovate.json5 (excerpt)
+```json
 {
-  minimumReleaseAge: "3 days",
-  automerge: false,
-  lockFileMaintenance: { enabled: true },
-  packageRules: [
-    { groupName: "typescript", matchPackageNames: ["typescript", "typescript-eslint"] },
-    { groupName: "vite", matchPackageNames: ["vite", "@vitejs/plugin-react", "vite-plugin-ruby", "@rolldown/plugin-babel"] },
-    { groupName: "react", matchPackageNames: ["react", "react-dom", "@types/react", "@types/react-dom", "eslint-plugin-react-hooks"] },
-    { groupName: "vitest", matchPackageNames: ["vitest", "@vitest/coverage-v8"] },
-    { groupName: "tailwindcss", matchPackageNames: ["tailwindcss", "@tailwindcss/vite", "prettier-plugin-tailwindcss"] },
-    { groupName: "eslint", matchPackageNames: ["eslint", "@eslint/js"] },
-  ],
+  "minimumReleaseAge": "3 days",
+  "automerge": false,
+  "lockFileMaintenance": { "enabled": true },
+  "packageRules": [
+    { "groupName": "typescript", "matchPackageNames": ["typescript", "typescript-eslint"] },
+    { "groupName": "vite", "matchPackageNames": ["vite", "@vitejs/plugin-react", "vite-plugin-ruby", "@rolldown/plugin-babel"] },
+    { "groupName": "react", "matchPackageNames": ["react", "react-dom", "@types/react", "@types/react-dom", "eslint-plugin-react-hooks"] },
+    { "groupName": "vitest", "matchPackageNames": ["vitest", "@vitest/coverage-v8"] },
+    { "groupName": "tailwindcss", "matchPackageNames": ["tailwindcss", "@tailwindcss/vite", "prettier-plugin-tailwindcss"] },
+    { "groupName": "eslint", "matchPackageNames": ["eslint", "@eslint/js"] }
+  ]
 }
 ```
 

@@ -55,6 +55,7 @@
 /.dependency-cruiser.cjs                 @yutna
 /eslint.config.mjs                      @yutna
 /packwerk.yml                            @yutna
-/renovate.json5                          @yutna
+/renovate.json                          @yutna
+/renovate.json5                         @yutna
 /mise.toml                               @yutna
 /.ruby-version                           @yutna

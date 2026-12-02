@@ -690,14 +690,14 @@ export function heldBackRows(
   const findings: Finding[] = [];
   const rules = (renovate as RenovateConfig | null)?.packageRules;
   if (!Array.isArray(rules)) {
-    return { findings: [{ file: "renovate.json5", message: "packageRules must be a list" }] };
+    return { findings: [{ file: "renovate.json", message: "packageRules must be a list" }] };
   }
 
   const installed = packageVersions((pkg ?? {}) as Record<string, unknown>);
   const rows: HeldBackRow[] = [];
   rules.forEach((raw, index) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-      findings.push({ file: "renovate.json5", message: `packageRules[${index}] is not an object` });
+      findings.push({ file: "renovate.json", message: `packageRules[${index}] is not an object` });
       return;
     }
 
@@ -708,7 +708,7 @@ export function heldBackRows(
       : [];
     if (names.length === 0) {
       findings.push({
-        file: "renovate.json5",
+        file: "renovate.json",
         message: `packageRules[${index}] holds packages back without matchPackageNames`,
       });
       return;
@@ -717,7 +717,7 @@ export function heldBackRows(
     const why = typeof rule.description === "string" ? rule.description.trim() : "";
     if (why === "") {
       findings.push({
-        file: "renovate.json5",
+        file: "renovate.json",
         message: `packageRules[${index}] holds a package back without a description`,
       });
       return;
@@ -772,10 +772,16 @@ export function checkHeldBack(text: string, table: string): Finding[] {
 }
 
 export function loadHeldBack(root: string): { rows?: HeldBackRow[]; findings: Finding[] } {
-  const configPath = "renovate.json5";
+  // v0.60.0 renamed the app-owned config. Read the old name for one release so
+  // an N-1 adopter's update can regenerate its docs before the rename.
+  const configPath = ["renovate.json", "renovate.json5"].find((name) =>
+    existsSync(resolve(root, name)),
+  );
   const packagePath = "package.json";
-  if (!existsSync(resolve(root, configPath))) {
-    return { findings: [{ file: configPath, message: "the Renovate configuration is missing" }] };
+  if (!configPath) {
+    return {
+      findings: [{ file: "renovate.json", message: "the Renovate configuration is missing" }],
+    };
   }
   if (!existsSync(resolve(root, packagePath))) {
     return { findings: [{ file: packagePath, message: "package.json is missing" }] };

@@ -114,9 +114,12 @@ errors << "package.json devEngines do not fail on mismatch" unless package.dig("
 
 installed = %w[dependencies devDependencies optionalDependencies overrides]
   .flat_map { |group| (package[group] || {}).keys }
-if File.file?(File.join(root, "renovate.json5"))
+# v0.60.0 renamed the app-owned config. Read the old name for one release so
+# an N-1 adopter's update can pass the pins check before the rename.
+renovate_path = %w[renovate.json renovate.json5].find { |name| File.file?(File.join(root, name)) }
+if renovate_path
   begin
-    renovate = JSON.parse(read(root, "renovate.json5"))
+    renovate = JSON.parse(read(root, renovate_path))
     grouped = Hash.new { |hash, key| hash[key] = [] }
     rules_by_group = Hash.new { |hash, key| hash[key] = [] }
     Array(renovate["packageRules"]).each do |rule|
@@ -135,22 +138,22 @@ if File.file?(File.join(root, "renovate.json5"))
       checks += 1
       entries = rules_by_group[group]
       if entries.length != 1
-        errors << "renovate.json5 has #{entries.length} #{group} peer-group rules, expected exactly one"
+        errors << "renovate.json has #{entries.length} #{group} peer-group rules, expected exactly one"
       else
         missing = present - entries.first
-        errors << "renovate.json5 #{group} peer group is missing #{missing.join(', ')}" if missing.any?
+        errors << "renovate.json #{group} peer group is missing #{missing.join(', ')}" if missing.any?
       end
 
       present.each do |name|
         checks += 1
-        errors << "renovate.json5 #{name} is in #{grouped[name].inspect}, not the #{group} peer group" unless grouped[name] == [ group ]
+        errors << "renovate.json #{name} is in #{grouped[name].inspect}, not the #{group} peer group" unless grouped[name] == [ group ]
       end
     end
   rescue JSON::ParserError => error
-    errors << "renovate.json5 cannot be parsed: #{error.message}"
+    errors << "renovate.json cannot be parsed: #{error.message}"
   end
 else
-  errors << "renovate.json5 is missing"
+  errors << "renovate.json is missing"
 end
 
 gemfile = read(root, "Gemfile")
