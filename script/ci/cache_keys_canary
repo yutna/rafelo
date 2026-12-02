@@ -253,6 +253,90 @@ if "$root/script/ci/cache_keys" --root "$backup" >/dev/null 2>&1; then
 fi
 cases=$((cases + 1))
 
+# 4f5. A key shared through workflow-level env passes: the env context merges
+#      workflow, job, and step values, so a valid workflow value is enough.
+workflowenv="$work/workflow-env"
+mkdir -p "$workflowenv/.github/workflows"
+cat > "$workflowenv/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+env:
+  CACHE_KEY: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache workflow env
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ env.CACHE_KEY }}
+          restore-keys: |
+            ${{ env.CACHE_KEY }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$workflowenv" >/dev/null 2>&1; then
+  fail "a workflow-level env key failed"
+fi
+cases=$((cases + 1))
+
+# 4f6. The job-level value overrides the workflow-level value: a job value
+#      without the hash fails even though the workflow value has it.
+envoverride="$work/env-override"
+mkdir -p "$envoverride/.github/workflows"
+cat > "$envoverride/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+env:
+  CACHE_KEY: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      CACHE_KEY: ${{ runner.os }}-gems
+    steps:
+      - name: Cache job env override
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ env.CACHE_KEY }}
+          restore-keys: |
+            ${{ env.CACHE_KEY }}-
+YAML
+if "$root/script/ci/cache_keys" --root "$envoverride" >/dev/null 2>&1; then
+  fail "a job-level env value that overrode the workflow value passed"
+fi
+cases=$((cases + 1))
+
+# 4f7. The step-level value overrides the job-level value: the step's valid
+#      value passes even though the job's value lacks the hash.
+stepoverride="$work/step-override"
+mkdir -p "$stepoverride/.github/workflows"
+cat > "$stepoverride/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+env:
+  CACHE_KEY: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      CACHE_KEY: ${{ runner.os }}-gems
+    steps:
+      - name: Cache step env override
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          CACHE_KEY: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+        with:
+          path: tmp/cache
+          key: ${{ env.CACHE_KEY }}
+          restore-keys: |
+            ${{ env.CACHE_KEY }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$stepoverride" >/dev/null 2>&1; then
+  fail "a step-level env value that overrode the job value failed"
+fi
+cases=$((cases + 1))
+
 # 4g. A restore key that drops the key's hash fails: it can restore a cache
 #     built for different dependencies.
 loose="$work/loose"
