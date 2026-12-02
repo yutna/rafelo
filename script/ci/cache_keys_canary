@@ -580,7 +580,158 @@ YAML
 if splitbadout=$("$root/script/ci/cache_keys" --root "$splitbad" 2>&1); then
   fail "a save step referencing a non-cache step passed"
 fi
-printf '%s\n' "$splitbadout" | grep -q "must reference a cache restore step" || fail "a save step referencing a non-cache step failed for another reason"
+printf '%s\n' "$splitbadout" | grep -q "cache restore step" || fail "a save step referencing a non-cache step failed for another reason"
+cases=$((cases + 1))
+
+# 4o. The split output key is evaluated in the restore step's env: a
+#     step-level hash on the restore step still passes the save step.
+splitstepenv="$work/split-step-env"
+mkdir -p "$splitstepenv/.github/workflows"
+cat > "$splitstepenv/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore gems
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          RESTORE_HASH: ${{ hashFiles('Gemfile.lock') }}
+        with:
+          path: tmp/cache
+          key: gems-${{ runner.os }}-${{ env.RESTORE_HASH }}
+          restore-keys: |
+            gems-${{ runner.os }}-${{ env.RESTORE_HASH }}-
+      - name: Save gems
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ steps.restore.outputs.cache-primary-key }}
+YAML
+if ! "$root/script/ci/cache_keys" --root "$splitstepenv" >/dev/null 2>&1; then
+  fail "the split save output key with a restore step env failed"
+fi
+cases=$((cases + 1))
+
+# 4p. A save key that adds text to the restore output is a different key and
+#     must fail: the cache would never be restored.
+splitextra="$work/split-extra"
+mkdir -p "$splitextra/.github/workflows"
+cat > "$splitextra/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore gems
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: gems-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            gems-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
+      - name: Save gems
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ steps.restore.outputs.cache-primary-key }}-extra
+YAML
+if splitextraout=$("$root/script/ci/cache_keys" --root "$splitextra" 2>&1); then
+  fail "a save key with extra text after the restore output passed"
+fi
+printf '%s\n' "$splitextraout" | grep -q "exactly" || fail "a save key with extra text failed for another reason"
+cases=$((cases + 1))
+
+# 4q. The restore output as literal text, without ${{ }}, does not count.
+splitliteral="$work/split-literal"
+mkdir -p "$splitliteral/.github/workflows"
+cat > "$splitliteral/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore gems
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: gems-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            gems-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
+      - name: Save gems
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: steps.restore.outputs.cache-primary-key
+YAML
+if splitliteralout=$("$root/script/ci/cache_keys" --root "$splitliteral" 2>&1); then
+  fail "a literal restore output passed"
+fi
+printf '%s\n' "$splitliteralout" | grep -q "exactly" || fail "a literal restore output failed for another reason"
+cases=$((cases + 1))
+
+# 4r. The source must be a restore step: a save step exports no output.
+splitsource="$work/split-source"
+mkdir -p "$splitsource/.github/workflows"
+cat > "$splitsource/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Save first
+        id: first
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: gems-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+      - name: Save from a save
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ steps.first.outputs.cache-primary-key }}
+YAML
+if splitsourceout=$("$root/script/ci/cache_keys" --root "$splitsource" 2>&1); then
+  fail "a save step sourced from another save step passed"
+fi
+printf '%s\n' "$splitsourceout" | grep -q "cache restore step" || fail "a save step sourced from another save step failed for another reason"
+cases=$((cases + 1))
+
+# 4s. The source restore step must come before the save step.
+splitlater="$work/split-later"
+mkdir -p "$splitlater/.github/workflows"
+cat > "$splitlater/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Save gems
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ steps.restore.outputs.cache-primary-key }}
+      - name: Restore gems
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: gems-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            gems-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if splitlaterout=$("$root/script/ci/cache_keys" --root "$splitlater" 2>&1); then
+  fail "a save step sourced from a later restore step passed"
+fi
+printf '%s\n' "$splitlaterout" | grep -q "cache restore step" || fail "a save step sourced from a later restore step failed for another reason"
 cases=$((cases + 1))
 
 # 5. A cache without a restore key fails.
