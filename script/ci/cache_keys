@@ -37,25 +37,34 @@ errors = []
 steps = 0
 
 # The env context merges the workflow, job, and step maps (the step wins).
-# A key may reference env.NAME that holds hashFiles() or the OS dimension;
-# only the resolved value the key actually uses decides the cache's identity.
-# A lock must be an argument of hashFiles(), not a literal beside it.
+# Only the contents of ${{ }} expressions count; literal text never counts,
+# even when it comes from an env value. A key may reference env.NAME: the
+# referenced value's expressions count, its literal text does not. A lock
+# must be an argument of hashFiles(), not a literal beside it.
 class EnvContext
   def initialize(workflow:, job:, step:)
     @maps = [ step, job, workflow ]
   end
 
-  def resolve(value, seen = [])
-    value.to_s.gsub(/\benv\.([A-Za-z_][A-Za-z0-9_]*)/) do
-      name = Regexp.last_match(1)
-      next "" if seen.include?(name)
+  def scan(template, seen = [])
+    expressions = []
+    template.to_s.split(/(\$\{\{.*?\}\})/m).each do |part|
+      match = part.match(/\A\$\{\{(.*)\}\}\z/m)
+      next if match.nil?
 
-      referenced = lookup(name)
-      referenced.nil? ? "" : resolve(referenced, seen + [ name ])
+      expression = match[1]
+      expressions << expression
+      expression.scan(/\benv\.([A-Za-z_][A-Za-z0-9_]*)/).flatten.uniq.each do |name|
+        next if seen.include?(name)
+
+        value = lookup(name)
+        next if value.nil?
+
+        expressions.concat(scan(value, seen + [ name ]))
+      end
     end
+    expressions
   end
-
-  private
 
   def lookup(name)
     @maps.each do |map|
@@ -66,7 +75,7 @@ class EnvContext
   end
 end
 
-check = lambda do |where, step, job_env, workflow_env|
+check = lambda do |where, step, job_env, workflow_env, steps_by_id|
   unless step.is_a?(Hash) && step["uses"].to_s.start_with?("actions/cache")
     next
   end
@@ -81,9 +90,20 @@ check = lambda do |where, step, job_env, workflow_env|
 
   step_env = step["env"].is_a?(Hash) ? step["env"] : {}
   env = EnvContext.new(workflow: workflow_env, job: job_env, step: step_env)
-  # Only what GitHub evaluates counts: hashFiles() and runner.os/matrix.os as
-  # literal text never invalidate a cache and never separate an OS.
-  expressions = env.resolve(with["key"]).scan(/\$\{\{(.*?)\}\}/m).flatten.join("\n")
+  key_template = with["key"]
+  if save
+    output_step = key_template.to_s[/\bsteps\.([A-Za-z_][A-Za-z0-9_-]*)\.outputs\.cache-primary-key\b/, 1]
+    if output_step
+      source = steps_by_id[output_step]
+      source_with = source.is_a?(Hash) ? source["with"] : nil
+      if source.is_a?(Hash) && source["uses"].to_s.start_with?("actions/cache") && source_with.is_a?(Hash)
+        key_template = source_with["key"]
+      else
+        errors << "#{where} save key must reference a cache restore step's cache-primary-key"
+      end
+    end
+  end
+  expressions = env.scan(key_template).join("\n")
 
   errors << "#{where} must use hashFiles() in a ${{ }} expression in its key" unless expressions.include?("hashFiles(")
   hashed = expressions.scan(/hashFiles\(([^)]*)\)/).flatten
@@ -104,7 +124,7 @@ check = lambda do |where, step, job_env, workflow_env|
       errors << "#{where} has no restore-keys"
     else
       restore.each do |line|
-        line_expressions = env.resolve(line).scan(/\$\{\{(.*?)\}\}/m).flatten.join("\n")
+        line_expressions = env.scan(line).join("\n")
         next if hash_calls.any? { |call| line_expressions.include?(call) }
 
         errors << "#{where} restore key #{line.inspect} must carry the key's hash"
@@ -124,7 +144,10 @@ files.each do |path|
 
     job_env = body["env"].is_a?(Hash) ? body["env"] : {}
     workflow_env = workflow["env"].is_a?(Hash) ? workflow["env"] : {}
-    body["steps"].each { |step| check.call("#{relative}: job #{job}", step, job_env, workflow_env) }
+    steps_by_id = body["steps"].each_with_object({}) do |step, map|
+      map[step["id"]] = step if step.is_a?(Hash) && step["id"].is_a?(String)
+    end
+    body["steps"].each { |step| check.call("#{relative}: job #{job}", step, job_env, workflow_env, steps_by_id) }
   end
 end
 
@@ -135,7 +158,10 @@ actions.each do |path|
   action_steps = runs.is_a?(Hash) ? runs["steps"] : nil
   next unless action_steps.is_a?(Array)
 
-  action_steps.each { |step| check.call("#{relative}: action", step, {}, {}) }
+  steps_by_id = action_steps.each_with_object({}) do |step, map|
+    map[step["id"]] = step if step.is_a?(Hash) && step["id"].is_a?(String)
+  end
+  action_steps.each { |step| check.call("#{relative}: action", step, {}, {}, steps_by_id) }
 end
 
 abort "cache_keys: no actions/cache step under #{root}; checked 0" if steps.zero?
