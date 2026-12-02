@@ -1153,3 +1153,28 @@ matching `sharedPropsSchema` and ARCH-06.
 
 **Spec feedback.** #1633 asks the spec to confirm the nav row wording.
 Related IDs: CT-01, CT-09.
+
+## 2026-12-02 — v0.59.0 gate — #1637, #1638
+
+**What happened.** The extended CT-01 parity check's first release rejected
+valid table prose and coupled its canary mutations to the app-owned CT-01 doc.
+
+**Root cause.** The mutation cases rewrote exact phrases from
+`docs/architecture/04_contracts.md`, which `script/ci/kernel_update` keeps when
+an adopter customized it, so the kernel's cases failed on a valid reworded
+copy. The parser also treated every backticked token as a claimed key and every
+Type cell as an exact string.
+
+**What changed.** The mutation cases run on a self-contained canonical table;
+the real doc is still checked unchanged. `true`, `false`, and `camelCase` are
+prose, not keys; a row splits on unescaped pipes and `\|` normalizes to "or"; a
+trailing Type-cell parenthetical is ignored; the `errors` row may name its
+value as `message` or by its type word `string`. The missing-key and
+unknown-key directions stay, so a typo in a shared key or in `app`, `auth`,
+`trace`, or `nav` still fails; page-key completeness and duplicate rows are
+#1641. Every identifier-shaped backticked token in a scoped Purpose cell is a
+key claim; the prose set is a fixed vocabulary (the JSON type words plus
+`true`, `false`, and `camelCase`), and the shipped table uses `null`.
+
+**Spec feedback.** #1640 asks CT-09 to name the extended check, the prose
+convention, and the errors wording. Related IDs: CT-01, CT-09, GEN-07.
