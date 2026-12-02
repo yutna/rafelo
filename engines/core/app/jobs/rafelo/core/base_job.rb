@@ -10,6 +10,12 @@ module Rafelo
       # commits, or it can read a row that is rolled back (BE-11, BE-20).
       self.enqueue_after_transaction_commit = true
 
+      # A job class whose last caller a release removed stays able to run for
+      # one more release, then is deleted once no kept fixture folder names it
+      # (SEC-16). formats:dump and the check's required-class list skip a
+      # retired class; rows in older kept folders still load it.
+      class_attribute :retired, instance_accessor: false, default: false
+
       attr_reader :rafelo_request_id, :rafelo_trace_id, :rafelo_trace_sampled, :rafelo_viewer
 
       def initialize(*arguments)
