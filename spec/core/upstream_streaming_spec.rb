@@ -12,7 +12,7 @@ RSpec.describe "Upstream streaming limits" do
       socket = server.accept
       socket.readpartial(4096)
       handler.call(socket)
-    rescue Errno::EPIPE, IOError
+    rescue Errno::EPIPE, Errno::ECONNRESET, IOError
       # The client aborting mid-body is the behaviour under test; the fixture
       # server only needs to stop writing when the peer hangs up.
     ensure
