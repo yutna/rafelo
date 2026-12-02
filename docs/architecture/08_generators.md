@@ -403,8 +403,9 @@ when adopting.
   and updates `KERNEL_VERSION`. The result is an ordinary pull request that
   must pass `bin/ci`. After a clean merge, after `--continue`, and on a
   version-equal run, it runs the app's own `npm run docs:generate`, because the
-  generated tables in
-  `docs/architecture` are app-owned and would otherwise fail `docs:check`.
+  generated tables — the CT-01 envelope table in `docs/contracts.md` and the
+  WF-06 held-back table in `docs/architecture/00_README.md` — would otherwise
+  fail `docs:check`.
 - By default it updates core, the generators, `script/ci/`, `bin/check`,
   `bin/kernel_update`, `spec/fixtures/hostile_urls.json` (FE-18), and the guard
   configurations. App-owned files the template renders with the app's namespace

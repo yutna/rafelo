@@ -406,9 +406,11 @@ included.
   guard configurations; design_system only
   folder by folder on request (`--include design_system/<folder>`), because
   you restyle it. After the
-  merge it regenerates the app-owned generated docs with the app's own
-  `npm run docs:generate`, `KERNEL_VERSION` names the new release, and you run
-  `bin/ci` before merging the pull request. Running the command again when
+  merge it regenerates the generated tables with the app's own
+  `npm run docs:generate` — the CT-01 envelope table in `docs/contracts.md` and
+  the WF-06 held-back table in `docs/architecture/00_README.md` — and
+  `KERNEL_VERSION` names the new release. Run `bin/ci` before merging the pull
+  request. Running the command again when
   `KERNEL_VERSION` already names the target, or with `--continue`, regenerates
   the same tables, so an update that installed a new updater part-way through
   still finishes them.
