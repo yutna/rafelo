@@ -55,7 +55,7 @@ function expect(name: string, condition: boolean): void {
 // A mutation case that no longer changes the fixture would pass vacuously;
 // fail loudly instead so a fixture reword cannot silently stop testing it.
 function mutate(text: string, from: string, to: string): string {
-  if (!text.includes(from)) {
+  if (!from || !text.includes(from)) {
     throw new Error(`docs:canary: fixture phrase is gone: ${from}`);
   }
   return text.replace(from, to);
