@@ -68,6 +68,32 @@ RSpec.describe Rafelo::Core::UpstreamConnectionPool do
     expect(histogram[:buckets][Float::INFINITY]).to eq(1)
   end
 
+  it "never lends one connection to two threads at once" do
+    pool = described_class.new(size: 2) { Object.new }
+    start = Queue.new
+    lock = Mutex.new
+    active = 0
+    peak = 0
+
+    threads = 10.times.map do
+      Thread.new do
+        start.pop
+        pool.with(deadline: Rafelo::Core::RequestDeadline.new(5)) do
+          lock.synchronize do
+            active += 1
+            peak = [ peak, active ].max
+          end
+          sleep 0.02
+          lock.synchronize { active -= 1 }
+        end
+      end
+    end
+    10.times { start << true }
+    threads.each(&:join)
+
+    expect(peak).to eq(2)
+  end
+
   it "times out when no connection is free before the deadline" do
     pool = described_class.new(size: 1) { :connection }
 
