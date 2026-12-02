@@ -118,6 +118,7 @@ namespace :formats do
       relative = file.to_s.split("/app/jobs/").last.sub(/\.rb\z/, "")
       klass = relative.camelize.constantize
       next unless klass <= ActiveJob::Base
+      next if klass.respond_to?(:retired) && klass.retired
 
       (klass.instance_method(:perform).owner == ActiveJob::Execution) ? nil : klass
     rescue NameError
