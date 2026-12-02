@@ -1170,7 +1170,10 @@ the real doc is still checked unchanged. `true`, `false`, and `camelCase` are
 prose, not keys; a row splits on unescaped pipes and `\|` normalizes to "or"; a
 trailing Type-cell parenthetical is ignored; the `errors` row may name its
 value as `message` or by its type word `string`. The missing-key and
-unknown-key directions stay, so a typo still fails.
+unknown-key directions stay, so a shared or nested-key typo still fails;
+page-key completeness and duplicate rows are #1641. Every identifier-shaped
+backticked token in a scoped Purpose cell is a key claim; the prose set lists
+the literals the shipped table uses.
 
-**Spec feedback.** #1640 asks CT-09 to name the extended check and the errors
-wording. Related IDs: CT-01, CT-09, GEN-07.
+**Spec feedback.** #1640 asks CT-09 to name the extended check, the prose
+convention, and the errors wording. Related IDs: CT-01, CT-09, GEN-07.

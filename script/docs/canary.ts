@@ -52,6 +52,15 @@ function expect(name: string, condition: boolean): void {
   }
 }
 
+// A mutation case that no longer changes the fixture would pass vacuously;
+// fail loudly instead so a fixture reword cannot silently stop testing it.
+function mutate(text: string, from: string, to: string): string {
+  if (!text.includes(from)) {
+    throw new Error(`docs:canary: fixture phrase is gone: ${from}`);
+  }
+  return text.replace(from, to);
+}
+
 function rule(id: string, strength = "MUST", decision = "ADR-01"): string {
   return `### ${id} — Title (${strength} · ${decision})\n`;
 }
@@ -463,63 +472,71 @@ expectNone(
 );
 expectFinding(
   "CT-01 table missing app.signInHref",
-  checkEnvelopeTable(ct01Fixture.replace("`signInHref`", "the sign-in page")),
+  checkEnvelopeTable(mutate(ct01Fixture, "`signInHref`", "the sign-in page")),
   /missing app\.signInHref/,
 );
 expectFinding(
   "CT-01 table missing a top-level shared key",
-  checkEnvelopeTable(ct01Fixture.replace("| `trace` |", "| `traceX` |")),
+  checkEnvelopeTable(mutate(ct01Fixture, "| `trace` |", "| `traceX` |")),
   /missing shared key trace/,
 );
 expectFinding(
   "CT-01 table naming an unknown shared key",
-  checkEnvelopeTable(ct01Fixture.replace("| `trace` |", "| `traceX` |")),
+  checkEnvelopeTable(mutate(ct01Fixture, "| `trace` |", "| `traceX` |")),
   /unknown shared key traceX/,
 );
 expectFinding(
   "CT-01 table missing nav.icon",
   checkEnvelopeTable(
-    ct01Fixture.replace("a `path`, an `icon`, and `current`", "a `path`, and `current`"),
+    mutate(ct01Fixture, "a `path`, an `icon`, and `current`", "a `path`, and `current`"),
   ),
   /missing nav\.icon/,
 );
 expectFinding(
   "CT-01 table naming an unknown nav key",
-  checkEnvelopeTable(ct01Fixture.replace("an `icon`", "an `iconX`")),
+  checkEnvelopeTable(mutate(ct01Fixture, "an `icon`", "an `iconX`")),
   /unknown nav key iconX/,
 );
 expectFinding(
   "CT-01 table gives errors a wrong type",
-  checkEnvelopeTable(ct01Fixture.replace("| `errors` | object |", "| `errors` | array |")),
+  checkEnvelopeTable(mutate(ct01Fixture, "| `errors` | object |", "| `errors` | array |")),
   /gives errors type "array", expected "object"/,
 );
 expectFinding(
   "CT-01 table gives data a wrong type",
-  checkEnvelopeTable(ct01Fixture.replace("| `data` | object |", "| `data` | array |")),
+  checkEnvelopeTable(mutate(ct01Fixture, "| `data` | object |", "| `data` | array |")),
   /gives data type "array", expected "object"/,
 );
 expectFinding(
   "CT-01 table drops the errors value",
-  checkEnvelopeTable(ct01Fixture.replace("a message", "a value")),
+  checkEnvelopeTable(mutate(ct01Fixture, "a message", "a value")),
   /does not name the errors value message/,
 );
 expectNone(
-  "CT-01 nav row with a backticked literal",
-  checkEnvelopeTable(ct01Fixture.replace("and `current`", "and `current` (`true`)")),
+  "CT-01 nav row with a backticked true literal",
+  checkEnvelopeTable(mutate(ct01Fixture, "and `current`", "and `current` (`true`)")),
+);
+expectNone(
+  "CT-01 nav row with a backticked false literal",
+  checkEnvelopeTable(mutate(ct01Fixture, "and `current`", "and `current` (`false`)")),
+);
+expectNone(
+  "CT-01 app row with a backticked camelCase literal",
+  checkEnvelopeTable(mutate(ct01Fixture, "`timeZone`", "`timeZone` (`camelCase`)")),
 );
 expectNone(
   "CT-01 pagination type with an escaped pipe",
-  checkEnvelopeTable(ct01Fixture.replace("object or `null`", "object \\| null")),
+  checkEnvelopeTable(mutate(ct01Fixture, "object or `null`", "object \\| null")),
 );
 expectNone(
   "CT-01 type cell with a clarifying parenthetical",
   checkEnvelopeTable(
-    ct01Fixture.replace("| `app` | object |", "| `app` | object (name, locale) |"),
+    mutate(ct01Fixture, "| `app` | object |", "| `app` | object (name, locale) |"),
   ),
 );
 expectNone(
   "CT-01 errors value stated as a string",
-  checkEnvelopeTable(ct01Fixture.replace("a message", "a translated string")),
+  checkEnvelopeTable(mutate(ct01Fixture, "a message", "a translated string")),
 );
 
 if (failures > 0) {
