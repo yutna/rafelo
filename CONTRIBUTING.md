@@ -21,8 +21,8 @@ process is small and the same for every change.
 5. **Link the issue** with `Closes #N` in the description. The pull request
    takes the issue's milestone, and it can only be merged while it is in a
    version milestone (`vX.Y.Z`).
-6. **CI must pass**: the `ci-ok` and `pr-check / check` checks. This
-   repository does not add required checks, approvals, or a merge queue.
+6. **CI must pass**: the `ci-ok`, `pr-check / check`, and `guards` checks.
+   This repository does not add approvals or a merge queue.
 7. **Squash merge only.** The branch is deleted after the merge.
 
 ## Pull request checks

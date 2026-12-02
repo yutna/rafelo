@@ -30,9 +30,9 @@ under guard failures.
 - Visibility: public; default branch `main`; squash merge only; merged branches
   deleted.
 - Ruleset `main`: deletion and non-fast-forward protection, required status
-  checks `ci-ok`, `title`, `ratchet`, and `guard_approval` with strict
-  up-to-date branches, pull request required, zero required approvals, and the
-  squash merge method only. No bypass actors.
+  checks `ci-ok`, `title`, `ratchet`, `guard_approval`, and `guards` with
+  strict up-to-date branches, pull request required, zero required approvals,
+  and the squash merge method only. No bypass actors.
 - **WF-03 fallback:** a personal-account repository has no merge queue, so a
   green pull request is squash-merged with `gh pr merge --squash` after its
   required checks pass. The same limitation leaves out required code-owner
@@ -303,7 +303,7 @@ answers.
   and the ratchet approval, and notifications to the owner. Own-identity work
   (#614) is outside this list.
 - **Merge gate:** the `main` ruleset (required `ci-ok`, `title`, `ratchet`,
-  `guard_approval`; squash only) still protects `main`. The round-2 app lives on
+  `guard_approval`, `guards`; squash only) still protects `main`. The round-2 app lives on
   `round-2`, which that ruleset does not cover, and a ruleset for another
   branch is a repository setting the AI does not change (protocol §11 point 3).
   Trial pull requests therefore merged on green checks by the AI, not by a

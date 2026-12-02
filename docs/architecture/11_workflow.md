@@ -217,7 +217,7 @@ change its own judge.
 On a plan without branch protection for private repositories (verify when
 adopting), nothing can be required. The guarantees then fall back to required
 CI status where the platform offers it, and otherwise to convention:
-`ci-ok`, `title`, `ratchet`, and `guard_approval` still run, and
+`ci-ok`, `title`, `ratchet`, `guard_approval`, and `guards` still run, and
 people merge only when they are green. The outcomes of this rule (an
 always-green `main`, a person's approval on every guard change) need branch
 protection to be real.
