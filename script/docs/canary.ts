@@ -436,48 +436,85 @@ expect(
     heldBackRewritten.includes("| `react` | 19.3.1 | why |"),
 );
 
-// CT-01 table parity (CT-09).
+// CT-01 table parity (CT-09). The mutation cases run on a self-contained
+// canonical table: docs/architecture/04_contracts.md is app-owned
+// (kernel_update keeps a customized copy), so the kernel's cases must not
+// depend on its prose. The real doc is still checked unchanged below.
+const ct01Fixture = `### CT-01 — The page envelope
+
+| Key | Type | Purpose |
+| --- | --- | --- |
+| \`data\` | object | The page's content. |
+| \`meta\` | object | Non-content details. |
+| \`query\` | object | The normalized query. |
+| \`pagination\` | object or \`null\` | The page's pagination. |
+| \`can\` | object | Capabilities. |
+| \`auth\` | object | Shared: \`viewer\` (\`id\`, \`name\`) or \`null\`. |
+| \`trace\` | object | Shared: \`requestId\` and \`traceId\`. |
+| \`app\` | object | Shared: \`name\`, \`locale\`, \`locales\`, \`localeHrefs\`, \`timeZone\`, \`homeHref\`, \`signInHref\`. |
+| \`nav\` | array | Shared: entries with a \`key\`, a \`label\`, a \`path\`, an \`icon\`, and \`current\` (ARCH-06). |
+| \`errors\` | object | Shared: field key to a message. |
+`;
 const ct01 = readFileSync("docs/architecture/04_contracts.md", "utf8");
 expectNone("CT-01 table matches the shared props schema", checkEnvelopeTable(ct01));
+expectNone("CT-01 canonical fixture matches the shared props schema", checkEnvelopeTable(ct01Fixture));
 expectFinding(
   "CT-01 table missing app.signInHref",
-  checkEnvelopeTable(ct01.replace("`signInHref`", "the sign-in page")),
+  checkEnvelopeTable(ct01Fixture.replace("`signInHref`", "the sign-in page")),
   /missing app\.signInHref/,
 );
 expectFinding(
   "CT-01 table missing a top-level shared key",
-  checkEnvelopeTable(ct01.replace("| `trace` |", "| `traceX` |")),
+  checkEnvelopeTable(ct01Fixture.replace("| `trace` |", "| `traceX` |")),
   /missing shared key trace/,
 );
 expectFinding(
   "CT-01 table naming an unknown shared key",
-  checkEnvelopeTable(ct01.replace("| `trace` |", "| `traceX` |")),
+  checkEnvelopeTable(ct01Fixture.replace("| `trace` |", "| `traceX` |")),
   /unknown shared key traceX/,
 );
 expectFinding(
   "CT-01 table missing nav.icon",
-  checkEnvelopeTable(ct01.replace("a `path`, an `icon`, and `current`", "a `path`, and `current`")),
+  checkEnvelopeTable(
+    ct01Fixture.replace("a `path`, an `icon`, and `current`", "a `path`, and `current`"),
+  ),
   /missing nav\.icon/,
 );
 expectFinding(
   "CT-01 table naming an unknown nav key",
-  checkEnvelopeTable(ct01.replace("an `icon`", "an `iconX`")),
+  checkEnvelopeTable(ct01Fixture.replace("an `icon`", "an `iconX`")),
   /unknown nav key iconX/,
 );
 expectFinding(
   "CT-01 table gives errors a wrong type",
-  checkEnvelopeTable(ct01.replace("| `errors` | object |", "| `errors` | array |")),
+  checkEnvelopeTable(ct01Fixture.replace("| `errors` | object |", "| `errors` | array |")),
   /gives errors type "array", expected "object"/,
 );
 expectFinding(
   "CT-01 table gives data a wrong type",
-  checkEnvelopeTable(ct01.replace("| `data` | object |", "| `data` | array |")),
+  checkEnvelopeTable(ct01Fixture.replace("| `data` | object |", "| `data` | array |")),
   /gives data type "array", expected "object"/,
 );
 expectFinding(
   "CT-01 table drops the errors value",
-  checkEnvelopeTable(ct01.replace("a message translated", "a value translated")),
+  checkEnvelopeTable(ct01Fixture.replace("a message", "a value")),
   /does not name the errors value message/,
+);
+expectNone(
+  "CT-01 nav row with a backticked literal",
+  checkEnvelopeTable(ct01Fixture.replace("and `current`", "and `current` (`true`)")),
+);
+expectNone(
+  "CT-01 pagination type with an escaped pipe",
+  checkEnvelopeTable(ct01Fixture.replace("object or `null`", "object \\| null")),
+);
+expectNone(
+  "CT-01 type cell with a clarifying parenthetical",
+  checkEnvelopeTable(ct01Fixture.replace("| `app` | object |", "| `app` | object (name, locale) |")),
+);
+expectNone(
+  "CT-01 errors value stated as a string",
+  checkEnvelopeTable(ct01Fixture.replace("a message", "a translated string")),
 );
 
 if (failures > 0) {

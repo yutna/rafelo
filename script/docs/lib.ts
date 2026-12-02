@@ -819,8 +819,18 @@ const NESTED_SCOPE: Record<string, "direct" | "tree" | "items"> = {
   trace: "direct",
   nav: "items",
 };
-const RECORD_VALUE_TERMS: Record<string, string> = { errors: "message" };
-const PROSE_TOKENS = new Set(["null", "object", "array", "string", "boolean", "number"]);
+const RECORD_VALUE_TERMS: Record<string, string[]> = { errors: ["message", "string"] };
+const PROSE_TOKENS = new Set([
+  "null",
+  "true",
+  "false",
+  "object",
+  "array",
+  "string",
+  "boolean",
+  "number",
+  "camelCase",
+]);
 
 function sharedSchemaProperties(): Record<string, Record<string, unknown>> {
   const schema = z.toJSONSchema(sharedPropsSchema, {
@@ -865,7 +875,7 @@ function ct01Rows(text: string): { key: string; type: string; purpose: string }[
       continue;
     }
     const cells = line
-      .split("|")
+      .split(/(?<!\\)\|/)
       .slice(1, -1)
       .map((cell) => cell.trim());
     if (cells.length < 3) continue;
@@ -886,7 +896,14 @@ function schemaType(node: unknown): string {
 }
 
 function normalizeType(value: string): string {
-  return value.replace(/`/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  return value
+    .replace(/\\\|/g, "|")
+    .replace(/\|/g, " or ")
+    .replace(/`/g, "")
+    .replace(/\s*\([^()]*\)\s*$/, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
 }
 
 export function checkEnvelopeTable(text: string): Finding[] {
@@ -938,12 +955,12 @@ export function checkEnvelopeTable(text: string): Finding[] {
     }
   }
 
-  for (const [key, term] of Object.entries(RECORD_VALUE_TERMS)) {
+  for (const [key, terms] of Object.entries(RECORD_VALUE_TERMS)) {
     const row = rows.find((candidate) => candidate.key === key);
-    if (row && !row.purpose.includes(term)) {
+    if (row && !terms.some((term) => row.purpose.includes(term))) {
       findings.push({
         file: "docs/architecture/04_contracts.md",
-        message: `the CT-01 table does not name the ${key} value ${term}`,
+        message: `the CT-01 table does not name the ${key} value ${terms[0]}`,
       });
     }
   }
