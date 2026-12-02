@@ -25,7 +25,8 @@
           { "context": "ci-ok" },
           { "context": "title" },
           { "context": "ratchet" },
-          { "context": "guard_approval" }
+          { "context": "guard_approval" },
+          { "context": "guards" }
         ]
       }
     },

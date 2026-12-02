@@ -8,12 +8,14 @@ compares the active rules with `main.json` and the tag rules with
 Choose one branch arrangement at adoption:
 
 - `main.json` — the fallback for a plan without merge queues or a repository
-  with one owner: the four checks (`ci-ok`, `title`, `ratchet`,
-  `guard_approval`), resolved review threads, no independent code-owner
-  review, and no merge queue. An owner-authored guard change then merges only
-  through the owner's recorded admin bypass (WF-03).
+  with one owner: the five checks (`ci-ok`, `title`, `ratchet`,
+  `guard_approval`, and `guards`), resolved review threads, no independent
+  code-owner review, and no merge queue. An owner-authored guard change then
+  merges only through the owner's recorded admin bypass (WF-03). The `guards`
+  check runs `script/ci/workflow_policy`, so a missing aggregator invariant
+  blocks the merge.
 - `main-full.json` — the full arrangement for a plan with merge queues and at
-  least two owners: the same four checks, one code-owner approval, and the
+  least two owners: the same five checks, one code-owner approval, and the
   squash merge queue. Copy it over `main.json` before applying it, so
   `script/ci/repo_rules` compares the arrangement in force.
 
