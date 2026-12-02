@@ -423,6 +423,58 @@ if "$root/script/ci/cache_keys" --root "$action" >/dev/null 2>&1; then
 fi
 cases=$((cases + 1))
 
+# 4i. The official split restore/save pair passes: a save step has no
+#     restore-keys input, so only restore steps carry that requirement.
+split="$work/split"
+mkdir -p "$split/.github/workflows"
+cat > "$split/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore gems
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: gems-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            gems-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
+      - name: Save gems
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: gems-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+YAML
+if ! "$root/script/ci/cache_keys" --root "$split" >/dev/null 2>&1; then
+  fail "the official split restore/save pair failed"
+fi
+cases=$((cases + 1))
+
+# 4j. A save step is still checked for the lock: the restore-key exemption
+#     must not exempt the hash.
+savelock="$work/save-lock"
+mkdir -p "$savelock/.github/workflows"
+cat > "$savelock/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Save without a lock
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: gems-${{ runner.os }}-plain
+YAML
+if savelockout=$("$root/script/ci/cache_keys" --root "$savelock" 2>&1); then
+  fail "a save step without a lock passed"
+fi
+printf '%s\n' "$savelockout" | grep -q "must use hashFiles()" || fail "a save step without a lock failed for another reason"
+cases=$((cases + 1))
+
 # 5. A cache without a restore key fails.
 norestore="$work/norestore"
 mkdir -p "$norestore/.github/workflows"
