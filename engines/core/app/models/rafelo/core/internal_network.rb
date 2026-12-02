@@ -7,7 +7,7 @@ module Rafelo
     # An address is internal when it is a loopback, private, or link-local
     # address. A scrape endpoint that must not answer the public edge checks
     # the address ActionDispatch::RemoteIp resolved, never a header a client
-    # can forge (OPS-04, SEC-13).
+    # can forge (OPS-04; BE-12 for the throttle).
     module InternalNetwork
       module_function
 
