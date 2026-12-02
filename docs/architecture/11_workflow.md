@@ -439,7 +439,7 @@ updates follow its own process and are not part of the payload.
 ### WF-07 — CI and the supply chain are hardened (MUST · ADR-18, ADR-19)
 
 - The dependency bot waits a few days after a release before proposing it
-  (Renovate `minimumReleaseAge` in the payload's `renovate.json5`; Dependabot
+  (Renovate `minimumReleaseAge` in the payload's `renovate.json`; Dependabot
   `cooldown` in a repository that uses Dependabot), so a compromised version
   has time to be noticed and pulled. The delay applies to the versions the
   bot proposes; a transitive version the package manager resolves in the
