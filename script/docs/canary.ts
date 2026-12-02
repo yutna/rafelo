@@ -457,7 +457,10 @@ const ct01Fixture = `### CT-01 — The page envelope
 `;
 const ct01 = readFileSync("docs/architecture/04_contracts.md", "utf8");
 expectNone("CT-01 table matches the shared props schema", checkEnvelopeTable(ct01));
-expectNone("CT-01 canonical fixture matches the shared props schema", checkEnvelopeTable(ct01Fixture));
+expectNone(
+  "CT-01 canonical fixture matches the shared props schema",
+  checkEnvelopeTable(ct01Fixture),
+);
 expectFinding(
   "CT-01 table missing app.signInHref",
   checkEnvelopeTable(ct01Fixture.replace("`signInHref`", "the sign-in page")),
@@ -510,7 +513,9 @@ expectNone(
 );
 expectNone(
   "CT-01 type cell with a clarifying parenthetical",
-  checkEnvelopeTable(ct01Fixture.replace("| `app` | object |", "| `app` | object (name, locale) |")),
+  checkEnvelopeTable(
+    ct01Fixture.replace("| `app` | object |", "| `app` | object (name, locale) |"),
+  ),
 );
 expectNone(
   "CT-01 errors value stated as a string",
