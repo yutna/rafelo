@@ -363,6 +363,12 @@ namespace import of `@inertiajs/react`), everywhere except
   old field. Each pull request updates the Rails props, the Zod schema, the
   generated JSON Schema, and the React page together, and the one that
   removes the old field carries the `!` marker in its title (WF-03).
+- Tightening a kernel schema that accepted a value an existing rule already
+  forbids (a timestamp in a calendar-date field, CT-02) is a breaking change
+  for an adopter whose props relied on it, so it takes the same two releases:
+  one release accepts both the old and the conforming form, a later one
+  accepts only the conforming form, with `!`. A loose schema that lets a
+  security problem through (SEC rules) is tightened in one release instead.
 
 ### CT-06 — Error catalogs are split by owner (MUST · ADR-06)
 
@@ -563,10 +569,14 @@ project's own documentation (the envelope table in `docs/contracts.md`) and
 are rewritten from the Zod schema by `npm run docs:generate`. CI runs it with
 `--check`, so the documentation cannot claim a different envelope from the
 code. The CT-01 table in this file is descriptive and not generated, so it
-can say what each key is for; `docs:check` fails when the set of shared keys
-it names (top level, and one level down in `app`, `auth`, and `trace`)
-differs from the schema's. Canary (TS-07): a shared key missing from the
-CT-01 table. The same check fails when a topic
+can say what each key is for; `docs:check` fails when the table and the
+schema disagree on the set of shared keys it names (top level, one level down
+in `app`, `auth`, and `trace`, and the keys of a `nav` item), on the Type cell
+of a key it names, or on the value the `errors` row states. How the check
+reads the table's prose (which backticked tokens are key claims, and how a
+Type cell's words map to a JSON type) is documented in the check and its
+canaries, not here. Canaries (TS-07): a shared key missing from the CT-01
+table, and the check's other CT-01 cases in `docs:canary`. The same check fails when a topic
 file or an AI instruction file cites a rule or ADR ID that does not exist, or
 a superseded ADR, and when such a file names, in backticks, a repository path
 under `script/`, `bin/`, `spec/`, `engines/`, `config/`, `app/`, or
