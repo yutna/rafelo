@@ -409,6 +409,8 @@ when adopting.
   `--app-owned`, `--include`, and `--migrate-generated` need
   `--base-version <previous>` because `KERNEL_VERSION` no longer records the
   base, and the updater refuses them rather than silently doing nothing.
+  `--continue` refuses the same flags; it finishes a merge that stopped with
+  conflicts after you resolve them, and you run the second pass separately.
 - By default it updates core, the generators, `script/ci/`, `bin/check`,
   `bin/kernel_update`, `spec/fixtures/hostile_urls.json` (FE-18), the docs
   toolchain tsconfigs (`tsconfig.base.json`, `tsconfig.tooling.json`), and the

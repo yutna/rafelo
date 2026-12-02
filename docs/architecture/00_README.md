@@ -409,18 +409,21 @@ included.
   app's own `npm run docs:generate` — the CT-01 envelope table in
   `docs/contracts.md` and the WF-06 held-back table in
   `docs/architecture/00_README.md` — and `KERNEL_VERSION` names the new
-  release. Run `bin/ci` before merging the pull request. A clean merge that
-  changed the updater needs a second pass: `bin/kernel_update <version>
-  --app-owned --migrate-generated --base-version <previous>` with the same
-  `--include` folders, where `<previous>` is the version `KERNEL_VERSION`
-  named before the first pass; it applies the app-owned files the template
-  renders with your namespace and migrates the old generated props and
-  controllers. The version-equal run only regenerates the tables; it refuses
+  release. Run `bin/ci` before merging the pull request. After a clean merge
+  (and after resolving conflicts), run a second pass: `bin/kernel_update
+  <version> --app-owned --migrate-generated --base-version <previous>` with
+  the same `--include` folders, where `<previous>` is the version
+  `KERNEL_VERSION` named before the first pass; it is the only step that
+  applies the app-owned files the template renders with your namespace and
+  migrates the old generated props and controllers, whatever the first pass
+  changed. The version-equal run only regenerates the tables; it refuses
   `--app-owned`, `--include`, or `--migrate-generated` without
   `--base-version`, because `KERNEL_VERSION` no longer records the base.
-  `--continue` finishes an interrupted merge and regenerates the tables. If
-  you keep the example engines, refresh them from the new release or delete
-  them (GEN-08); `bin/kernel_update` never touches an example engine.
+  `--continue` finishes a merge that stopped with conflicts after you resolve
+  them and regenerates the tables; it refuses the merge flags, so run the
+  second pass separately. If you keep the example engines, refresh them from
+  the new release or delete them (GEN-08); `bin/kernel_update` never touches
+  an example engine.
 - The template's own CI proves the update path on every release: it adopts
   release N-1, updates it to N, and runs `bin/ci`.
 - Report a vulnerability in the template through its `SECURITY.md`. Template

@@ -304,6 +304,18 @@ RSpec.describe "bin/kernel_update" do
     end
   end
 
+  it "refuses merge flags on --continue" do
+    Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+      write_app(app_root, version: "0.2.0", files: {})
+
+      _out, err, status = run_update("0.2.0", "--root", app_root, "--continue", "--app-owned")
+
+      expect(status).not_to be_success
+      expect(err).to include("--base-version")
+      expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+    end
+  end
+
   it "refreshes an app-owned file on a version-equal run with --base-version" do
     Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
       Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
