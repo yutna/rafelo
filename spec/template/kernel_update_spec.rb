@@ -446,6 +446,30 @@ RSpec.describe "bin/kernel_update" do
     end
   end
 
+  it "renames the app-owned Renovate config on the --app-owned pass" do
+    base = { "renovate.json5" => "{\"packageRules\":[]}\n" }
+    target = { "renovate.json" => "{\"packageRules\":[]}\n" }
+
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: base)
+          write_release(target_root, version: "0.2.0", files: target)
+          write_app(app_root, version: "0.1.0", files: base)
+
+          _out, err, status = run_update(
+            "0.2.0", "--root", app_root, "--base-version", "0.1.0",
+            "--base-source", base_root, "--source", target_root, "--app-owned"
+          )
+
+          expect(status).to be_success, err
+          expect(File).not_to exist(File.join(app_root, "renovate.json5"))
+          expect(File.read(File.join(app_root, "renovate.json"))).to eq(target.fetch("renovate.json"))
+        end
+      end
+    end
+  end
+
   it "carries an unchanged app-owned controller and props only with --app-owned" do
     base = {
       "app/controllers/sessions_controller.rb" => "class SessionsController\n  def create = 1\nend\n",

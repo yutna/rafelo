@@ -56,5 +56,6 @@
 /eslint.config.mjs                      @yutna
 /packwerk.yml                            @yutna
 /renovate.json                          @yutna
+/renovate.json5                         @yutna
 /mise.toml                               @yutna
 /.ruby-version                           @yutna

@@ -69,6 +69,8 @@ account or organization, update:
 - `SECURITY.md` and `.github/ISSUE_TEMPLATE/config.yml` — the security advisory URL
 - `CODE_OF_CONDUCT.md` — the maintainer contact
 - `renovate.json` — dependency groups, hold-backs, and the release-age delay
+  (the pre-v0.60.0 `renovate.json5` name is accepted for one release while an
+  N-1 app is updated, then the updater renames it)
 - `README.md` — badges, description and links
 
 If you keep the workflow, enable the repository settings described in

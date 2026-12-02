@@ -772,10 +772,16 @@ export function checkHeldBack(text: string, table: string): Finding[] {
 }
 
 export function loadHeldBack(root: string): { rows?: HeldBackRow[]; findings: Finding[] } {
-  const configPath = "renovate.json";
+  // v0.60.0 renamed the app-owned config. Read the old name for one release so
+  // an N-1 adopter's update can regenerate its docs before the rename.
+  const configPath = ["renovate.json", "renovate.json5"].find((name) =>
+    existsSync(resolve(root, name)),
+  );
   const packagePath = "package.json";
-  if (!existsSync(resolve(root, configPath))) {
-    return { findings: [{ file: configPath, message: "the Renovate configuration is missing" }] };
+  if (!configPath) {
+    return {
+      findings: [{ file: "renovate.json", message: "the Renovate configuration is missing" }],
+    };
   }
   if (!existsSync(resolve(root, packagePath))) {
     return { findings: [{ file: packagePath, message: "package.json is missing" }] };

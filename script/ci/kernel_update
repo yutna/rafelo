@@ -108,7 +108,10 @@ module KernelUpdate
     lib/tasks
     package-lock.json
     package.json
+    # v0.60.0 renamed the Renovate config. Keep both names app-owned for one
+    # release so an N-1 app can be migrated without touching its content.
     renovate.json
+    renovate.json5
     script/ops/database_roles.sql
     script/ops/restore_drill
     spec/config
@@ -295,6 +298,7 @@ module KernelUpdate
 
     def run
       load_app_inflections
+      migrate_renamed_paths
       paths.each do |path|
         fresh = @target.files_under(path) - @base.files_under(path)
         stale = @base.files_under(path) - @target.files_under(path)
@@ -306,6 +310,22 @@ module KernelUpdate
         migrate_generated_controllers
       end
       self
+    end
+
+    # v0.60.0 renamed the app-owned Renovate config to strict JSON. Move an
+    # unchanged pre-v0.60.0 file to the new name so the adopter keeps one
+    # config and the new docs toolchain can read it (WF-06).
+    def migrate_renamed_paths
+      return unless @app_owned
+
+      { "renovate.json5" => "renovate.json" }.each do |old_name, new_name|
+        old_path = File.join(@root, old_name)
+        new_path = File.join(@root, new_name)
+        next unless File.file?(old_path) && !File.exist?(new_path)
+
+        FileUtils.mv(old_path, new_path)
+        results << Result.new(relative: new_name, status: "renamed")
+      end
     end
 
     # The v0.26 page generator wrote Current.session&.id into the props

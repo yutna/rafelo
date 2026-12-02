@@ -56,5 +56,6 @@
 /eslint.config.mjs                      @OWNER
 /packwerk.yml                            @OWNER
 /renovate.json                          @OWNER
+/renovate.json5                         @OWNER
 /mise.toml                               @OWNER
 /.ruby-version                           @OWNER

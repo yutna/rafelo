@@ -930,7 +930,7 @@ GLOBAL_INPUTS = %w[
   Gemfile Gemfile.lock package.json package-lock.json .npmrc mise.toml .ruby-version package.yml
   eslint.config.mjs packwerk.yml .rubocop.yml .dependency-cruiser.cjs
   vite.config.mts vitest.config.mts config/frontend_react.mts playwright.config.ts .env.ci.production
-  Dockerfile .dockerignore renovate.json VERSION KERNEL_VERSION .gitattributes .gitignore
+  Dockerfile .dockerignore renovate.json renovate.json5 VERSION KERNEL_VERSION .gitattributes .gitignore
   config/application.rb config/credentials/ config/environments/ config/initializers/ config/routes.rb
   config/database.yml config/puma.rb config/queue.yml config/deploy.yml config/ci.rb
   config/errors.yml config/budgets.yml config/ratchets.yml config/locales.yml

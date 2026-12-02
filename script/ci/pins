@@ -114,9 +114,12 @@ errors << "package.json devEngines do not fail on mismatch" unless package.dig("
 
 installed = %w[dependencies devDependencies optionalDependencies overrides]
   .flat_map { |group| (package[group] || {}).keys }
-if File.file?(File.join(root, "renovate.json"))
+# v0.60.0 renamed the app-owned config. Read the old name for one release so
+# an N-1 adopter's update can pass the pins check before the rename.
+renovate_path = %w[renovate.json renovate.json5].find { |name| File.file?(File.join(root, name)) }
+if renovate_path
   begin
-    renovate = JSON.parse(read(root, "renovate.json"))
+    renovate = JSON.parse(read(root, renovate_path))
     grouped = Hash.new { |hash, key| hash[key] = [] }
     rules_by_group = Hash.new { |hash, key| hash[key] = [] }
     Array(renovate["packageRules"]).each do |rule|
