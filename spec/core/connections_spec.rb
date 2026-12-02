@@ -16,6 +16,23 @@ RSpec.describe "Connection arithmetic" do
     load_yaml(PROFILES.fetch(profile))
   end
 
+  # config/puma.rb is Ruby DSL, not ERB; read the one line that sets the thread
+  # count and apply the same environment the config files read (BE-21, #1657).
+  def puma_threads
+    source = File.read(Rails.root.join("config/puma.rb"))
+    default = source[/^threads_count = ENV\.fetch\("RAILS_MAX_THREADS", (\d+)\)$/, 1]
+    raise "config/puma.rb does not read RAILS_MAX_THREADS" unless default
+
+    ENV.fetch("RAILS_MAX_THREADS", default).to_i
+  end
+
+  def assert_puma_threads!(core, puma_threads:)
+    actual = core.fetch("puma_threads").to_i
+    return if actual == puma_threads
+
+    raise "BE-21: config/core.yml puma_threads is #{actual}, but Puma uses #{puma_threads}"
+  end
+
   def runtime
     {
       executor_size: Rails.application.config.x.executor.size,
@@ -72,6 +89,19 @@ RSpec.describe "Connection arithmetic" do
       expect(arithmetic(profile).puma_threads)
         .to eq(Integer(deploy.fetch("env").fetch("clear").fetch("RAILS_MAX_THREADS")))
     end
+  end
+
+  it "keeps core.yml puma_threads equal to Puma's thread count" do
+    core = load_yaml("config/core.yml").fetch(Rails.env)
+
+    expect { assert_puma_threads!(core, puma_threads: puma_threads) }.not_to raise_error
+  end
+
+  it "fails the puma-thread canary when core.yml holds a different literal" do
+    core = load_yaml("config/core.yml").fetch(Rails.env).merge("puma_threads" => puma_threads + 1)
+
+    expect { assert_puma_threads!(core, puma_threads: puma_threads) }
+      .to raise_error(/BE-21: config\/core\.yml puma_threads is .*but Puma uses/)
   end
 
   it "derives the pool from the typed executor and download sizes" do
