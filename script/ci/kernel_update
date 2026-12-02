@@ -982,6 +982,13 @@ module KernelUpdate
     end
 
     def continue_update(root)
+      if @options[:app_owned] || @options[:includes].any? || @options[:migrate_generated]
+        raise Error,
+          "--continue only finishes a merge after you resolve its conflicts; run " \
+          "bin/kernel_update #{@version} --app-owned --migrate-generated --base-version <the version you came from> " \
+          "for the app-owned pass"
+      end
+
       current = current_version(root)
       if KernelUpdate.conflict_markers?(root)
         raise Error, "conflict markers or .conflict files remain; resolve them before --continue"
