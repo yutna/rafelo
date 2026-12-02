@@ -115,6 +115,7 @@ generated from the Renovate rules by `npm run docs:generate`, and
 <!-- generated:held-back:start -->
 | Package | Pinned | Why |
 | --- | --- | --- |
+| `@babel/core` | 8.1.2 | React Compiler through @rolldown/plugin-babel is proven on Babel 8; hold the major until the plugin supports 9 |
 | `typescript` | 6.0.3 | typescript-eslint supports TypeScript below 6.1 |
 | `eslint`, `@eslint/js` | 9.39.5 | eslint-plugin-react and eslint-plugin-jsx-a11y support ESLint 9, not 10 |
 | `eslint-plugin-unicorn` | 65.0.0 | 66.0.0 and newer require ESLint 10.4 |

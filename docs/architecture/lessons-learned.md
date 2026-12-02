@@ -1178,3 +1178,23 @@ key claim; the prose set is a fixed vocabulary (the JSON type words plus
 
 **Spec feedback.** #1640 asks CT-09 to name the extended check, the prose
 convention, and the errors wording. Related IDs: CT-01, CT-09, GEN-07.
+
+## 2026-12-02 — v0.60.0 — #1042
+
+**What happened.** `@babel/core` moved to 8.1.2 after the 00_README held-back
+row was removed, but no Renovate rule recorded whether the hold was dropped
+on purpose. The spec excerpt still names 7.29.13.
+
+**Root cause.** The hold was a table row without a matching Renovate rule, so a
+major upgrade could land without the decision that the row represented.
+
+**What changed.** React Compiler through `@rolldown/plugin-babel` builds and
+passes `bin/ci` on Babel 8.1.2, and the render-count test
+`engines/core/app/frontend/lib/react_compiler.test.tsx` passes with the same
+plugins. `renovate.json` now records Babel 8 as accepted and holds the next
+major with `allowedVersions: "<9.0.0"`; the generated held-back table names
+the pinned 8.1.2.
+
+**Spec feedback.** The 00_README package excerpt still shows `@babel/core`
+7.29.13 while the accepted pin is 8.1.2. #1654 asks the owner to update the
+excerpt. Related IDs: WF-06, FE-10.
