@@ -75,11 +75,18 @@ RSpec.describe "Deployment profiles" do
       copy = Pathname.new(dir).join("production.yml.enc")
       FileUtils.cp(source, copy)
 
-      expect(copy.binread.start_with?("---")).to be(false)
+      # Ciphertext reads as a YAML scalar; a plaintext credentials file is a
+      # mapping. Decryption alone cannot tell them apart: both raise
+      # InvalidMessage with a wrong key.
+      expect(YAML.safe_load(copy.binread)).not_to be_a(Hash)
+
       config = ActiveSupport::EncryptedConfiguration.new(
         config_path: copy.to_s,
         key_path: dummy_key.to_s,
-        env_key: "RAILS_MASTER_KEY",
+        # An env key takes precedence over the key file. Use a name the suite
+        # never sets so the check always uses the public dummy key, even when
+        # the surrounding environment exports RAILS_MASTER_KEY.
+        env_key: "RAFELO_PRODUCTION_KEY_UNSET",
         raise_if_missing_key: true
       )
 
