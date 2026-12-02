@@ -261,7 +261,7 @@ run_update() {
   # the update then proves the kernel merge instead of an old release's
   # advisories. bin/kernel_update itself never touches these app-owned files
   # (GEN-07); every harness copy is tied to a documented adopter step, and one
-  # the release's upgrade note does not name is a finding.
+  # the documented update steps do not name is a finding.
   # The composition root is app-owned too; the installed updater's second pass
   # updates it only when the fixture still matches the base (--app-owned), so no
   # harness copy is needed. The app-owned sessions controller stays as released:

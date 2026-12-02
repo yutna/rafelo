@@ -405,10 +405,14 @@ when adopting.
   version-equal run, it runs the app's own `npm run docs:generate`, because the
   generated tables — the CT-01 envelope table in `docs/contracts.md` and the
   WF-06 held-back table in `docs/architecture/00_README.md` — would otherwise
-  fail `docs:check`.
+  fail `docs:check`. A version-equal run only regenerates those tables;
+  `--app-owned`, `--include`, and `--migrate-generated` need
+  `--base-version <previous>` because `KERNEL_VERSION` no longer records the
+  base, and the updater refuses them rather than silently doing nothing.
 - By default it updates core, the generators, `script/ci/`, `bin/check`,
-  `bin/kernel_update`, `spec/fixtures/hostile_urls.json` (FE-18), and the guard
-  configurations. App-owned files the template renders with the app's namespace
+  `bin/kernel_update`, `spec/fixtures/hostile_urls.json` (FE-18), the docs
+  toolchain tsconfigs (`tsconfig.base.json`, `tsconfig.tooling.json`), and the
+  guard configurations. App-owned files the template renders with the app's namespace
   are updated only with `--app-owned` and only while they still match the base
   release; a file the payload does not ship is never added, and every file a
   shipped folder contains travels with it, dotfiles included (the pins
@@ -424,8 +428,8 @@ when adopting.
   `--include design_system/app/frontend` also needs
   `--include design_system/config/locales` whenever the release changes
   design_system's translation keys, or `i18n:check` reports the generated JSON
-  as stale. The updater does not add the source by itself; the release's
-  upgrade note names both folders.
+  as stale. The updater does not add the source by itself; request both
+  folders, as the template's own proof does.
 - The template's own CI adopts the commit under test: it packs `HEAD` with
   `git archive`, runs `rails new` with the application template from that
   archive under a two-word app name that is not `acme` (for example
@@ -434,15 +438,17 @@ when adopting.
   any tracked path or file of the new app still contains `acme` in any letter
   case. It also adopts release N-1, updates it to N, and runs `bin/ci`, so every
   release is reachable from the one before. The update is what an adopter does
-  and nothing more, in this order: install release N's updater
-  (`bin/kernel_update` and `script/ci/kernel_update`, as the upgrade note
-  says, because N-1's updater cannot know N's payload); run
-  `bin/kernel_update <N>` with the `--include` folders the upgrade note names;
-  run it again with `--app-owned`; apply the upgrade note's migration steps;
-  and resolve the dependency pins again by taking release N's `Gemfile` and
-  `Gemfile.lock` (`00_README.md`, adoption step 5). Every one of these steps
-  is in the release's upgrade note; the harness makes no other edit, and a
-  step the note does not name is a finding.
+  and nothing more, in this order: run release N-1's `bin/kernel_update <N>` —
+  it installs N's updater (`bin/kernel_update` and `script/ci/kernel_update`)
+  as part of the merge, because N-1's updater cannot know N's payload; run N's
+  updater again as `bin/kernel_update <N> --app-owned --migrate-generated
+  --base-version <N-1>` with the `--include` folders these steps name; apply
+  the migration steps these steps name; refresh or delete the example engines
+  (GEN-08); and resolve the dependency pins again by taking release N's
+  `Gemfile`, `Gemfile.lock`, `.ruby-version`, and `mise.toml`
+  (`00_README.md`, adoption step 5). Every step the harness runs is one of
+  these documented update steps; the harness makes no other edit, and a step
+  these instructions do not name is a finding.
   Template specs refuse each reserved app name above.
 - The template repository has a `SECURITY.md` for reporting vulnerabilities
   in the template. Fixes reach adopters through `bin/kernel_update`.

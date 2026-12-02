@@ -877,6 +877,15 @@ module KernelUpdate
 
       current = @options[:base_version] || current_version(root)
       if current == @version && @options[:base_version].nil?
+        # A merge flag needs a base release, and KERNEL_VERSION no longer
+        # records it once the first pass wrote the target. Refuse instead of
+        # exiting 0 after ignoring the request (#1578).
+        if @options[:app_owned] || @options[:includes].any? || @options[:migrate_generated]
+          raise Error,
+            "KERNEL_VERSION is already #{current}; pass --base-version <the version you came from> " \
+            "(and --base-source when the release is not available) to refresh app-owned, included, or migrated files"
+        end
+
         # A version-equal run has no merge to do, but it may follow an updater
         # that finished the merge without regenerating the tables (an N-1
         # updater, #1067); the regeneration is idempotent, so run it.
