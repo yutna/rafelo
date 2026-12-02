@@ -87,26 +87,19 @@ RSpec.describe Rafelo::Core::ViewerJob do
     previous = Rails.application.config.x.jobs.upstream_deadline_seconds
     Rails.application.config.x.jobs.upstream_deadline_seconds = 0.1
     WebMock.allow_net_connect!
-    server = TCPServer.new("127.0.0.1", 0)
-    port = server.addr[1]
-    thread = Thread.new do
-      socket = server.accept
-      socket.readpartial(4096)
+    server, thread, url = fixture_http_server do |socket|
       socket.write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n")
       20.times do
         socket.write("x" * 5)
         sleep 0.02
       end
-    ensure
-      socket&.close
-      server.close
     end
     slow_job = Class.new(described_class) do
       define_method(:perform) do |session_id|
         with_viewer_session(session_id) do
           client = Rafelo::Core::UpstreamClient.new(
             name: :api,
-            config: Rails.application.config.x.upstreams.fetch(:api).with(base_url: "http://127.0.0.1:#{port}"),
+            config: Rails.application.config.x.upstreams.fetch(:api).with(base_url: url),
             token_provider: job_token_provider,
             budget: job_budget,
             deadline: job_budget.deadline,
