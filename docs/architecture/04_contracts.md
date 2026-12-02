@@ -52,7 +52,7 @@ page-level `flash`, beside `props` (CT-07).
 | `auth` | object | Shared: `viewer` (`id`, `name`) or `null`. |
 | `trace` | object | Shared, always sent: `requestId` and `traceId` of the response that carried these props (OPS-02), the support reference an error state shows (FE-15). |
 | `app` | object | Shared: app `name`, current `locale`, available `locales` (both from `config/locales.yml`), `localeHrefs` (the current page in every configured locale, CT-02), display `timeZone`, `homeHref` (the home page for the current locale), and `signInHref` (the sign-in page for the current locale), the last two built by core with `Urls`. |
-| `nav` | array | Shared: navigation entries built from the module registry, each with a `label` Rails translated; `current` marks the module that served the request (ARCH-06). |
+| `nav` | array | Shared: navigation entries built from the module registry, each with a `key`, a `label` translated by Rails, a `path`, an `icon`, and `current` set for the module that served the request (ARCH-06). |
 | `errors` | object | Shared: form errors from the last submission, camelCase field key to a message translated by Rails (CT-07). |
 
 - **Page keys and shared keys.** A page's props object returns exactly the

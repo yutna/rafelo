@@ -1135,3 +1135,21 @@ evaluated where they are static.
 `urlBuilding` selector as the mechanism. The rule and its canary classes are
 unchanged, but the mechanism is now an evaluated local rule; #1508 asks the
 spec to name the rule instead. Related IDs: FE-18, ARCH-10, TS-07.
+
+## 2026-12-02 — v0.59.0 — #1050
+
+**What happened.** The CT-01 parity check compared the shared keys and the
+`app`, `auth`, and `trace` identifiers, but not the `nav` item keys, the
+`errors` record value, or any type cell.
+
+**Root cause.** The check only walked object properties and only one level of
+three named scopes; it never read the table's Type column.
+
+**What changed.** `checkEnvelopeTable` now compares every known row's type
+cell (the shared schema's type and the table's own page types), walks `nav`
+items, and requires the `errors` row to name its message value. The CT-01
+table names all five nav item keys (`key`, `label`, `path`, `icon`, `current`),
+matching `sharedPropsSchema` and ARCH-06.
+
+**Spec feedback.** #1633 asks the spec to confirm the nav row wording.
+Related IDs: CT-01, CT-09.
