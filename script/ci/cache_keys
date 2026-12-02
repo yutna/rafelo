@@ -4,7 +4,9 @@
 # Every actions/cache step in a workflow or a composite action must key on its
 # dependency lock and its tool configuration (TS-07, OPS-09): a key without the
 # lock can restore a cache built for different dependency versions, and a key
-# without hashFiles() can never be invalidated. The hashed argument's basename
+# without hashFiles() can never be invalidated. The hash and the OS dimension
+# must be inside a ${{ }} expression; literal text is never evaluated. The
+# hashed argument's basename
 # must be the lock itself, so a backup such as Gemfile.lock.bak never replaces
 # it. A cache step also needs a path, an OS dimension (runner.os or matrix.os,
 # directly or through an env value at any level), and restore keys that carry
@@ -77,25 +79,30 @@ check = lambda do |where, step, job_env, workflow_env|
 
   step_env = step["env"].is_a?(Hash) ? step["env"] : {}
   env = EnvContext.new(workflow: workflow_env, job: job_env, step: step_env)
-  material = env.resolve(with["key"])
+  # Only what GitHub evaluates counts: hashFiles() and runner.os/matrix.os as
+  # literal text never invalidate a cache and never separate an OS.
+  expressions = env.resolve(with["key"]).scan(/\$\{\{(.*?)\}\}/m).flatten.join("\n")
 
-  errors << "#{where} must use hashFiles() in its key" unless material.include?("hashFiles(")
-  hashed = material.scan(/hashFiles\(([^)]*)\)/).flatten
+  errors << "#{where} must use hashFiles() in a ${{ }} expression in its key" unless expressions.include?("hashFiles(")
+  hashed = expressions.scan(/hashFiles\(([^)]*)\)/).flatten
     .flat_map { |arguments| arguments.split(",") }
     .map { |argument| File.basename(argument.strip.gsub(/\A["']|["']\z/, "")) }
   unless hashed.any? { |argument| LOCKFILES.include?(argument) }
     errors << "#{where} must hash a dependency lock (#{LOCKFILES.join(' or ')}) with hashFiles() in its key"
   end
-  errors << "#{where} must include an OS dimension (runner.os or matrix.os) in its key" unless material.match?(/\b(?:runner|matrix)\.os\b/)
+  unless expressions.match?(/\b(?:runner|matrix)\.os\b/)
+    errors << "#{where} must include an OS dimension (runner.os or matrix.os) in a ${{ }} expression in its key"
+  end
   errors << "#{where} has no path" if with["path"].to_s.strip.empty?
 
-  hash_calls = material.scan(/hashFiles\([^)]*\)/)
+  hash_calls = expressions.scan(/hashFiles\([^)]*\)/)
   restore = with["restore-keys"].to_s.lines.map(&:strip).reject(&:empty?)
   if restore.empty?
     errors << "#{where} has no restore-keys"
   else
     restore.each do |line|
-      next if hash_calls.any? { |call| env.resolve(line).include?(call) }
+      line_expressions = env.resolve(line).scan(/\$\{\{(.*?)\}\}/m).flatten.join("\n")
+      next if hash_calls.any? { |call| line_expressions.include?(call) }
 
       errors << "#{where} restore key #{line.inspect} must carry the key's hash"
     end

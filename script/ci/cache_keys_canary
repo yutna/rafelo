@@ -81,6 +81,38 @@ if "$root/script/ci/cache_keys" --root "$nolock" >/dev/null 2>&1; then
   fail "a key without a dependency lock passed"
 fi
 
+# 4a. hashFiles() as literal text, outside a ${{ }} expression, does not
+#     count: GitHub never evaluates it and the cache never invalidates.
+literalhash="$work/literal-hash"
+workflow "$literalhash" "name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+$(cache literalhash tmp/cache 'gems-\${{ runner.os }}-hashFiles('"'"'Gemfile.lock'"'"')' 'gems-\${{ runner.os }}-hashFiles('"'"'Gemfile.lock'"'"')-')
+"
+if literalhashout=$("$root/script/ci/cache_keys" --root "$literalhash" 2>&1); then
+  fail "a literal hashFiles() text passed"
+fi
+printf '%s\n' "$literalhashout" | grep -q "must use hashFiles()" || fail "a literal hashFiles() text failed for another reason"
+
+# 4a2. runner.os as literal text, outside a ${{ }} expression, does not count:
+#     the key does not separate the OS.
+literalos="$work/literal-os"
+workflow "$literalos" "name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+$(cache literalos tmp/cache 'gems-runner.os-\${{ hashFiles('"'"'Gemfile.lock'"'"') }}' 'gems-runner.os-\${{ hashFiles('"'"'Gemfile.lock'"'"') }}-')
+"
+if literalosout=$("$root/script/ci/cache_keys" --root "$literalos" 2>&1); then
+  fail "a literal runner.os text passed"
+fi
+printf '%s\n' "$literalosout" | grep -q "must include an OS dimension" || fail "a literal runner.os text failed for another reason"
+
 # 4b. A lock named beside hashFiles() instead of inside it fails: the cache
 #     would never invalidate when the lock changes.
 literal="$work/literal"
