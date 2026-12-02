@@ -1,25 +1,12 @@
 require "rails_helper"
-require "socket"
 require "timeout"
 
 RSpec.describe "Upstream streaming limits" do
   let(:token) { Struct.new(:token, :service?).new("secret", false) }
 
   def with_server(handler)
-    server = TCPServer.new("127.0.0.1", 0)
-    port = server.addr[1]
-    thread = Thread.new do
-      socket = server.accept
-      socket.readpartial(4096)
-      handler.call(socket)
-    rescue Errno::EPIPE, IOError
-      # The client aborting mid-body is the behaviour under test; the fixture
-      # server only needs to stop writing when the peer hangs up.
-    ensure
-      socket&.close
-      server.close
-    end
-    yield "http://127.0.0.1:#{port}"
+    server, thread, url = fixture_http_server(&handler)
+    yield url
   ensure
     thread&.join(2)
     server&.close
@@ -81,22 +68,17 @@ RSpec.describe "Upstream connection reuse" do
 
   it "reuses one persistent connection for sequential calls" do
     WebMock.allow_net_connect!
-    server = TCPServer.new("127.0.0.1", 0)
-    port = server.addr[1]
     accepts = 0
-    thread = Thread.new do
-      socket = server.accept
+    response = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\n{}"
+    server, thread, url = fixture_http_server do |socket|
       accepts += 1
-      2.times do
-        socket.readpartial(4096)
-        socket.write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\n{}")
-      end
+      socket.write(response)
+      socket.readpartial(4096)
+      socket.write(response)
       socket.close
-    ensure
-      server.close
     end
     config = Rafelo::Core::UpstreamConfig.new(
-      base_url: "http://127.0.0.1:#{port}", open_timeout: 1, read_timeout: 2, write_timeout: 1,
+      base_url: url, open_timeout: 1, read_timeout: 2, write_timeout: 1,
       max_concurrent_calls: 2, max_response_bytes: 100, retry_budget: 0, idempotency_keys: false,
       service_token_gateways: [], breaker: { failure_threshold: 100, cool_off: 1 }
     )
