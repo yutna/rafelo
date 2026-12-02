@@ -7,8 +7,8 @@
     "status": "pending",
     "attempt": 1,
     "outcome": null,
-    "claimed_at": "2026-12-01T10:56:20.270726033Z",
-    "expires_at": "2026-12-01T11:56:20.270740870Z"
+    "claimed_at": "2026-12-02T10:59:01.497621428Z",
+    "expires_at": "2026-12-02T11:59:01.497633918Z"
   },
   {
     "format_version": 1,
@@ -18,8 +18,8 @@
     "status": "succeeded",
     "attempt": 1,
     "outcome": "/en/fixture",
-    "claimed_at": "2026-12-01T10:56:20.270753087Z",
-    "expires_at": "2026-12-01T11:56:20.270756899Z"
+    "claimed_at": "2026-12-02T10:59:01.497643426Z",
+    "expires_at": "2026-12-02T11:59:01.497646687Z"
   },
   {
     "format_version": 1,
@@ -29,8 +29,8 @@
     "status": "failed",
     "attempt": 1,
     "outcome": null,
-    "claimed_at": "2026-12-01T10:56:20.270763843Z",
-    "expires_at": "2026-12-01T11:56:20.270766698Z"
+    "claimed_at": "2026-12-02T10:59:01.497652648Z",
+    "expires_at": "2026-12-02T11:59:01.497655027Z"
   },
   {
     "format_version": 1,
@@ -40,7 +40,7 @@
     "status": "unknown",
     "attempt": 1,
     "outcome": null,
-    "claimed_at": "2026-12-01T10:56:20.270772702Z",
-    "expires_at": "2026-12-01T11:56:20.270775462Z"
+    "claimed_at": "2026-12-02T10:59:01.497659637Z",
+    "expires_at": "2026-12-02T11:59:01.497661926Z"
   }
 ]
