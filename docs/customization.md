@@ -68,7 +68,7 @@ account or organization, update:
 - `.github/ISSUE_TEMPLATE/*.yml` — `assignees`
 - `SECURITY.md` and `.github/ISSUE_TEMPLATE/config.yml` — the security advisory URL
 - `CODE_OF_CONDUCT.md` — the maintainer contact
-- `.github/dependabot.yml` — `assignees`
+- `renovate.json5` — dependency groups, hold-backs, and the release-age delay
 - `README.md` — badges, description and links
 
 If you keep the workflow, enable the repository settings described in
