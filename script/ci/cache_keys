@@ -8,9 +8,10 @@
 # must be inside a ${{ }} expression; literal text is never evaluated. The
 # hashed argument's basename
 # must be the lock itself, so a backup such as Gemfile.lock.bak never replaces
-# it. A cache step also needs a path, an OS dimension (runner.os or matrix.os,
-# directly or through an env value at any level), and restore keys that carry
-# the key's hash.
+# it. A cache step also needs a path and an OS dimension (runner.os or
+# matrix.os, directly or through an env value at any level). A restore step
+# also needs restore keys that carry the key's hash; a save step has no
+# restore-keys input, so that requirement does not apply to it.
 
 require "optparse"
 require "yaml"
@@ -70,6 +71,7 @@ check = lambda do |where, step, job_env, workflow_env|
     next
   end
 
+  save = step["uses"].to_s.start_with?("actions/cache/save")
   steps += 1
   with = step["with"]
   unless with.is_a?(Hash)
@@ -95,16 +97,18 @@ check = lambda do |where, step, job_env, workflow_env|
   end
   errors << "#{where} has no path" if with["path"].to_s.strip.empty?
 
-  hash_calls = expressions.scan(/hashFiles\([^)]*\)/)
-  restore = with["restore-keys"].to_s.lines.map(&:strip).reject(&:empty?)
-  if restore.empty?
-    errors << "#{where} has no restore-keys"
-  else
-    restore.each do |line|
-      line_expressions = env.resolve(line).scan(/\$\{\{(.*?)\}\}/m).flatten.join("\n")
-      next if hash_calls.any? { |call| line_expressions.include?(call) }
+  unless save
+    hash_calls = expressions.scan(/hashFiles\([^)]*\)/)
+    restore = with["restore-keys"].to_s.lines.map(&:strip).reject(&:empty?)
+    if restore.empty?
+      errors << "#{where} has no restore-keys"
+    else
+      restore.each do |line|
+        line_expressions = env.resolve(line).scan(/\$\{\{(.*?)\}\}/m).flatten.join("\n")
+        next if hash_calls.any? { |call| line_expressions.include?(call) }
 
-      errors << "#{where} restore key #{line.inspect} must carry the key's hash"
+        errors << "#{where} restore key #{line.inspect} must carry the key's hash"
+      end
     end
   end
 end
