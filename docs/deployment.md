@@ -198,8 +198,9 @@ Releases are created from version milestones, not from tag pushes:
 
 1. Update `VERSION` in a pull request, run `bin/rails formats:dump`, and merge
    it. `formats:check` constantizes every job class named by a kept fixture
-   folder; a removed job class fails the check until the release pull request
-   prunes the folder that names it (SEC-16).
+   folder; a removed job class fails the check until it has been absent for two
+   releases. Keep the class for one more release so the N-2 fixtures still
+   load; prune the folder only after it leaves the N-2 window (SEC-16).
 2. Move any unfinished work out of the `vX.Y.Z` milestone.
 3. Close the milestone. The release workflow tags the default branch and
    creates the GitHub Release with generated notes.
