@@ -454,7 +454,7 @@ tree:
 | A declared dependency on an `example_*` engine from outside `example_*` (GEN-08) | the `example_*` dependency check over every `package.yml` |
 | One offending file per custom RuboCop cop | RuboCop |
 | One offending file per custom ESLint restriction, and `@apply` outside design_system CSS | ESLint, `script/ci/apply_check` |
-| `` `/${app.locale}/sign_in` `` and `"/invoices/" + id` in an engine page; `<button>`, `<input>`, `<select>`, `<textarea>` in an engine page (none in design_system) | ESLint `urlBuilding` (FE-18), `react/forbid-elements` (FE-07) |
+| `` `/${app.locale}/sign_in` `` and `"/invoices/" + id` in an engine page; `<button>`, `<input>`, `<select>`, `<textarea>` in an engine page (none in design_system) | ESLint `rafelo/no-built-url` (FE-18), `react/forbid-elements` (FE-07) |
 | A misspelled Tailwind class in an engine page | `better-tailwindcss/no-unknown-classes` (FE-06) |
 | One line per skip form TS-05 lists without an issue reference, and one with `# 5 seconds` instead of an issue | `Rafelo/SkipNeedsIssue` (RuboCop), `rafelo/skip-needs-issue` (ESLint) |
 | A loop under `spec/enforcement/` that loads one row per query inside `Prosopite.scan`; the same rows loaded in one query (not reported); an example without `prosopite: false`, which must see `Prosopite.scan?` true | Prosopite (`Prosopite::NPlusOneQueriesError`, TS-02) |

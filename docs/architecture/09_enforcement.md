@@ -148,7 +148,7 @@ must count 1.
 | FE-14 | layout test: a shell widget reads `th-TH-u-ca-buddhist` when `app.locale` is `th` · `I18nProvider` and formatter tests per configured locale, with explicit calendars · time zone tests · date field test submits Gregorian ISO | enforced |
 | FE-15 | resolver test: a throwing page renders the error state (`role="alert"`, focus on its title: `document.activeElement`) with the ids from `trace` and reports it · reset test: invoice 1 crashes, a visit to invoice 2 renders invoice 2 (reset key `page.url`) · retry clears the error and renders the page again · resolver identity test: one name resolved twice returns the same component · a throwing shell renders the root boundary's error state and reports it · entrypoint test: an `unhandledrejection` and a `window` `error` event each send one report; a non-`Error` reason sends the fixed message, never the reason (OPS-03) | enforced |
 | FE-16 | bundle budgets from Vite's manifest, following `imports` recursively and never `dynamicImports`: the entry (`js_entry_gzip_kb`), each page (its own chunk plus the static imports the entry does not load, `js_page_chunk_gzip_kb`), the smallest page's initial bytes (`js_initial_gzip_kb`), and each lazy chunk (`js_lazy_chunk_gzip_kb`) (canaries: a page over budget through its static imports, a lazy chunk over budget) · lazy wrapper test · `Pagination` test: focus stays on a control after moving to the last page | enforced |
-| FE-17 | ESLint: `lucide-react` only in `@design_system/icon` · registry icon spec | enforced |
+| FE-17 | ESLint: `lucide-react` and its subpaths only in `@design_system/icon` · registry icon spec | enforced |
 | FE-18 | ESLint `react/no-danger` · every URL in props validated by `z.string().refine(isSafeUrl)` in its page schema · `isSafeUrl` and `appPathSchema` tests read one shared fixture of hostile inputs by path, `spec/fixtures/hostile_urls.json`, shipped with the kernel (`javascript:`, `data:`, `//host`, `/\host`, a tab, a control character, surrounding whitespace) · TypeScript never builds URLs (ARCH-10's ESLint rule); links are server-built props (CT-02), proven by `have_resolvable_hrefs` · Brakeman | enforced |
 | FE-19 | `allow_browser versions: :modern, block: :render_unsupported_browser, unless: :browser_check_exempt?` in the base controller · request spec with an old user agent: a page gets `406` from core's `unsupported_browser` template (`Cache-Control: no-store`, which `render_unsupported_browser` sets itself; the CSP header's `style-src` nonce equals the `<style>` element's, no `<script>`, no `style` attribute; under `/th`, Thai text and `lang="th"`), `/core/client_errors`, `/core/csp_reports`, and `/core/ready` answer normally | enforced |
 | FE-20 | ESLint: `Intl.DateTimeFormat`, `toLocaleString`, `toLocaleDateString`, and `toLocaleTimeString` only in `@design_system/formatters`; `getFullYear`, `getUTCFullYear`, `getMonth`, and `getDate` banned in presentation code (pages, screens, containers, components, hooks, layouts) and everywhere else outside the formatters, `domain/`, and `forms/` (their tests included), which may compute with dates but never format them (OOP-04); `@internationalized/date` only in design_system (FE-08) · `Rafelo/DateFormatterOnly`: `strftime`, `I18n.l` and `l(`, `to_fs`, and `to_formatted_s` across runtime Ruby (BE-08's set) only in `Rafelo::Core::DateFormatter`; machine formats use `iso86ize` or `format` · exports through `Rafelo::Core::Export`, whose spec feeds a `Date` and asserts a Buddhist Era year in `th` · tests, the real guard: a `th` chart shows 2569; a `th` date field typed 2569 submits 2026-…; typed 2026 is refused; a `th` export contains 2569 · `DateFormatter` spec matches ICU's +543 rule · year arithmetic that no banned API sees, and `.to_s`, `.year`, or plain interpolation of a date in flash code: review | enforced (formatting APIs) · tested in kernel (exports) · review (year arithmetic, flash interpolation) |
@@ -346,7 +346,6 @@ const STATE_WRAPPERS = [
 ];
 const STATE_HOOKS = ["useState", "useReducer", "useActionState", "useOptimistic"];
 const STATE_HOOKS_MESSAGE = "Use useDomainReducer or useUiState from @core/lib (FE-04).";
-const URL_MESSAGE = "Do not build URLs in TypeScript; use the href Rails sends in props (ARCH-10).";
 const USE_PAGE_MESSAGE =
   "Pages parse their props and pass them down; only layouts and the page resolver call usePage (CT-04).";
 const SELECTOR_MESSAGE = "Select by role with an accessible name, or by test id (TS-04).";
@@ -382,12 +381,12 @@ const IMPORTS = {
   },
   designSystemLibraries: {
     patterns: [{
-      group: ["react-aria-components", "@internationalized/date", "tailwind-variants", "tailwind-merge",
-        "echarts", "echarts/*", "@tanstack/react-table"],
+      group: ["react-aria-components", "@internationalized/date", "tailwind-variants", "tailwind-variants/*",
+        "tailwind-merge", "tailwind-merge/*", "echarts", "echarts/*", "@tanstack/react-table"],
       message: "Use the @design_system/ component, wrapper, or formatter (FE-07, FE-08, FE-20)." }],
   },
   icons: {
-    patterns: [{ group: ["lucide-react"], message: "Use @design_system/icon (FE-17)." }],
+    patterns: [{ group: ["lucide-react", "lucide-react/*"], message: "Use @design_system/icon (FE-17)." }],
   },
   // design_system renders Inertia's Link and Deferred and nothing else of Inertia (FE-03).
   designSystemInertia: {
@@ -420,12 +419,6 @@ const SYNTAX = {
   glob: [
     { selector: "MemberExpression[object.type='MetaProperty'][property.name='glob']",
       message: "Only the page resolver uses import.meta.glob (ARCH-10)." },
-  ],
-  urlBuilding: [
-    // A template literal or `+` concatenation that starts with "/" and a locale or path segment
-    // builds a URL (\x2F is "/"). ESLint 9.39.5 reports both; canary: `/${app.locale}/sign_in` (FE-18).
-    { selector: "TemplateLiteral[quasis.0.value.raw=/^\\x2F(\\w|$)/]", message: URL_MESSAGE },
-    { selector: "BinaryExpression[operator='+'][left.type='Literal'][left.value=/^\\x2F(\\w|$)/]", message: URL_MESSAGE },
   ],
   // Exported type aliases and interfaces, and type-only exports and re-exports. Used in .tsx files
   // only: *.types.ts, *.schema.ts, and generated .ts files export types (FE-05).
@@ -473,7 +466,9 @@ export default [
       "no-restricted-imports": restrictImports(
         "base", "stateHooks", "usePage", "engines", "designSystemLibraries", "icons"),
       "no-restricted-properties": restrictProperties("stateHooks"),
-      "no-restricted-syntax": restrictSyntax("formatting", "dateGetters", "glob", "urlBuilding", "classComponents"),
+      "no-restricted-syntax": restrictSyntax("formatting", "dateGetters", "glob", "classComponents"),
+      // FE-18, ARCH-10: the one evaluated URL rule (script/ci/eslint/rafelo.mjs), a canary per class.
+      "rafelo/no-built-url": "error",
       "@eslint-community/eslint-comments/require-description": "error",
       "react/no-danger": "error",
     },
@@ -482,7 +477,7 @@ export default [
     files: ["**/*.tsx"],
     rules: {
       "no-restricted-syntax": restrictSyntax(
-        "formatting", "dateGetters", "glob", "urlBuilding", "typeExports", "classComponents"),
+        "formatting", "dateGetters", "glob", "typeExports", "classComponents"),
     },
   },
   {
@@ -524,13 +519,13 @@ export default [
   },
   {
     files: DOMAIN_CODE,
-    rules: { "no-restricted-syntax": restrictSyntax("formatting", "glob", "urlBuilding", "classComponents") },
+    rules: { "no-restricted-syntax": restrictSyntax("formatting", "glob", "classComponents") },
   },
   // formats strings, builds no URLs
   { files: [FORMATTERS], rules: { "no-restricted-syntax": restrictSyntax("glob", "classComponents") } },
   {
     files: [ERROR_BOUNDARY], // React still needs a class for an error boundary (OOP-01, FE-15)
-    rules: { "no-restricted-syntax": restrictSyntax("formatting", "dateGetters", "glob", "urlBuilding", "typeExports") },
+    rules: { "no-restricted-syntax": restrictSyntax("formatting", "dateGetters", "glob", "typeExports") },
   },
   {
     files: ["**/*.tsx"],
@@ -552,6 +547,7 @@ export default [
     plugins: { rafelo },
     rules: {
       "no-restricted-syntax": restrictSyntax("formatting", "dateGetters", "glob", "classComponents", "selectors"),
+      "rafelo/no-built-url": "off", // a test may name the URL it asserts on (FE-18)
       "rafelo/skip-needs-issue": "error", // a skip carries #<number> or an issue URL on its line (TS-05)
     },
   },

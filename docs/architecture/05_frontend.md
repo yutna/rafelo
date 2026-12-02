@@ -913,12 +913,13 @@ closed:
   URL a page needs, links into other modules included, is built by a props
   object through `context.urls` (BE-04), and `have_resolvable_hrefs` (TS-02)
   proves that each one was built there (ARCH-10). ESLint rejects, in
-  frontend code outside the page resolver, the formatters, and tests, a
-  template literal or a string concatenation that starts with `/` followed by
-  a locale or path segment (a `no-restricted-syntax` rule, `urlBuilding` in
-  `09_enforcement.md`). With ESLint 9.39.5 it reports the canary
-  `` `/${app.locale}/sign_in` `` and `"/invoices/" + id`, and leaves
-  `` `${base}/sign_in` ``, `"a/" + id`, and a plain `"/invoices"` alone.
+  frontend code outside the page resolver and tests, a fetch argument, a
+  `new URL` first argument, or a JSX URL attribute whose static value is an
+  app path or an absolute URL, a `new URL` base with an absolute origin, and
+  any other template or concatenation that starts with an app path (the
+  local rule `rafelo/no-built-url` in `script/ci/eslint/rafelo.mjs`). The
+  canaries are its fixture classes, among them `` `/${app.locale}/sign_in` ``
+  and `"/invoices/" + id`.
 - On the Rails side, views never use `raw` or `html_safe` on dynamic data
   (Brakeman).
 

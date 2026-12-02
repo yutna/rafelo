@@ -294,7 +294,8 @@ budget, and the request id and trace id that the base controller gave it
 `gateway(klass)` builds a new gateway for each use in a request, and the
 gateway builds its client once, on first use, so a client lives no longer
 than its gateway and carries only that request's token provider, budget, and
-ids. Only the bulkhead is shared, per upstream and per process.
+ids. The bulkhead and the persistent-connection pool (below) are shared, per
+upstream and per process.
 
 For each upstream, the client owns:
 
@@ -304,9 +305,9 @@ For each upstream, the client owns:
   opens a new TCP and TLS connection for every call. Each upstream keeps a
   pool of persistent connections no larger than its bulkhead
   (`max_concurrent_calls`), so a call reuses an open connection. The pool size
-  is the smaller of the process capacity — the Puma thread count
-  (`config/core.yml` → `puma_threads`, BE-21), the executor's calls, and the
-  download streams — and `max_concurrent_calls`, and a pool spec records it;
+  is the smaller of the process capacity — the Puma thread count (BE-21),
+  the executor's calls, and the download streams — and
+  `max_concurrent_calls`, and a pool spec records it;
   the pool
   hands back the connection just returned first, so one client's sequential
   calls reuse one socket. The adapter is pinned (WF-06) and must apply
@@ -940,14 +941,16 @@ converts keys inside nested hashes and inside arrays of hashes
   or as a loser that finds a new access token), the call is resent once with
   the new token, a write without an idempotency key included: the upstream
   refused the first request at authentication and did nothing. The resend is
-  outside BE-05's retry rules and retry budget, and it is counted with the
-  refreshes, not against the page's budget. The session ends only when the
+  outside BE-05's retry rules and retry budget, and outside the page's budget;
+  only the refresh counts, against `refresh_calls_per_request`. Each call is
+  resent at most once, so a request makes at most its page budget plus one
+  resend per call, plus its refreshes. The session ends only when the
   refresh answers `401` or the resent call gets a second `401`: core revokes
   the row and answers `auth.expired` (SEC-04). A refresh that fails any other
   way keeps the session (SEC-04). Client specs: a `GET` and a keyless `POST`
   that get a `401` are each resent once after the refresh, with the new
-  token; a resent call that gets a second `401` revokes the row and answers
-  `auth.expired`.
+  token, and the resend consumes no page or refresh slot; a resent call that
+  gets a second `401` revokes the row and answers `auth.expired`.
 
 ### BE-17 — Caching never crosses viewers, modules, or releases (MUST · ADR-08)
 
@@ -1095,7 +1098,11 @@ spec therefore checks the arithmetic, reading the files that define it
 database roles (OPS-08), `config/queue.yml`, `config/upstreams.yml`,
 `executor.size` and `requests.upstream_deadline_seconds` (BE-16),
 `sessions.refresh_timeout_seconds` (SEC-03), the download cap (BE-18), and
-`config/budgets.yml` → `connections:`):
+`config/budgets.yml` → `connections:`). The Puma thread count has one source,
+`RAILS_MAX_THREADS`: `config/puma.rb`, `config/database.yml`, and
+`config/core.yml` → `puma_threads` all read it, `core.yml` never holds a
+literal for it, and the config spec fails when `puma_threads` and Puma's
+thread count differ:
 
 ```text
 per Puma process   pool ≥ Puma threads + executor.size + download cap (+ 1 per polling thread, if used)

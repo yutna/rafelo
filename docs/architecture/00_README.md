@@ -240,7 +240,7 @@ end
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
-    "@babel/core": "7.29.13",
+    "@babel/core": "8.1.2",
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
     "@eslint/js": "9.39.5",
     "@playwright/test": "1.65.0",
