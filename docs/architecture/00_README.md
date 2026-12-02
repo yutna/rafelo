@@ -408,7 +408,10 @@ included.
   you restyle it. After the
   merge it regenerates the app-owned generated docs with the app's own
   `npm run docs:generate`, `KERNEL_VERSION` names the new release, and you run
-  `bin/ci` before merging the pull request.
+  `bin/ci` before merging the pull request. Running the command again when
+  `KERNEL_VERSION` already names the target, or with `--continue`, regenerates
+  the same tables, so an update that installed a new updater part-way through
+  still finishes them.
 - The template's own CI proves the update path on every release: it adopts
   release N-1, updates it to N, and runs `bin/ci`.
 - Report a vulnerability in the template through its `SECURITY.md`. Template
