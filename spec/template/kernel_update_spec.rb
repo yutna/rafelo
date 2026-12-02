@@ -290,6 +290,41 @@ RSpec.describe "bin/kernel_update" do
     end
   end
 
+  # #1578: a version-equal run that asks for a merge must say how to supply
+  # the base, not exit 0 after ignoring the flags.
+  it "refuses a merge flag on a version-equal run without --base-version" do
+    Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+      write_app(app_root, version: "0.2.0", files: {})
+
+      _out, err, status = run_update("0.2.0", "--root", app_root, "--app-owned")
+
+      expect(status).not_to be_success
+      expect(err).to include("--base-version")
+      expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+    end
+  end
+
+  it "refreshes an app-owned file on a version-equal run with --base-version" do
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: { "config/core.yml" => "base\n" })
+          write_release(target_root, version: "0.2.0", files: { "config/core.yml" => "target\n" })
+          write_app(app_root, version: "0.2.0", files: { "config/core.yml" => "base\n" })
+
+          _out, err, status = run_update(
+            "0.2.0", "--root", app_root, "--base-version", "0.1.0",
+            "--base-source", base_root, "--source", target_root, "--app-owned"
+          )
+
+          expect(status).to be_success, err
+          expect(File.read(File.join(app_root, "config/core.yml"))).to eq("target\n")
+          expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+        end
+      end
+    end
+  end
+
   it "refreshes the core controllers, the deploy secrets example, and the operations docs" do
     base = {
       "app/controllers/core/metrics_controller.rb" => "module Rafelo::Core\n  class MetricsController\n  end\nend\n",
