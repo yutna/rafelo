@@ -87,6 +87,12 @@ pull request sets it, runs `bin/rails formats:dump`, and commits
 format invalid, uses a tag that already exists, or does not raise the version
 above the highest `v*` tag (`script/ci/release --check`).
 
+`formats:check` reads every kept fixture folder and constantizes the job class
+named in it. A removed job class therefore fails the check until the folder
+that names it is pruned: the release pull request deletes that old folder (or
+the class stays for one more release). This is the SEC-16 tombstone rule; it
+keeps the N-2 window honest without a per-class exception (#1662).
+
 Closing the version milestone at 100% runs the oss-kit release caller
 (`.github/workflows/release.yml`): it preflights `VERSION` and the formats
 fixture, tags the default branch, and creates the GitHub Release with
