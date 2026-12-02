@@ -171,7 +171,12 @@ module RafeloTemplate
 
     key_path = File.join(destination, "config", "credentials", "production.key")
     FileUtils.mkdir_p(File.dirname(key_path))
-    File.write(key_path, SecureRandom.hex(16)) unless File.exist?(key_path)
+    unless File.exist?(key_path)
+      File.open(key_path, File::WRONLY | File::CREAT | File::EXCL, 0o600) do |file|
+        file.write(SecureRandom.hex(16))
+      end
+    end
+    FileUtils.chmod(0o600, key_path)
 
     config = ActiveSupport::EncryptedConfiguration.new(
       config_path: File.join(destination, "config", "credentials", "production.yml.enc"),
