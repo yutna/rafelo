@@ -55,6 +55,6 @@
 /.dependency-cruiser.cjs                 @OWNER
 /eslint.config.mjs                      @OWNER
 /packwerk.yml                            @OWNER
-/renovate.json5                          @OWNER
+/renovate.json                          @OWNER
 /mise.toml                               @OWNER
 /.ruby-version                           @OWNER

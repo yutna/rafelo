@@ -202,7 +202,7 @@ RSpec.describe RafeloTemplate, "payload rendering" do
         expect(File).not_to exist(File.join(destination, ".github", "workflows", "pr-check.yml"))
         expect(File).not_to exist(File.join(destination, ".github", "workflows", "issue-check.yml"))
         expect(File).not_to exist(File.join(destination, ".github", "dependabot.yml"))
-        expect(File).to exist(File.join(destination, "renovate.json5"))
+        expect(File).to exist(File.join(destination, "renovate.json"))
         expect(File.read(File.join(destination, ".github", "CODEOWNERS"))).to include("@OWNER")
 
         %w[

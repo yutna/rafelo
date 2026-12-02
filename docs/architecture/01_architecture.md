@@ -558,7 +558,7 @@ Gemfile                   # loads engines by glob over engines/*/*.gemspec
 .npmrc                    # save-exact=true (WF-06)
 mise.toml                 # Node and npm versions; Ruby version, asserted equal to .ruby-version and the Dev Container image tag (OPS-09)
 .ruby-version             # Ruby version the Gemfile reads; the production Dockerfile pins the same one (script/ci/pins)
-renovate.json5            # dependency bot rules and peer groups; the held-back table is generated from them (WF-06)
+renovate.json            # dependency bot rules and peer groups; the held-back table is generated from them (WF-06)
 Dockerfile                # production image, separate from the Dev Container
 bin/
   ci                      # the gate

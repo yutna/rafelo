@@ -94,7 +94,7 @@ RSpec.describe "bin/kernel_update" do
           target = base.merge(
             "spec/enforcement/fixtures/pins/peer_set_bad/.npmrc" => "save-exact=true\n",
             "spec/enforcement/fixtures/pins/peer_set_bad/.ruby-version" => "ruby-4.0.9\n",
-            "spec/enforcement/fixtures/pins/peer_set_bad/renovate.json5" => "{}\n"
+            "spec/enforcement/fixtures/pins/peer_set_bad/renovate.json" => "{}\n"
           )
           write_release(base_root, version: "0.1.0", files: base)
           write_release(target_root, version: "0.2.0", files: target)
@@ -411,7 +411,7 @@ RSpec.describe "bin/kernel_update" do
       "app/frontend", "app/models", "app/policies", "app/props",
       "config/contracts/pages", "config/locales", "config/monitoring", "e2e", "engines/design_system/e2e", "AGENTS.md", "config/application.rb",
       "config/database.yml", "config/storage.yml", "config/frontend_react.mts", "lib/tasks",
-      "package.json", "package-lock.json", "renovate.json5", ".devcontainer", "Dockerfile",
+      "package.json", "package-lock.json", "renovate.json", ".devcontainer", "Dockerfile",
       "spec/config", "spec/requests", "spec/support", "spec/tasks",
       "docs/architecture/04_contracts.md"
     )
