@@ -475,6 +475,114 @@ fi
 printf '%s\n' "$savelockout" | grep -q "must use hashFiles()" || fail "a save step without a lock failed for another reason"
 cases=$((cases + 1))
 
+# 4k. A literal OS inside a workflow-level env value does not count: only the
+#     env value's ${{ }} expressions count.
+envliteralos="$work/env-literal-os"
+mkdir -p "$envliteralos/.github/workflows"
+cat > "$envliteralos/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+env:
+  CACHE_KEY: runner.os-${{ hashFiles('Gemfile.lock') }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache env literal OS
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ env.CACHE_KEY }}
+          restore-keys: |
+            ${{ env.CACHE_KEY }}-
+YAML
+if envliteralosout=$("$root/script/ci/cache_keys" --root "$envliteralos" 2>&1); then
+  fail "a literal OS inside an env value passed"
+fi
+printf '%s\n' "$envliteralosout" | grep -q "must include an OS dimension" || fail "a literal OS inside an env value failed for another reason"
+cases=$((cases + 1))
+
+# 4l. A literal hash inside a job-level env value does not count either.
+envliteralhash="$work/env-literal-hash"
+mkdir -p "$envliteralhash/.github/workflows"
+cat > "$envliteralhash/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      GEMS_HASH: hashFiles('Gemfile.lock')
+    steps:
+      - name: Cache env literal hash
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ env.GEMS_HASH }}-${{ runner.os }}
+          restore-keys: |
+            ${{ env.GEMS_HASH }}-${{ runner.os }}-
+YAML
+if envliteralhashout=$("$root/script/ci/cache_keys" --root "$envliteralhash" 2>&1); then
+  fail "a literal hash inside an env value passed"
+fi
+printf '%s\n' "$envliteralhashout" | grep -q "must use hashFiles()" || fail "a literal hash inside an env value failed for another reason"
+cases=$((cases + 1))
+
+# 4m. The official split pattern saves the restore step's output key; the
+#     save step is checked against the restore step's key.
+splitoutput="$work/split-output"
+mkdir -p "$splitoutput/.github/workflows"
+cat > "$splitoutput/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore gems
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: gems-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            gems-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
+      - name: Save gems
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ steps.restore.outputs.cache-primary-key }}
+YAML
+if ! "$root/script/ci/cache_keys" --root "$splitoutput" >/dev/null 2>&1; then
+  fail "the official split save output key failed"
+fi
+cases=$((cases + 1))
+
+# 4n. A save step that references a non-cache step's output fails.
+splitbad="$work/split-bad"
+mkdir -p "$splitbad/.github/workflows"
+cat > "$splitbad/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build
+        id: build
+        run: echo hi
+      - name: Save gems
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ steps.build.outputs.cache-primary-key }}
+YAML
+if splitbadout=$("$root/script/ci/cache_keys" --root "$splitbad" 2>&1); then
+  fail "a save step referencing a non-cache step passed"
+fi
+printf '%s\n' "$splitbadout" | grep -q "must reference a cache restore step" || fail "a save step referencing a non-cache step failed for another reason"
+cases=$((cases + 1))
+
 # 5. A cache without a restore key fails.
 norestore="$work/norestore"
 mkdir -p "$norestore/.github/workflows"
