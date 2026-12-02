@@ -144,6 +144,7 @@ RSpec.describe RafeloTemplate, "payload rendering" do
         expect(File).to exist(File.join(destination, "config", "credentials", "production.yml.enc"))
         production_key = File.join(destination, "config", "credentials", "production.key")
         expect(File).to exist(production_key)
+        expect(File.stat(production_key).mode & 0o777).to eq(0o600)
         production = ActiveSupport::EncryptedConfiguration.new(
           config_path: File.join(destination, "config", "credentials", "production.yml.enc"),
           key_path: production_key,

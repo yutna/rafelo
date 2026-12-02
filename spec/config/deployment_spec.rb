@@ -1,6 +1,8 @@
 require "rails_helper"
 require "yaml"
 require "open3"
+require "tmpdir"
+require "fileutils"
 require "active_support/encrypted_configuration"
 
 RSpec.describe "Deployment profiles" do
@@ -60,12 +62,36 @@ RSpec.describe "Deployment profiles" do
     expect(single.dig("accessories", "db", "volumes").join(" ")).to include("/var/lib/postgresql")
   end
 
-  it "commits the encrypted production credentials contract" do
-    path = Rails.root.join("config/credentials/production.yml.enc")
+  it "commits production credentials the public dummy key cannot read" do
+    source = Rails.root.join("config/credentials/production.yml.enc")
+    dummy_key = Rails.root.join("config/credentials/dummy.key")
 
-    expect(path).to be_file
-    expect(path.size).to be_positive
-    expect(path.binread).not_to include("secret_key_base")
+    expect(source).to be_file
+    expect(source.size).to be_positive
+
+    # A temp copy proves the committed file is encrypted with a key that is not
+    # in the repository, and never with the public dummy key (BE-08, SEC-07).
+    Dir.mktmpdir("rafelo-production-credentials-") do |dir|
+      copy = Pathname.new(dir).join("production.yml.enc")
+      FileUtils.cp(source, copy)
+
+      # Ciphertext reads as a YAML scalar; a plaintext credentials file is a
+      # mapping. Decryption alone cannot tell them apart: both raise
+      # InvalidMessage with a wrong key.
+      expect(YAML.safe_load(copy.binread)).not_to be_a(Hash)
+
+      config = ActiveSupport::EncryptedConfiguration.new(
+        config_path: copy.to_s,
+        key_path: dummy_key.to_s,
+        # An env key takes precedence over the key file. Use a name the suite
+        # never sets so the check always uses the public dummy key, even when
+        # the surrounding environment exports RAILS_MASTER_KEY.
+        env_key: "RAFELO_PRODUCTION_KEY_UNSET",
+        raise_if_missing_key: true
+      )
+
+      expect { config.read }.to raise_error(ActiveSupport::MessageEncryptor::InvalidMessage)
+    end
   end
 
   it "rebuilds the Dev Container image when a pinned input changes" do
