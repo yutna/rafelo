@@ -75,7 +75,7 @@ class EnvContext
   end
 end
 
-check = lambda do |where, step, job_env, workflow_env, steps_by_id|
+check = lambda do |where, step, job_env, workflow_env, steps_by_id, all_steps, step_index|
   unless step.is_a?(Hash) && step["uses"].to_s.start_with?("actions/cache")
     next
   end
@@ -91,19 +91,28 @@ check = lambda do |where, step, job_env, workflow_env, steps_by_id|
   step_env = step["env"].is_a?(Hash) ? step["env"] : {}
   env = EnvContext.new(workflow: workflow_env, job: job_env, step: step_env)
   key_template = with["key"]
+  key_env = env
   if save
-    output_step = key_template.to_s[/\bsteps\.([A-Za-z_][A-Za-z0-9_-]*)\.outputs\.cache-primary-key\b/, 1]
-    if output_step
-      source = steps_by_id[output_step]
+    output_match = key_template.to_s.match(
+      /\A\s*\$\{\{\s*steps\.([A-Za-z_][A-Za-z0-9_-]*)\.outputs\.cache-primary-key\s*\}\}\s*\z/
+    )
+    if output_match
+      source = steps_by_id[output_match[1]]
       source_with = source.is_a?(Hash) ? source["with"] : nil
-      if source.is_a?(Hash) && source["uses"].to_s.start_with?("actions/cache") && source_with.is_a?(Hash)
+      source_index = source ? all_steps.index { |candidate| candidate.equal?(source) } : nil
+      if source.is_a?(Hash) && source["uses"].to_s.start_with?("actions/cache/restore") &&
+         source_with.is_a?(Hash) && source_index && step_index && source_index < step_index
         key_template = source_with["key"]
+        source_env = source["env"].is_a?(Hash) ? source["env"] : {}
+        key_env = EnvContext.new(workflow: workflow_env, job: job_env, step: source_env)
       else
-        errors << "#{where} save key must reference a cache restore step's cache-primary-key"
+        errors << "#{where} save key must reference an earlier cache restore step's cache-primary-key"
       end
+    elsif key_template.to_s.include?("cache-primary-key")
+      errors << "#{where} save key must be exactly ${{ steps.<id>.outputs.cache-primary-key }}"
     end
   end
-  expressions = env.scan(key_template).join("\n")
+  expressions = key_env.scan(key_template).join("\n")
 
   errors << "#{where} must use hashFiles() in a ${{ }} expression in its key" unless expressions.include?("hashFiles(")
   hashed = expressions.scan(/hashFiles\(([^)]*)\)/).flatten
@@ -147,7 +156,9 @@ files.each do |path|
     steps_by_id = body["steps"].each_with_object({}) do |step, map|
       map[step["id"]] = step if step.is_a?(Hash) && step["id"].is_a?(String)
     end
-    body["steps"].each { |step| check.call("#{relative}: job #{job}", step, job_env, workflow_env, steps_by_id) }
+    body["steps"].each_with_index do |step, index|
+      check.call("#{relative}: job #{job}", step, job_env, workflow_env, steps_by_id, body["steps"], index)
+    end
   end
 end
 
@@ -161,7 +172,9 @@ actions.each do |path|
   steps_by_id = action_steps.each_with_object({}) do |step, map|
     map[step["id"]] = step if step.is_a?(Hash) && step["id"].is_a?(String)
   end
-  action_steps.each { |step| check.call("#{relative}: action", step, {}, {}, steps_by_id) }
+  action_steps.each_with_index do |step, index|
+    check.call("#{relative}: action", step, {}, {}, steps_by_id, action_steps, index)
+  end
 end
 
 abort "cache_keys: no actions/cache step under #{root}; checked 0" if steps.zero?
