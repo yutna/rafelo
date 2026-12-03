@@ -35,6 +35,19 @@ cases = [
   [ "role query with an imported i18n helper", "engines/sample/app/frontend/thing.test.tsx",
     "import { i18nName as label } from '@/lib/test_i18n';\n" \
       "screen.getByRole('button', { name: label('Save') });\n", 0 ],
+  [ "role query with a non-null helper call", "engines/sample/app/frontend/thing.test.tsx",
+    i18n + "screen.getByRole('button', { name: i18nName('Save')! });\n", 0 ],
+  [ "role query with an asserted helper call", "engines/sample/app/frontend/thing.test.tsx",
+    i18n + "screen.getByRole('button', { name: (i18nName('Save') as string) });\n", 0 ],
+  [ "role query with an angle-bracket asserted helper call",
+    "engines/sample/app/frontend/thing.test.ts",
+    i18n + "screen.getByRole('button', { name: <string>i18nName('Save') });\n", 0 ],
+  [ "role query with a parenthesized namespace helper", "engines/sample/app/frontend/thing.test.tsx",
+    "import * as testI18n from '@/lib/test_i18n';\n" \
+      "screen.getByRole('button', { name: (testI18n).i18nName('Save') });\n", 0 ],
+  [ "role query with a computed namespace helper", "engines/sample/app/frontend/thing.test.tsx",
+    "import * as testI18n from '@/lib/test_i18n';\n" \
+      "screen.getByRole('button', { name: testI18n['i18nName']('Save') });\n", 0 ],
   [ "role query with a name on another line", "engines/sample/app/frontend/thing.test.tsx",
     i18n + "screen.getByRole('button', {\n  name: i18nName('Save'),\n});\n", 0 ],
   [ "role query with a shorthand name", "engines/sample/app/frontend/thing.test.tsx",
