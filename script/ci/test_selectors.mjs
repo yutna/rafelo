@@ -26,7 +26,8 @@ const TEST_PATTERNS = [
 const FORBIDDEN =
   /\.(?:get|query|find)(?:All)?By(?:Text|LabelText|PlaceholderText|DisplayValue|Title|AltText)\b|\.(?:getByLabel|getByPlaceholder|getByAltText|getByTitle|locator|querySelector(?:All)?)\b/;
 const ROLE = /^(?:get|query|find)(?:All)?ByRole$/;
-const MESSAGE = "bad-selector: select by role with an accessible name, or by test id";
+const MESSAGE =
+  "bad-selector: use a direct i18nName(...) call from a test_i18n module, or a test id (TS-04)";
 
 const files = [];
 function walk(directory) {
@@ -55,7 +56,9 @@ function unwrap(expression) {
   while (
     ts.isParenthesizedExpression(current) ||
     ts.isAsExpression(current) ||
-    ts.isSatisfiesExpression(current)
+    ts.isSatisfiesExpression(current) ||
+    ts.isNonNullExpression(current) ||
+    ts.isTypeAssertionExpression(current)
   ) {
     current = current.expression;
   }
@@ -203,9 +206,18 @@ function i18nNameCall(value, scopeIndex) {
   if (ts.isIdentifier(callee)) {
     return helperImport(scopeIndex.resolve(callee), false);
   }
-  if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== "i18nName") return false;
-  if (!ts.isIdentifier(callee.expression)) return false;
-  return helperImport(scopeIndex.resolve(callee.expression), true);
+  const namespaceObject =
+    ts.isPropertyAccessExpression(callee) && callee.name.text === "i18nName"
+      ? callee.expression
+      : ts.isElementAccessExpression(callee) &&
+          ts.isStringLiteral(callee.argumentExpression) &&
+          callee.argumentExpression.text === "i18nName"
+        ? callee.expression
+        : null;
+  if (!namespaceObject) return false;
+  const object = unwrap(namespaceObject);
+  if (!ts.isIdentifier(object)) return false;
+  return helperImport(scopeIndex.resolve(object), true);
 }
 
 function hasName(call, scopeIndex) {
