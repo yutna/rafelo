@@ -16,6 +16,7 @@ vi.mock("@inertiajs/react", async (importOriginal) => ({
 vi.mock("@/lib/report_client_error", () => ({ reportClientError: reporter }));
 
 import { RootBoundary } from "@/lib/root_boundary";
+import { i18nName } from "@/lib/test_i18n";
 
 import { AppShell } from "./app_shell";
 import { AuthShell } from "./auth_shell";
@@ -72,7 +73,7 @@ describe("LayoutRoot", () => {
 
   it("parses the shared props and renders the shell", () => {
     inertia.props = shared;
-    const heading = "Orders";
+    const heading = i18nName("layout.orders");
 
     render(
       <LayoutRoot>

@@ -259,7 +259,84 @@ const noBuiltUrl = {
   },
 };
 
+const ROLE_QUERY_NAME = /^(?:get|query|find)(?:All)?ByRole$/;
+const HOISTED_ROLE_MESSAGE =
+  "Take the accessible name from the i18n helper, not a literal (TS-04).";
+
+const asLiteralName = (node) => {
+  if (!node) return false;
+  if (node.type === "Literal") return typeof node.value === "string" || typeof node.value === "number";
+  return node.type === "TemplateLiteral" && node.expressions.length === 0;
+};
+
+const roleQuery = (node) => {
+  if (node.type !== "CallExpression") return false;
+  if (node.callee.type === "Identifier") return ROLE_QUERY_NAME.test(node.callee.name);
+  return ROLE_QUERY_NAME.test(memberName(node.callee) ?? "");
+};
+
+const directNameValue = (options) => {
+  if (!options || options.type !== "ObjectExpression") return null;
+  for (const property of options.properties) {
+    if (property.type !== "Property") continue;
+    const key = property.key;
+    const name =
+      key.type === "Identifier"
+        ? key.name
+        : key.type === "Literal" && typeof key.value === "string"
+          ? key.value
+          : null;
+    if (name === "name") return property.value;
+  }
+  return null;
+};
+
+// TS-04: a literal that reaches the query through a local `const` is the same
+// hard-coded copy as a literal in the options object. The rule reads the
+// file's simple declarations; a prop or a parameter has no literal to find.
+const noHoistedRoleName = {
+  meta: {
+    type: "problem",
+    docs: {
+      description: "A role query takes its accessible name from the i18n helper (TS-04).",
+    },
+    schema: [],
+    messages: { hoisted: HOISTED_ROLE_MESSAGE },
+  },
+  create(context) {
+    const sourceCode = context.sourceCode ?? context.getSourceCode();
+    const declarations = new Map();
+    const visit = (node) => {
+      if (!node || typeof node.type !== "string") return;
+      if (node.type === "VariableDeclarator" && node.id.type === "Identifier" && node.init) {
+        declarations.set(node.id.name, node.init);
+      }
+      for (const key of sourceCode.visitorKeys[node.type] ?? []) {
+        const child = node[key];
+        if (Array.isArray(child)) child.forEach(visit);
+        else visit(child);
+      }
+    };
+    visit(sourceCode.ast);
+    return {
+      CallExpression(node) {
+        if (!roleQuery(node)) return;
+        const value = directNameValue(node.arguments[1]);
+        if (!value || value.type !== "Identifier") return;
+        const init = declarations.get(value.name);
+        if (init && asLiteralName(init)) {
+          context.report({ node: value, messageId: "hoisted" });
+        }
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "rafelo" },
-  rules: { "skip-needs-issue": skipNeedsIssue, "no-built-url": noBuiltUrl },
+  rules: {
+    "skip-needs-issue": skipNeedsIssue,
+    "no-built-url": noBuiltUrl,
+    "no-hoisted-role-name": noHoistedRoleName,
+  },
 };

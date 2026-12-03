@@ -21,6 +21,8 @@ vi.mock("@/layouts/page_boundary", () => ({
   PageBoundary: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
+import { i18nName } from "@/lib/test_i18n";
+
 import { resolvePage } from "./page_resolver";
 
 const shared = {
@@ -83,7 +85,7 @@ describe("resolvePage", () => {
     const EnglishPage = await resolvePage("sessions/new", {
       props: { app: { locale: "en" } },
     });
-    const englishHeading = "Sign in";
+    const englishHeading = i18nName("signin.title");
     const { rerender } = render(<EnglishPage {...signInProps("en")} />);
     expect(screen.getByRole("heading", { level: 1, name: englishHeading })).toHaveTextContent(
       englishHeading,
@@ -94,7 +96,7 @@ describe("resolvePage", () => {
     });
     rerender(<ThaiPage key="th" {...signInProps("th")} />);
 
-    const thaiHeading = "เข้าสู่ระบบ";
+    const thaiHeading = i18nName("signin.title", "th");
     expect(screen.getByRole("heading", { level: 1, name: thaiHeading })).toHaveTextContent(
       thaiHeading,
     );

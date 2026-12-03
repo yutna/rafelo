@@ -34,9 +34,11 @@ vi.mock("@/lib/report_client_error", async (importOriginal) => {
   return { ...actual, reportClientError: reporter };
 });
 
+import { i18nName } from "@/lib/test_i18n";
+
 import { PageBoundary } from "./page_boundary";
 
-const recordHeading = "Invoice 2";
+const recordHeading = i18nName("page_boundary.record");
 
 function Broken(): never {
   throw new Error("boom");

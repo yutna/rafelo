@@ -1,9 +1,14 @@
 import { screen } from "@testing-library/react";
 import { expect } from "vitest";
 
+function i18nName(key: string) {
+  return key;
+}
+
 export function check() {
-  const name = "Rafelo";
-  expect(screen.getByRole("heading", { level: 1, name })).toBeTruthy();
-  expect(screen.getByRole("heading", { level: 1, name, exact: false })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 1, name: i18nName("page.heading") })).toBeTruthy();
+  expect(
+    screen.getByRole("heading", { level: 1, name: i18nName("page.heading"), exact: false }),
+  ).toBeTruthy();
   expect(screen.getByTestId("page.heading")).toBeTruthy();
 }

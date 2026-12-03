@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import en from "./locales/en.json";
 import { Pagination } from "./pagination";
+import { i18nName } from "./test_i18n";
 
 beforeAll(async () => {
   await i18next.init({
@@ -16,7 +17,7 @@ beforeAll(async () => {
 
 describe("Pagination", () => {
   it("renders the label and the offset status from the first render", () => {
-    const label = "Orders pages";
+    const label = i18nName("pagination.label");
     render(
       <Pagination
         testId="orders.pagination"

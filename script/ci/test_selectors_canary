@@ -16,13 +16,17 @@ cases = [
   [ "engine e2e locator", "engines/sample/e2e/thing.spec.ts",
     "page.locator('.error');\n", 1 ],
   [ "engine e2e role", "engines/sample/e2e/thing.spec.ts",
-    "page.getByRole('alert', { name: 'Error' });\n", 0 ],
+    "page.getByRole('alert', { name: i18nName('Error') });\n", 0 ],
   [ "role query without a name", "engines/sample/app/frontend/thing.test.tsx",
     "screen.getByRole('button');\n", 1 ],
   [ "role query with a name", "engines/sample/app/frontend/thing.test.tsx",
-    "screen.getByRole('button', { name: 'Save' });\n", 0 ],
+    "screen.getByRole('button', { name: i18nName('Save') });\n", 0 ],
+  [ "role query with a literal name", "engines/sample/app/frontend/thing.test.tsx",
+    "screen.getByRole('button', { name: 'Save' });\n", 1 ],
+  [ "role query with a hoisted literal name", "engines/sample/app/frontend/thing.test.tsx",
+    "const name = 'Save';\nscreen.getByRole('button', { name });\n", 1 ],
   [ "role query with a name on another line", "engines/sample/app/frontend/thing.test.tsx",
-    "screen.getByRole('button', {\n  name: 'Save',\n});\n", 0 ],
+    "screen.getByRole('button', {\n  name: i18nName('Save'),\n});\n", 0 ],
   [ "role query with a shorthand name", "engines/sample/app/frontend/thing.test.tsx",
     "screen.getByRole('button', { name });\n", 0 ],
   [ "name text inside a string is not a name", "engines/sample/app/frontend/thing.test.tsx",
@@ -44,11 +48,11 @@ cases = [
   [ "unnamed role after JSX prose with an odd quote", "engines/sample/app/frontend/thing.test.tsx",
     "it('x', () => {\n  render(<p>Say \"hi</p>);\n  screen.getByRole('button');\n});\n", 1 ],
   [ "named role after JSX prose with an apostrophe", "engines/sample/app/frontend/thing.test.tsx",
-    "it('x', () => {\n  render(<p>Don't save</p>);\n  screen.getByRole('button', { name: 'Save' });\n});\n", 0 ],
+    "it('x', () => {\n  render(<p>Don't save</p>);\n  screen.getByRole('button', { name: i18nName('Save') });\n});\n", 0 ],
   [ "destructured role query without a name", "engines/sample/app/frontend/thing.test.tsx",
     "it('x', () => {\n  const { getByRole } = render(<Button />);\n  getByRole('button');\n});\n", 1 ],
   [ "destructured role query with a name", "engines/sample/app/frontend/thing.test.tsx",
-    "it('x', () => {\n  const { getByRole } = render(<Button />);\n  getByRole('button', { name: 'Save' });\n});\n", 0 ]
+    "it('x', () => {\n  const { getByRole } = render(<Button />);\n  getByRole('button', { name: i18nName('Save') });\n});\n", 0 ]
 ]
 
 failures = 0

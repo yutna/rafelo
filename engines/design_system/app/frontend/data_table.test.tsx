@@ -5,12 +5,13 @@ import { describe, expect, it, vi } from "vitest";
 import type { DataTableColumn, DataTableSort } from "./data_table.types";
 
 import { DataTable } from "./data_table";
+import { i18nName } from "./test_i18n";
 
 type Row = { id: string; name: string; total: string };
 
-const CAPTION = "Orders";
-const NAME_HEADER = "Name";
-const TOTAL_HEADER = "Total";
+const CAPTION = i18nName("data_table.caption");
+const NAME_HEADER = i18nName("data_table.name");
+const TOTAL_HEADER = i18nName("data_table.total");
 
 const columns: DataTableColumn<Row>[] = [
   { accessorKey: "name", header: NAME_HEADER },
