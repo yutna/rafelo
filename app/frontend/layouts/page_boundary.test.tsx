@@ -82,9 +82,9 @@ describe("PageBoundary", () => {
     );
 
     expect(screen.queryByTestId("page.error")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: recordHeading })).toHaveTextContent(
-      recordHeading,
-    );
+    expect(
+      screen.getByRole("heading", { level: 1, name: i18nName("page_boundary.record") }),
+    ).toHaveTextContent(i18nName("page_boundary.record"));
   });
 
   it("clears the error and renders the page again after a retry", async () => {
@@ -107,8 +107,8 @@ describe("PageBoundary", () => {
     await userEvent.click(screen.getByTestId("page.error.retry"));
 
     expect(screen.queryByTestId("page.error")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: recordHeading })).toHaveTextContent(
-      recordHeading,
-    );
+    expect(
+      screen.getByRole("heading", { level: 1, name: i18nName("page_boundary.record") }),
+    ).toHaveTextContent(i18nName("page_boundary.record"));
   });
 });

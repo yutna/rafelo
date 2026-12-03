@@ -71,7 +71,6 @@ function bindingNames(name) {
 
 function buildScopes(source) {
   const scopes = new Map();
-  const importedHelpers = new Set();
 
   function declare(scope, names, declaration) {
     for (const name of names) scope.declarations.set(name, declaration);
@@ -94,17 +93,31 @@ function buildScopes(source) {
       const moduleSpecifier = ts.isStringLiteral(statement.moduleSpecifier)
         ? statement.moduleSpecifier.text
         : "";
-      const knownModule = /(^|\/)test_i18n$/.test(moduleSpecifier);
-      if (clause.name) declare(scope, [clause.name.text], { kind: "import" });
+      if (clause.name) {
+        declare(scope, [clause.name.text], {
+          kind: "import",
+          module: moduleSpecifier,
+          imported: "default",
+          namespace: false,
+        });
+      }
       if (!clause.namedBindings) continue;
       if (ts.isNamespaceImport(clause.namedBindings)) {
-        declare(scope, [clause.namedBindings.name.text], { kind: "import" });
+        declare(scope, [clause.namedBindings.name.text], {
+          kind: "import",
+          module: moduleSpecifier,
+          imported: null,
+          namespace: true,
+        });
         continue;
       }
       for (const element of clause.namedBindings.elements) {
-        const imported = (element.propertyName ?? element.name).text;
-        declare(scope, [element.name.text], { kind: "import" });
-        if (knownModule || imported === "i18nName") importedHelpers.add(element.name.text);
+        declare(scope, [element.name.text], {
+          kind: "import",
+          module: moduleSpecifier,
+          imported: (element.propertyName ?? element.name).text,
+          namespace: false,
+        });
       }
     }
   }
@@ -171,15 +184,28 @@ function buildScopes(source) {
     return null;
   }
 
-  return { importedHelpers, resolve };
+  return { resolve };
 }
 
-function isI18nNameCall(call, importedHelpers) {
-  const callee = unwrap(call.expression);
+const TEST_I18N_MODULE = /(^|\/)test_i18n$/;
+
+function helperImport(declaration, namespace) {
+  if (!declaration || declaration.kind !== "import") return false;
+  if (!TEST_I18N_MODULE.test(declaration.module)) return false;
+  return namespace
+    ? declaration.namespace
+    : !declaration.namespace && declaration.imported === "i18nName";
+}
+
+function i18nNameCall(value, scopeIndex) {
+  if (!ts.isCallExpression(value)) return false;
+  const callee = unwrap(value.expression);
   if (ts.isIdentifier(callee)) {
-    return callee.text === "i18nName" || importedHelpers.has(callee.text);
+    return helperImport(scopeIndex.resolve(callee), false);
   }
-  return ts.isPropertyAccessExpression(callee) && callee.name.text === "i18nName";
+  if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== "i18nName") return false;
+  if (!ts.isIdentifier(callee.expression)) return false;
+  return helperImport(scopeIndex.resolve(callee.expression), true);
 }
 
 function hasName(call, scopeIndex) {
@@ -193,29 +219,9 @@ function hasName(call, scopeIndex) {
     const value = ts.isShorthandPropertyAssignment(property)
       ? property.name
       : unwrap(property.initializer);
-    return isAllowedName(value, scopeIndex, new Set());
+    return i18nNameCall(value, scopeIndex);
   }
   return false;
-}
-
-function isAllowedName(value, scopeIndex, seen) {
-  if (ts.isStringLiteral(value) || ts.isNumericLiteral(value)) return false;
-  if (ts.isNoSubstitutionTemplateLiteral(value)) return false;
-  if (ts.isCallExpression(value)) return isI18nNameCall(value, scopeIndex.importedHelpers);
-  if (!ts.isIdentifier(value)) return true;
-
-  const declaration = scopeIndex.resolve(value);
-  if (!declaration || declaration.kind === "import" || declaration.kind === "function") return true;
-  if (seen.has(declaration.declaration)) return true;
-  seen.add(declaration.declaration);
-  if (declaration.kind === "parameter") {
-    return (
-      !declaration.declaration.initializer ||
-      isAllowedName(unwrap(declaration.declaration.initializer), scopeIndex, seen)
-    );
-  }
-  if (declaration.kind !== "variable" || !declaration.declaration.initializer) return true;
-  return isAllowedName(unwrap(declaration.declaration.initializer), scopeIndex, seen);
 }
 
 let findings = 0;

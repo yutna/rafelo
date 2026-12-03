@@ -7,6 +7,7 @@ require "tmpdir"
 
 root = File.expand_path("../..", __dir__)
 script = File.join(root, "script", "ci", "test_selectors")
+i18n = "import { i18nName } from '@/lib/test_i18n';\n"
 
 cases = [
   [ "engine vitest text selector", "engines/sample/app/frontend/thing.test.tsx",
@@ -16,17 +17,17 @@ cases = [
   [ "engine e2e locator", "engines/sample/e2e/thing.spec.ts",
     "page.locator('.error');\n", 1 ],
   [ "engine e2e role", "engines/sample/e2e/thing.spec.ts",
-    "page.getByRole('alert', { name: i18nName('Error') });\n", 0 ],
+    i18n + "page.getByRole('alert', { name: i18nName('Error') });\n", 0 ],
   [ "role query without a name", "engines/sample/app/frontend/thing.test.tsx",
     "screen.getByRole('button');\n", 1 ],
   [ "role query with a name", "engines/sample/app/frontend/thing.test.tsx",
-    "screen.getByRole('button', { name: i18nName('Save') });\n", 0 ],
+    i18n + "screen.getByRole('button', { name: i18nName('Save') });\n", 0 ],
   [ "role query with a literal name", "engines/sample/app/frontend/thing.test.tsx",
     "screen.getByRole('button', { name: 'Save' });\n", 1 ],
   [ "role query with a hoisted literal name", "engines/sample/app/frontend/thing.test.tsx",
     "const name = 'Save';\nscreen.getByRole('button', { name });\n", 1 ],
-  [ "role query with a parameter shadowing a hoisted literal", "engines/sample/app/frontend/thing.test.tsx",
-    "const name = 'Save';\nfunction expectButton(name: string) {\n  screen.getByRole('button', { name });\n}\n", 0 ],
+  [ "role query with a parameter", "engines/sample/app/frontend/thing.test.tsx",
+    "function expectButton(name: string) {\n  screen.getByRole('button', { name });\n}\n", 1 ],
   [ "role query with a local helper returning a literal", "engines/sample/app/frontend/thing.test.tsx",
     "const copy = () => 'Save';\nscreen.getByRole('button', { name: copy() });\n", 1 ],
   [ "role query with a hoisted local helper result", "engines/sample/app/frontend/thing.test.tsx",
@@ -35,15 +36,15 @@ cases = [
     "import { i18nName as label } from '@/lib/test_i18n';\n" \
       "screen.getByRole('button', { name: label('Save') });\n", 0 ],
   [ "role query with a name on another line", "engines/sample/app/frontend/thing.test.tsx",
-    "screen.getByRole('button', {\n  name: i18nName('Save'),\n});\n", 0 ],
+    i18n + "screen.getByRole('button', {\n  name: i18nName('Save'),\n});\n", 0 ],
   [ "role query with a shorthand name", "engines/sample/app/frontend/thing.test.tsx",
-    "screen.getByRole('button', { name });\n", 0 ],
+    "screen.getByRole('button', { name });\n", 1 ],
   [ "name text inside a string is not a name", "engines/sample/app/frontend/thing.test.tsx",
     "screen.getByRole('button', { description: 'name: optional' });\n", 1 ],
   [ "unbalanced parenthesis in a string", "engines/sample/app/frontend/thing.test.tsx",
     "screen.getByRole('button', { description: '(' });\nscreen.getByRole('checkbox', { name: 'x' });\n", 1 ],
   [ "shorthand name with an inline comment", "engines/sample/app/frontend/thing.test.tsx",
-    "screen.getByRole('button', { name /* the label */ });\n", 0 ],
+    "screen.getByRole('button', { name /* the label */ });\n", 1 ],
   [ "quoted name key is not a name", "engines/sample/app/frontend/thing.test.tsx",
     "screen.getByRole('button', { \"name\": 'x' });\n", 1 ],
   [ "role query inside a comment", "engines/sample/app/frontend/thing.test.tsx",
@@ -57,11 +58,37 @@ cases = [
   [ "unnamed role after JSX prose with an odd quote", "engines/sample/app/frontend/thing.test.tsx",
     "it('x', () => {\n  render(<p>Say \"hi</p>);\n  screen.getByRole('button');\n});\n", 1 ],
   [ "named role after JSX prose with an apostrophe", "engines/sample/app/frontend/thing.test.tsx",
-    "it('x', () => {\n  render(<p>Don't save</p>);\n  screen.getByRole('button', { name: i18nName('Save') });\n});\n", 0 ],
+    i18n + "it('x', () => {\n  render(<p>Don't save</p>);\n" \
+      "  screen.getByRole('button', { name: i18nName('Save') });\n});\n", 0 ],
   [ "destructured role query without a name", "engines/sample/app/frontend/thing.test.tsx",
     "it('x', () => {\n  const { getByRole } = render(<Button />);\n  getByRole('button');\n});\n", 1 ],
   [ "destructured role query with a name", "engines/sample/app/frontend/thing.test.tsx",
-    "it('x', () => {\n  const { getByRole } = render(<Button />);\n  getByRole('button', { name: i18nName('Save') });\n});\n", 0 ]
+    i18n + "it('x', () => {\n  const { getByRole } = render(<Button />);\n" \
+      "  getByRole('button', { name: i18nName('Save') });\n});\n", 0 ],
+  [ "role query with a member name", "engines/sample/app/frontend/thing.test.tsx",
+    "const copy = { save: 'Save' };\nscreen.getByRole('button', { name: copy.save });\n", 1 ],
+  [ "role query with a conditional name", "engines/sample/app/frontend/thing.test.tsx",
+    i18n + "screen.getByRole('button', { name: flag ? i18nName('Save') : i18nName('Other') });\n", 1 ],
+  [ "role query with a template name", "engines/sample/app/frontend/thing.test.tsx",
+    "const suffix = '!';\nscreen.getByRole('button', { name: `Save${suffix}` });\n", 1 ],
+  [ "role query with a local i18nName helper", "engines/sample/app/frontend/thing.test.tsx",
+    "function i18nName(key: string) { return key; }\n" \
+      "screen.getByRole('button', { name: i18nName('Save') });\n", 1 ],
+  [ "role query with a chained helper", "engines/sample/app/frontend/thing.test.tsx",
+    i18n + "screen.getByRole('button', { name: i18nName('Save').trim() });\n", 1 ],
+  [ "role query with a helper variable", "engines/sample/app/frontend/thing.test.tsx",
+    i18n + "const name = i18nName('Save');\nscreen.getByRole('button', { name });\n", 1 ],
+  [ "role query with a namespace helper", "engines/sample/app/frontend/thing.test.tsx",
+    "import * as testI18n from '@/lib/test_i18n';\n" \
+      "screen.getByRole('button', { name: testI18n.i18nName('Save') });\n", 0 ],
+  [ "role query with a parameter default", "engines/sample/app/frontend/thing.test.tsx",
+    "function expectButton(name = 'Save') {\n  screen.getByRole('button', { name });\n}\n", 1 ],
+  [ "role query with a non-test i18n import", "engines/sample/app/frontend/thing.test.tsx",
+    "import { i18nName } from '@/lib/other';\n" \
+      "screen.getByRole('button', { name: i18nName('Save') });\n", 1 ],
+  [ "role query with an engine i18n helper", "engines/sample/app/frontend/thing.test.tsx",
+    "import { i18nName } from './internal/test_i18n';\n" \
+      "screen.getByRole('button', { name: i18nName('Save') });\n", 0 ]
 ]
 
 failures = 0

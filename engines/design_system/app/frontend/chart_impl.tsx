@@ -147,10 +147,10 @@ export default function ChartImpl({
               <tbody>
                 {rows.map((row, index) => (
                   <tr key={`${row.series}-${row.label}-${index}`}>
-                    <td>{row.series}</td>
-                    <td>{row.label}</td>
-                    <td>{row.date}</td>
-                    <td>{row.value}</td>
+                    <td data-testid={`${testId}.table.cell.${index}.series`}>{row.series}</td>
+                    <td data-testid={`${testId}.table.cell.${index}.label`}>{row.label}</td>
+                    <td data-testid={`${testId}.table.cell.${index}.date`}>{row.date}</td>
+                    <td data-testid={`${testId}.table.cell.${index}.value`}>{row.value}</td>
                   </tr>
                 ))}
               </tbody>

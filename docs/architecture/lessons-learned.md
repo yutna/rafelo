@@ -1203,3 +1203,27 @@ the pinned 8.1.2.
 **Spec feedback.** The 00_README package excerpt still shows `@babel/core`
 7.29.13 while the accepted pin is 8.1.2. #1654 asks the owner to update the
 excerpt. Related IDs: WF-06, FE-10.
+
+## 2026-12-03 — v0.61.0 gate — #1718, #1719
+
+**What happened.** The TS-04 role-query name guard drew findings in three
+consecutive rounds after #740: #1707 (a hoisted literal), #1719 (a valid
+parameter was reported), and #1718 (any call expression was accepted). The
+loop count for this component is three rounds; the owner stopped the patching
+in #1693 on 2026-12-03 and directed one positive rule.
+
+**Root cause.** Each round extended a negative matcher (literal, then hoisted
+literal, then call handling) and the next form was still open. The ESLint rule
+and `script/ci/test_selectors` also grew separate scope and literal logic.
+
+**What changed.** Both guards now accept one form: the `name` value is a
+direct call to the shared `i18nName` helper imported from a `test_i18n`
+module. The app helper is `@/lib/test_i18n`; an engine test uses its own
+`test_i18n` module because ARCH-04 forbids an engine importing `app/`. A
+parameter, member, conditional, template, identifier, local wrapper, or
+chained call fails. One bad canary per form; a legal import and a namespace
+import prove the positive path. Tests that selected by a dynamic value use a
+stable test id instead, and the component tests call `i18nName` at the query.
+
+**Spec feedback.** The owner's #1693 comment is the exact wording; no new
+question is needed. Related IDs: TS-04, TS-07, FE-09.

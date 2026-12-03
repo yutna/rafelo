@@ -83,7 +83,9 @@ describe("LayoutRoot", () => {
 
     expect(screen.getByTestId("app-root")).toHaveAttribute("lang", "en");
     expect(screen.getByTestId("app-root")).toHaveAttribute("data-time-zone", "Asia/Bangkok");
-    expect(screen.getByRole("heading", { level: 1, name: heading })).toHaveTextContent(heading);
+    expect(
+      screen.getByRole("heading", { level: 1, name: i18nName("layout.orders") }),
+    ).toHaveTextContent(heading);
   });
 
   it("renders the module nav and locale switcher with their current markers", () => {

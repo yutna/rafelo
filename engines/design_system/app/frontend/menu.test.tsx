@@ -24,9 +24,9 @@ describe("Menu", () => {
 
     await userEvent.click(screen.getByTestId("actions"));
 
-    const menu = await screen.findByRole("menu", { name: MENU_LABEL });
+    const menu = await screen.findByRole("menu", { name: i18nName("menu.actions") });
     expect(menu).toBeVisible();
     expect(menu).toHaveAttribute("aria-label", MENU_LABEL);
-    expect(screen.getByRole("menuitem", { name: EDIT_LABEL })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: i18nName("menu.edit") })).toBeVisible();
   });
 });

@@ -12,8 +12,8 @@ function setHeading(heading: string) {
   screen.getByTestId("page.heading").textContent = heading;
 }
 
-function pageHeading(name: string) {
-  return screen.getByRole("heading", { level: 1, name });
+function pageHeading() {
+  return screen.getByTestId("page.heading");
 }
 
 function navigate(url: string, type = "visit") {
@@ -47,7 +47,7 @@ describe("PageAnnouncer", () => {
 
     expect(screen.getByTestId("page.announcer")).toHaveClass("sr-only");
     expect(screen.getByTestId("page.announcer")).toHaveTextContent("");
-    const heading = pageHeading("Invoice 1");
+    const heading = pageHeading();
     expect(heading).not.toHaveFocus();
   });
 
@@ -63,7 +63,7 @@ describe("PageAnnouncer", () => {
     await waitFor(() =>
       expect(screen.getByTestId("page.announcer")).toHaveTextContent("Invoice 2"),
     );
-    expect(pageHeading("Invoice 2")).toHaveFocus();
+    expect(pageHeading()).toHaveFocus();
     expect(document.title).toBe("Invoice 1");
   });
 
@@ -77,7 +77,7 @@ describe("PageAnnouncer", () => {
     await waitFor(() =>
       expect(screen.getByTestId("page.announcer")).toHaveTextContent("Invoice 1"),
     );
-    expect(pageHeading("Invoice 1")).toHaveFocus();
+    expect(pageHeading()).toHaveFocus();
   });
 
   it("announces the show page after a create redirect", async () => {
@@ -89,7 +89,7 @@ describe("PageAnnouncer", () => {
     navigate("/en/orders/42");
 
     await waitFor(() => expect(screen.getByTestId("page.announcer")).toHaveTextContent("Order 42"));
-    expect(pageHeading("Order 42")).toHaveFocus();
+    expect(pageHeading()).toHaveFocus();
   });
 
   it("does not announce or focus when a filter keeps the same path", async () => {
@@ -103,7 +103,7 @@ describe("PageAnnouncer", () => {
     await flushAnimationFrame();
 
     expect(screen.getByTestId("page.announcer")).toHaveTextContent("");
-    expect(pageHeading("Paid orders")).not.toHaveFocus();
+    expect(pageHeading()).not.toHaveFocus();
   });
 
   it("falls back to the document title when the page has no heading", async () => {

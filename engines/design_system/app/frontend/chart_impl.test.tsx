@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -33,7 +33,6 @@ import { AriaComponent } from "echarts/components";
 import type { ChartLabels, ChartSeries } from "./chart.types";
 
 import ChartImpl from "./chart_impl";
-import { i18nName } from "./internal/test_i18n";
 
 const labels: ChartLabels = {
   empty: "No data to chart",
@@ -208,17 +207,14 @@ describe("ChartImpl", () => {
     expect(toggle).toHaveTextContent("Hide table");
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(table).toHaveAttribute("id", "orders.chart.table");
-    for (const [value, count] of [
-      ["Orders", 2],
-      ["Open", 1],
-      ["1,200", 1],
-      ["Paid", 1],
-      ["300", 1],
-    ] as const) {
-      expect(within(table).getAllByRole("cell", { name: value })).toHaveLength(count);
-    }
-    const emptyCell = i18nName("chart.empty");
-    expect(within(table).getAllByRole("cell", { name: emptyCell })).toHaveLength(2);
+    expect(screen.getByTestId("orders.chart.table.cell.0.series")).toHaveTextContent("Orders");
+    expect(screen.getByTestId("orders.chart.table.cell.0.label")).toHaveTextContent("Open");
+    expect(screen.getByTestId("orders.chart.table.cell.0.value")).toHaveTextContent("1,200");
+    expect(screen.getByTestId("orders.chart.table.cell.1.series")).toHaveTextContent("Orders");
+    expect(screen.getByTestId("orders.chart.table.cell.1.label")).toHaveTextContent("Paid");
+    expect(screen.getByTestId("orders.chart.table.cell.1.value")).toHaveTextContent("300");
+    expect(screen.getByTestId("orders.chart.table.cell.0.date")).toBeEmptyDOMElement();
+    expect(screen.getByTestId("orders.chart.table.cell.1.date")).toBeEmptyDOMElement();
   });
 
   it("formats the hovered point for the live tooltip", () => {

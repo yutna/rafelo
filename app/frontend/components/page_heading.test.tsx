@@ -11,7 +11,10 @@ describe("PageHeading", () => {
     const title = i18nName("page_heading.title");
     render(<PageHeading title={title} />);
 
-    const heading = screen.getByRole("heading", { level: 1, name: title });
+    const heading = screen.getByRole("heading", {
+      level: 1,
+      name: i18nName("page_heading.title"),
+    });
     expect(heading).toHaveTextContent(title);
   });
 });

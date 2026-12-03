@@ -260,15 +260,9 @@ const noBuiltUrl = {
 };
 
 const ROLE_QUERY_NAME = /^(?:get|query|find)(?:All)?ByRole$/;
-const HOISTED_ROLE_MESSAGE =
-  "Take the accessible name from the i18n helper, not a literal or another helper (TS-04).";
-
-const asLiteralName = (node) => {
-  if (!node) return false;
-  if (node.type === "Literal")
-    return typeof node.value === "string" || typeof node.value === "number";
-  return node.type === "TemplateLiteral" && node.expressions.length === 0;
-};
+const TEST_I18N_MODULE = /(^|\/)test_i18n$/;
+const ROLE_NAME_MESSAGE =
+  "Take the accessible name from a direct i18nName(...) call imported from a test_i18n module (TS-04).";
 
 const roleQuery = (node) => {
   if (node.type !== "CallExpression") return false;
@@ -292,10 +286,11 @@ const directNameValue = (options) => {
   return null;
 };
 
-// TS-04: a literal that reaches the query through a local binding is the same
-// hard-coded copy as a literal in the options object, and a call must be the
-// shared i18n helper. The rule resolves the identifier in its own lexical
-// scope, so a parameter does not inherit a same-named literal elsewhere.
+// TS-04: the accessible name is a direct call to the shared i18n helper. The
+// owner's loop-detection decision (#1693, 2026-12-03) replaced the old
+// literal/hoisting/scope-tracking negative rule with this one positive check:
+// anything else is a finding, including a parameter, a member expression, a
+// conditional, a template, or an identifier that only points at a call.
 const WRAPPER_TYPES = new Set([
   "TSAsExpression",
   "TSSatisfiesExpression",
@@ -311,14 +306,14 @@ const unwrapRoleExpression = (node) => {
   return current;
 };
 
-const noHoistedRoleName = {
+const roleNameFromI18n = {
   meta: {
     type: "problem",
     docs: {
-      description: "A role query takes its accessible name from the i18n helper (TS-04).",
+      description: "A role query takes its accessible name from a direct i18n helper call (TS-04).",
     },
     schema: [],
-    messages: { hoisted: HOISTED_ROLE_MESSAGE },
+    messages: { helper: ROLE_NAME_MESSAGE },
   },
   create(context) {
     const sourceCode = context.sourceCode ?? context.getSourceCode();
@@ -329,52 +324,36 @@ const noHoistedRoleName = {
       }
       return null;
     };
-    const knownImport = (variable) =>
+    const helperImport = (variable, namespace) =>
       variable.defs.some((definition) => {
         if (definition.type !== "ImportBinding") return false;
-        const imported = definition.node?.imported?.name;
         const module = definition.parent?.source?.value;
+        if (typeof module !== "string" || !TEST_I18N_MODULE.test(module)) return false;
+        if (namespace) return definition.node?.type === "ImportNamespaceSpecifier";
         return (
-          imported === "i18nName" || (typeof module === "string" && /(^|\/)test_i18n$/.test(module))
+          definition.node?.type === "ImportSpecifier" &&
+          definition.node.imported?.name === "i18nName"
         );
       });
     const i18nNameCall = (node) => {
       if (!node || node.type !== "CallExpression") return false;
       const callee = unwrapRoleExpression(node.callee);
       if (callee.type === "Identifier") {
-        if (callee.name === "i18nName") return true;
         const variable = findVariable(callee, callee.name);
-        return Boolean(variable && knownImport(variable));
+        return Boolean(variable && helperImport(variable, false));
       }
-      return memberName(callee) === "i18nName";
-    };
-    const verdict = (node, seen) => {
-      const value = unwrapRoleExpression(node);
-      if (!value) return "allowed";
-      if (asLiteralName(value)) return "literal";
-      if (value.type === "CallExpression") return i18nNameCall(value) ? "allowed" : "disallowed";
-      if (value.type !== "Identifier") return "allowed";
-      const variable = findVariable(value, value.name);
-      if (!variable || seen.has(variable)) return "allowed";
-      seen.add(variable);
-      const definitions = variable.defs.filter(
-        (definition) => definition.type === "Variable" && definition.node?.init,
-      );
-      if (definitions.length === 0) return "allowed";
-      const verdicts = definitions.map((definition) => verdict(definition.node.init, seen));
-      if (verdicts.includes("literal")) return "literal";
-      return verdicts.includes("disallowed") ? "disallowed" : "allowed";
+      if (callee.type !== "MemberExpression" || memberName(callee) !== "i18nName") return false;
+      const object = unwrapRoleExpression(callee.object);
+      if (object.type !== "Identifier") return false;
+      const variable = findVariable(object, object.name);
+      return Boolean(variable && helperImport(variable, true));
     };
     return {
       CallExpression(node) {
         if (!roleQuery(node)) return;
         const value = unwrapRoleExpression(directNameValue(node.arguments[1]));
-        if (!value) return;
-        // The no-restricted-syntax selector reports a direct literal; this
-        // rule owns the indirect paths and the non-i18n call.
-        if (value.type === "Literal") return;
-        if (verdict(value, new Set()) !== "allowed") {
-          context.report({ node: value, messageId: "hoisted" });
+        if (value && !i18nNameCall(value)) {
+          context.report({ node: value, messageId: "helper" });
         }
       },
     };
@@ -386,6 +365,6 @@ export default {
   rules: {
     "skip-needs-issue": skipNeedsIssue,
     "no-built-url": noBuiltUrl,
-    "no-hoisted-role-name": noHoistedRoleName,
+    "role-name-from-i18n": roleNameFromI18n,
   },
 };

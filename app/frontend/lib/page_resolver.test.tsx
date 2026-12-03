@@ -85,21 +85,19 @@ describe("resolvePage", () => {
     const EnglishPage = await resolvePage("sessions/new", {
       props: { app: { locale: "en" } },
     });
-    const englishHeading = i18nName("signin.title");
     const { rerender } = render(<EnglishPage {...signInProps("en")} />);
-    expect(screen.getByRole("heading", { level: 1, name: englishHeading })).toHaveTextContent(
-      englishHeading,
-    );
+    expect(
+      screen.getByRole("heading", { level: 1, name: i18nName("signin.title") }),
+    ).toHaveTextContent(i18nName("signin.title"));
 
     const ThaiPage = await resolvePage("sessions/new", {
       props: { app: { locale: "th" } },
     });
     rerender(<ThaiPage key="th" {...signInProps("th")} />);
 
-    const thaiHeading = i18nName("signin.title", "th");
-    expect(screen.getByRole("heading", { level: 1, name: thaiHeading })).toHaveTextContent(
-      thaiHeading,
-    );
+    expect(
+      screen.getByRole("heading", { level: 1, name: i18nName("signin.title", "th") }),
+    ).toHaveTextContent(i18nName("signin.title", "th"));
   });
 
   it("fails when the page's locale has no catalog", async () => {
