@@ -25,16 +25,21 @@ description: Use when moving one legacy Rails feature from app/ into an engine i
 
 ## Move
 
-1. Create the target engine first with `rafelo:module` or `rafelo:domain`;
-   then generate the page slice with `rafelo:page` (GEN-01, GEN-02, GEN-05).
-   Do not hand-scaffold what a generator writes.
+1. Create the target engine first. Use `rafelo:module` when the feature owns a
+   page slice or another product surface; generate a page slice with
+   `rafelo:page` (GEN-01, GEN-02). Use `rafelo:domain` when the feature is a
+   shared concept; a domain engine has no routes, pages, navigation, budgets,
+   or permissions (GEN-05), so it is never a `rafelo:page` target. Do not
+   hand-scaffold what a generator writes.
 2. Move the feature code into the generated files; replace private reaches
    with the owning engine's public surface and declare only real dependencies
    (ARCH-08, ARCH-09).
-3. Move the routes, registry entry, permissions, copy, page schemas, fixtures,
-   and specs with the code; keep behaviour identical to the legacy feature.
-   Move the schema, not the generated contract JSON; run
-   `npm run contracts:generate`.
+3. For a product module, move the routes, registry entry, permissions, copy,
+   page schemas, fixtures, and specs with the code. For a domain engine, move
+   the public concept under `engines/<engine>/app/public/` and
+   `engines/<engine>/app/frontend/public/`; it keeps no routes or pages. Keep
+   behaviour identical to the legacy feature. Move the schema, not the
+   generated contract JSON; run `npm run contracts:generate`.
 4. Regenerate what the move changed: `npm run contracts:generate`,
    `npm run permissions:generate`, `npm run i18n:generate`,
    `npm run aliases:generate`, `npm run graph:generate`.
