@@ -232,6 +232,8 @@ module Rafelo
         { name: "role and test id selectors", fixture: "selectors/legal.tsx", path: path[:unit_test] },
         { name: "role query name from the i18n helper", fixture: "selectors/helper_name.tsx",
           path: path[:unit_test] },
+        { name: "role query parameter shadows a hoisted literal",
+          fixture: "selectors/scoped_parameter.tsx", path: path[:unit_test] },
         { name: "design_system raw elements", fixture: "elements/legal.tsx",
           path: path[:design_system] },
         { name: "safe HTML", fixture: "danger/legal.tsx", path: path[:engine_page] },

@@ -62,7 +62,112 @@ function unwrap(expression) {
   return current;
 }
 
-function hasName(call, declarations) {
+function bindingNames(name) {
+  if (ts.isIdentifier(name)) return [name.text];
+  return name.elements.flatMap((element) =>
+    ts.isBindingElement(element) ? bindingNames(element.name) : [],
+  );
+}
+
+function buildScopes(source) {
+  const scopes = new Map();
+
+  function declare(scope, names, declaration) {
+    for (const name of names) scope.declarations.set(name, declaration);
+  }
+
+  function declareStatements(scope, statements) {
+    for (const statement of statements) {
+      if (ts.isVariableStatement(statement)) {
+        for (const declaration of statement.declarationList.declarations) {
+          declare(scope, bindingNames(declaration.name), { kind: "variable", declaration });
+        }
+        continue;
+      }
+      if (ts.isFunctionDeclaration(statement) && statement.name) {
+        declare(scope, [statement.name.text], { kind: "function", declaration: statement });
+        continue;
+      }
+      if (!ts.isImportDeclaration(statement) || !statement.importClause) continue;
+      const clause = statement.importClause;
+      if (clause.name) declare(scope, [clause.name.text], { kind: "import" });
+      if (!clause.namedBindings) continue;
+      if (ts.isNamespaceImport(clause.namedBindings)) {
+        declare(scope, [clause.namedBindings.name.text], { kind: "import" });
+        continue;
+      }
+      for (const element of clause.namedBindings.elements) {
+        declare(scope, [element.name.text], { kind: "import" });
+      }
+    }
+  }
+
+  function visit(node, parentScope) {
+    if (ts.isSourceFile(node) || ts.isModuleBlock(node)) {
+      const scope = { parent: parentScope, declarations: new Map() };
+      scopes.set(node, scope);
+      declareStatements(scope, node.statements);
+      ts.forEachChild(node, (child) => visit(child, scope));
+      return;
+    }
+    if (ts.isFunctionLike(node)) {
+      const scope = { parent: parentScope, declarations: new Map() };
+      scopes.set(node, scope);
+      for (const parameter of node.parameters) {
+        declare(scope, bindingNames(parameter.name), { kind: "parameter", declaration: parameter });
+      }
+      ts.forEachChild(node, (child) => visit(child, scope));
+      return;
+    }
+    if (ts.isBlock(node)) {
+      const scope = { parent: parentScope, declarations: new Map() };
+      scopes.set(node, scope);
+      declareStatements(scope, node.statements);
+      ts.forEachChild(node, (child) => visit(child, scope));
+      return;
+    }
+    if (
+      (ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node)) &&
+      node.initializer &&
+      ts.isVariableDeclarationList(node.initializer)
+    ) {
+      const scope = { parent: parentScope, declarations: new Map() };
+      scopes.set(node, scope);
+      for (const declaration of node.initializer.declarations) {
+        declare(scope, bindingNames(declaration.name), { kind: "variable", declaration });
+      }
+      ts.forEachChild(node, (child) => visit(child, scope));
+      return;
+    }
+    if (ts.isCatchClause(node) && node.variableDeclaration) {
+      const scope = { parent: parentScope, declarations: new Map() };
+      scopes.set(node, scope);
+      declare(scope, bindingNames(node.variableDeclaration.name), {
+        kind: "variable",
+        declaration: node.variableDeclaration,
+      });
+      ts.forEachChild(node, (child) => visit(child, scope));
+      return;
+    }
+    ts.forEachChild(node, (child) => visit(child, parentScope));
+  }
+
+  visit(source, null);
+
+  function resolve(identifier) {
+    for (let current = identifier.parent; current; current = current.parent) {
+      const scope = scopes.get(current);
+      if (!scope) continue;
+      const declaration = scope.declarations.get(identifier.text);
+      if (declaration) return declaration;
+    }
+    return null;
+  }
+
+  return { resolve };
+}
+
+function hasName(call, scopeIndex) {
   if (call.arguments.length < 2) return false;
   const options = unwrap(call.arguments[1]);
   if (!ts.isObjectLiteralExpression(options)) return false;
@@ -73,31 +178,28 @@ function hasName(call, declarations) {
     const value = ts.isShorthandPropertyAssignment(property)
       ? property.name
       : unwrap(property.initializer);
-    if (ts.isStringLiteral(value) || ts.isNumericLiteral(value)) return false;
-    if (ts.isNoSubstitutionTemplateLiteral(value)) return false;
-    if (ts.isIdentifier(value)) {
-      const init = declarations.get(value.text);
-      if (init) {
-        const resolved = unwrap(init);
-        if (ts.isStringLiteral(resolved) || ts.isNumericLiteral(resolved)) return false;
-        if (ts.isNoSubstitutionTemplateLiteral(resolved)) return false;
-      }
-    }
-    return true;
+    return isAllowedName(value, scopeIndex, new Set());
   }
   return false;
 }
 
-function declaredInitializers(source) {
-  const declarations = new Map();
-  function visit(node) {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-      declarations.set(node.name.text, node.initializer);
-    }
-    ts.forEachChild(node, visit);
+function isAllowedName(value, scopeIndex, seen) {
+  if (ts.isStringLiteral(value) || ts.isNumericLiteral(value)) return false;
+  if (ts.isNoSubstitutionTemplateLiteral(value)) return false;
+  if (!ts.isIdentifier(value)) return true;
+
+  const declaration = scopeIndex.resolve(value);
+  if (!declaration || declaration.kind === "import" || declaration.kind === "function") return true;
+  if (seen.has(declaration.declaration)) return true;
+  seen.add(declaration.declaration);
+  if (declaration.kind === "parameter") {
+    return (
+      !declaration.declaration.initializer ||
+      isAllowedName(unwrap(declaration.declaration.initializer), scopeIndex, seen)
+    );
   }
-  visit(source);
-  return declarations;
+  if (declaration.kind !== "variable" || !declaration.declaration.initializer) return true;
+  return isAllowedName(unwrap(declaration.declaration.initializer), scopeIndex, seen);
 }
 
 let findings = 0;
@@ -110,7 +212,7 @@ for (const [file, relative] of files) {
   const text = fs.readFileSync(file, "utf8");
   const kind = relative.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const source = ts.createSourceFile(relative, text, ts.ScriptTarget.Latest, true, kind);
-  const declarations = declaredInitializers(source);
+  const scopeIndex = buildScopes(source);
   const lines = new Set();
   text.split(/\r?\n/).forEach((line, index) => {
     if (FORBIDDEN.test(line)) lines.add(index + 1);
@@ -123,7 +225,7 @@ for (const [file, relative] of files) {
         : ts.isIdentifier(expression)
           ? expression.text
           : null;
-      if (role && ROLE.test(role) && !hasName(node, declarations)) {
+      if (role && ROLE.test(role) && !hasName(node, scopeIndex)) {
         lines.add(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1);
       }
     }

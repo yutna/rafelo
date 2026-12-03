@@ -292,9 +292,25 @@ const directNameValue = (options) => {
   return null;
 };
 
-// TS-04: a literal that reaches the query through a local `const` is the same
-// hard-coded copy as a literal in the options object. The rule reads the
-// file's simple declarations; a prop or a parameter has no literal to find.
+// TS-04: a literal that reaches the query through a local binding is the same
+// hard-coded copy as a literal in the options object. The rule resolves the
+// identifier in its own lexical scope, so a parameter does not inherit a
+// same-named literal elsewhere.
+const WRAPPER_TYPES = new Set([
+  "TSAsExpression",
+  "TSSatisfiesExpression",
+  "TSNonNullExpression",
+  "TSTypeAssertion",
+  "ChainExpression",
+  "ParenthesizedExpression",
+]);
+
+const unwrapRoleExpression = (node) => {
+  let current = node;
+  while (current && WRAPPER_TYPES.has(current.type)) current = current.expression;
+  return current;
+};
+
 const noHoistedRoleName = {
   meta: {
     type: "problem",
@@ -306,26 +322,38 @@ const noHoistedRoleName = {
   },
   create(context) {
     const sourceCode = context.sourceCode ?? context.getSourceCode();
-    const declarations = new Map();
-    const visit = (node) => {
-      if (!node || typeof node.type !== "string") return;
-      if (node.type === "VariableDeclarator" && node.id.type === "Identifier" && node.init) {
-        declarations.set(node.id.name, node.init);
+    const findVariable = (node, name) => {
+      for (let scope = sourceCode.getScope(node); scope; scope = scope.upper) {
+        const variable = scope.variables.find((candidate) => candidate.name === name);
+        if (variable) return variable;
       }
-      for (const key of sourceCode.visitorKeys[node.type] ?? []) {
-        const child = node[key];
-        if (Array.isArray(child)) child.forEach(visit);
-        else visit(child);
-      }
+      return null;
     };
-    visit(sourceCode.ast);
+    const verdict = (node, seen) => {
+      const value = unwrapRoleExpression(node);
+      if (!value) return "allowed";
+      if (asLiteralName(value)) return "literal";
+      if (value.type !== "Identifier") return "allowed";
+      const variable = findVariable(value, value.name);
+      if (!variable || seen.has(variable)) return "allowed";
+      seen.add(variable);
+      const definitions = variable.defs.filter(
+        (definition) => definition.type === "Variable" && definition.node?.init,
+      );
+      if (definitions.length === 0) return "allowed";
+      return definitions.some((definition) => verdict(definition.node.init, seen) === "literal")
+        ? "literal"
+        : "allowed";
+    };
     return {
       CallExpression(node) {
         if (!roleQuery(node)) return;
-        const value = directNameValue(node.arguments[1]);
-        if (!value || value.type !== "Identifier") return;
-        const init = declarations.get(value.name);
-        if (init && asLiteralName(init)) {
+        const value = unwrapRoleExpression(directNameValue(node.arguments[1]));
+        if (!value) return;
+        // The no-restricted-syntax selector reports a direct literal; this
+        // rule owns the indirect path.
+        if (value.type === "Literal") return;
+        if (verdict(value, new Set()) === "literal") {
           context.report({ node: value, messageId: "hoisted" });
         }
       },
