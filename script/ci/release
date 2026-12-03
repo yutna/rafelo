@@ -23,15 +23,29 @@ end.parse!
 root = File.expand_path(root)
 abort "release: root does not exist: #{root}" unless Dir.exist?(root)
 
-version_path = File.join(root, "VERSION")
-abort "release: VERSION is missing" unless File.file?(version_path)
+# A push that already has a Release is a no-op. Leave a malformed VERSION to
+# the release check instead of failing this short-circuit: the workflow passes
+# --release-exists yes from the milestone and the tag, not from VERSION.
+if !check && release_exists == true
+  puts "release: the release already exists; nothing to release"
+  exit 0
+end
 
-raw = File.binread(version_path)
-match = raw.match(/\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\n?\z/)
-abort "release: VERSION must be MAJOR.MINOR.PATCH and nothing else" if match.nil?
+def read_version(root)
+  version_path = File.join(root, "VERSION")
+  abort "release: VERSION is missing" unless File.file?(version_path)
 
-version = "#{match[1]}.#{match[2]}.#{match[3]}"
-parts = [ match[1], match[2], match[3] ].map(&:to_i)
+  raw = File.binread(version_path)
+  match = raw.match(/\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\n?\z/)
+  abort "release: VERSION must be MAJOR.MINOR.PATCH and nothing else" if match.nil?
+
+  [
+    "#{match[1]}.#{match[2]}.#{match[3]}",
+    [ match[1], match[2], match[3] ].map(&:to_i)
+  ]
+end
+
+version, parts = read_version(root)
 
 def tags(root, file)
   if file
