@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { DataTableColumn, DataTableSort } from "./data_table.types";
 
 import { DataTable } from "./data_table";
-import { i18nName } from "./test_i18n";
+import { i18nName } from "./internal/test_i18n";
 
 type Row = { id: string; name: string; total: string };
 

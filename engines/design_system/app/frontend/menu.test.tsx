@@ -2,8 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { i18nName } from "./internal/test_i18n";
 import { Menu } from "./menu";
-import { i18nName } from "./test_i18n";
 
 const MENU_LABEL = i18nName("menu.actions");
 const EDIT_LABEL = i18nName("menu.edit");

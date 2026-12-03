@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import i18next from "i18next";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { i18nName } from "./internal/test_i18n";
 import en from "./locales/en.json";
 import { Pagination } from "./pagination";
-import { i18nName } from "./test_i18n";
 
 beforeAll(async () => {
   await i18next.init({

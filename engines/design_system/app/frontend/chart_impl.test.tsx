@@ -33,7 +33,7 @@ import { AriaComponent } from "echarts/components";
 import type { ChartLabels, ChartSeries } from "./chart.types";
 
 import ChartImpl from "./chart_impl";
-import { i18nName } from "./test_i18n";
+import { i18nName } from "./internal/test_i18n";
 
 const labels: ChartLabels = {
   empty: "No data to chart",
