@@ -38,14 +38,7 @@
     },
     "meta": {
       "type": "object",
-      "properties": {
-        "csrfToken": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "csrfToken"
-      ],
+      "properties": {},
       "additionalProperties": false
     },
     "query": {

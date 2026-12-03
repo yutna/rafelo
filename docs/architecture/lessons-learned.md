@@ -1227,3 +1227,25 @@ stable test id instead, and the component tests call `i18nName` at the query.
 
 **Spec feedback.** The owner's #1693 comment is the exact wording; no new
 question is needed. Related IDs: TS-04, TS-07, FE-09.
+
+## 2026-12-03 — v0.63.0 — #718
+
+**What happened.** v0.62.0 kept the dead `meta.csrfToken` in the sign-in page
+contract for one release so an adopted schema that still required it kept
+parsing. v0.63.0 is the removal release: the sign-in page never read the token,
+and the session form submits with the request's own authenticity token.
+
+**Root cause.** The sign-in page moved to Inertia `useForm`, which submits the
+form with the request token; the page-local `csrfToken` prop became dead
+surface, but removing it in the same release would have broken adopted page
+schemas (CT-05/CT-12).
+
+**What changed.** Removed `meta.csrfToken` from the sign-in page schema, the
+server props, and the generated page contract. Migration note for adopters
+updating to v0.63.0: delete any `meta.csrfToken` field from a copied sign-in
+page schema or test fixture; the sign-in page submits with the request token
+and no longer accepts or requires the prop. The generated contract now has an
+empty `meta` object.
+
+**Spec feedback.** None; this is the second release of the additive-first
+CT-05/CT-12 change tracked by #718.
