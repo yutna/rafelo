@@ -19,12 +19,12 @@ timeout 60 git fetch --tags --quiet origin || fail "git fetch failed"
 timeout 30 gh auth status >/dev/null 2>&1 || fail "gh is not authenticated"
 
 # Milestone 46 was never created; 45 is v0.44.0 and 47 is Section 9 tracking.
-for n in $(seq 24 45) $(seq 47 66); do
+for n in $(seq 24 45) $(seq 47 67); do
   state_json="$(timeout 30 gh api "repos/$repository/milestones/$n" --jq '[.state,(.open_issues|tostring)] | @tsv')"
   test "$state_json" = $'closed\t0' || fail "milestone $n is not closed with zero open issues: $state_json"
 done
 
-for minor in $(seq 23 63); do
+for minor in $(seq 23 64); do
   version="0.$minor.0"
   timeout 30 gh release view "v$version" -R "$repository" >/dev/null 2>&1 || fail "release v$version is missing"
 done
