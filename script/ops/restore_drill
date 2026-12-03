@@ -12,6 +12,14 @@ set -euo pipefail
 : "${RAILS_ENV:?set RAILS_ENV=production for a restore drill}"
 : "${RESTORE_EXPECTED_ROLE:?set RESTORE_EXPECTED_ROLE to the role the drill must connect as}"
 
+# The live-database guard compares the scratch target with this environment's
+# connection. Any other environment would compare against the wrong database
+# and could accept the live cluster, so the drill runs in production only.
+if [ "$RAILS_ENV" != "production" ]; then
+  echo "restore_drill: RAILS_ENV must be production, got $RAILS_ENV" >&2
+  exit 1
+fi
+
 rails_env="$RAILS_ENV"
 started="$(date +%s)"
 
