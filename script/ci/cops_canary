@@ -126,18 +126,80 @@ unless concurrency_bad_status.exitstatus == 1 && concurrency_bad.include?("Rafel
   warn concurrency_bad
   exit 1
 end
+{
+  "Thread.new" => "Thread.new { }\n",
+  "Thread.start" => "Thread.start { }\n",
+  "Thread.fork" => "Thread.fork { }\n",
+  "Mutex" => "Mutex.new\n",
+  "ConditionVariable" => "ConditionVariable.new\n",
+  "Queue" => "Queue.new\n",
+  "SizedQueue" => "SizedQueue.new(1)\n",
+  "Thread::Queue" => "Thread::Queue.new\n"
+}.each do |name, source|
+  output, status = stdin_run("Rafelo/ConcurrencyOnlyInExecutor",
+                             "app/models/concurrency_canary.rb", source)
+  next if status.exitstatus == 1 && output.include?("Rafelo/ConcurrencyOnlyInExecutor")
+
+  warn "cops_canary: ConcurrencyOnlyInExecutor missed #{name}"
+  warn output
+  exit 1
+end
+concurrency_module, concurrency_module_status = stdin_run(
+  "Rafelo/ConcurrencyOnlyInExecutor", "engines/example_orders/app/models/concurrency_canary.rb",
+  "Thread.new { }\nMutex.new\nSizedQueue.new(1)\n"
+)
+unless concurrency_module_status.exitstatus == 1 && concurrency_module.include?("Rafelo/ConcurrencyOnlyInExecutor")
+  warn "cops_canary: ConcurrencyOnlyInExecutor did not report the module fixture"
+  warn concurrency_module
+  exit 1
+end
+concurrency_lookalike, concurrency_lookalike_status = stdin_run(
+  "Rafelo/ConcurrencyOnlyInExecutor", "engines/core/app/models/rafelo/core/bulkhead_extra.rb",
+  "Mutex.new\n"
+)
+unless concurrency_lookalike_status.exitstatus == 1 && concurrency_lookalike.include?("Rafelo/ConcurrencyOnlyInExecutor")
+  warn "cops_canary: ConcurrencyOnlyInExecutor allowed a look-alike kernel path"
+  warn concurrency_lookalike
+  exit 1
+end
 concurrency_executor, concurrency_executor_status = stdin_run(
   "Rafelo/ConcurrencyOnlyInExecutor", "engines/core/app/models/rafelo/core/executor.rb",
-  "Concurrent::FixedThreadPool.new(1)\n"
+  "Concurrent::FixedThreadPool.new(1)\nMutex.new\nThread.new { }\n"
 )
 unless concurrency_executor_status.exitstatus.zero?
   warn "cops_canary: ConcurrencyOnlyInExecutor flagged the executor"
   warn concurrency_executor
   exit 1
 end
+concurrency_kernel, concurrency_kernel_status = stdin_run(
+  "Rafelo/ConcurrencyOnlyInExecutor", "engines/core/app/models/rafelo/core/bulkhead.rb",
+  "Mutex.new\nConditionVariable.new\n"
+)
+unless concurrency_kernel_status.exitstatus.zero?
+  warn "cops_canary: ConcurrencyOnlyInExecutor flagged the kernel's bounded primitive"
+  warn concurrency_kernel
+  exit 1
+end
+concurrency_download, concurrency_download_status = stdin_run(
+  "Rafelo/ConcurrencyOnlyInExecutor", "engines/core/app/controllers/rafelo/core/download_controller.rb",
+  "Thread.new { }\nSizedQueue.new(8)\n"
+)
+unless concurrency_download_status.exitstatus.zero?
+  warn "cops_canary: ConcurrencyOnlyInExecutor flagged the download controller"
+  warn concurrency_download
+  exit 1
+end
+concurrency_e2e, concurrency_e2e_status = stdin_run(
+  "Rafelo/ConcurrencyOnlyInExecutor", "script/ci/e2e_upstream.ru", "Mutex.new\n"
+)
+unless concurrency_e2e_status.exitstatus.zero?
+  warn "cops_canary: ConcurrencyOnlyInExecutor flagged the e2e fixture upstream"
+  warn concurrency_e2e
+  exit 1
+end
 concurrency_spec, concurrency_spec_status = stdin_run(
   "Rafelo/ConcurrencyOnlyInExecutor", "spec/core/concurrency_canary_spec.rb",
-  "Concurrent::CyclicBarrier.new(2)\n"
+  "Concurrent::CyclicBarrier.new(2)\nThread.new { }\nMutex.new\n"
 )
 unless concurrency_spec_status.exitstatus.zero?
   warn "cops_canary: ConcurrencyOnlyInExecutor flagged a spec"
