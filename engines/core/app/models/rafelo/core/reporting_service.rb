@@ -11,6 +11,7 @@ module Rafelo
     class ReportingService
       CONTEXT_KEYS = %w[code request_id trace_id release partition database_role rows].freeze
       CLIENT_KEYS = %w[message stack page path release request_id trace_id].freeze
+      CLIENT_SOURCE = "client_error"
       PROCESS_KEYS = %w[host pid role].freeze
       ALLOWED_KEYS = (CONTEXT_KEYS + CLIENT_KEYS + PROCESS_KEYS).uniq.freeze
 

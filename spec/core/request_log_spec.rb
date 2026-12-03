@@ -32,6 +32,19 @@ RSpec.describe Rafelo::Core::RequestLog do
     expect(log.upstream_time["reports"]).to be >= 0
   end
 
+  it "hands out copies of the upstream counters" do
+    log = described_class.new
+    log.record_upstream({ name: "api" }, 1.0)
+
+    calls = log.upstream_calls
+    times = log.upstream_time
+    calls["api"] = 99
+    times["api"] = 99.0
+
+    expect(log.upstream_calls).to eq("api" => 1)
+    expect(log.upstream_time["api"]).to eq(1.0)
+  end
+
   it "keeps collectors isolated between execution contexts" do
     first = described_class.new
     described_class.current = first

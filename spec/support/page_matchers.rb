@@ -148,13 +148,11 @@ RSpec::Matchers.define :within_budgets do |page_key = nil|
   match do |block|
     raise ArgumentError, "within_budgets needs a block" unless block
 
-    @sql = 0
     @upstreams = Hash.new(0)
     @separate = Hash.new(0)
+    sql_log = Rafelo::Core::RequestLog.new
     sql_subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") do |*, payload|
-      next if %w[SCHEMA TRANSACTION].include?(payload[:name]) || payload[:cached]
-
-      @sql += 1
+      sql_log.record_sql(payload)
     end
     upstream_subscriber = ActiveSupport::Notifications.subscribe("upstream.call") do |*, payload|
       kind = (payload[:kind] || :page).to_sym
@@ -165,6 +163,7 @@ RSpec::Matchers.define :within_budgets do |page_key = nil|
       end
     end
     block.call
+    @sql = sql_log.sql_count
     budget = YAML.load_file(Rails.root.join("config/budgets.yml")).fetch("defaults")
     limits = budget.fetch("upstream_calls_per_request")
     @sql_limit = budget.fetch("sql_queries_per_request")

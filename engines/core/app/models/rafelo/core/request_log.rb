@@ -31,12 +31,22 @@ module Rafelo
         end
       end
 
-      attr_reader :sql_count, :upstream_calls, :upstream_time
+      attr_reader :sql_count
 
       def initialize
         @sql_count = 0
         @upstream_calls = Hash.new(0)
         @upstream_time = Hash.new(0.0)
+      end
+
+      # Hand out copies so a caller (LogPayload, a test, or a future reader)
+      # cannot mutate the request's counters.
+      def upstream_calls
+        @upstream_calls.dup
+      end
+
+      def upstream_time
+        @upstream_time.dup
       end
 
       def record_sql(payload)
@@ -59,8 +69,8 @@ module Rafelo
       def to_h
         {
           sql_count: @sql_count,
-          upstream_calls: @upstream_calls.to_h,
-          upstream_time: @upstream_time.transform_values { |value| value.round(2) }
+          upstream_calls: upstream_calls,
+          upstream_time: upstream_time.transform_values { |value| value.round(2) }
         }
       end
     end
