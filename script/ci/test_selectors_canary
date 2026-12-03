@@ -25,6 +25,8 @@ cases = [
     "screen.getByRole('button', { name: 'Save' });\n", 1 ],
   [ "role query with a hoisted literal name", "engines/sample/app/frontend/thing.test.tsx",
     "const name = 'Save';\nscreen.getByRole('button', { name });\n", 1 ],
+  [ "role query with a parameter shadowing a hoisted literal", "engines/sample/app/frontend/thing.test.tsx",
+    "const name = 'Save';\nfunction expectButton(name: string) {\n  screen.getByRole('button', { name });\n}\n", 0 ],
   [ "role query with a name on another line", "engines/sample/app/frontend/thing.test.tsx",
     "screen.getByRole('button', {\n  name: i18nName('Save'),\n});\n", 0 ],
   [ "role query with a shorthand name", "engines/sample/app/frontend/thing.test.tsx",
