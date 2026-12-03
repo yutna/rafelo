@@ -1,15 +1,7 @@
 import { screen } from "@testing-library/react";
 
-function i18nName(key: string) {
-  return key;
-}
+import { i18nName } from "@/lib/test_i18n";
 
-const name = "Save";
-
-function expectButton(name: string) {
-  screen.getByRole("button", { name });
-}
-
-expectButton(i18nName("home.save"));
-screen.getByRole("heading", { name: i18nName("home.heading") });
+screen.getByRole("button", { name: i18nName("page_heading.title") });
+screen.getByRole("heading", { name: i18nName("page_heading.title") });
 screen.getByTestId("home.heading");

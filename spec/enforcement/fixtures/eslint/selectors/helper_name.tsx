@@ -1,9 +1,7 @@
 import { screen } from "@testing-library/react";
 
-function i18nName(key: string) {
-  return key;
-}
+import { i18nName } from "@/lib/test_i18n";
 
 export function check() {
-  screen.getByRole("button", { name: i18nName("save") });
+  screen.getByRole("button", { name: i18nName("page_heading.title") });
 }

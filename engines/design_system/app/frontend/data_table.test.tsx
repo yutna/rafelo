@@ -45,24 +45,25 @@ describe("DataTable", () => {
 
     const table = await screen.findByTestId("orders-table");
 
-    expect(screen.getByRole("table", { name: CAPTION })).toBe(table);
-    const nameHeader = within(table).getByRole("columnheader", { name: NAME_HEADER });
+    expect(screen.getByRole("table", { name: i18nName("data_table.caption") })).toBe(table);
+    const nameHeader = within(table).getByRole("columnheader", {
+      name: i18nName("data_table.name"),
+    });
     expect(nameHeader).toBeVisible();
     expect(nameHeader).toHaveAttribute("scope", "col");
-    expect(within(table).getByRole("columnheader", { name: TOTAL_HEADER })).toHaveAttribute(
-      "scope",
-      "col",
-    );
+    expect(
+      within(table).getByRole("columnheader", { name: i18nName("data_table.total") }),
+    ).toHaveAttribute("scope", "col");
     expect(screen.getByTestId("orders-table.sort.name")).toHaveClass("justify-center");
     for (const [row, values] of [
       ["ada", ["Ada", "1,200"]],
       ["grace", ["Grace", "900"]],
     ] as const) {
-      for (const value of values) {
+      values.forEach((value, index) => {
         expect(
-          within(screen.getByTestId(`orders-table.row.${row}`)).getByRole("cell", { name: value }),
-        ).toBeVisible();
-      }
+          screen.getByTestId(`orders-table.cell.${row}.${index === 0 ? "name" : "total"}`),
+        ).toHaveTextContent(value);
+      });
     }
   });
 
@@ -120,7 +121,7 @@ describe("DataTable", () => {
     );
 
     const nameHeader = within(await screen.findByTestId("orders-table")).getByRole("columnheader", {
-      name: NAME_HEADER,
+      name: i18nName("data_table.name"),
     });
     expect(nameHeader).toHaveAttribute("aria-sort", "ascending");
 
@@ -141,10 +142,10 @@ describe("DataTable", () => {
     );
 
     const sortedName = within(screen.getByTestId("orders-table")).getByRole("columnheader", {
-      name: NAME_HEADER,
+      name: i18nName("data_table.name"),
     });
     const sortedTotal = within(screen.getByTestId("orders-table")).getByRole("columnheader", {
-      name: TOTAL_HEADER,
+      name: i18nName("data_table.total"),
     });
     expect(sortedName).toHaveAttribute("aria-sort", "descending");
     expect(sortedTotal).toHaveAttribute("aria-sort", "none");

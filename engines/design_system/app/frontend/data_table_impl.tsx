@@ -95,7 +95,11 @@ export default function DataTableImpl<T extends { id: string }>({
           table.getRowModel().rows.map((row) => (
             <tr key={row.id} data-testid={`${testId}.row.${row.id}`}>
               {row.getAllCells().map((cell) => (
-                <td key={cell.id} className="border-b px-2 py-2">
+                <td
+                  key={cell.id}
+                  data-testid={`${testId}.cell.${row.id}.${cell.column.id}`}
+                  className="border-b px-2 py-2"
+                >
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
                 </td>
               ))}

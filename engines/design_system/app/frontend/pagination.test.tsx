@@ -31,7 +31,7 @@ describe("Pagination", () => {
       />,
     );
 
-    expect(screen.getByRole("navigation", { name: label })).toBeVisible();
+    expect(screen.getByRole("navigation", { name: i18nName("pagination.label") })).toBeVisible();
     expect(screen.getByTestId("orders.pagination.status")).toHaveTextContent("Page 2 of 5");
   });
 
