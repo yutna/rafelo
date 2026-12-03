@@ -32,9 +32,10 @@ CT-08; FE-11; ARCH-11.
 
 ## Design skills
 
-Load `oo-design` before changing a page object and `oo-ruby` for a Ruby props
-object. Load `oo-typescript` for TypeScript page code and
-`oo-working-within-a-framework` for React components. Load
+Load `oo-design` before changing a page object. Load `oo-ruby` for plain Ruby
+value objects, `oo-typescript` for TypeScript page code, and
+`oo-working-within-a-framework` for the Ruby props object and React
+components. Load
 `oo-reviewing-object-design` when reviewing the diff. A rule or ADR wins over
 the pack.
 

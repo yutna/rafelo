@@ -63,9 +63,10 @@ CT-10; OOP-03; OOP-04; OOP-05; TS-02; TS-04; FE-07; FE-09; SEC-02.
 
 ## Design skills
 
-Load `oo-design` before shaping the form and props objects, `oo-ruby` for the
-form/value objects, `oo-typescript` for the framework-free form classes, and
-`oo-working-within-a-framework` for the controller and React form. Load
+Load `oo-design` before shaping the form and props objects; `oo-ruby` for
+plain Ruby value objects, `oo-typescript` for the framework-free form classes,
+and `oo-working-within-a-framework` for the Ruby form, props object, gateway,
+controller, and React form. Load
 `oo-reviewing-object-design` when reviewing the diff. A rule or ADR wins over
 the pack.
 

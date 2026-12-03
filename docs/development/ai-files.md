@@ -58,15 +58,17 @@ decisions the spec reserves for a person, and reports what changed.
 
 ## Layer-to-skill map
 
-| Work                                                       | Load                            |
-| ---------------------------------------------------------- | ------------------------------- |
-| Designing a class or module, or moving responsibilities    | `oo-design`                     |
-| Plain Ruby objects, value objects, props objects, gateways | `oo-ruby`                       |
-| TypeScript classes in `domain/` and `forms/`               | `oo-typescript`                 |
-| Rails or React code the framework builds and wires         | `oo-working-within-a-framework` |
-| Moving legacy code into an engine                          | `oo-working-with-legacy-code`   |
-| Reviewing a diff                                           | `oo-reviewing-object-design`    |
+| Work                                                    | Load                            |
+| ------------------------------------------------------- | ------------------------------- |
+| Designing a class or module, or moving responsibilities | `oo-design`                     |
+| Plain Ruby objects, value objects                       | `oo-ruby`                       |
+| TypeScript classes in `domain/` and `forms/`            | `oo-typescript`                 |
+| Rails or React code the framework builds and wires      | `oo-working-within-a-framework` |
+| Moving legacy code into an engine                       | `oo-working-with-legacy-code`   |
+| Reviewing a diff                                        | `oo-reviewing-object-design`    |
 
+Props objects, gateways, Ruby forms, controllers, components, and hooks are
+framework-built; load `oo-working-within-a-framework` for them, not `oo-ruby`.
 A rule or ADR wins over the pack. If they disagree, follow the rule and record
 the disagreement in
 [lessons-learned.md](../architecture/lessons-learned.md). A framework's own
