@@ -221,6 +221,9 @@ unless image_digest.match?(%r{\Aghcr\.io/[a-z0-9_.-]+/[a-z0-9_.-]+-devcontainer@
   errors << ".devcontainer/image_digest is not a digest-pinned GHCR reference"
 end
 
+# The Dev Container compose image is pinned here. The deploy accessory's pin
+# and its PostgreSQL major match against this image live in deploy_preflight,
+# because that check owns config/deploy.yml (OPS-06, OPS-07).
 compose = read(root, ".devcontainer/compose.yaml")
 checks += 1
 errors << "PostgreSQL image is not version/digest pinned" unless compose.match?(/image:\s+postgres:\d+\.\d+@sha256:[0-9a-f]{64}/)
