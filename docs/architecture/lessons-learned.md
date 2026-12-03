@@ -1249,3 +1249,32 @@ empty `meta` object.
 
 **Spec feedback.** None; this is the second release of the additive-first
 CT-05/CT-12 change tracked by #718.
+
+## 2026-12-03 — v0.63.0 — #340
+
+**What happened.** The v0.19.0 gate notes asked whether the PostgreSQL pin check
+was split, whether the credentials canary covered a path mismatch, whether
+`AuditPartitions` should split, whether `restore_drill` required
+production-style inputs, how the template's committed production credentials
+are handled, and where to record that the v0.19.0 gate fixes landed as commits
+in the gate PR.
+
+**Root cause.** The pin checks live where their inputs live: `pins` reads the
+Dev Container compose file, while `deploy_preflight` reads `config/deploy.yml`
+and compares its accessory major with the Dev Container. The credentials
+canary already covers both a missing and an extra production path. The restore
+drill defaulted to the test environment and made the role check optional, so a
+drill could pass against the wrong role.
+
+**What changed.** The split is documented in both scripts; the deploy accessory
+check stays in `deploy_preflight` because it owns `config/deploy.yml`.
+`restore_drill` now refuses to run without `RAILS_ENV` and
+`RESTORE_EXPECTED_ROLE`, and a spec proves both refusals. `AuditPartitions`
+stays one class at 133 lines because it still owns one lifecycle; split the
+DDL, grants, and retention when it grows. The template generator already
+writes an empty `production.yml.enc` with a fresh key, so the committed
+template file is never the adopter's production file. The v0.19.0 gate fixes
+landed as commits in one gate PR rather than one PR per finding; that
+deviation is recorded here for the next gate.
+
+**Spec feedback.** None. Related IDs: OPS-06, OPS-07, OPS-08, SEC-16.

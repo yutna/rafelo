@@ -406,6 +406,8 @@ unless single.empty? || multi.empty?
   end
 end
 
+# The Dev Container compose image is pinned by script/ci/pins; this check owns
+# config/deploy.yml and compares the deploy accessory's major with that image.
 postgres = single.dig("accessories", "db", "image")
 if postgres.nil?
   fail_with(errors, "single-host: the PostgreSQL accessory is missing")

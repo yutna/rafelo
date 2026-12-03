@@ -9,8 +9,10 @@ set -euo pipefail
 
 : "${RESTORE_DATABASE_URL:?set RESTORE_DATABASE_URL to the scratch database}"
 : "${RESTORE_RECOVERY_POINT:?set RESTORE_RECOVERY_POINT to the chosen recovery target}"
+: "${RAILS_ENV:?set RAILS_ENV=production for a restore drill}"
+: "${RESTORE_EXPECTED_ROLE:?set RESTORE_EXPECTED_ROLE to the role the drill must connect as}"
 
-rails_env="${RAILS_ENV:-test}"
+rails_env="$RAILS_ENV"
 started="$(date +%s)"
 
 RESTORE_DATABASE_URL="$RESTORE_DATABASE_URL" \
@@ -31,7 +33,7 @@ role="$(
     bin/rails runner 'puts ActiveRecord::Base.connection.select_value("select current_user")'
 )"
 
-if [ -n "${RESTORE_EXPECTED_ROLE:-}" ] && [ "$role" != "$RESTORE_EXPECTED_ROLE" ]; then
+if [ "$role" != "$RESTORE_EXPECTED_ROLE" ]; then
   echo "restore_drill: expected role $RESTORE_EXPECTED_ROLE, connected as $role" >&2
   exit 1
 fi
