@@ -19,7 +19,7 @@ RSpec.describe "Security headers", type: :request do
     expect(response.headers["Content-Security-Policy-Report-Only"]).to be_nil
   end
 
-  it "rejects an unverified write and accepts the form token", :csrf do
+  it "rejects an unverified write and accepts the request token", :csrf do
     stub_upstream(:post, "/auth/sign_in", fixture: "auth/sign_in.json", base_url: "http://localhost:4000")
     get "/en/sign_in"
     token = csrf_token_from_response
