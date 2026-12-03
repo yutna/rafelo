@@ -43,7 +43,8 @@ gem "thruster", "0.1.27", require: false
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
 gem "image_processing", "2.2.2"
 # image_processing 2.x does not depend on a backend; the image ships libvips.
-gem "ruby-vips", "2.3.0"
+# Load it only when a variant uses vips, so a host without libvips can still boot.
+gem "ruby-vips", "2.3.0", require: false
 
 # Engines are path gems discovered by a glob, so a new module does not edit this file.
 Dir[File.join(__dir__, "engines/*/*.gemspec")].sort.each do |gemspec|
