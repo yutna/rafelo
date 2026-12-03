@@ -76,6 +76,10 @@ Dir.mktmpdir("rafelo-release-canary-") do |dir|
   cases, failures = expect("release exists", cases - 1, failures, status, 0, output, /nothing to release/)
 
   cases += 1
+  status, output = run_case(script, dir, "not-a-version", tags, [ "--release-exists", "yes", "--dry-run" ])
+  cases, failures = expect("malformed VERSION with an existing release", cases - 1, failures, status, 0, output, /nothing to release/)
+
+  cases += 1
   status, output = run_case(script, dir, "0.20.0", [ "v0.19.0", "v0.20.0" ], [ "--release-exists", "no", "--dry-run" ])
   cases, failures = expect("tag without a release", cases - 1, failures, status, 0, output, /"tag_name":"v0\.20\.0"/)
   if output.include?("target_commitish")

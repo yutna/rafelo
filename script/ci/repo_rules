@@ -6,151 +6,235 @@ require "open3"
 require "optparse"
 require "yaml"
 
-root = Dir.pwd
-payload_file = nil
-ruleset_file = nil
-open_issue = false
+# Compares the committed GitHub ruleset exports with the active repository
+# rules (WF-03). The CLI stays thin so the comparison and the tag-ruleset
+# selection can be tested without `gh` (protocol carry-over #357).
+module RepoRules
+  class Error < StandardError; end
 
-OptionParser.new do |parser|
-  parser.banner = "Usage: script/ci/repo_rules [--root DIR] [--payload FILE] [--ruleset FILE] [--open-issue]"
-  parser.on("--root DIR") { |value| root = value }
-  parser.on("--payload FILE") { |value| payload_file = value }
-  parser.on("--ruleset FILE") { |value| ruleset_file = value }
-  parser.on("--open-issue") { open_issue = true }
-end.parse!
+  # Reads the active rules from the API, or from a recorded payload in the
+  # canary. A branch ruleset is returned as the rules array; a tag ruleset is
+  # returned as the full object because its conditions are compared too.
+  class ActiveRuleset
+    def initialize(root:, payload_file:, target:, expected_name: nil)
+      @root = root
+      @payload_file = payload_file
+      @target = target
+      @expected_name = expected_name
+    end
 
-root = File.expand_path(root)
-abort "repo_rules: root does not exist: #{root}" unless Dir.exist?(root)
-ruleset_file ||= File.join(root, ".github", "rulesets", "main.json")
-abort "repo_rules: ruleset export is missing at #{ruleset_file}" unless File.file?(ruleset_file)
+    def read
+      return read_payload if @payload_file
 
-expected = JSON.parse(File.read(ruleset_file))
-expected_rules = expected.fetch("rules")
-target = expected["target"] || "branch"
+      repository = ENV["GITHUB_REPOSITORY"].to_s
+      raise Error, "GITHUB_REPOSITORY is required without --payload" if repository.empty?
 
-def active_ruleset(root, payload_file, target)
-  if payload_file
-    path = File.expand_path(payload_file, root)
-    abort "repo_rules: payload is missing at #{path}" unless File.file?(path)
-    payload = JSON.parse(File.read(path))
-    return payload.is_a?(Hash) ? payload : { "rules" => payload }
-  end
+      @target == "branch" ? read_branch(repository) : read_tag(repository)
+    end
 
-  repository = ENV["GITHUB_REPOSITORY"].to_s
-  abort "repo_rules: GITHUB_REPOSITORY is required without --payload" if repository.empty?
+    # A repository may have more than one active tag ruleset. Select the one
+    # whose name matches the committed export first, then fall back to the
+    # first active tag ruleset for compatibility with single-ruleset repos.
+    def self.select_tag_ruleset(rulesets, expected_name: nil)
+      active = rulesets.select { |entry| entry["target"] == "tag" && entry["enforcement"] == "active" }
+      return nil if active.empty?
+      return active.first if expected_name.nil?
 
-  if target == "branch"
-    output, status = Open3.capture2("gh", "api", "repos/#{repository}/rules/branches/main")
-    return {} unless status.success?
+      wanted = normalize_name(expected_name)
+      active.find { |entry| normalize_name(entry["name"]) == wanted } || active.first
+    end
 
-    return { "rules" => JSON.parse(output) }
-  end
+    def self.normalize_name(name)
+      name.to_s.downcase.gsub(/[^a-z0-9]/, "")
+    end
 
-  list, list_status = Open3.capture2("gh", "api", "repos/#{repository}/rulesets")
-  return {} unless list_status.success?
+    private
 
-  ruleset = JSON.parse(list).find { |entry| entry["target"] == "tag" && entry["enforcement"] == "active" }
-  return {} if ruleset.nil?
+    def read_payload
+      path = File.expand_path(@payload_file, @root)
+      raise Error, "payload is missing at #{path}" unless File.file?(path)
 
-  output, status = Open3.capture2("gh", "api", "repos/#{repository}/rulesets/#{ruleset["id"]}")
-  return {} unless status.success?
+      payload = JSON.parse(File.read(path))
+      payload.is_a?(Hash) ? payload : { "rules" => payload }
+    end
 
-  JSON.parse(output)
-end
+    def read_branch(repository)
+      output, status = Open3.capture2("gh", "api", "repos/#{repository}/rules/branches/main")
+      return {} unless status.success?
 
-def compare_rule(expected_rule, actual_rule)
-  findings = []
-  type = expected_rule["type"]
-  expected_parameters = expected_rule["parameters"] || {}
-  actual_parameters = actual_rule["parameters"] || {}
-  expected_parameters.each do |key, expected_value|
-    actual_value = actual_parameters[key]
-    if key == "required_status_checks"
-      expected_contexts = Array(expected_value).map { |entry| entry["context"] }.sort
-      actual_contexts = Array(actual_value).map { |entry| entry["context"] }.sort
-      findings << "#{type}: required checks #{expected_contexts.inspect} differ from #{actual_contexts.inspect}" if expected_contexts != actual_contexts
-    elsif expected_value.is_a?(Hash)
-      expected_value.each do |nested_key, nested_value|
-        actual_nested = actual_value.is_a?(Hash) ? actual_value[nested_key] : nil
-        findings << "#{type}: #{key}.#{nested_key} is #{actual_nested.inspect}, expected #{nested_value.inspect}" if actual_nested != nested_value
-      end
-    elsif actual_value != expected_value
-      findings << "#{type}: #{key} is #{actual_value.inspect}, expected #{expected_value.inspect}"
+      { "rules" => JSON.parse(output) }
+    end
+
+    def read_tag(repository)
+      list, list_status = Open3.capture2("gh", "api", "repos/#{repository}/rulesets")
+      return {} unless list_status.success?
+
+      ruleset = self.class.select_tag_ruleset(JSON.parse(list), expected_name: @expected_name)
+      return {} if ruleset.nil?
+
+      output, status = Open3.capture2("gh", "api", "repos/#{repository}/rulesets/#{ruleset["id"]}")
+      return {} unless status.success?
+
+      JSON.parse(output)
     end
   end
-  findings
-end
 
-def workflow_check_names(root)
-  names = []
-  Dir[File.join(root, ".github", "workflows", "*.{yml,yaml}")].each do |path|
-    jobs = YAML.load_file(path, aliases: true)["jobs"] || {}
-    jobs.each do |id, job|
-      names << id.to_s
-      name = job["name"] if job.is_a?(Hash)
-      names << name if name.is_a?(String) && !name.include?("${{")
+  # Compares one exported ruleset with the active rules and records the
+  # required check names for the summary line.
+  class Comparer
+    def initialize(expected:, root:)
+      @expected = expected
+      @root = root
     end
-  end
-  names.uniq
-end
 
-def open_drift_issue(findings)
-  repository = ENV["GITHUB_REPOSITORY"].to_s
-  abort "repo_rules: GITHUB_REPOSITORY is required to open an issue" if repository.empty?
+    def required_checks
+      @required_checks ||= expected_rules.filter_map do |rule|
+        next unless rule["type"] == "required_status_checks"
 
-  output, status = Open3.capture2("gh", "issue", "list", "--state", "open", "--search", "ruleset drift in:title", "--json", "number")
-  return if status.success? && !JSON.parse(output).empty?
+        Array(rule.dig("parameters", "required_status_checks")).map { |entry| entry["context"] }
+      end.flatten
+    end
 
-  body = ([ "The committed ruleset export and the active GitHub rules differ:" ] + findings.map { |finding| "- #{finding}" }).join("\n")
-  _output, create_status = Open3.capture2("gh", "issue", "create", "--title", "chore: ruleset drift", "--body", body)
-  warn "repo_rules: could not open the drift issue" unless create_status.success?
-end
-
-begin
-  active = active_ruleset(root, payload_file, target)
-  active_rules = active.fetch("rules", [])
-  findings = []
-  if active_rules.empty?
-    findings << "the active ruleset has no rules"
-  elsif expected_rules.empty?
-    findings << "the ruleset export has no rules"
-  else
-    expected_rules.each do |expected_rule|
-      actual = active_rules.find { |rule| rule["type"] == expected_rule["type"] }
-      if actual.nil?
-        findings << "the active ruleset is missing #{expected_rule["type"]}"
+    def findings(active)
+      active_rules = active.fetch("rules", [])
+      findings = []
+      if active_rules.empty?
+        findings << "the active ruleset has no rules"
+      elsif expected_rules.empty?
+        findings << "the ruleset export has no rules"
       else
-        findings.concat(compare_rule(expected_rule, actual))
+        expected_rules.each do |expected_rule|
+          actual = active_rules.find { |rule| rule["type"] == expected_rule["type"] }
+          if actual.nil?
+            findings << "the active ruleset is missing #{expected_rule["type"]}"
+          else
+            findings.concat(compare_rule(expected_rule, actual))
+          end
+        end
+        extras = active_rules.map { |rule| rule["type"] } - expected_rules.map { |rule| rule["type"] }
+        extras.each { |type| findings << "the active ruleset has an extra rule: #{type}" }
       end
+
+      if @expected["target"] == "tag" && @expected["conditions"] != active["conditions"]
+        findings << "the active tag ruleset conditions are #{active["conditions"].inspect}, expected #{@expected["conditions"].inspect}"
+      end
+
+      checks = workflow_check_names
+      required_checks.each do |context|
+        findings << "required check #{context} matches no workflow job" unless checks.include?(context)
+      end
+
+      findings
     end
-    extras = active_rules.map { |rule| rule["type"] } - expected_rules.map { |rule| rule["type"] }
-    extras.each { |type| findings << "the active ruleset has an extra rule: #{type}" }
-  end
 
-  if target == "tag" && expected["conditions"] != active["conditions"]
-    findings << "the active tag ruleset conditions are #{active["conditions"].inspect}, expected #{expected["conditions"].inspect}"
-  end
+    private
 
-  required = expected_rules.filter_map do |rule|
-    next unless rule["type"] == "required_status_checks"
+    def expected_rules
+      @expected.fetch("rules")
+    end
 
-    Array(rule.dig("parameters", "required_status_checks")).map { |entry| entry["context"] }
-  end.flatten
-  unless required.empty?
-    checks = workflow_check_names(root)
-    required.each do |context|
-      findings << "required check #{context} matches no workflow job" unless checks.include?(context)
+    def compare_rule(expected_rule, actual_rule)
+      findings = []
+      type = expected_rule["type"]
+      expected_parameters = expected_rule["parameters"] || {}
+      actual_parameters = actual_rule["parameters"] || {}
+      expected_parameters.each do |key, expected_value|
+        actual_value = actual_parameters[key]
+        if key == "required_status_checks"
+          expected_contexts = Array(expected_value).map { |entry| entry["context"] }.sort
+          actual_contexts = Array(actual_value).map { |entry| entry["context"] }.sort
+          findings << "#{type}: required checks #{expected_contexts.inspect} differ from #{actual_contexts.inspect}" if expected_contexts != actual_contexts
+        elsif expected_value.is_a?(Hash)
+          expected_value.each do |nested_key, nested_value|
+            actual_nested = actual_value.is_a?(Hash) ? actual_value[nested_key] : nil
+            findings << "#{type}: #{key}.#{nested_key} is #{actual_nested.inspect}, expected #{nested_value.inspect}" if actual_nested != nested_value
+          end
+        elsif actual_value != expected_value
+          findings << "#{type}: #{key} is #{actual_value.inspect}, expected #{expected_value.inspect}"
+        end
+      end
+      findings
+    end
+
+    def workflow_check_names
+      names = []
+      Dir[File.join(@root, ".github", "workflows", "*.{yml,yaml}")].each do |path|
+        jobs = YAML.load_file(path, aliases: true)["jobs"] || {}
+        jobs.each do |id, job|
+          names << id.to_s
+          name = job["name"] if job.is_a?(Hash)
+          names << name if name.is_a?(String) && !name.include?("${{")
+        end
+      end
+      names.uniq
     end
   end
 
-  if findings.any?
-    findings.each { |finding| warn "repo_rules: #{finding}" }
-    open_drift_issue(findings) if open_issue
-    warn "repo_rules: checked #{expected_rules.length} rule(s) and #{required.length} required check(s); findings=#{findings.length}"
-    exit 1
+  # Opens the drift issue only when the caller asked for it, and only once.
+  class Reporter
+    def initialize(repository: ENV["GITHUB_REPOSITORY"].to_s)
+      @repository = repository
+    end
+
+    def open_drift_issue(findings)
+      raise Error, "GITHUB_REPOSITORY is required to open an issue" if @repository.empty?
+
+      output, status = Open3.capture2("gh", "issue", "list", "--state", "open", "--search", "ruleset drift in:title", "--json", "number")
+      return if status.success? && !JSON.parse(output).empty?
+
+      body = ([ "The committed ruleset export and the active GitHub rules differ:" ] + findings.map { |finding| "- #{finding}" }).join("\n")
+      _output, create_status = Open3.capture2("gh", "issue", "create", "--title", "chore: ruleset drift", "--body", body)
+      warn "repo_rules: could not open the drift issue" unless create_status.success?
+    end
   end
 
-  puts "repo_rules: checked #{expected_rules.length} rule(s) and #{required.length} required check(s); findings=0"
-rescue JSON::ParserError => error
-  abort "repo_rules: invalid JSON: #{error.message}"
+  class CLI
+    def initialize(argv)
+      @root = Dir.pwd
+      @payload_file = nil
+      @ruleset_file = nil
+      @open_issue = false
+
+      OptionParser.new do |parser|
+        parser.banner = "Usage: script/ci/repo_rules [--root DIR] [--payload FILE] [--ruleset FILE] [--open-issue]"
+        parser.on("--root DIR") { |value| @root = value }
+        parser.on("--payload FILE") { |value| @payload_file = value }
+        parser.on("--ruleset FILE") { |value| @ruleset_file = value }
+        parser.on("--open-issue") { @open_issue = true }
+      end.parse!(argv)
+    end
+
+    def run
+      @root = File.expand_path(@root)
+      abort "repo_rules: root does not exist: #{@root}" unless Dir.exist?(@root)
+      @ruleset_file ||= File.join(@root, ".github", "rulesets", "main.json")
+      abort "repo_rules: ruleset export is missing at #{@ruleset_file}" unless File.file?(@ruleset_file)
+
+      expected = JSON.parse(File.read(@ruleset_file))
+      target = expected["target"] || "branch"
+      active = ActiveRuleset.new(
+        root: @root,
+        payload_file: @payload_file,
+        target: target,
+        expected_name: expected["name"]
+      ).read
+      comparer = Comparer.new(expected: expected, root: @root)
+      findings = comparer.findings(active)
+
+      if findings.any?
+        findings.each { |finding| warn "repo_rules: #{finding}" }
+        Reporter.new.open_drift_issue(findings) if @open_issue
+        warn "repo_rules: checked #{expected.fetch("rules").length} rule(s) and #{comparer.required_checks.length} required check(s); findings=#{findings.length}"
+        exit 1
+      end
+
+      puts "repo_rules: checked #{expected.fetch("rules").length} rule(s) and #{comparer.required_checks.length} required check(s); findings=0"
+    rescue JSON::ParserError => error
+      abort "repo_rules: invalid JSON: #{error.message}"
+    rescue Error => error
+      abort "repo_rules: #{error.message}"
+    end
+  end
 end
+
+RepoRules::CLI.new(ARGV).run if $PROGRAM_NAME == __FILE__
