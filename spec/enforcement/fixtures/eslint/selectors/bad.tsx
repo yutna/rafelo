@@ -18,5 +18,7 @@ export function check() {
   screen.querySelectorAll(".save");
   screen.getByRole("button", { name: "Save" });
   getByRole("heading", { name: "Title" });
+  screen.getByRole("main");
+  screen.getByRole("heading", { level: 1 });
   return null;
 }
