@@ -62,19 +62,42 @@ function unwrap(expression) {
   return current;
 }
 
-function hasName(call) {
+function hasName(call, declarations) {
   if (call.arguments.length < 2) return false;
   const options = unwrap(call.arguments[1]);
   if (!ts.isObjectLiteralExpression(options)) return false;
-  return options.properties.some((property) => {
-    if (ts.isShorthandPropertyAssignment(property)) {
-      return property.name.text === "name";
+  for (const property of options.properties) {
+    if (!ts.isPropertyAssignment(property) && !ts.isShorthandPropertyAssignment(property)) continue;
+    const key = property.name;
+    if (!ts.isIdentifier(key) || key.text !== "name") continue;
+    const value = ts.isShorthandPropertyAssignment(property)
+      ? property.name
+      : unwrap(property.initializer);
+    if (ts.isStringLiteral(value) || ts.isNumericLiteral(value)) return false;
+    if (ts.isNoSubstitutionTemplateLiteral(value)) return false;
+    if (ts.isIdentifier(value)) {
+      const init = declarations.get(value.text);
+      if (init) {
+        const resolved = unwrap(init);
+        if (ts.isStringLiteral(resolved) || ts.isNumericLiteral(resolved)) return false;
+        if (ts.isNoSubstitutionTemplateLiteral(resolved)) return false;
+      }
     }
-    if (ts.isPropertyAssignment(property)) {
-      return ts.isIdentifier(property.name) && property.name.text === "name";
+    return true;
+  }
+  return false;
+}
+
+function declaredInitializers(source) {
+  const declarations = new Map();
+  function visit(node) {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      declarations.set(node.name.text, node.initializer);
     }
-    return false;
-  });
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return declarations;
 }
 
 let findings = 0;
@@ -87,6 +110,7 @@ for (const [file, relative] of files) {
   const text = fs.readFileSync(file, "utf8");
   const kind = relative.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const source = ts.createSourceFile(relative, text, ts.ScriptTarget.Latest, true, kind);
+  const declarations = declaredInitializers(source);
   const lines = new Set();
   text.split(/\r?\n/).forEach((line, index) => {
     if (FORBIDDEN.test(line)) lines.add(index + 1);
@@ -99,7 +123,7 @@ for (const [file, relative] of files) {
         : ts.isIdentifier(expression)
           ? expression.text
           : null;
-      if (role && ROLE.test(role) && !hasName(node)) {
+      if (role && ROLE.test(role) && !hasName(node, declarations)) {
         lines.add(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1);
       }
     }

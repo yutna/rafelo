@@ -398,6 +398,7 @@ export default [
         "selectors",
       ),
       "rafelo/skip-needs-issue": "error",
+      "rafelo/no-hoisted-role-name": "error",
     },
   },
   {
@@ -412,6 +413,7 @@ export default [
         "classComponents",
         "selectors",
       ),
+      "rafelo/no-hoisted-role-name": "error",
     },
   },
   {

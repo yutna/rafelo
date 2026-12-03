@@ -2,10 +2,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { i18nName } from "./internal/test_i18n";
 import { Menu } from "./menu";
 
-const MENU_LABEL = "Actions";
-const EDIT_LABEL = "Edit";
+const MENU_LABEL = i18nName("menu.actions");
+const EDIT_LABEL = i18nName("menu.edit");
 
 describe("Menu", () => {
   it("names the popup with the trigger's label", async () => {

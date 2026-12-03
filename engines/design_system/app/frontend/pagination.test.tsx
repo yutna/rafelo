@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import i18next from "i18next";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { i18nName } from "./internal/test_i18n";
 import en from "./locales/en.json";
 import { Pagination } from "./pagination";
 
@@ -16,7 +17,7 @@ beforeAll(async () => {
 
 describe("Pagination", () => {
   it("renders the label and the offset status from the first render", () => {
-    const label = "Orders pages";
+    const label = i18nName("pagination.label");
     render(
       <Pagination
         testId="orders.pagination"
