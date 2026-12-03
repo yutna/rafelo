@@ -28,15 +28,17 @@ module Rafelo
 
       # The error subscriber is one of the few objects allowed to read Current
       # (BE-09); it forwards only the allow-listed server context or the
-      # already-scrubbed client report.
+      # already-scrubbed client report. The source is explicit: a server
+      # context may carry a "message" key without turning into a client report.
       class Subscriber
         def report(error, handled:, severity:, context:, source: nil)
           allowed = context.to_h.stringify_keys
-          allowed = if allowed.key?("message")
-            allowed.slice(*ReportingService::CLIENT_KEYS)
+          keys = if source.to_s == ReportingService::CLIENT_SOURCE
+            ReportingService::CLIENT_KEYS
           else
-            allowed.slice(*ReportingService::CONTEXT_KEYS)
+            ReportingService::CONTEXT_KEYS
           end
+          allowed = allowed.slice(*keys)
           allowed = allowed.merge(ProcessIdentity.to_h.stringify_keys)
           ReportingService.capture(error, handled: handled, severity: severity, context: allowed)
         rescue StandardError => error

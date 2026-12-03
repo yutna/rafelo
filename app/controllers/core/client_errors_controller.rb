@@ -17,7 +17,13 @@ module Core
       return head :bad_request unless payload.is_a?(Hash)
 
       report = Rafelo::Core::ClientErrorReport.from(payload)
-      Rails.error.report(report.error, handled: true, severity: :error, context: report.to_h)
+      Rails.error.report(
+        report.error,
+        handled: true,
+        severity: :error,
+        context: report.to_h,
+        source: Rafelo::Core::ReportingService::CLIENT_SOURCE
+      )
       head :no_content
     rescue JSON::ParserError
       head :bad_request
