@@ -71,6 +71,7 @@ function bindingNames(name) {
 
 function buildScopes(source) {
   const scopes = new Map();
+  const importedHelpers = new Set();
 
   function declare(scope, names, declaration) {
     for (const name of names) scope.declarations.set(name, declaration);
@@ -90,6 +91,10 @@ function buildScopes(source) {
       }
       if (!ts.isImportDeclaration(statement) || !statement.importClause) continue;
       const clause = statement.importClause;
+      const moduleSpecifier = ts.isStringLiteral(statement.moduleSpecifier)
+        ? statement.moduleSpecifier.text
+        : "";
+      const knownModule = /(^|\/)test_i18n$/.test(moduleSpecifier);
       if (clause.name) declare(scope, [clause.name.text], { kind: "import" });
       if (!clause.namedBindings) continue;
       if (ts.isNamespaceImport(clause.namedBindings)) {
@@ -97,7 +102,9 @@ function buildScopes(source) {
         continue;
       }
       for (const element of clause.namedBindings.elements) {
+        const imported = (element.propertyName ?? element.name).text;
         declare(scope, [element.name.text], { kind: "import" });
+        if (knownModule || imported === "i18nName") importedHelpers.add(element.name.text);
       }
     }
   }
@@ -164,7 +171,15 @@ function buildScopes(source) {
     return null;
   }
 
-  return { resolve };
+  return { importedHelpers, resolve };
+}
+
+function isI18nNameCall(call, importedHelpers) {
+  const callee = unwrap(call.expression);
+  if (ts.isIdentifier(callee)) {
+    return callee.text === "i18nName" || importedHelpers.has(callee.text);
+  }
+  return ts.isPropertyAccessExpression(callee) && callee.name.text === "i18nName";
 }
 
 function hasName(call, scopeIndex) {
@@ -186,6 +201,7 @@ function hasName(call, scopeIndex) {
 function isAllowedName(value, scopeIndex, seen) {
   if (ts.isStringLiteral(value) || ts.isNumericLiteral(value)) return false;
   if (ts.isNoSubstitutionTemplateLiteral(value)) return false;
+  if (ts.isCallExpression(value)) return isI18nNameCall(value, scopeIndex.importedHelpers);
   if (!ts.isIdentifier(value)) return true;
 
   const declaration = scopeIndex.resolve(value);
