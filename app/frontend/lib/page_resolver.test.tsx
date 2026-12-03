@@ -56,7 +56,7 @@ function signInProps(locale: "en" | "th") {
     ...shared,
     app: { ...shared.app, locale },
     data: { error: null, formHref: "/en/sign_in" },
-    meta: {},
+    meta: { csrfToken: "token" },
     query: {},
     pagination: null,
     can: {},
