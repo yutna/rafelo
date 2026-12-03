@@ -1008,19 +1008,24 @@ converts keys inside nested hashes and inside arrays of hashes
   `failure` (OPS-08). Download specs cover an upstream `500` before the first
   byte (an error page without `Content-Disposition`) and an overflow after it
   (a `failure` audit).
-- A viewer that stops reading is a local condition, not an upstream failure.
-  Core's producer throws out of the upstream call at the queue deadline, so
-  the client's breaker records neither a failure nor a success (a
-  `skipped_errors` entry would count as a success and reset the streak); the
-  controller then raises `DownloadStalled` (same `upstream.timeout` code) to
-  the consumer. The upstream error metric (`rafelo_upstream_errors_total`)
-  does not count it, so a slow viewer cannot open a healthy upstream's circuit
-  and cannot close a half-open one (BE-05). The call itself did happen, so
-  `rafelo_upstream_calls_total` still counts it, and the request ends in a
-  timeout, so `rafelo_errors_total{code="upstream.timeout"}` and the error
-  report still record the request (OPS-04). Download specs stall the stream
-  between two failures and as a half-open probe, assert the circuit state, and
-  pin the call-versus-error metric split.
+- A download that stops waiting is a local condition, not an upstream
+  failure, and it can stop in two places. If the viewer stops draining the
+  chunk queue, the producer's bounded enqueue times out and it throws out of
+  the upstream call, so the client's breaker records neither a failure nor a
+  success (a `skipped_errors` entry would count as a success and reset the
+  streak). If no first chunk arrives, the consumer's `wait_for_first_chunk`
+  times out on the controller thread instead; the controller kills the
+  producer, so the interrupted call also records no breaker outcome. In both
+  paths the controller raises `DownloadStalled` (same `upstream.timeout`
+  code) to the consumer. The upstream error metric
+  (`rafelo_upstream_errors_total`) does not count it, so a slow viewer cannot
+  open a healthy upstream's circuit and cannot close a half-open one (BE-05).
+  The call itself did happen, so `rafelo_upstream_calls_total` still counts
+  it, and the request ends in a timeout, so
+  `rafelo_errors_total{code="upstream.timeout"}` and the error report still
+  record the request (OPS-04). Download specs drive a real client through both
+  paths, stall the stream between two failures and as a half-open probe,
+  assert the circuit state, and pin the call-versus-error metric split.
 - `send_stream` runs its block on a thread of its own, which leases its own
   database connection for any query inside the block, so concurrent downloads
   are capped per process (`downloads.max_concurrent` in typed configuration;

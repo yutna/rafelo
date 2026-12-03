@@ -974,8 +974,11 @@ upstream error metric (`rafelo_upstream_errors_total`) does not count it, while
 `rafelo_upstream_calls_total` and the request's own error record still do. A
 viewer's pace is a local condition, not an upstream failure (the #1058 reading
 applied to the queue), so five stalled viewers cannot open a healthy upstream's
-circuit. Download specs
-stall between two failures and as a half-open probe and assert the circuit
+circuit. The other path is a silent upstream: the consumer's own wait for the
+first chunk times out on the controller thread, the controller kills the
+producer, and the interrupted call records no outcome either. Controller specs
+drive a real client with a slow consumer and with no first byte; download specs
+also stall between two failures and as a half-open probe and assert the circuit
 state.
 
 **Spec feedback.** None new; BE-18 already aborts a stream whose deadline
