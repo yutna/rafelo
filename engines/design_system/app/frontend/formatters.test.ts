@@ -49,7 +49,20 @@ describe("instants", () => {
   });
 });
 
-it("formats money with the currency exponent", () => {
-  expect(formatMoney(1234, "THB", 2, "en")).toContain("12.34");
-  expect(formatMoney(1234, "JPY", 0, "en")).toContain("1,234");
+describe("money", () => {
+  it("formats the currencies the spec names", () => {
+    expect(formatMoney(1234567, "IQD", 3, "en")).toBe("1,234.567 IQD");
+    expect(formatMoney(1234567, "LAK", 2, "en")).toBe("12,345.67 LAK");
+    expect(formatMoney(1234567, "MMK", 2, "en")).toBe("12,345.67 MMK");
+    expect(formatMoney(1234567, "HUF", 2, "en")).toBe("12,345.67 HUF");
+  });
+
+  it("formats a three-decimal currency through the exponent path", () => {
+    expect(formatMoney(1234567, "KWD", 3, "en")).toBe("1,234.567 KWD");
+  });
+
+  it("formats the zero- and two-decimal currencies", () => {
+    expect(formatMoney(1234, "THB", 2, "en")).toContain("12.34");
+    expect(formatMoney(1234, "JPY", 0, "en")).toContain("1,234");
+  });
 });
