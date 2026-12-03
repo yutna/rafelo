@@ -1,3 +1,4 @@
+import "@core/lib/zod_config";
 import { z } from "zod";
 
 import { appPathSchema } from "./app_path.schema";

@@ -1,10 +1,9 @@
-import "./zod_config";
-
+import "@core/contracts/page_props.schema";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 describe("zod config", () => {
-  it("disables JIT so the strict CSP never sees an eval probe", () => {
+  it("disables JIT when the contract module loads", () => {
     expect(z.config().jitless).toBe(true);
   });
 });
