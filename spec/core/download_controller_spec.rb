@@ -31,6 +31,16 @@ RSpec.describe Rafelo::Core::DownloadController do
     controller
   end
 
+  def upstream_config(threshold: 1)
+    Rafelo::Core::UpstreamConfig.new(
+      base_url: "http://upstream.test",
+      open_timeout: 1, read_timeout: 2, write_timeout: 1,
+      max_concurrent_calls: 2, max_response_bytes: 1_000_000,
+      retry_budget: 0, idempotency_keys: false,
+      service_token_gateways: [], breaker: { failure_threshold: threshold, cool_off: 1 }
+    )
+  end
+
   after { Rafelo::Core::Current.reset }
 
   it "stops the producer at the deadline and releases the source when the consumer stalls" do
@@ -70,6 +80,66 @@ RSpec.describe Rafelo::Core::DownloadController do
     end.to raise_error(Rafelo::Core::ApplicationError) { |error| expect(error.code).to eq("upstream.timeout") }
 
     expect(controller).not_to have_received(:send_stream)
+  end
+
+  it "stalls a real client's producer when the consumer stops reading" do
+    deadline = Rafelo::Core::RequestDeadline.new(0.3)
+    controller = build_controller(deadline)
+    token = Struct.new(:token, :service?).new("secret", false)
+    client = Rafelo::Core::UpstreamClient.new(
+      name: :slow_consumer_download, config: upstream_config, token_provider: token, deadline: deadline
+    )
+    env = Struct.new(:status, :response_headers).new(200, { "content-length" => (20 * 1024).to_s })
+    connection = Object.new
+    connection.define_singleton_method(:run_request) do |_method, _path, _body, _headers, &block|
+      request = Struct.new(:options).new(Struct.new(:timeout, :open_timeout, :write_timeout, :on_data).new)
+      block.call(request)
+      20.times { request.options.on_data.call("x" * 1024, 1024, env) }
+    end
+    pool = Object.new
+    pool.define_singleton_method(:with) { |deadline:, &block| block.call(connection) }
+    client.instance_variable_set(:@connection_pool, pool)
+    slow_stream = Class.new do
+      def write(_chunk) = sleep 0.2
+    end.new
+    allow(controller).to receive(:send_stream).and_yield(slow_stream)
+    source = ->(&block) { client.stream(:get, "chunks") { |chunk| block.call(chunk) } }
+    breaker = client.instance_variable_get(:@breaker)
+
+    expect do
+      controller.send(:send_download, filename: "report.txt", source: source)
+    end.to raise_error(Rafelo::Core::DownloadStalled)
+
+    expect(breaker.color).to eq(:green)
+  end
+
+  it "stops the producer and raises DownloadStalled when the upstream sends no first byte" do
+    deadline = Rafelo::Core::RequestDeadline.new(0.2)
+    controller = build_controller(deadline)
+    token = Struct.new(:token, :service?).new("secret", false)
+    client = Rafelo::Core::UpstreamClient.new(
+      name: :silent_upstream_download, config: upstream_config, token_provider: token, deadline: deadline
+    )
+    started = Queue.new
+    connection = Object.new
+    connection.define_singleton_method(:run_request) do |_method, _path, _body, _headers, &block|
+      request = Struct.new(:options).new(Struct.new(:timeout, :open_timeout, :write_timeout, :on_data).new)
+      block.call(request)
+      started << true
+      sleep
+    end
+    pool = Object.new
+    pool.define_singleton_method(:with) { |deadline:, &block| block.call(connection) }
+    client.instance_variable_set(:@connection_pool, pool)
+    source = ->(&block) { client.stream(:get, "silent") { |chunk| block.call(chunk) } }
+    breaker = client.instance_variable_get(:@breaker)
+
+    expect do
+      controller.send(:send_download, filename: "report.txt", source: source)
+    end.to raise_error(Rafelo::Core::DownloadStalled)
+
+    expect(started.pop(timeout: 1)).to eq(true)
+    expect(breaker.color).to eq(:green)
   end
 
   it "ends a source with no chunks as a zero-byte success" do
