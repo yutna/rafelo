@@ -42,7 +42,7 @@ const props = {
   nav: [],
   errors: {},
   data: { error: null, formHref: "/en/sign_in" },
-  meta: { csrfToken: "token" },
+  meta: {},
   query: {},
   pagination: null,
   can: {},

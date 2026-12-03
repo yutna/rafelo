@@ -1,15 +1,14 @@
 # frozen_string_literal: true
 
 class SessionsNewProps < Rafelo::Core::PageProps
-  def initialize(context:, csrf_token:, error: nil, return_to: nil)
+  def initialize(context:, error: nil, return_to: nil)
     super(context:)
-    @csrf_token = csrf_token
     @error = error
     @return_to = return_to
   end
 
   def envelope
-    { data: { error: @error, formHref: form_href }, meta: { csrfToken: @csrf_token }, query: {}, pagination: nil, can: {} }
+    { data: { error: @error, formHref: form_href }, meta: {}, query: {}, pagination: nil, can: {} }
   end
 
   private
