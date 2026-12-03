@@ -18,12 +18,14 @@ test -z "$(git status --porcelain)" || fail "working tree is dirty"
 timeout 60 git fetch --tags --quiet origin || fail "git fetch failed"
 timeout 30 gh auth status >/dev/null 2>&1 || fail "gh is not authenticated"
 
-for n in $(seq 24 44); do
+# Milestone 46 was never created; 45 is v0.44.0 and 47 is Section 9 tracking.
+for n in $(seq 24 45) $(seq 47 66); do
   state_json="$(timeout 30 gh api "repos/$repository/milestones/$n" --jq '[.state,(.open_issues|tostring)] | @tsv')"
   test "$state_json" = $'closed\t0' || fail "milestone $n is not closed with zero open issues: $state_json"
 done
 
-for version in 0.23.0 0.24.0 0.25.0 0.26.0 0.27.0 0.28.0 0.29.0 0.30.0 0.31.0 0.32.0 0.33.0 0.34.0 0.35.0 0.36.0 0.37.0 0.38.0 0.39.0 0.40.0 0.41.0 0.42.0 0.43.0; do
+for minor in $(seq 23 63); do
+  version="0.$minor.0"
   timeout 30 gh release view "v$version" -R "$repository" >/dev/null 2>&1 || fail "release v$version is missing"
 done
 
