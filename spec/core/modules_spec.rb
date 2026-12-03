@@ -13,6 +13,16 @@ RSpec.describe Rafelo::Core::Modules do
     allow(Rails.application.routes).to receive(:routes).and_return(Rails.application.routes.routes.to_a + extra.routes.to_a)
   end
 
+  # FE-17: the registry entry is the source of the icon name, and the icon map
+  # is the set of names the frontend component can render.
+  def icon_map
+    Rails.root.join("engines/design_system/app/frontend/icon.tsx").read.scan(/^  ([a-z_]+):/).flatten
+  end
+
+  def unknown_module_icons
+    described_class.all.filter_map { |entry| entry.nav[:icon] } - icon_map
+  end
+
   it "registers a module with defaults" do
     entry = described_class.register(key: :ledger, engine: ->(_env) { [ 200, {}, [ "ok" ] ] })
 
@@ -133,12 +143,17 @@ RSpec.describe Rafelo::Core::Modules do
   end
 
   it "maps every module icon to a design-system icon name" do
-    icon_map = Rails.root.join("engines/design_system/app/frontend/icon.tsx").read.scan(/^  ([a-z_]+):/).flatten
-    module_icons = Dir[Rails.root.join("engines/*/config/module.rb")].flat_map do |path|
-      File.read(path).scan(/icon:\s*"([a-z_]+)"/).flatten
-    end
+    expect(unknown_module_icons).to be_empty
+  end
 
-    expect(module_icons - icon_map).to be_empty
+  it "sees an icon registered programmatically, not only a config file" do
+    described_class.register(
+      key: :ledger,
+      engine: ->(_env) { [ 200, {}, [ "ok" ] ] },
+      nav: { order: 30, label_key: "ledger.nav.title", icon: "unknown_icon" }
+    )
+
+    expect(unknown_module_icons).to contain_exactly("unknown_icon")
   end
 
   it "finds a module by its locale-prefixed first path segment" do
