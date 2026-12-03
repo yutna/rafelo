@@ -1,3 +1,4 @@
+import { useUiState } from "@core/lib/use_ui_state";
 import { Button } from "@design_system/button";
 import { focusFirstError } from "@design_system/focus_first_error";
 import { TextField } from "@design_system/text_field";
@@ -14,12 +15,13 @@ type Props = {
 export function SignInContainer({ signInHref, error }: Props) {
   const form = useForm({ email: "", password: "" });
   const formRef = useRef<HTMLFormElement>(null);
+  const [submitState, setSubmitState] = useUiState({ attempt: 0 });
   const formErrors: Record<string, string> = form.errors;
   const baseError = formErrors.base ?? error;
 
   useEffect(() => {
     if (baseError) focusFirstError(formRef.current ?? undefined);
-  }, [baseError]);
+  }, [baseError, submitState.attempt]);
 
   return (
     <section className="mx-auto max-w-md px-6 py-24">
@@ -32,6 +34,7 @@ export function SignInContainer({ signInHref, error }: Props) {
           event.preventDefault();
           if (form.processing) return;
 
+          setSubmitState({ attempt: submitState.attempt + 1 });
           form.post(signInHref, {
             onError: () => setTimeout(() => focusFirstError(formRef.current ?? undefined), 0),
           });

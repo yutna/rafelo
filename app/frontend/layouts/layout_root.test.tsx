@@ -209,6 +209,27 @@ describe("LayoutRoot", () => {
     expect(screen.getByTestId("app.main")).toBeVisible();
   });
 
+  it("updates the provider when the page locale changes", () => {
+    inertia.props = shared;
+
+    const { rerender } = render(
+      <LayoutRoot>
+        <LocaleProbe />
+      </LayoutRoot>,
+    );
+    expect(screen.getByTestId("locale.probe")).toHaveTextContent("en:en-u-ca-gregory");
+
+    inertia.props = { ...shared, app: { ...shared.app, locale: "th" } };
+    rerender(
+      <LayoutRoot>
+        <LocaleProbe />
+      </LayoutRoot>,
+    );
+
+    expect(screen.getByTestId("locale.probe")).toHaveTextContent("th:th-TH-u-ca-buddhist");
+    expect(screen.getByTestId("app-root")).toHaveAttribute("lang", "th");
+  });
+
   it("hands the Thai Buddhist calendar to shell widgets", () => {
     inertia.props = { ...shared, app: { ...shared.app, locale: "th" } };
 
