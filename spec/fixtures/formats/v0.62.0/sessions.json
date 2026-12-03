@@ -1,52 +1,52 @@
 [
   {
-    "id": 12187,
-    "token_digest": "a3c404a78e7016e0a1798c4c1759aa7946a28fc9bfc24f8e9978600393ac934d",
+    "id": 438,
+    "token_digest": "533250f69178148f0e47e22b50d824657eda6d0e702562c05a2bcbe1a2128f5e",
     "viewer_id": "fixture-1",
     "viewer_name": "Fixture 1",
     "access_token": "fixture-access-1",
     "refresh_token": "fixture-refresh-1",
-    "access_expires_at": "2026-12-02 11:04:01 UTC",
+    "access_expires_at": "2026-12-03 09:47:14 UTC",
     "refreshing_since": null,
     "refresh_version": 0,
-    "expires_at": "2026-12-02 22:59:01 UTC",
+    "expires_at": "2026-12-03 21:42:14 UTC",
     "locale": "en",
-    "created_at": "2026-12-02 10:59:01 UTC",
-    "updated_at": "2026-12-02 10:59:01 UTC",
+    "created_at": "2026-12-03 09:42:14 UTC",
+    "updated_at": "2026-12-03 09:42:14 UTC",
     "permission_grants": [
       "fixture:read"
     ],
     "grant_digest": "77ba666e9f2b01f1b026d9eb2896dca2bd5fea93bd8f997ab9a80fc5c936ff82",
-    "grants_refreshed_at": "2026-12-02 10:59:01 UTC",
-    "last_seen_at": "2026-12-02 10:59:01 UTC",
+    "grants_refreshed_at": "2026-12-03 09:42:14 UTC",
+    "last_seen_at": "2026-12-03 09:42:14 UTC",
     "grants_generation": 0,
     "grants_fetched_generation": 0,
     "format_version": 1,
-    "token": "apb3ii749xSgpLsqXl5sdWBE7AJ_tTTgRXnFeeuujbM"
+    "token": "tqm977mOITELlfHCGHppBXehCgxbrXqbB3NJNpDTMiU"
   },
   {
-    "id": 12188,
-    "token_digest": "76a19ff6a4909e8a95b12f41e82f463330941fbb259397daefddec84bb03df40",
+    "id": 439,
+    "token_digest": "0b1effcbc7ce522e0b0130405b200dc21b7f607f62fb3f4c74e28f48752e5182",
     "viewer_id": "fixture-2",
     "viewer_name": "Fixture 2",
     "access_token": "fixture-access-2",
     "refresh_token": "fixture-refresh-2",
-    "access_expires_at": "2026-12-02 11:04:01 UTC",
+    "access_expires_at": "2026-12-03 09:47:14 UTC",
     "refreshing_since": null,
     "refresh_version": 0,
-    "expires_at": "2026-12-02 22:59:01 UTC",
+    "expires_at": "2026-12-03 21:42:14 UTC",
     "locale": "en",
-    "created_at": "2026-12-02 10:59:01 UTC",
-    "updated_at": "2026-12-02 10:59:01 UTC",
+    "created_at": "2026-12-03 09:42:14 UTC",
+    "updated_at": "2026-12-03 09:42:14 UTC",
     "permission_grants": [
       "fixture:read"
     ],
     "grant_digest": "77ba666e9f2b01f1b026d9eb2896dca2bd5fea93bd8f997ab9a80fc5c936ff82",
-    "grants_refreshed_at": "2026-12-02 10:59:01 UTC",
-    "last_seen_at": "2026-12-02 10:59:01 UTC",
+    "grants_refreshed_at": "2026-12-03 09:42:14 UTC",
+    "last_seen_at": "2026-12-03 09:42:14 UTC",
     "grants_generation": 0,
     "grants_fetched_generation": 0,
     "format_version": 1,
-    "token": "JzsKHSokrXA7dwGHixjv8d5Q5uvu6bkEHK_Z-PTAMAg"
+    "token": "1x0apWOXdTdKM1e7Zpg6UwGPv-imr0zCFhsNEROQyV8"
   }
 ]
