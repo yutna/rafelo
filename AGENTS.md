@@ -173,6 +173,10 @@ design skills pack; never edit it):
 
 A rule or an ADR wins over the pack.
 
+The domain glossary is app-owned, for example `docs/ai/glossary.md`; the AI
+drafts it from the upstream names and the team's vocabulary, and a person who
+knows the business corrects it.
+
 ## Pack versus project
 
 The pack assumes a local domain model that owns its rules and stores

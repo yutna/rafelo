@@ -75,9 +75,9 @@ conventions win for framework-built code.
 ## Root guide timeline
 
 The archived guide's `AGENTS.md` is preserved verbatim at
-[docs/architecture/AGENTS.md](../architecture/AGENTS.md). The root guide is
-staged while the commands and layers it describes do not exist yet. It becomes
-the adopter guide when the application template is wired (`v0.20.0`) and is
+[docs/architecture/AGENTS.md](../architecture/AGENTS.md). The root guide was
+staged while the commands and layers it describes did not exist yet. It became
+the adopter guide when the application template was wired (`v0.20.0`) and was
 audited against `14_working_with_ai.md` and the built code in `v0.22.0`.
 
 This staging avoids two failures: an agent told to run commands that do not
