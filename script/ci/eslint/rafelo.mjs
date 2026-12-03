@@ -265,7 +265,8 @@ const HOISTED_ROLE_MESSAGE =
 
 const asLiteralName = (node) => {
   if (!node) return false;
-  if (node.type === "Literal") return typeof node.value === "string" || typeof node.value === "number";
+  if (node.type === "Literal")
+    return typeof node.value === "string" || typeof node.value === "number";
   return node.type === "TemplateLiteral" && node.expressions.length === 0;
 };
 
