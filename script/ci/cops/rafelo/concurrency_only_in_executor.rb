@@ -46,7 +46,7 @@ module RuboCop
         private
 
         def raw_primitive?(name)
-          name && (RAW_CONSTANTS.include?(name) || name.match?(/\AThread::(Queue|SizedQueue)\z/))
+          name && (RAW_CONSTANTS.include?(name) || name.match?(/\AThread::(Mutex|ConditionVariable|Queue|SizedQueue)\z/))
         end
 
         def allowed_file?

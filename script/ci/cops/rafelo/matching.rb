@@ -20,7 +20,7 @@ module RuboCop
 
         # The method name of a call.
         def method_name(node)
-          return nil unless node&.send_type?
+          return nil unless node&.send_type? || node&.csend_type?
 
           name = node.method_name
           return name.to_s unless %i[send public_send __send__].include?(name)

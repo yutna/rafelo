@@ -130,11 +130,16 @@ end
   "Thread.new" => "Thread.new { }\n",
   "Thread.start" => "Thread.start { }\n",
   "Thread.fork" => "Thread.fork { }\n",
+  "Thread&.new" => "Thread&.new { }\n",
+  "Thread.send(:new)" => "Thread.send(:new) { }\n",
   "Mutex" => "Mutex.new\n",
+  "Thread::Mutex" => "Thread::Mutex.new\n",
   "ConditionVariable" => "ConditionVariable.new\n",
+  "Thread::ConditionVariable" => "Thread::ConditionVariable.new\n",
   "Queue" => "Queue.new\n",
+  "Thread::Queue" => "Thread::Queue.new\n",
   "SizedQueue" => "SizedQueue.new(1)\n",
-  "Thread::Queue" => "Thread::Queue.new\n"
+  "Thread::SizedQueue" => "Thread::SizedQueue.new(1)\n"
 }.each do |name, source|
   output, status = stdin_run("Rafelo/ConcurrencyOnlyInExecutor",
                              "app/models/concurrency_canary.rb", source)
