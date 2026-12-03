@@ -79,9 +79,10 @@ WF-06; CT-08; TS-01; BE-22; ADR-32.
 
 Load `oo-design` before choosing what moves together, and
 `oo-working-with-legacy-code` before touching the legacy feature (the root
-guide's layer-to-skill map names it). Load `oo-ruby` for Ruby value and props
+guide's layer-to-skill map names it). Load `oo-ruby` for plain Ruby value
 objects, `oo-typescript` for `domain/` and `forms/` classes, and
-`oo-working-within-a-framework` for the Rails and React code the move touches.
+`oo-working-within-a-framework` for the Rails and React code the move touches,
+including props objects and gateways.
 Load `oo-reviewing-object-design` when reviewing the diff. A rule or ADR wins
 over the pack.
 

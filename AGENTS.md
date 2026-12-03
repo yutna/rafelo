@@ -165,13 +165,15 @@ design skills pack; never edit it):
 | Work                                                         | Load                            |
 | ------------------------------------------------------------ | ------------------------------- |
 | Designing a class or module, or moving responsibilities      | `oo-design`                     |
-| Plain Ruby objects (value objects, props objects)            | `oo-ruby`                       |
+| Plain Ruby objects (value objects)                           | `oo-ruby`                       |
 | TypeScript classes in `domain/` and `forms/` (OOP-01–OOP-10) | `oo-typescript`                 |
 | What Rails or React builds and wires                         | `oo-working-within-a-framework` |
 | Moving legacy code into an engine                            | `oo-working-with-legacy-code`   |
 | Reviewing a diff                                             | `oo-reviewing-object-design`    |
 
-A rule or an ADR wins over the pack.
+Props objects, gateways, Ruby forms, controllers, components, and hooks are
+framework-built; load `oo-working-within-a-framework` for them, not
+`oo-ruby`. A rule or an ADR wins over the pack.
 
 The domain glossary is app-owned, for example `docs/ai/glossary.md`; the AI
 drafts it from the upstream names and the team's vocabulary, and a person who

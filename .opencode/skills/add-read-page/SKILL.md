@@ -60,10 +60,10 @@ FE-09; FE-11; TS-01; TS-02; TS-04; ARCH-09; ARCH-10; OOP-05.
 
 ## Design skills
 
-Load `oo-design` before shaping the props and gateway objects, `oo-ruby` for
-the Ruby value/props objects, `oo-typescript` for `domain/` and `forms/`
-classes, and `oo-working-within-a-framework` for the controller and React
-components. Load `oo-reviewing-object-design` when reviewing the diff. A rule
+Load `oo-design` before shaping the props and gateway objects; `oo-ruby` for
+plain Ruby value objects, `oo-typescript` for `domain/` and `forms/` classes,
+and `oo-working-within-a-framework` for the props object, gateway, controller,
+and React components. Load `oo-reviewing-object-design` when reviewing the diff. A rule
 or ADR wins over the pack.
 
 ## Done when

@@ -74,9 +74,10 @@ BE-03; BE-10; CT-08; WF-06.
 
 ## Design skills
 
-Load `oo-design` before choosing the engine boundary and `oo-ruby` for the
-Ruby surface; load `oo-typescript` for the public TypeScript classes and
-`oo-working-within-a-framework` for the Rails engine wiring. Load
+Load `oo-design` before choosing the engine boundary; `oo-ruby` for plain Ruby
+value objects, `oo-typescript` for the public TypeScript classes, and
+`oo-working-within-a-framework` for the Rails engine wiring, props objects,
+and gateways. Load
 `oo-reviewing-object-design` when reviewing the diff. A rule or ADR wins over
 the pack.
 
