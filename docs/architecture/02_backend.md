@@ -1013,10 +1013,14 @@ converts keys inside nested hashes and inside arrays of hashes
   the client's breaker records neither a failure nor a success (a
   `skipped_errors` entry would count as a success and reset the streak); the
   controller then raises `DownloadStalled` (same `upstream.timeout` code) to
-  the consumer. The upstream error metric does not count it, so a slow viewer
-  cannot open a healthy upstream's circuit and cannot close a half-open one
-  (BE-05). Download specs stall the stream between two failures and as a
-  half-open probe, and assert the circuit state.
+  the consumer. The upstream error metric (`rafelo_upstream_errors_total`)
+  does not count it, so a slow viewer cannot open a healthy upstream's circuit
+  and cannot close a half-open one (BE-05). The call itself did happen, so
+  `rafelo_upstream_calls_total` still counts it, and the request ends in a
+  timeout, so `rafelo_errors_total{code="upstream.timeout"}` and the error
+  report still record the request (OPS-04). Download specs stall the stream
+  between two failures and as a half-open probe, assert the circuit state, and
+  pin the call-versus-error metric split.
 - `send_stream` runs its block on a thread of its own, which leases its own
   database connection for any query inside the block, so concurrent downloads
   are capped per process (`downloads.max_concurrent` in typed configuration;

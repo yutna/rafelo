@@ -123,6 +123,25 @@ RSpec.describe "Upstream download streaming" do
     expect(Rafelo::Core::Metrics).not_to have_received(:record_upstream_error)
   end
 
+  it "counts the upstream call but not an upstream error when the viewer stalls" do
+    Rafelo::Core::Metrics.reset!
+    config = stalled_config(threshold: 1)
+    client = Rafelo::Core::UpstreamClient.new(name: :stalled_metrics, config: config, token_provider: token)
+    stub_request(:get, "http://upstream.test/report").to_return(status: 200, body: "hello world")
+    allow(Rafelo::Core::Metrics).to receive(:record_upstream_error).and_call_original
+
+    catch(:rafelo_download_stalled) do
+      client.stream(:get, "report") { throw :rafelo_download_stalled, :stalled }
+    end
+
+    snapshot = Rafelo::Core::Metrics.snapshot
+    expect(snapshot.upstream_calls[{ upstream: "stalled_metrics" }]).to eq(1)
+    expect(snapshot.counters).not_to include(
+      [ "rafelo_upstream_errors_total", { upstream: "stalled_metrics", code: "upstream.timeout" } ]
+    )
+    expect(Rafelo::Core::Metrics).not_to have_received(:record_upstream_error)
+  end
+
   it "keeps a stall from resetting the upstream failure streak" do
     config = stalled_config(threshold: 2)
     client = Rafelo::Core::UpstreamClient.new(name: :stalled_streak, config: config, token_provider: token)
