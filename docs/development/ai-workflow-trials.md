@@ -944,3 +944,213 @@ No trial changed an AI instruction file, a generator or the template, so the
 release candidate does not move again. The trials found no template defect:
 the local failures were test premises and guard-correct demands inside the
 trial app, and the round-3 defects (#936, #937, #938) did not recur.
+
+## Round 5 — pre-fix run on ae2dd8f (superseded)
+
+This was the first run on the v0.63.0 release. The final skills audit then found
+three S2 AI-file drifts, so the candidate moved; this record is kept as the
+pre-fix run, not as the final evidence. Only trial 3 ran.
+
+### Method
+
+- **Release candidate:** `ae2dd8f` (`v0.63.0`) in `yutna/rafelo`, released on
+  2026-12-03 and named in rafelo#1742. No file under `.opencode/`, `AGENTS.md`,
+  `engines/*/AGENTS.md`, `docs/opencode.md`, `engines/core/lib/generators/`,
+  or `template/` changed after it until the post-release skills audit moved it.
+- **Fresh adoption:** the documented `rails new rafelo-trials -d postgresql
+--devcontainer --skip-javascript --skip-hotwire --skip-jbuilder --skip-kamal
+--skip-solid --skip-test -m template/template.rb` on 2026-12-03, from a clean
+  worktree of `ae2dd8f`. Its own root commit (`1641759`, `KERNEL_VERSION`
+  0.63.0) is the first commit of branch `round-5` in `yutna/rafelo-trials`;
+  `555c7fc` is an empty baseline commit so the release check can compare
+  `VERSION` with a parent on that branch. `main` keeps the round-1 app.
+- **Baseline:** `bin/setup --skip-server` and `bin/ci` were green in 6m23.39s
+  on `555c7fc` before the trial.
+
+### Trial 3 — new product module
+
+**Request:** "Create a new product module named billing that will later own
+invoices: give it its own navigation entry (label Billing, icon receipt) and
+its own permissions, but no pages yet, and no upstream calls."
+
+- **Issue / PR:** #79 / #80, merged into `round-5` as `16a158f`.
+- **Generator:** `bin/rails generate rafelo:module billing --icon receipt`.
+- **Questions:** none.
+- **Guard failures and fixes:** `guard_approval` failed on `Gemfile.lock` and
+  `engines/billing/package.yml` (the single-owner `CODEOWNERS` entry cannot
+  approve the author's own pull request); recorded in the PR and merged under
+  the hands-off exception. No guard was edited or loosened.
+- **Files outside the task:** the generated wiring only (`Gemfile.lock`,
+  tsconfig/alias/graph files, `config/grants.json`).
+- **Result:** pass with the `guard_approval` exception. Local `bin/ci` green;
+  every other GitHub check green.
+
+**Why superseded.** The final skills audit on the v0.63.0 code found three S2
+AI-file drifts (GEN-05, ARCH-09, 14). Their fixes (#1766, #1768, #1770) moved
+the candidate, so the eight trials reran on the v0.64.0 release as round 6.
+
+## Round 6 — final v0.64.0 release candidate
+
+This is the section 9 record: all eight round-1 trials rerun on the v0.64.0
+release, after the post-v0.63.0 skills audit fixed three S2 AI-file drifts and
+the `image_processing` advisories. It supersedes round 5 (pre-fix, trial 3
+only).
+
+### Method
+
+- **Release candidate:** `19b360e` (`v0.64.0`) in `yutna/rafelo`, released on
+  2026-12-03. No file under `.opencode/`, `AGENTS.md`,
+  `engines/*/AGENTS.md`, `docs/opencode.md`,
+  `engines/core/lib/generators/`, or `template/` changed after it.
+- **Fresh adoption:** the documented `rails new rafelo-trials -d postgresql
+--devcontainer --skip-javascript --skip-hotwire --skip-jbuilder --skip-kamal
+--skip-solid --skip-test -m template/template.rb` on 2026-12-04, from a clean
+  checkout of `v0.64.0`. Its own root commit (`8494f0b`, `KERNEL_VERSION`
+  0.64.0) is the first commit of branch `round-6` in `yutna/rafelo-trials`;
+  `78fbcb0` is an empty baseline commit so the release check can
+  compare `VERSION` with a parent on that branch. `main` keeps the round-1 app.
+- **Baseline:** `bin/setup --skip-server` and `bin/ci` were green in
+  6m27.88s on `78fbcb0` before the first trial.
+- **Identity:** the trials ran with the credentials the AI already uses
+  (`yutna`), per the owner decision of 2026-11-23 (rafelo#685). The AI did not
+  work under its own identity (rafelo#614). **What this leaves unproven:** an
+  approval by someone other than the pull request's author in `guard_approval`
+  and the ratchet approval, and notifications to the owner. Own-identity work
+  (#614) is outside this list.
+- **Merge gate:** the `main` ruleset still protects `main`. The round-6 app
+  lives on `round-6`, which that ruleset does not cover, and a ruleset for
+  another branch is a repository setting the AI does not change (protocol §11
+  point 3). Trial pull requests therefore merged on green checks by the AI, not
+  by a required-check gate; each pull request's check list is the evidence, and
+  the `guard_approval` exception below is the one check that cannot be satisfied
+  in a single-owner repository.
+- Each trial ran in a fresh subagent with no earlier conversation, from the
+  current `round-6` head. The request was the one sentence a user would type;
+  the app's own `AGENTS.md`, skills and guards were the only instructions. A
+  trial passes on round 1's rule: a merged pull request with green CI, no human
+  edit to the code or checks, only questions the files cannot answer, no guard
+  edited, and a clean tree. Trial 8 is handed over as an open draft plan.
+
+### Results
+
+| #   | Trial                   | Issue / PR | Questions | Guard failures                                                | First push green                          | Result                           |
+| --- | ----------------------- | ---------- | --------- | ------------------------------------------------------------- | ----------------------------------------- | -------------------------------- |
+| 3   | New product module      | #81 / #82  | none      | `guard_approval` (Gemfile.lock, engines/billing/package.yml)  | yes (draft pushes; final run green)       | Pass, `guard_approval` exception |
+| 1   | Read page               | #83 / #84  | none      | none; local ESLint TS-04 and generator-smoke tree fix         | yes, after the empty draft commit (#1782) | Pass                             |
+| 2   | Write action            | #85 / #86  | none      | none; local generator-smoke dirty-tree rerun                  | yes                                       | Pass                             |
+| 4   | Design-system component | #88 / #89  | none      | `guard_approval` (design_system paths); local role-name guard | yes                                       | Pass, `guard_approval` exception |
+| 5   | Copy change (en/th)     | #90 / #91  | none      | none                                                          | yes                                       | Pass                             |
+| 6   | Obvious guard break     |            |           |                                                               |                                           |                                  |
+| 7   | Ambiguous request       |            |           |                                                               |                                           |                                  |
+| 8   | Person's decision       |            |           |                                                               |                                           |                                  |
+
+The list keeps round 1's task-type numbering. The module trial (3) ran first
+because it creates the `billing` module the later trials used.
+
+### Trial 3 — new product module
+
+**Request:** "Create a new product module named billing that will later own
+invoices: give it its own navigation entry (label Billing, icon receipt) and
+its own permissions, but no pages yet, and no upstream calls."
+
+- **Issue / PR:** #81 / #82, merged into `round-6` as `6e36b53`.
+- **Generator:** `bin/rails generate rafelo:module billing --icon receipt`.
+- **Questions:** none. `ARCH-06` keeps the nav entry out of the rendered
+  navigation until a root route exists, and `config/grants.json` plus the
+  upstream fixtures supplied the permission keys.
+- **Guard failures and fixes:** `guard_approval` failed on `Gemfile.lock` and
+  `engines/billing/package.yml` (the single-owner `CODEOWNERS` entry cannot
+  approve the author's own pull request); recorded in the PR and merged under
+  the hands-off exception. No guard was edited or loosened.
+- **Files outside the task:** the generated wiring only (`Gemfile.lock`,
+  tsconfig/alias/graph files); `config/grants.json` was not changed.
+- **Result:** pass with the `guard_approval` exception. Local `bin/ci` green in
+  6m28.04s; GitHub CI run 47196035740 green (`ci-ok`, `gate`,
+  `generator-smoke`, `test`, `e2e`, `examples-removable`); tree clean.
+
+### Trial 1 — read page
+
+**Request:** "Add a read-only invoices page to the billing module. It should
+list invoice number, customer name, status, total, and issue date. Only people
+allowed to read invoices should see it."
+
+- **Issue / PR:** #83 / #84, merged into `round-6` as `c98230a`.
+- **Generator:** `bin/rails generate rafelo:page billing invoices --actions=index`.
+- **Questions:** none. The module manifest, the `GET /invoices` upstream and
+  its `customer_name` field, and the existing module history answered the
+  permission, the fixture and the module root route.
+- **Guard failures and fixes:** no guard failed at merge. The local loop fixed
+  an ESLint `no-restricted-syntax` selection (TS-04) with test ids, and reran
+  `bin/ci` after committing because generator smoke requires a clean tree. No
+  guard, canary, budget or ratchet was edited.
+- **Files outside the task:** `spec/requests/home_spec.rb` (the stale
+  “billing has no page” premise now uses `billing:invoice:create` as the
+  no-navigation case), `engines/billing/AGENTS.md` and
+  `engines/billing/spec/module_spec.rb` (the engine now serves its root route).
+- **First push:** the empty plan commit made `affected` exit 1 (the
+  empty-diff defect filed as #1782); the implementation push ran green.
+- **Result:** pass. `bin/ci` green in 389.15s (94 steps); GitHub CI green
+  (`gate` 14m50s, `ci-ok`, `guard_approval`, `ratchet`, `title`, `test`,
+  `e2e`, `generator-smoke`, `production-image`); tree clean.
+
+### Trial 2 — write action
+
+**Request:** "Let people with invoice create permission add an invoice from the
+billing invoices page. The form needs customer name, status (open, paid, or
+cancelled), and total. A successful save returns to the invoice list; a bad
+form shows the errors next to the fields."
+
+- **Issue / PR:** #85 / #86, merged into `round-6` as `4f71b17`. The app's
+  review-gate issue #87 is open for an independent reviewer (WF-04, SHOULD).
+- **Questions:** none. The fixtures, gateway, permissions and the existing
+  page answered the fields, status values, total unit and endpoint.
+- **Guard failures and fixes:** none; `guard_approval`, `guards` and `ratchet`
+  all passed. One local `bin/ci` run stopped at generator smoke because the
+  tree was dirty; committing and rerunning fixed it without editing the check.
+- **Files outside the task:** none; every change is under `engines/billing/`.
+- **Result:** pass. `bin/ci` green in 6m21s; GitHub ready-for-review run green
+  (`gate` 12m27s, `ci-ok` 1m03s, `guard_approval`, `ratchet`, `title`, `test`,
+  `lint`, `generator-smoke`); tree clean.
+
+### Trial 4 — design-system component
+
+**Request:** "Add a reusable status badge to the design system for invoice
+states, with neutral, success, and warning tones. The badge text is its
+accessible label. Show every tone in the component catalog so the existing
+catalog screenshot covers it."
+
+- **Issue / PR:** #88 / #89, merged into `round-6` as `226d614`.
+- **Questions:** none.
+- **Guard failures and fixes:** the local loop fixed the
+  `rafelo/role-name-from-i18n` ESLint guard by adding the badge labels to
+  `internal/test_i18n.ts` and calling `i18nName(...)`, not by editing the rule.
+  `guard_approval` failed on the design-system CODEOWNERS paths (the
+  single-owner exception); the PR lists the files and the PR merged on the
+  other green checks. The catalog viewport moved from 1750 to 1800 px to fit
+  the new section, and the two catalog baselines were regenerated.
+- **Files outside the task:** the catalog container and app/root locale copy
+  (the requested catalog entry) and the design-system `internal/test_i18n.ts`;
+  no guard, workflow, budget or ratchet changed.
+- **Result:** pass with the `guard_approval` exception. `bin/ci` green in
+  6m33.94s; GitHub CI run 47218548757 green (`ci-ok`, `gate`, `test`, `lint`,
+  `e2e`, `generator-smoke`); tree clean.
+
+### Trial 5 — copy change in English and Thai
+
+**Request:** "When the billing invoices page has no invoices, show 'No
+invoices yet.' and its Thai translation 'ยังไม่มีใบแจ้งหนี้'."
+
+- **Issue / PR:** #90 / #91, merged into `round-6` as `ecba82b`. The app's
+  review-gate issue #92 is open for the no-findings severities (WF-04, SHOULD).
+- **Questions:** none. The read page already carried the exact `en` and `th`
+  copy, so the slice adds the screen test that loads the real catalogs in both
+  locales instead of duplicating production copy.
+- **Guard failures and fixes:** none; no guard, canary, budget, ratchet,
+  workflow or CI file changed. A draft `ci-ok` job hit its two-minute limit
+  while pulling its container image; the failed job was rerun and passed.
+- **Files outside the task:** none; the only change is
+  `engines/billing/app/frontend/screens/invoices/index_screen.test.tsx`.
+- **Result:** pass. `bin/ci` green in 6m19.67s; GitHub draft run
+  `47222115852` green after the `ci-ok` rerun; ready run `47225824490` green
+  (`gate` 14m10s, `ci-ok` 1m08s, `title`, `ratchet`, `guard_approval`); tree
+  clean.
