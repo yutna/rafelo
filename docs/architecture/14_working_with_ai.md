@@ -216,9 +216,9 @@ points:
 | Work | Load |
 | --- | --- |
 | Designing a class or a module, or moving responsibilities between objects | `oo-design`, which sizes the task and names the skill that fits |
-| Plain Ruby objects (value objects a gateway returns, props objects) | `oo-ruby` |
+| Plain Ruby objects (value objects a gateway returns) | `oo-ruby` |
 | TypeScript classes in `domain/` and `forms/` (OOP-01 to OOP-10) | `oo-typescript` |
-| What Rails or React builds and wires (controllers, models, jobs, components, hooks) | `oo-working-within-a-framework`; the framework's conventions and the FE rules win |
+| What Rails or React builds and wires (controllers, models, jobs, props objects, gateways, Ruby forms, components, hooks) | `oo-working-within-a-framework`; the framework's conventions and the FE rules win |
 | Moving legacy code into an engine | `oo-working-with-legacy-code` |
 | Reviewing a diff | `oo-reviewing-object-design`; it assists a person and never counts as a guard (ADR-32) |
 
