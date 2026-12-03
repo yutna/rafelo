@@ -136,12 +136,67 @@ describe("DateField", () => {
     expect(screen.getByTestId("end.day")).toHaveTextContent("12");
   });
 
-  async function typeDate(parts: { year: string; month: string; day: string }) {
-    await userEvent.click(screen.getByTestId("date.year"));
+  it("edits one of two fields without changing the other", async () => {
+    const startChange = vi.fn();
+    const endChange = vi.fn();
+    render(
+      <I18nProvider locale="en" timeZone="UTC">
+        <DateField
+          testId="start"
+          label="Start"
+          value="2026-11-11"
+          min="2026-01-01"
+          max="2026-12-31"
+          onChange={startChange}
+        />
+        <DateField
+          testId="end"
+          label="End"
+          value="2026-11-12"
+          min="2026-01-01"
+          max="2026-12-31"
+          onChange={endChange}
+        />
+      </I18nProvider>,
+    );
+
+    await typeDate("start", { year: "2026", month: "12", day: "25" });
+    await userEvent.click(document.body);
+
+    await waitFor(() => expect(startChange).toHaveBeenCalledWith("2026-12-25"));
+    expect(endChange).not.toHaveBeenCalled();
+    expect(screen.getByTestId("start.day")).toHaveTextContent("25");
+    expect(screen.getByTestId("end.day")).toHaveTextContent("12");
+  });
+
+  it("commits exactly one change for a typed date", async () => {
+    const onChange = vi.fn();
+    render(
+      <I18nProvider locale="en" timeZone="UTC">
+        <DateField
+          testId="date"
+          label="Date"
+          value="2026-11-11"
+          min="2026-01-01"
+          max="2026-12-31"
+          onChange={onChange}
+        />
+      </I18nProvider>,
+    );
+
+    await typeDate("date", { year: "2026", month: "12", day: "25" });
+    await userEvent.click(document.body);
+
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("2026-12-25"));
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  async function typeDate(testId: string, parts: { year: string; month: string; day: string }) {
+    await userEvent.click(screen.getByTestId(`${testId}.year`));
     await userEvent.keyboard(parts.year);
-    await userEvent.click(screen.getByTestId("date.month"));
+    await userEvent.click(screen.getByTestId(`${testId}.month`));
     await userEvent.keyboard(parts.month);
-    await userEvent.click(screen.getByTestId("date.day"));
+    await userEvent.click(screen.getByTestId(`${testId}.day`));
     await userEvent.keyboard(parts.day);
   }
 
@@ -160,7 +215,7 @@ describe("DateField", () => {
       </I18nProvider>,
     );
 
-    await typeDate({ year: "2569", month: "11", day: "12" });
+    await typeDate("date", { year: "2569", month: "11", day: "12" });
     await userEvent.click(document.body);
 
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith("2026-11-12"));
@@ -182,7 +237,7 @@ describe("DateField", () => {
       </I18nProvider>,
     );
 
-    await typeDate({ year: "2026", month: "11", day: "11" });
+    await typeDate("date", { year: "2026", month: "11", day: "11" });
     await userEvent.click(document.body);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -322,6 +377,23 @@ describe("DateField", () => {
             value="2026-11-11"
             min="not-a-date"
             max="2026-12-31"
+            onChange={() => {}}
+          />
+        </I18nProvider>,
+      ),
+    ).toThrow("valid ISO min and max");
+  });
+
+  it("rejects min after max", () => {
+    expect(() =>
+      render(
+        <I18nProvider locale="en" timeZone="UTC">
+          <DateField
+            testId="date"
+            label="Date"
+            value="2026-11-11"
+            min="2026-12-31"
+            max="2026-01-01"
             onChange={() => {}}
           />
         </I18nProvider>,

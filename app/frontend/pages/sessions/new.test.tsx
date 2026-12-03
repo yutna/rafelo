@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const inertia = vi.hoisted(() => ({
+  errors: {} as Record<string, string>,
   post: vi.fn(),
   setData: vi.fn(),
   processing: false,
@@ -12,11 +13,12 @@ vi.mock("@inertiajs/react", () => ({
   useForm: () => ({
     data: { email: "", password: "" },
     setData: inertia.setData,
-    post: (url: string) => {
+    post: (url: string, options?: { onError?: (errors: Record<string, string>) => void }) => {
       inertia.post(url);
+      options?.onError?.(inertia.errors);
     },
     processing: inertia.processing,
-    errors: {},
+    errors: inertia.errors,
   }),
 }));
 
@@ -48,6 +50,7 @@ const props = {
 
 describe("SignIn page", () => {
   beforeEach(() => {
+    inertia.errors = {};
     inertia.processing = false;
     inertia.post.mockClear();
     inertia.setData.mockClear();
@@ -87,9 +90,38 @@ describe("SignIn page", () => {
     expect(screen.getByTestId("signin.error")).toHaveTextContent("Email or password is incorrect.");
   });
 
-  it("does not render a raw CSRF hidden field", () => {
+  it("renders and focuses a submitted form field error", async () => {
+    inertia.errors = { email: "can't be blank" };
     render(<SignIn {...props} />);
 
-    expect(screen.queryByTestId("signin.csrf")).not.toBeInTheDocument();
+    fireEvent.submit(screen.getByTestId("signin.submit").closest("form") as HTMLFormElement);
+
+    await waitFor(() => expect(screen.getByTestId("signin.email")).toHaveFocus());
+    expect(screen.getByTestId("signin.email.error")).toHaveTextContent("can't be blank");
+  });
+
+  it("refocuses the summary when the same server error repeats", async () => {
+    inertia.errors = { base: "Wrong email or password" };
+    render(<SignIn {...props} />);
+
+    await waitFor(() => expect(screen.getByTestId("signin.error")).toHaveFocus());
+    screen.getByTestId("signin.submit").focus();
+
+    fireEvent.submit(screen.getByTestId("signin.submit").closest("form") as HTMLFormElement);
+
+    await waitFor(() => expect(screen.getByTestId("signin.error")).toHaveFocus());
+  });
+
+  it("renders an Inertia form that cannot submit natively", () => {
+    render(<SignIn {...props} />);
+
+    const form = screen.getByTestId("signin.submit").closest("form") as HTMLFormElement;
+    expect(form).not.toHaveAttribute("method");
+    expect(form).not.toHaveAttribute("action");
+    expect(
+      Array.from(form.elements).filter(
+        (element) => element instanceof HTMLInputElement && element.type === "hidden",
+      ),
+    ).toHaveLength(0);
   });
 });
