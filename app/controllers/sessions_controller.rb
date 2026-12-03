@@ -14,7 +14,7 @@ class SessionsController < ApplicationController
     return_to = Rafelo::Core::ReturnTo.from(params, locale: I18n.locale).to_s
     return_to = nil if return_to == "/#{I18n.locale}"
     render_page "sessions/new", props: SessionsNewProps.new(
-      context: page_context, csrf_token: form_authenticity_token, return_to: return_to
+      context: page_context, return_to: return_to
     )
   end
 

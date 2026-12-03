@@ -19,13 +19,10 @@ RSpec.describe "Security headers", type: :request do
     expect(response.headers["Content-Security-Policy-Report-Only"]).to be_nil
   end
 
-  it "rejects an unverified write and accepts the form token" do
+  it "rejects an unverified write and accepts the form token", :csrf do
     stub_upstream(:post, "/auth/sign_in", fixture: "auth/sign_in.json", base_url: "http://localhost:4000")
-    previous = ActionController::Base.allow_forgery_protection
-    ActionController::Base.allow_forgery_protection = true
     get "/en/sign_in"
-    page = JSON.parse(response.body[/<script[^>]*data-page="app"[^>]*>(.*?)<\/script>/m, 1])
-    token = page.dig("props", "meta", "csrfToken")
+    token = csrf_token_from_response
     expect(token).to be_present
 
     post "/en/sign_in", params: { email: "a@example.test", password: "secret" }
@@ -33,8 +30,6 @@ RSpec.describe "Security headers", type: :request do
 
     post "/en/sign_in", params: { email: "a@example.test", password: "secret", authenticity_token: token }
     expect(response).to have_http_status(:see_other)
-  ensure
-    ActionController::Base.allow_forgery_protection = previous
   end
 
   it "keeps the headers on a 403 and a router 404" do
