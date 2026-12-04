@@ -283,51 +283,14 @@ module Rafelo
       end
 
       def json_request?
-        return false if request.headers["X-Inertia"] == "true"
-
-        # SEC-04: a path extension or the format parameter settles the
-        # representation before any media header. An explicit `.html` request
-        # with a JSON Accept is still a page request.
-        format = params[:format]
-        return format == "json" if format.is_a?(String) && format.present?
-
-        json_content_type? || preferred_json_accept?
+        requested_representation.json?
       end
 
-      # SEC-04: a structured-suffix media type (application/vnd.api+json,
-      # application/ld+json) is a JSON caller even though Mime::Type#json? is
-      # false for it. The whole header must parse; a comma-separated or
-      # otherwise malformed Content-Type is not a JSON declaration.
-      def json_content_type?
-        header = request.headers["Content-Type"].to_s.strip
-        return false if header.empty?
-
-        media_type = header.split(";", 2).first.to_s.strip.downcase
-        json_media_type?(Mime::Type.lookup(media_type))
-      rescue Mime::Type::InvalidMimeType
-        false
-      end
-
-      # SEC-04: only the client's most preferred concrete type counts. A
-      # wildcard asks for no specific representation, a q=0 entry refuses one,
-      # and a vendor JSON subtype is matched case-insensitively.
-      def preferred_json_accept?
-        entries = Rack::Utils.q_values(request.headers["Accept"].to_s).each_with_index
-          .reject { |(value, quality), _index| value.blank? || quality.to_f <= 0 }
-        return false if entries.empty?
-
-        value, = entries.max_by { |(_value, quality), index| [ quality.to_f, -index ] }.first
-        return false if value.include?("*")
-
-        json_media_type?(value)
-      end
-
-      def json_media_type?(mime)
-        return false if mime.blank?
-        return true if mime.respond_to?(:json?) && mime.json?
-
-        media_type = mime.to_s.downcase.split(";", 2).first.to_s.strip
-        media_type == "application/json" || media_type.end_with?("+json")
+      # SEC-04: the error page and the error JSON body follow the same URL-first
+      # representation as a normal response, so an API body field named
+      # `format` cannot switch an error response to HTML or back.
+      def requested_representation
+        @requested_representation ||= RequestedRepresentation.from(request)
       end
 
       # SEC-04/SEC-11: the current path for a GET, the page the form came from
@@ -397,7 +360,7 @@ module Rafelo
           response.status = error.status
           response.set_header("Content-Type", "application/json")
           response.body = error_payload(error).to_json
-        elsif request.headers["X-Inertia"] == "true" || request.format.html?
+        elsif requested_representation.page?
           render_page "errors/show",
                       props: ErrorShowProps.new(context: page_context, error: error),
                       status: error.status

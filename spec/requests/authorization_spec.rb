@@ -37,6 +37,7 @@ RSpec.describe "Authorization", type: :request do
         get "/probe/missing", to: "authorization_probe#missing"
         get "/probe/authorized", to: "authorization_probe#authorized"
         get "/probe/denied", to: "authorization_probe#denied"
+        post "/probe/denied", to: "authorization_probe#denied"
         get "/probe/gateway", to: "authorization_probe#gateway_call"
       end
     end
@@ -84,6 +85,50 @@ RSpec.describe "Authorization", type: :request do
     expect(body["requestId"]).to be_present
     expect(body["traceId"]).to be_present
     expect(response.headers["Cache-Control"]).to include("no-store")
+  end
+
+  it "keeps a JSON denial JSON when the body carries a format field" do
+    post "/en/probe/denied",
+         params: { format: "html" }.to_json,
+         headers: auth_headers.merge("Content-Type" => "application/json", "Accept" => "application/json")
+
+    expect(response).to have_http_status(:forbidden)
+    expect(response.parsed_body.dig("error", "code")).to eq("auth.forbidden")
+    expect(response.media_type).to eq("application/json")
+  end
+
+  it "lets the URL format win over a body format field" do
+    post "/en/probe/denied?format=html",
+         params: { format: "json" }.to_json,
+         headers: auth_headers.merge("Content-Type" => "application/json", "Accept" => "application/json")
+
+    expect(response).to have_http_status(:forbidden)
+    expect(response.media_type).to eq("text/html")
+  end
+
+  it "keeps a `.json` denial JSON when the client sends an HTML accept" do
+    post "/en/probe/denied.json", headers: auth_headers.merge("Accept" => "text/html")
+
+    expect(response).to have_http_status(:forbidden)
+    expect(response.media_type).to eq("application/json")
+  end
+
+  it "keeps the JSON error body for wildcard, XHR, and other media shapes" do
+    [
+      { "Accept" => "*/*" },
+      { "X-Requested-With" => "XMLHttpRequest" },
+      { "Accept" => "application/xml" },
+      { "Accept" => "text/plain" }
+    ].each do |headers|
+      post "/en/probe/denied", headers: auth_headers.merge(headers)
+
+      expect(response).to have_http_status(:forbidden), "expected #{headers.inspect} to stay JSON"
+      expect(response.media_type).to eq("application/json")
+    end
+
+    post "/en/probe/denied?format=xml", headers: auth_headers.merge("Accept" => "text/html")
+    expect(response).to have_http_status(:forbidden)
+    expect(response.media_type).to eq("application/json")
   end
 
   it "refuses a gateway call before authorization, without an upstream request" do
