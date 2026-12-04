@@ -344,11 +344,20 @@ module Rafelo
       # same origin; ReturnTo checks the path and query that remain.
       def referer_path
         uri = URI.parse(request.referer.to_s)
-        return "/#{I18n.locale}" unless uri.scheme == request.scheme && uri.host == request.host && uri.port == request.port
+        unless uri.scheme == request.scheme && normalized_host(uri.hostname) == normalized_host(request.host) &&
+               uri.port == request.port
+          return "/#{I18n.locale}"
+        end
 
         uri.request_uri
       rescue URI::InvalidURIError
         "/#{I18n.locale}"
+      end
+
+      # SEC-04/SEC-11: URI#hostname drops the IPv6 brackets and request.host
+      # keeps them; hosts are case-insensitive.
+      def normalized_host(host)
+        host.to_s.delete_prefix("[").delete_suffix("]").downcase
       end
 
       def render_application_error(error)        ErrorReporter.report(error, handled: true)
