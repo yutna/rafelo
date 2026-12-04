@@ -123,6 +123,14 @@ paths =
     paths_from_git(ROOT, base)
   end
 
+# An empty diff is a valid draft pull request whose first push is an empty
+# plan commit (WF-05). Run everything instead of failing the affected job; a
+# malformed base still aborts in paths_from_git.
+if paths.empty?
+  warn "affected: no changed paths; selecting all"
+  paths = [ "*" ]
+end
+
 kinds = paths.map { |path| classify(path) }
 narrowed = kinds.include?(:design_system) &&
   kinds.all? { |kind| %i[design_system engine_free derived].include?(kind) }
@@ -133,8 +141,6 @@ if options[:mode]
   puts selection_mode
   exit
 end
-
-abort "affected: no changed paths" if paths.empty?
 
 engines = all_engines(ROOT)
 selected = []
