@@ -323,11 +323,12 @@ flowchart LR
   executes, and requires the last source that names the key to have a
   non-empty value, because Kamal's merge lets the last source win. It
   prints the number of tracked paths it inspected. The
-  `.kamal/secrets.example` check applies when the resolved path is the default
-  and is lenient: Kamal never reads the example, so a documentation-only bare
-  `export KEY` line is allowed, while the example must still show
-  `RAILS_MASTER_KEY` with a value. A format error never echoes the line, only
-  the path and the rule, because a comment on that line can hold a secret.
+  default `.kamal/secrets.example` is checked whenever it exists, and a custom
+  `<secrets_path>.example` is checked when present; the check is lenient:
+  Kamal never reads the example, so a documentation-only bare `export KEY`
+  line is allowed, while the example must still show `RAILS_MASTER_KEY` with a
+  value. A format error never echoes the line, only the path and the rule,
+  because a comment on that line can hold a secret.
   Canaries (TS-07): a
   build-stage `USER` with none in the final stage, `USER root` after a
   non-root user, `USER 00`, an `ARG UID=0`, a tracked `.env.local`, a tracked

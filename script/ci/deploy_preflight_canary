@@ -820,6 +820,26 @@ expect_pass "a tracked custom secrets example"
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["secrets_path"] = ".kamal/app-secrets"'
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["secrets_path"] = ".kamal/app-secrets"'
+cat > "$tmp/.kamal/app-secrets.example" <<'SECRETS'
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a custom secrets example without RAILS_MASTER_KEY" "OPS-06/SEC-07: .kamal/app-secrets.example must name RAILS_MASTER_KEY"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["secrets_path"] = ".kamal/app-secrets"'
+edit_yaml "$tmp/config/deploy.multi.yml" 'config["secrets_path"] = ".kamal/app-secrets"'
+cat > "$tmp/.kamal/app-secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$RAILS_MASTER_KEY
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "the default example is checked beside a custom one" "OPS-06/SEC-07: .kamal/secrets.example must name RAILS_MASTER_KEY"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["secrets_path"] = ".kamal/app-secrets"'
+edit_yaml "$tmp/config/deploy.multi.yml" 'config["secrets_path"] = ".kamal/app-secrets"'
 cat > "$tmp/.kamal/app-secrets.production" <<'SECRETS'
 RAILS_MASTER_KEY=$RAILS_MASTER_KEY
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
