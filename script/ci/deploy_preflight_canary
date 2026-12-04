@@ -448,6 +448,10 @@ reset
 printf 'RAILS_MASTER_KEY=$RAILS_MASTER_KEY\rPOSTGRES_PASSWORD=$POSTGRES_PASSWORD\r' > "$tmp/.kamal/secrets"
 expect_pass "a CR-only secrets file"
 
+reset
+printf 'RAILS_MASTER_KEY=\xff\xfe\nPOSTGRES_PASSWORD=$POSTGRES_PASSWORD\n' > "$tmp/.kamal/secrets"
+expect_fail_with "a secrets file with invalid UTF-8" "is not valid UTF-8"
+
 # A checkout reached through a symlink must still normalize to the physical
 # repo, or a tracked secret under an absolute logical path is hidden (SEC-07).
 reset
