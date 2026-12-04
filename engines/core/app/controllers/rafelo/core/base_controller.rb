@@ -285,10 +285,12 @@ module Rafelo
       def json_request?
         return false if request.headers["X-Inertia"] == "true"
 
-        # SEC-04: a path extension or the format parameter settles the
+        # SEC-04: a path extension or the URL's format parameter settles the
         # representation before any media header. An explicit `.html` request
-        # with a JSON Accept is still a page request.
-        format = params[:format]
+        # with a JSON Accept is still a page request. Read the URL parts only:
+        # `params` merges the body, so a JSON payload field named `format`
+        # must not pick the response representation.
+        format = request.path_parameters[:format].presence || request.query_parameters["format"].presence
         return format == "json" if format.is_a?(String) && format.present?
 
         json_content_type? || preferred_json_accept?

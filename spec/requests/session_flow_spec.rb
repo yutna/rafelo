@@ -364,6 +364,26 @@ RSpec.describe "Session refresh and expiry", type: :request do
       expect(response).to have_http_status(:found)
     end
 
+    it "keeps a JSON caller when the body carries a format field" do
+      [ "xlsx", "html" ].each do |body_format|
+        post "/th/dummy/widgets",
+             params: { format: body_format, name: "fixture" }.to_json,
+             headers: { "Content-Type" => "application/json", "Accept" => "application/json" }
+
+        expect(response).to have_http_status(:unauthorized), "expected body format #{body_format.inspect} to stay JSON"
+        expect(response.media_type).to eq("application/json")
+      end
+    end
+
+    it "keeps a JSON caller when the query format is json" do
+      post "/th/dummy/widgets?format=json",
+           params: {}.to_json,
+           headers: { "Content-Type" => "application/json", "Accept" => "text/html" }
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.media_type).to eq("application/json")
+    end
+
     it "treats a malformed Accept header as not JSON" do
       [ "garbage", "*/*, bogus", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8,bogus" ].each do |accept|
         get "/en/dummy/widgets", headers: { "Accept" => accept }
