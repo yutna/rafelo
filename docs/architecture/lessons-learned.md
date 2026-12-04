@@ -1376,12 +1376,13 @@ KEY=value` became a key, so `env.clear is missing ...` blocked a valid
 profile. The same reader was duplicated in `script/ci/production_routes` and
 `spec/config/deployment_spec.rb`.
 
-**Root cause.** Three hand-written copies of the shell/dotenv grammar grew
-beside the Dotenv parser the secrets files already use.
+**Root cause.** Hand-written copies of the shell/dotenv grammar grew beside
+the Dotenv parser the secrets files already use.
 
 **What changed.** `script/ci/env_file.rb` is the one `EnvFile` parser
-(substitutions disabled) used by the preflight, `production_routes` and the
-deployment spec; the preflight's secrets parser uses it too. Canaries cover
+(substitutions disabled) used by the preflight, `production_routes`, the
+deployment spec and the production boot spec; the preflight's secrets parser
+uses it too. Canaries cover
 indented comments, blank lines, `export` and a malformed line.
 `09_enforcement.md`, `13_operations.md` and `docs/deployment.md` state the
 grammar.
