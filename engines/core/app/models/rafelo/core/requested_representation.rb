@@ -25,8 +25,21 @@ module Rafelo
         json_content_type? || preferred_json_accept?
       end
 
+      # The error responder keeps the representation Rails picked before this
+      # object existed, minus the body field: a page only when the URL or the
+      # Accept header names HTML. A wildcard, XHR, or another media type keeps
+      # the JSON error body it already received.
       def page?
-        !json?
+        return true if inertia?
+        return false if json?
+
+        format = url_format
+        return format == "html" if format
+        return false if @request.xhr?
+        return true if @request.headers["Accept"].to_s.strip.empty?
+
+        first = @request.accepts.first
+        first.present? && first.html?
       end
 
       def url_format

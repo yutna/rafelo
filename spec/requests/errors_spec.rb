@@ -79,6 +79,26 @@ RSpec.describe "Error responder", type: :request do
     expect(response.media_type).to eq("application/json")
   end
 
+  it "keeps a JSON 503 JSON when the body carries a format field" do
+    stub_upstream(:get, "/forbidden", fixture: "widgets/error.json", status: 503, base_url: "http://localhost:4000")
+
+    get "/en/dummy/widgets/upstream_forbidden",
+        params: { format: "html" }.to_json,
+        headers: auth_headers.merge("Content-Type" => "application/json", "Accept" => "application/json")
+
+    expect(response).to have_http_status(:service_unavailable)
+    expect(response.media_type).to eq("application/json")
+    expect(response.parsed_body.dig("error", "code")).to be_present
+  end
+
+  it "keeps a query-format `.json` router 404 JSON when the client sends an HTML accept" do
+    get "/th/missing-page?format=json", headers: { "Accept" => "text/html" }
+
+    expect(response).to have_http_status(:not_found)
+    expect(response.media_type).to eq("application/json")
+    expect(response.parsed_body.dig("error", "code")).to eq("resource.not_found")
+  end
+
   it "renders a missing parameter as the error page, Inertia, and JSON" do
     get "/th/dummy/widgets/parameter_missing"
     expect(response).to have_http_status(:bad_request)

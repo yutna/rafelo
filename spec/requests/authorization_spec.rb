@@ -113,6 +113,24 @@ RSpec.describe "Authorization", type: :request do
     expect(response.media_type).to eq("application/json")
   end
 
+  it "keeps the JSON error body for wildcard, XHR, and other media shapes" do
+    [
+      { "Accept" => "*/*" },
+      { "X-Requested-With" => "XMLHttpRequest" },
+      { "Accept" => "application/xml" },
+      { "Accept" => "text/plain" }
+    ].each do |headers|
+      post "/en/probe/denied", headers: auth_headers.merge(headers)
+
+      expect(response).to have_http_status(:forbidden), "expected #{headers.inspect} to stay JSON"
+      expect(response.media_type).to eq("application/json")
+    end
+
+    post "/en/probe/denied?format=xml", headers: auth_headers.merge("Accept" => "text/html")
+    expect(response).to have_http_status(:forbidden)
+    expect(response.media_type).to eq("application/json")
+  end
+
   it "refuses a gateway call before authorization, without an upstream request" do
     upstream = stub_request(:get, "http://localhost:4000/probe")
 
