@@ -53,6 +53,34 @@ RSpec.describe Rafelo::Core::LogPayload do
     end
   end
 
+  it "redacts a percent-encoded export segment, single, double, or encoded separator" do
+    paths = {
+      request_for("/core/%65xports/eyJhbGciOiJIUzI1NiJ9.secret") => "/core/exports/[REDACTED]",
+      request_for("/core/%2565xports/eyJhbGciOiJIUzI1NiJ9.secret") => "/core/exports/[REDACTED]",
+      request_for("/core%2Fexports%2FeyJhbGciOiJIUzI1NiJ9.secret") => "/core/exports/[REDACTED]"
+    }
+
+    paths.each do |request, expected|
+      payload = described_class.new(
+        data: { method: "GET", path: request.path, controller: "Rafelo::Core::ExportFilesController", action: "show", status: 404 },
+        event_payload: { request: request }
+      ).to_h
+
+      expect(payload[:path]).to eq(expected)
+      expect(payload.to_json).not_to include("eyJhbGciOiJIUzI1NiJ9")
+    end
+  end
+
+  it "redacts an encoded export segment in a data-only path" do
+    payload = described_class.new(
+      data: { method: "GET", path: "/core/%65xports/eyJhbGciOiJIUzI1NiJ9.secret", controller: "Rafelo::Core::ExportFilesController", action: "show", status: 404 },
+      event_payload: {}
+    ).to_h
+
+    expect(payload[:path]).to eq("/core/exports/[REDACTED]")
+    expect(payload.to_json).not_to include("eyJhbGciOiJIUzI1NiJ9")
+  end
+
   it "falls back to the data path without its query when there is no request" do
     payload = described_class.new(
       data: { method: "GET", path: "/core/exports/eyJhbGciOiJIUzI1NiJ9.secret?download=1&token=secret", controller: "Rafelo::Core::ExportFilesController", action: "show", status: 302 },
