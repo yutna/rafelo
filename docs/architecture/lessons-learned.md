@@ -1367,3 +1367,24 @@ beside a custom path is checked when it exists. `09_enforcement.md`,
 default example canary fails on the pre-fix script.
 
 **Spec feedback.** None. Related IDs: OPS-06, SEC-07, TS-07.
+
+## 2026-12-05 — v0.66.0 gate — issue #1821
+
+**What happened.** The gate audit found `.env.ci.production` read by a bare
+line split: an indented comment, a whitespace-only line, or `export
+KEY=value` became a key, so `env.clear is missing ...` blocked a valid
+profile. The same reader was duplicated in `script/ci/production_routes` and
+`spec/config/deployment_spec.rb`.
+
+**Root cause.** Hand-written copies of the shell/dotenv grammar grew beside
+the Dotenv parser the secrets files already use.
+
+**What changed.** `script/ci/env_file.rb` is the one `EnvFile` parser
+(substitutions disabled) used by the preflight, `production_routes`, the
+deployment spec and the production boot spec; the preflight's secrets parser
+uses it too. Canaries cover
+indented comments, blank lines, `export` and a malformed line.
+`09_enforcement.md`, `13_operations.md` and `docs/deployment.md` state the
+grammar.
+
+**Spec feedback.** None. Related IDs: OPS-06, SEC-07, TS-07.

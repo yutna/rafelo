@@ -1,11 +1,10 @@
 require "rails_helper"
 require "open3"
+require_relative "../../script/ci/env_file"
 
 RSpec.describe "Production dummy boot" do
   def environment
-    File.readlines(Rails.root.join(".env.ci.production"), chomp: true)
-      .reject { |line| line.empty? || line.start_with?("#") }
-      .to_h { |line| line.split("=", 2) }
+    EnvFile.to_h(Rails.root.join(".env.ci.production"))
       .merge("RAILS_ENV" => "production")
       .reject { |key, _| key == "RAILS_MASTER_KEY" }
   end

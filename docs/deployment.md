@@ -157,7 +157,9 @@ In front of publicly addressed load balancers, add the balancer's addresses to
 `script/ci/deploy_preflight` runs in `bin/ci` and through the Kamal hook
 `.kamal/hooks/pre-deploy` before every deploy, redeploy, and rollback. It
 checks both profiles: `deploy_timeout`, `boot.limit`, `asset_path`, the app's
-only secret, every `.env.ci.production` key in `env.clear`, the non-root final
+only secret, every `.env.ci.production` key in `env.clear` (read with the
+Dotenv grammar: indented comments, blank lines, `export`, quotes, CRLF;
+substitutions disabled), the non-root final
 image stage, no tracked secret file, the pinned PostgreSQL accessory, and the
 multi-host job/S3/no-host-volume shape. A tracked secret file is any `.env*`
 except `.env.ci.production`, `config/master.key*`, `config/credentials/*.key*`

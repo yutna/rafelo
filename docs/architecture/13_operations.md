@@ -286,7 +286,9 @@ flowchart LR
   `.kamal/hooks/pre-deploy`, which Kamal 2.12.0 runs with the secrets before
   `deploy`, `redeploy`, and `rollback` boot anything. It fails
   when a key in `.env.ci.production` is missing from `config/deploy.yml`'s
-  `env.clear`; when the app's `env.secret` holds anything besides
+  `env.clear` (the file is read with the Dotenv grammar: indented comments,
+  blank lines, `export`, quotes, CRLF; substitutions disabled); when the app's
+  `env.secret` holds anything besides
   `RAILS_MASTER_KEY`, or `config/deploy.yml` names `SECRET_KEY_BASE` or
   `SECRET_KEY_BASE_DUMMY`; when the final image stage's effective `USER` (the
   last `USER` directive, with `ARG` values substituted) is missing, `root`, or
@@ -340,7 +342,8 @@ flowchart LR
   custom path, a tracked secret behind a symlinked root, a custom `.bak`, a
   custom base with a
   destination set, a `.env.ci.production` key missing
-  from `env.clear`, a second app `env.secret`, a `config/deploy.yml` naming
+  from `env.clear`, an indented comment, a blank line, `export` and a malformed
+  line in it, a second app `env.secret`, a `config/deploy.yml` naming
   `SECRET_KEY_BASE`, one naming `SECRET_KEY_BASE_DUMMY`, the generated
   `asset_path: /rails/public/assets`, two hosts without `boot: limit: 1`, and
   a `config/deploy.yml` without `deploy_timeout`, both `secrets_path` omission
