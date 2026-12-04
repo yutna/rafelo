@@ -1310,8 +1310,9 @@ SEC-07 traceability row still named the removed #535 exception (#1774).
 
 **What the trials proved.** The eight round-6 trials ran on v0.64.0 in a fresh
 adoption (`round-6` in `yutna/rafelo-trials`) and all passed; trial 8 is the
-open draft plan for a person. The one `guard_approval` failure is the
-single-owner `CODEOWNERS` limit recorded in the trial, not a guard edit.
+open draft plan for a person. The `guard_approval` failures in trials 3 and 4
+are the single-owner `CODEOWNERS` limit recorded in those trials, not guard
+edits; trial 6 needed one mechanical hand-over for a duplicate CI run.
 
 **Spec feedback.** None new in the shipped AI files. The owner-only copies keep
 the old gateway wording (`01_architecture.md:648`, #1767) and the old layer map
