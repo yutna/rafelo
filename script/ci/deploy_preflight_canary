@@ -757,6 +757,26 @@ POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
 expect_pass "an untracked .kamal/secrets-common with the key"
 
+# Kamal merges the common source with the base or destination source; the
+# accessory scan must read the merged key set, not one file (OPS-06).
+reset
+cat > "$tmp/.kamal/secrets-common" <<'SECRETS'
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+cat > "$tmp/.kamal/secrets" <<'SECRETS'
+RAILS_MASTER_KEY=$RAILS_MASTER_KEY
+SECRETS
+expect_pass "a split .kamal/secrets-common and .kamal/secrets"
+
+reset
+cat > "$tmp/.kamal/secrets-common" <<'SECRETS'
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+cat > "$tmp/.kamal/secrets.production" <<'SECRETS'
+RAILS_MASTER_KEY=$RAILS_MASTER_KEY
+SECRETS
+expect_pass_with_destination "a split .kamal/secrets-common and destination source" "production"
+
 reset
 cat > "$tmp/.kamal/secrets.production" <<'SECRETS'
 RAILS_MASTER_KEY=$RAILS_MASTER_KEY
