@@ -9,6 +9,7 @@ repo = File.expand_path("../..", __dir__)
 SUPERVISOR_SH = File.join(repo, "docs", "development", "supervisor", "supervisor.sh")
 STOP_SH = File.join(repo, "docs", "development", "supervisor", "stop.sh")
 ENSURE_SH = File.join(repo, "docs", "development", "supervisor", "ensure.sh")
+REPORT_SH = File.join(repo, "docs", "development", "supervisor", "report.sh")
 
 failures = 0
 cases = 0
@@ -95,6 +96,45 @@ def run_ensure(scenario, needs_owner, issue_state: "OPEN", issue_blocked: true)
     ENSURE_SH
   )
   [ status.exitstatus, File.join(scenario, "tmux-calls"), File.join(scenario, "state") ]
+end
+
+# Writes gh/tmux stubs and a report log with a NUL byte, then runs report.sh
+# and returns [exitstatus, comment path, state dir]. The gh stub captures the
+# comment body; every other call returns empty output.
+def run_report(scenario)
+  FileUtils.mkdir_p(File.join(scenario, "bin"))
+  state = File.join(scenario, "state")
+  FileUtils.mkdir_p(state)
+  comment = File.join(scenario, "comment")
+  File.write(File.join(scenario, "bin", "gh"), <<~'BASH')
+    #!/usr/bin/env bash
+    if [ "$1" = "issue" ] && [ "$2" = "comment" ]; then
+      cat > "$COMMENT_FILE"
+      exit 0
+    fi
+    exit 0
+  BASH
+  File.chmod(0o755, File.join(scenario, "bin", "gh"))
+  File.write(File.join(scenario, "bin", "tmux"), "#!/usr/bin/env bash\nexit 1\n")
+  File.chmod(0o755, File.join(scenario, "bin", "tmux"))
+  File.binwrite(
+    File.join(state, "supervisor.log"),
+    "2026-12-04T01:00:00Z run start\n" \
+      "2026-12-04T01:05:00Z run end 0\n" \
+      "\0\n" \
+      "2026-12-04T02:00:00Z run start\n" \
+      "2026-12-04T02:05:00Z run end 0\n"
+  )
+  _, status = Open3.capture2e(
+    {
+      "SUPERVISOR_STATE" => state,
+      "RAFELO_REPORT_ISSUE" => "611",
+      "COMMENT_FILE" => comment,
+      "PATH" => "#{scenario}/bin:#{ENV.fetch("PATH", "")}"
+    },
+    REPORT_SH
+  )
+  [ status.exitstatus, comment, state ]
 end
 
 if File.file?(SUPERVISOR_SH)
@@ -316,6 +356,18 @@ if File.file?(SUPERVISOR_SH)
     failures = note(failures, "ensure resumed a no-progress pause") if File.file?(tmux_calls)
     cases += 1
     failures = note(failures, "ensure removed a no-progress NEEDS_OWNER") unless File.file?(File.join(state, "NEEDS_OWNER"))
+
+    # report.sh reads the run markers from a log that can hold a NUL byte; the
+    # latest marker must still be reported (a binary grep would return the
+    # last text line before the NUL, or "binary file matches").
+    scenario = File.join(root, "report-nul")
+    exitstatus, comment, = run_report(scenario)
+    cases += 1
+    failures = note(failures, "report run exited #{exitstatus}, expected 0") if exitstatus != 0
+    body = File.file?(comment) ? File.read(comment) : ""
+    cases += 2
+    failures = note(failures, "report.sh did not report the latest start after a NUL byte: #{body.inspect}") unless body.include?("**Last run:** 2026-12-04T02:00:00Z run start")
+    failures = note(failures, "report.sh did not report the latest end after a NUL byte: #{body.inspect}") unless body.include?("**Last end:** 2026-12-04T02:05:00Z run end 0")
   end
 
   # A temporary state must not remove the default supervisor's cron entries.

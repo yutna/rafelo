@@ -31,8 +31,8 @@ for flag in NEEDS_OWNER STOP STOPPED DONE; do
   fi
 done
 
-last_start="$(grep ' run start$' "$state/supervisor.log" 2>/dev/null | tail -1 || true)"
-last_end="$(grep ' run end ' "$state/supervisor.log" 2>/dev/null | tail -1 || true)"
+last_start="$(grep -a ' run start$' "$state/supervisor.log" 2>/dev/null | tail -1 || true)"
+last_end="$(grep -a ' run end ' "$state/supervisor.log" 2>/dev/null | tail -1 || true)"
 last_log="$(tail -1 "$state/supervisor.log" 2>/dev/null || true)"
 start_epoch=""
 end_epoch=""
