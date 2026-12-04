@@ -236,19 +236,9 @@ RSpec.describe "Session refresh and expiry", type: :request do
   end
 
   it "answers a write without a session to a JSON caller with 401", :csrf do
-    get "/en/sign_in"
-    token = csrf_token_from_response
-    session_cookie = Array(response.headers["Set-Cookie"]).flat_map { |header| header.split("\n") }
-      .find { |value| value.start_with?("acme_session=") }
-
     post "/th/dummy/widgets",
          params: {}.to_json,
-         headers: {
-           "Content-Type" => "application/json",
-           "Accept" => "application/json",
-           "X-CSRF-Token" => token,
-           "Cookie" => session_cookie&.split(";")&.first
-         }.compact
+         headers: csrf_headers("Content-Type" => "application/json", "Accept" => "application/json")
 
     expect(response).to have_http_status(:unauthorized)
     expect(response.media_type).to eq("application/json")
@@ -263,38 +253,42 @@ RSpec.describe "Session refresh and expiry", type: :request do
     expect(JSON.parse(response.body).dig("error", "code")).to eq("auth.expired")
   end
 
-  it "answers a JSON write without a session when only the content type says JSON" do
+  it "answers a JSON write without a session when only the content type says JSON", :csrf do
     post "/th/dummy/widgets",
-         headers: { "Content-Type" => "application/json", "Accept" => "*/*" },
-         params: {}.to_json
+         params: {}.to_json,
+         headers: csrf_headers("Content-Type" => "application/json", "Accept" => "*/*")
 
     expect(response).to have_http_status(:unauthorized)
     expect(response.media_type).to eq("application/json")
     expect(JSON.parse(response.body).dig("error", "code")).to eq("auth.expired")
   end
 
-  it "keeps the redirect for an Inertia write with a JSON content type" do
+  it "keeps the redirect for an Inertia write with a JSON content type", :csrf do
     post "/th/dummy/widgets",
-         headers: { "Content-Type" => "application/json", "X-Inertia" => "true", "X-Inertia-Version" => Rafelo::Core::AssetVersion.call }
+         params: {}.to_json,
+         headers: csrf_headers(
+           "Content-Type" => "application/json",
+           "X-Inertia" => "true",
+           "X-Inertia-Version" => Rafelo::Core::AssetVersion.call
+         )
 
     expect(response).to have_http_status(:see_other)
     expect(response.location).to end_with("/th/sign_in")
   end
 
-  it "answers a vendor JSON write without a session with 401", :csrf do
-    get "/en/sign_in"
-    token = csrf_token_from_response
-    session_cookie = Array(response.headers["Set-Cookie"]).flat_map { |header| header.split("\n") }
-      .find { |value| value.start_with?("acme_session=") }
-
+  it "answers a tokenless JSON write with the CSRF failure code", :csrf do
     post "/th/dummy/widgets",
          params: {}.to_json,
-         headers: {
-           "Content-Type" => "application/vnd.api+json",
-           "Accept" => "*/*",
-           "X-CSRF-Token" => token,
-           "Cookie" => session_cookie&.split(";")&.first
-         }.compact
+         headers: { "Content-Type" => "application/json", "Accept" => "application/json" }
+
+    expect(response).to have_http_status(422)
+    expect(JSON.parse(response.body).dig("error", "code")).to eq("request.csrf_failed")
+  end
+
+  it "answers a vendor JSON write without a session with 401", :csrf do
+    post "/th/dummy/widgets",
+         params: {}.to_json,
+         headers: csrf_headers("Content-Type" => "application/vnd.api+json", "Accept" => "*/*")
 
     expect(response).to have_http_status(:unauthorized)
     expect(response.media_type).to eq("application/json")
