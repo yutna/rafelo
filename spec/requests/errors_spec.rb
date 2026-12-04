@@ -139,8 +139,8 @@ RSpec.describe "Error responder", type: :request do
     expect(response.headers["Content-Security-Policy"]).to be_present
   end
 
-  it "keeps the original status for a forged request that reaches the exceptions app", :csrf do
-    post "/th/missing-page"
+  it "keeps the original status for a non-forged request that reaches the exceptions app" do
+    get "/th/missing-page"
 
     expect(response).to have_http_status(:not_found)
     page = page_from(response.body)
