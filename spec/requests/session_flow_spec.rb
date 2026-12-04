@@ -219,6 +219,22 @@ RSpec.describe "Session refresh and expiry", type: :request do
     expect(response.location).to end_with("/th/sign_in")
   end
 
+  it "keeps a same-origin return_to for an IPv6 literal host" do
+    post "/th/dummy/widgets",
+         headers: { "Host" => "[::1]", "Referer" => "http://[::1]/th/dummy/widgets/new" }
+
+    expect(response).to have_http_status(:see_other)
+    expect(response.location).to end_with("/th/sign_in?return_to=%2Fth%2Fdummy%2Fwidgets%2Fnew")
+  end
+
+  it "keeps a same-origin return_to when the host case differs" do
+    post "/th/dummy/widgets",
+         headers: { "Host" => "EXAMPLE.com", "Referer" => "http://example.com/th/dummy/widgets/new" }
+
+    expect(response).to have_http_status(:see_other)
+    expect(response.location).to end_with("/th/sign_in?return_to=%2Fth%2Fdummy%2Fwidgets%2Fnew")
+  end
+
   it "answers a write without a session to a JSON caller with 401", :csrf do
     get "/en/sign_in"
     token = csrf_token_from_response
