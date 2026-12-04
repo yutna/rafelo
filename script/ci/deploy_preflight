@@ -262,7 +262,12 @@ end
 destination = ENV["KAMAL_DESTINATION"].to_s.strip
 resolved_secrets_paths = deploy_secrets_path(errors, destination)
 secrets_path = resolved_secrets_paths.first || ".kamal/secrets"
-secrets_example = ".kamal/secrets.example"
+# The default example is documentation for every profile, and a custom path has
+# its own `<secrets_path>.example`. Check every example that exists (OPS-06).
+default_example = ".kamal/secrets.example"
+custom_example = secrets_path == ".kamal/secrets" ? nil : "#{secrets_path}.example"
+example_paths = [ default_example, custom_example ].compact.select { |path| File.file?(path) }
+effective_example = custom_example && example_paths.include?(custom_example) ? custom_example : default_example
 
 # A file under a resolved secrets_path is a secret, including a backup and a
 # destination sibling; only `<secrets_path>.example` is safe to track. The
@@ -291,8 +296,8 @@ secret_paths.each do |path|
 end
 secret_data = secret_sources.to_h { |path| [ path, parse_secrets(path, errors) ] }
 example_keys =
-  if File.file?(secrets_example) && (secrets_path == ".kamal/secrets" || secret_sources.empty?)
-    example_assignments(secrets_example, errors).map(&:first)
+  if secret_sources.empty? && example_paths.include?(effective_example)
+    example_assignments(effective_example, errors).map(&:first)
   else
     []
   end
@@ -304,8 +309,10 @@ if secret_sources.any? && effective_value.to_s.strip.empty?
   named = effective_source || secret_sources.last
   fail_with(errors, "OPS-06/SEC-07: #{named} must name RAILS_MASTER_KEY with a non-empty value; Kamal reads the last source that names it")
 end
-if secrets_path == ".kamal/secrets" && !(File.file?(secrets_example) && example_names_master_key?(secrets_example, errors))
-  fail_with(errors, "OPS-06/SEC-07: .kamal/secrets.example must name RAILS_MASTER_KEY")
+example_paths.each do |path|
+  next if example_names_master_key?(path, errors)
+
+  fail_with(errors, "OPS-06/SEC-07: #{path} must name RAILS_MASTER_KEY")
 end
 if deploy && secret_sources.empty?
   fail_with(errors, "OPS-06/SEC-07: a deploy needs #{secret_paths.join(' or ')}; Kamal reads the secret names from them")
@@ -313,7 +320,7 @@ end
 if deploy && ENV["RAILS_MASTER_KEY"].to_s.strip.empty?
   fail_with(errors, "OPS-06/SEC-07: RAILS_MASTER_KEY must be set for a deploy; Kamal passes the resolved value to this hook")
 end
-[ *secret_sources, secrets_example ].each do |path|
+[ *secret_sources, *example_paths ].each do |path|
   next unless File.file?(path)
   next unless secret_leak?(path, errors)
 
@@ -470,10 +477,8 @@ end
 accessory_secrets = Array(dig_hash(single, "accessories", "db", "env", "secret"))
 available_secrets = if secret_sources.any?
   secret_data.values.compact.flat_map(&:keys).uniq
-elsif File.file?(secrets_example)
-  example_keys
 else
-  []
+  example_keys
 end
 missing = accessory_secrets - available_secrets
 fail_with(errors, "database accessory secrets are missing from the secrets sources: #{missing.join(", ")}") if missing.any?
