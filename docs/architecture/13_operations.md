@@ -310,7 +310,10 @@ flowchart LR
   reported): a profile without the key uses
   `.kamal/secrets`, the profiles must agree after normalizing `./`, `..` and
   symlinks, and the sources are `<secrets_path>-common` plus `<secrets_path>` or
-  `<secrets_path>.<destination>` (OPS-06). It parses them with the Dotenv
+  `<secrets_path>.<destination>` (OPS-06). A top-level `servers:` array is the
+  web role, as Kamal reads it; a `servers` or `env` value of the wrong shape is
+  a preflight message prefixed `OPS-06/SEC-07`, never an exception. It parses
+  them with the Dotenv
   parser, the gem Kamal uses, with its substitutions disabled: quotes,
   comments, `export`, CR/CRLF and a malformed `export` behave as at deploy, but
   no `$VAR` or `$(...)` is evaluated, so a command substitution never runs. It
