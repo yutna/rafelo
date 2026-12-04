@@ -313,6 +313,19 @@ expect_fail_with_deploy_key() {
   fi
 }
 
+expect_fail_with_deploy_destination() {
+  local name="$1" destination="$2" expected="$3" output
+  if output=$(KAMAL_DESTINATION="$destination" RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy 2>&1); then
+    echo "deploy_preflight_canary: $name passed" >&2
+    exit 1
+  fi
+  if [[ "$output" != *"$expected"* ]]; then
+    echo "deploy_preflight_canary: $name did not name $expected" >&2
+    echo "$output" >&2
+    exit 1
+  fi
+}
+
 reset
 expect_pass "valid profiles"
 
@@ -1184,9 +1197,9 @@ aws:
 YAML
 )"
 rm -f "$tmp/.kamal/secrets"
-if KAMAL_DESTINATION=production RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy >/dev/null 2>&1; then
-  echo "deploy_preflight_canary: a deploy without its destination source passed" >&2
-  exit 1
-fi
+expect_fail_with_deploy_destination "a deploy without its destination source" "production" "a deploy needs .kamal/secrets-common or .kamal/secrets.production"
 
-echo "deploy_preflight_canary: checked 102 cases"
+# Derive the count from the invocations above so a new case cannot leave a
+# hand-maintained number behind (TS-07).
+case_count=$(grep -cE '^expect_[a-z_]+ ' "${BASH_SOURCE[0]}")
+echo "deploy_preflight_canary: checked $case_count cases"
