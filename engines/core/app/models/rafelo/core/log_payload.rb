@@ -69,7 +69,20 @@ module Rafelo
 
       def request_path
         path = request&.path.presence || @data[:path].to_s.split("?", 2).first.to_s
-        path.gsub(EXPORT_PATH, "/core/exports/[REDACTED]")
+        redacted = [ path, decoded_path(path) ].filter_map do |candidate|
+          next unless candidate.valid_encoding? && candidate.match?(EXPORT_PATH)
+
+          candidate.gsub(EXPORT_PATH, "/core/exports/[REDACTED]")
+        end.first
+        redacted || path
+      end
+
+      # SEC-02: a percent-encoded segment (single, double, or an encoded
+      # separator) must not hide the export token from the redaction.
+      def decoded_path(path)
+        decoded = path.dup
+        2.times { decoded = Rack::Utils.unescape_path(decoded) }
+        decoded
       end
 
       def collector
