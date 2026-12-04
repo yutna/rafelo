@@ -28,7 +28,8 @@ RSpec.describe "Downloads", type: :request do
     expect(response).to have_http_status(:forbidden)
     expect(response.headers["Content-Disposition"]).to be_nil
     expect(response.body).to include("auth.forbidden")
-    expect(audit_rows("download", "failure").count).to eq(1)
+    expect(audit_rows("authorization", "failure").count).to eq(1)
+    expect(audit_rows("download", "failure").count).to eq(0)
   end
 
   it "answers the error page before the first byte when the upstream fails" do
