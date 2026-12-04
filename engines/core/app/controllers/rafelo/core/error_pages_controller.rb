@@ -29,7 +29,7 @@ module Rafelo
           set_security_headers(status)
           shared = SharedProps.new(context: context, request_path: original_path).to_h
 
-          if request.headers["X-Inertia"] == "true" || request.format.html?
+          if RequestedRepresentation.from(request).page?
             render inertia: "errors/show",
                    props: shared.merge(ErrorShowProps.new(context: context, error: error).to_inertia),
                    status: status

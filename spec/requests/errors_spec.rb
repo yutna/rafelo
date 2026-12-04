@@ -61,6 +61,24 @@ RSpec.describe "Error responder", type: :request do
     expect(response.headers["Content-Security-Policy"]).to be_present
   end
 
+  it "keeps a JSON caller JSON for a router 404 when the body carries a format field" do
+    get "/th/missing-page",
+        params: { format: "html" }.to_json,
+        headers: { "Content-Type" => "application/json", "Accept" => "application/json" }
+
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource.not_found")
+    expect(response.media_type).to eq("application/json")
+  end
+
+  it "keeps a `.json` router 404 JSON when the client sends an HTML accept" do
+    get "/th/missing-page.json", headers: { "Accept" => "text/html" }
+
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource.not_found")
+    expect(response.media_type).to eq("application/json")
+  end
+
   it "renders a missing parameter as the error page, Inertia, and JSON" do
     get "/th/dummy/widgets/parameter_missing"
     expect(response).to have_http_status(:bad_request)
