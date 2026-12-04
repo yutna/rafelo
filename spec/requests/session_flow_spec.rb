@@ -305,6 +305,79 @@ RSpec.describe "Session refresh and expiry", type: :request do
     expect(response.location).to include("/en/sign_in")
   end
 
+  describe "JSON media negotiation" do
+    it "ignores a JSON type the client refused with q=0" do
+      [ "text/html, application/vnd.api+json;q=0", "application/json;q=0" ].each do |accept|
+        get "/en/dummy/widgets", headers: { "Accept" => accept }
+
+        expect(response).to have_http_status(:found), "expected #{accept.inspect} to keep HTML"
+      end
+
+      get "/en/dummy/widgets", headers: { "Accept" => "text/html, application/vnd.api+json;q=0" }
+      expect(response.location).to include("/en/sign_in")
+    end
+
+    it "keeps HTML when the client prefers it over vendor JSON" do
+      get "/en/dummy/widgets", headers: { "Accept" => "text/html, application/vnd.api+json" }
+
+      expect(response).to have_http_status(:found)
+    end
+
+    it "answers JSON when the client prefers vendor JSON by quality" do
+      get "/en/dummy/widgets",
+          headers: { "Accept" => "text/html;q=0.5, application/vnd.api+json;q=0.9" }
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.media_type).to eq("application/json")
+    end
+
+    it "matches a vendor JSON subtype case-insensitively" do
+      get "/en/dummy/widgets", headers: { "Accept" => "application/vnd.api+JSON" }
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.media_type).to eq("application/json")
+    end
+
+    it "does not read a wildcard as a JSON preference" do
+      [ "text/*", "application/*", "*/*" ].each do |accept|
+        get "/en/dummy/widgets", headers: { "Accept" => accept }
+
+        expect(response).to have_http_status(:found), "expected #{accept.inspect} to keep HTML"
+      end
+    end
+
+    it "lets an explicit HTML format win over a JSON accept" do
+      get "/en/dummy/widgets.html", headers: { "Accept" => "application/json" }
+      expect(response).to have_http_status(:found)
+
+      get "/en/dummy/widgets?format=html", headers: { "Accept" => "application/json" }
+      expect(response).to have_http_status(:found)
+    end
+
+    it "treats a malformed Accept header as not JSON" do
+      [ "garbage", "*/*, bogus", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8,bogus" ].each do |accept|
+        get "/en/dummy/widgets", headers: { "Accept" => accept }
+
+        expect(response).to have_http_status(:found), "expected #{accept.inspect} to keep HTML"
+      end
+    end
+
+    it "treats a malformed content type as not JSON" do
+      [ "garbage", "application/json, text/html" ].each do |content_type|
+        get "/en/dummy/widgets", headers: { "Content-Type" => content_type }
+
+        expect(response).to have_http_status(:found), "expected #{content_type.inspect} to keep HTML"
+      end
+    end
+
+    it "keeps JSON when the content type is JSON and the accept is a wildcard" do
+      get "/en/dummy/widgets", headers: { "Content-Type" => "application/json", "Accept" => "*/*" }
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.media_type).to eq("application/json")
+    end
+  end
+
   it "forgets an expired session and clears its cookie" do
     session, cookie = session_with
     session.update_column(:expires_at, 1.minute.ago)
