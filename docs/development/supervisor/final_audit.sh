@@ -29,8 +29,8 @@ for minor in $(seq 23 64); do
   timeout 30 gh release view "v$version" -R "$repository" >/dev/null 2>&1 || fail "release v$version is missing"
 done
 
-# Round 3 (protocol section 9): VERSION follows the latest release, no version
-# milestone stays open, and the Backlog is cleared.
+# Rounds 3 and 4 (protocol section 9): VERSION follows the latest release, no
+# version milestone stays open, and the round's plan is cleared.
 latest="$(timeout 30 gh release view -R "$repository" --json tagName --jq .tagName)" || fail "could not read the latest release"
 latest_version="${latest#v}"
 test "$(cat VERSION)" = "$latest_version" || fail "VERSION is not $latest_version (the latest release)"
@@ -39,9 +39,10 @@ open_versions="$(timeout 30 gh api "repos/$repository/milestones?state=open&per_
 test -z "${open_versions// /}" || fail "version milestones are still open: $open_versions"
 unblocked="$(timeout 60 gh issue list -R "$repository" --state open --limit 1000 --json number,labels \
   --jq '.[] | select((.labels | map(.name) | index("blocked")) | not) | .number')" || fail "could not list open issues"
-# The round-3 plan is the issues open at the restart, numbered below #1098 (#1202).
-leftover="$(printf '%s\n' "$unblocked" | awk '/^[0-9]+$/ && $1 < 1098 && $1 != 611' | tr '\n' ' ')"
-test -z "${leftover// /}" || fail "round-3 plan issues that are not blocked remain: $leftover"
+# The round-4 plan is the issues open at the round-4 start, numbered below
+# #1787. It contains the round-3 plan (below #1098, #1202).
+leftover="$(printf '%s\n' "$unblocked" | awk '/^[0-9]+$/ && $1 < 1787 && $1 != 611' | tr '\n' ' ')"
+test -z "${leftover// /}" || fail "round-4 plan issues that are not blocked remain: $leftover"
 
 open_gates="$(timeout 30 gh issue list -R "$repository" --state open --limit 100 --search 'audit: feature gate in:title' --json number --jq length)"
 test "$open_gates" = "0" || fail "an audit gate issue is still open"
