@@ -411,6 +411,112 @@ E7 S2 Plural permission keys; the drift catalog lives in engines/core (every
      outside the plan. The final gate, the trials rule, `VERSION`, and its
      formats fixture follow the round-3 item. final_audit.sh checks that no
      version milestone is open and no plan issue is open.
+- Round-4 order (#1788, written 2026-12-04 from the sweep record on #1787,
+  which kept 203 issues). Step 3 plans the kept issues in the phases below,
+  in this order. The order is section 4's: security and deploy, CI that
+  gates, the guards, backend, frontend, generators and template, operations,
+  then documentation.
+  - Milestones. Fill each version milestone to 7 issues where the phase
+    allows. A phase longer than 7 spans several milestones in the order
+    listed; a phase tail under 3 joins the next phase's first milestone.
+    Phase 1 goes into v0.65.0 (current) and the next issues into v0.66.0.
+    Each milestone's description names its phase, its issues, and their rule
+    IDs.
+  - Redesign first. Where a phase names a first issue, its pull request comes
+    first and fixes the class (section 5). Close each sibling it fixes or
+    makes obsolete against that pull request, with evidence, and fix the rest
+    one by one.
+  - Narrowing a guard. A pull request that makes a guard accept something it
+    rejected quotes the 09 or rule text that the newly accepted input falls
+    outside of. Where no text settles it, take the issue's option that
+    loosens nothing (a documented policy, a catalog entry, or a legal canary
+    that pins today's limit). Where every option loosens, follow section 11
+    point 3.
+  - Not planned. Close these with the reason given: #1358 (the
+    `:session_refresh` rename shipped in v0.51.0, so a one-release alias is
+    long past); #1492 (`homeHref` became required in v0.55.0, so a
+    one-release optional bridge now only weakens the contract); #1502
+    (Vitest runs only `*.test.{ts,tsx}` (`vitest.config.mts`), so exempting
+    `*.spec.{ts,tsx}` from FE-11's copy rule would exempt files that are not
+    tests, a guard relaxation).
+  - Phases:
+    1. Request edge (SEC-05, OPS-01, OPS-08, BE-18): #1382 first (one JSON
+       media-type reading, q-aware and case-insensitive, built on Rack's or
+       Action Dispatch's own parsing; it covers #1379), then #1381, #1380,
+       #1372, #1376, #1322.
+    2. Deploy preflight and secrets (OPS-06, SEC-07): #1234, #1235, #1239,
+       #1247, #1248, #1249, #1678, #1233.
+    3. CI lanes and supervisor tooling (WF-07, TS-09): #1786, #1782, #1324,
+       #1335, #1337, #1339, #1472, #1529, #1276.
+    4. Cache guard and lane caches (WF-07, TS-09): `script/ci/cache_keys`
+       has drawn more than two same-class findings on its hand-written
+       reading of key expressions, so its first pull request redesigns it
+       from its rule and covers #1588, #1595, #1610, #1613, #1614, #1626.
+       Then #1586, #1587, #1589, #1553, #1167.
+    5. Workflow, image and release checks (OPS-06, OPS-09, WF-05, SEC-16):
+       #1321 first (the production-image trigger redesign), then #1314,
+       #1319, #1320, #1323, #1442, #1359, #1360, #1677.
+    6. Approvals, CODEOWNERS and ratchet (WF-03): the CODEOWNERS reading in
+       `script/ci/approvals.rb` has drawn findings in two rounds, so its
+       first pull request reads CODEOWNERS in one place by GitHub's
+       documented syntax and covers #1116, #1134, #1135. Then #1117, #1121,
+       #1123, #1118, #1137.
+    7. Test selectors, skips and role names (TS-04, TS-05): #1713 first (one
+       owner for the role-name rule and one canary set; it covers #1143,
+       #1709, #1122, #1140, #1142, #1136), then #1726, #1119, #1138, #1737,
+       #1738.
+    8. apply_check (FE-06, TS-07): its hand-written CSS scan has drawn the
+       comment-and-string class many times, so its first pull request
+       replaces the scan with a real CSS tokenizer (`crass` is already in
+       `Gemfile.lock` through loofah; declaring it follows WF-06) or
+       redesigns it from FE-06, and covers #1161, #1190, #1197, #1199, #1200.
+       Then #1178, #1191.
+    9. check_config, eslint_canary and guard canaries (TS-07): #1163, #1164,
+       #1165, #1166, #1177, #1580, #1158.
+    10. ESLint rules and built URLs (FE-18, ARCH-10, FE-08, FE-11): #1525,
+        #1526, #1527, #1501, #1532 (if `rafelo/no-built-url` and
+        `frontend_urls` check one rule twice, give it one owner first, as
+        #1713 does), then #1494, #1475, #1493 (no wider `allowedStrings`).
+    11. Docs and contract checks (CT-01, CT-02, CT-06, CT-08, CT-09, TS-07):
+        #1649 first (the CT-01 table parser drew a second finding, #1648, so
+        it is replaced or redesigned), then #1641, #1496, #1528, #1374,
+        #1411, #1412, #1334, #1336, #1338, #1342.
+    12. CallBudget, budgets and connection pool (BE-16, BE-21): #1363 first
+        (the redesign, which also makes the overdue removal #1351), then
+        #1361, #1450, #1451, #1675, #1676, #1643, #1647.
+    13. Request handling, downloads and executor (BE-18, BE-08, BE-15,
+        SEC-13, OPS-07): #1300, #1301, #1711, #1375, #1282, #1712, #1444 (an
+        overdue removal), #1272, #1474.
+    14. Frontend contracts and locale (FE-14, FE-15, FE-18, CT-04): #1476,
+        #1477, #1491, #1495, #1396.
+    15. Design system (FE-07, FE-08, FE-16, FE-17, FE-21, TS-11): the chart
+        issues #1400, #1401, #1402, #1408, #1410, #1406, #1407; the controls
+        #1395, #1403, #1405, #1416, #1409, #1413, #1739; then #1404, #1710,
+        #1740. If no released React Aria version supports what #1413 waits
+        for, close it as not planned and name the version checked.
+    16. kernel_update and template (GEN-07): the `--continue` flow (#1581,
+        #1611, #1615, #1623, #1624) and the version-equal flow (#1582,
+        #1583, #1596, #1606, #1612, #1617) are one cluster each. Count each
+        cluster's findings per section 5; where the loop rule holds, the
+        cluster's first pull request redesigns that flow. Then #1584, #1585,
+        #1590, #1592, #1591, #1357, and the documentation issues #1597,
+        #1598, #1607, #1608, #1616, #1622.
+    17. Generators (GEN-02): #1469, #1764.
+    18. AI files and skills (14, AGENTS.md): #1761 first (the AI-file
+        approval rule stated once), then #1594, #1758, #1759, #1760, #1762,
+        #1763, #1775, #1777, #1778.
+    19. Metrics and monitoring (OPS-04, BE-23): #1441, #1431, #1432, #1439,
+        #1437, #1436, #1440, #1435, #1438, #1433, #1434, #1642.
+    20. Operations and adopter docs (OPS-07, WF-05): #1221, #1315, #1644,
+        #1356.
+    21. Traceability (TS-07): #1120, #1271, #1274, #1316, #1362, #1373,
+        #1473, #1498, #1552, #1680, #1748, #1774. They come last because the
+        phases before them rewrite many of these rows; close a row that is
+        already right as completed, with its evidence.
+
+    Phases 16 to 18 change `template/`, the generators, and the AI files.
+    They land before the final gate names its release candidate (the trials
+    rule above). After phase 21 comes the final gate.
 
 อ่านแล้ววางแผนทำตามได้เลย
 
