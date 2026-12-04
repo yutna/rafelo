@@ -86,4 +86,4 @@ gem "strong_migrations", "= 2.8.0"
 
 gem "lograge", "0.16.0"
 
-gem "aws-sdk-s3", "1.245.2"
+gem "aws-sdk-s3", "1.246.0"
