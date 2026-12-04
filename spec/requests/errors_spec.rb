@@ -101,13 +101,6 @@ RSpec.describe "Error responder", type: :request do
     expect(response.headers["Content-Security-Policy"]).to be_present
   end
 
-  def csrf_session
-    get "/en/sign_in"
-    cookie = Array(response.headers["Set-Cookie"]).flat_map { |header| header.split("\n") }
-      .find { |value| value.start_with?("acme_session=") }&.split(";")&.first
-    [ csrf_token_from_response, cookie ]
-  end
-
   it "renders a forged write as request.csrf_failed", :csrf do
     post "/en/dummy/widgets/crash", headers: auth_headers
 
