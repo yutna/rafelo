@@ -326,11 +326,11 @@ flowchart LR
   non-empty value, because Kamal's merge lets the last source win; the failure
   names that source and every resolved source. It
   prints the number of tracked paths it inspected. The
-  default `.kamal/secrets.example` is checked whenever it exists, and a custom
-  `<secrets_path>.example` is checked when present; the check is lenient:
-  Kamal never reads the example, so a documentation-only bare `export KEY`
-  line is allowed, while the example must still show `RAILS_MASTER_KEY` with a
-  value. A format error never echoes the line, only the path and the rule,
+  default `.kamal/secrets.example` is required with the default path and a
+  custom `<secrets_path>.example` is checked when present; the default example
+  beside a custom path is checked when it exists. The check is lenient: Kamal
+  never reads the example, so a documentation-only bare `export KEY` line is
+  allowed, while the example must still show `RAILS_MASTER_KEY` with a value. A format error never echoes the line, only the path and the rule,
   because a comment on that line can hold a secret.
   Canaries (TS-07): a
   build-stage `USER` with none in the final stage, `USER root` after a
@@ -351,8 +351,9 @@ flowchart LR
   the example and in a source, an overridden dangerous `RAILS_MASTER_KEY`
   line, a quoted `RAILS_MASTER_KEY`, an empty last source, an export-only key,
   an export-only accessory key, a CR-only file, an empty root, an `_old`
-  backup beside a custom path, a lenient example and an example without a
-  value, a format error that never echoes the line, and the
+  backup beside a custom path, a lenient example, an example without a value
+  and a missing default example, a format error that never echoes the line,
+  and the
   inspected count on success and on failure.
 - **The image is built on pull requests.** A CI job builds the production
   image without pushing it, after `rafelo:module` has created a throwaway module,

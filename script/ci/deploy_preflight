@@ -320,6 +320,12 @@ if secret_sources.any? && effective_value.to_s.strip.empty?
   named = effective_source || secret_sources.last
   fail_with(errors, "OPS-06/SEC-07: #{named} must name RAILS_MASTER_KEY with a non-empty value; sources: #{secret_sources.join(', ')}; Kamal reads the last source that names it")
 end
+# The default path keeps the default example as a required documentation file;
+# a custom path checks its own example when present and the default example
+# when it exists (OPS-06).
+if secrets_path == ".kamal/secrets" && !File.file?(default_example)
+  fail_with(errors, "OPS-06/SEC-07: #{default_example} must name RAILS_MASTER_KEY")
+end
 example_paths.each do |path|
   next if example_names_master_key?(path, errors)
 
