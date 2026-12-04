@@ -1,1 +1,1 @@
-docs/architecture/00_README.md
+app/controllers/home_controller.rb
