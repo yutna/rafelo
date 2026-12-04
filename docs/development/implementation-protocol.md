@@ -369,7 +369,48 @@ E7 S2 Plural permission keys; the drift catalog lives in engines/core (every
   plan's issues into version milestones as section 4 says (current and next
   only), release each one, and keep `VERSION` and its formats fixture on the
   latest release. final_audit.sh checks that no version milestone is open and
-  no plan issue is open.
+  no plan issue is open. Round 3 met this on 2026-12-04 (v0.64.1).
+- Round 4 (owner decision 2026-12-04, #1787): the plan is every issue that was
+  open at the round-4 start, numbered below #1787, except issues labelled
+  "blocked" (#614) and the report thread #611. It runs in three steps, in
+  order.
+  1. Sweep. Check each plan issue against `main` and give it one outcome.
+     Every closing comment names its evidence: the pull request or commit that
+     fixed it, or a `path:line` at a named commit.
+     - Fixed: close it as completed.
+     - Obsolete: the code, rule, or file it names is gone or no longer
+       behaves as it says. Close it as not planned.
+     - Duplicate: another plan issue has the same component and the same fix.
+       Keep one issue per component. List in it every merged number with its
+       failure scenario, and close the others as duplicates of it. When
+       section 5 calls for a redesign (a second same-class finding, or a third
+       round on one component), merge the cluster into one redesign issue.
+     - Not admitted: allowed only for an issue numbered below #1252, filed
+       before the section 5 admission rules. Use it when the issue has no
+       failure scenario. Close it as not planned and name what is missing.
+       An issue numbered #1252 or later passed admission when it was filed,
+       so it can only be fixed, obsolete, duplicate, or kept.
+     - Kept: it still fails on `main`. Put it in Backlog with `priority: low`
+       and comment the evidence: the commit, the path, and how it fails.
+
+     The sweep opens no pull request and changes no file. When every plan
+     issue has an outcome, post the sweep record as a comment on #1787: the
+     count for each outcome, and the kept issues grouped by component.
+  2. Hold. The owner decided that the order and milestones for the kept
+     issues are planned after the sweep, from what it keeps. That plan is
+     #1788, labelled "blocked". The Claude spec-owner session writes it for
+     the owner and adds it here in a pull request that closes #1788. Until
+     #1788 closes, no kept issue can move. Once the sweep record is posted,
+     stop with the section 11 point 4 marker naming #1788. The supervisor
+     resumes when #1788 closes.
+  3. Fix. Plan the kept issues into version milestones in the order #1788
+     sets, as section 4 says (current and next only). Close each one by a
+     merged pull request, or as not planned with the reason in a comment, and
+     release each milestone. A finding filed during round 4 goes into the
+     current or next milestone when it is S1 or S2. An S3 stays in Backlog,
+     outside the plan. The final gate, the trials rule, `VERSION`, and its
+     formats fixture follow the round-3 item. final_audit.sh checks that no
+     version milestone is open and no plan issue is open.
 
 อ่านแล้ววางแผนทำตามได้เลย
 
