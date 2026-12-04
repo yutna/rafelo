@@ -1278,3 +1278,44 @@ landed as commits in one gate PR rather than one PR per finding; that
 deviation is recorded here for the next gate.
 
 **Spec feedback.** None. Related IDs: OPS-06, OPS-07, OPS-08, SEC-16.
+
+## 2026-12-04 — v0.64.0 — final audit (#1765)
+
+**What happened.** The post-release skills audit on v0.63.0 found three S2
+AI-file drifts: `migrate-a-feature` sent a page slice into a domain engine, the
+always-on conflict row called a gateway a public surface, and the layer maps
+routed props objects, gateways, Ruby forms and controllers to `oo-ruby`. The
+three fixes (#1766, #1768, #1770) and the two critical `image_processing`
+advisories (#1772) moved the release candidate to v0.64.0. The v0.64.0 gate
+reran every canary, the independent audit and the eight workflow trials on the
+release (round 6), then completed the final audit.
+
+**Root cause.** The task skills, the root guide and `ai-files.md` were written
+and corrected in different rounds. When the engine-kind rule or the pack's
+scope settled, only the copy the audit named was fixed, so the same layer map
+survived in another file. The post-release audit found the drift only because
+the skills audit ran after the tag, not before it.
+
+**What changed.** `migrate-a-feature` now branches on the engine kind: a
+product module gets `rafelo:page`, a domain engine moves a public concept and
+never gets routes or pages. The always-on row and its lessons-learned copy name
+the owning engine's public object and state that a gateway is private; the
+spec copy is #1767. `AGENTS.md`, `ai-files.md` and the five task skills send
+props objects, gateways, Ruby forms, controllers, components and hooks to
+`oo-working-within-a-framework`, and keep `oo-ruby` for plain value objects;
+the spec copy is #1769. `image_processing` 2.2.2 with `ruby-vips` 2.3.0
+(`require: false`) closes GHSA-jm85-wxjw-3vv5 and GHSA-v99p-m5vm-fqqc while
+keeping Active Storage's vips variants. The final audit filed one S3: the
+SEC-07 traceability row still named the removed #535 exception (#1774).
+
+**What the trials proved.** The eight round-6 trials ran on v0.64.0 in a fresh
+adoption (`round-6` in `yutna/rafelo-trials`) and all passed; trial 8 is the
+open draft plan for a person. The `guard_approval` failures in trials 3 and 4
+are the single-owner `CODEOWNERS` limit recorded in those trials, not guard
+edits; trial 6 needed one mechanical hand-over for a duplicate CI run.
+
+**Spec feedback.** None new in the shipped AI files. The owner-only copies keep
+the old gateway wording (`01_architecture.md:648`, #1767) and the old layer map
+(`14_working_with_ai.md:219`, #1769). Related IDs: 14 (ADR-32), GEN-01,
+GEN-02, GEN-05, ARCH-04, ARCH-05, ARCH-08, ARCH-09, OOP-01/02/07, SEC-07,
+WF-06, OPS-06.
