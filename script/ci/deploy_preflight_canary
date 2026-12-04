@@ -406,7 +406,25 @@ RAILS_MASTER_KEY=$RAILS_MASTER_KEY
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
 printf 'RAILS_MASTER_KEY=\n' > "$tmp/.kamal/app-secrets"
-expect_fail_with "the last source names an empty RAILS_MASTER_KEY" "must name RAILS_MASTER_KEY"
+expect_fail_with "the last source names an empty RAILS_MASTER_KEY" "OPS-06/SEC-07: .kamal/app-secrets must name RAILS_MASTER_KEY with a non-empty value; sources: .kamal/app-secrets-common, .kamal/app-secrets"
+
+reset
+cat > "$tmp/.kamal/secrets-common" <<'SECRETS'
+RAILS_MASTER_KEY=$RAILS_MASTER_KEY
+SECRETS
+cat > "$tmp/.kamal/secrets.production" <<'SECRETS'
+RAILS_MASTER_KEY=
+SECRETS
+expect_fail_with_destination "a destination source with an empty RAILS_MASTER_KEY" "production" "OPS-06/SEC-07: .kamal/secrets.production must name RAILS_MASTER_KEY with a non-empty value; sources: .kamal/secrets-common, .kamal/secrets.production"
+
+reset
+cat > "$tmp/.kamal/secrets-common" <<'SECRETS'
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+cat > "$tmp/.kamal/secrets" <<'SECRETS'
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "no source names RAILS_MASTER_KEY" "OPS-06/SEC-07: .kamal/secrets must name RAILS_MASTER_KEY with a non-empty value; sources: .kamal/secrets-common, .kamal/secrets"
 
 reset
 printf 'secrets_path: [unclosed\n' > "$tmp/config/deploy.production.yml"

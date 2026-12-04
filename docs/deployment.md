@@ -177,7 +177,8 @@ a malformed `export` behave as at deploy, and a `$(...)` command substitution
 never runs. A
 `RAILS_MASTER_KEY` that reads the master key or the production key in any
 assignment fails, and the last source that names it must have a non-empty
-value, because the last source wins. When a production
+value, because the last source wins; the failure names that source and the
+resolved source list. When a production
 key is available it also compares the production and dummy credential key
 paths, printing paths and never values; CI skips that comparison because it
 never holds the key. The default `.kamal/secrets.example` is checked whenever

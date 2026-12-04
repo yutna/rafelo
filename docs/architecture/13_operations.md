@@ -321,7 +321,8 @@ flowchart LR
   `config/master.key` or `config/credentials/production.key` in any assignment,
   because a later line does not hide the earlier one that Dotenv still
   executes, and requires the last source that names the key to have a
-  non-empty value, because Kamal's merge lets the last source win. It
+  non-empty value, because Kamal's merge lets the last source win; the failure
+  names that source and every resolved source. It
   prints the number of tracked paths it inspected. The
   default `.kamal/secrets.example` is checked whenever it exists, and a custom
   `<secrets_path>.example` is checked when present; the check is lenient:
