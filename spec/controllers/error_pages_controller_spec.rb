@@ -21,7 +21,11 @@ RSpec.describe Rafelo::Core::ErrorPagesController, type: :controller do
     request.env["rafelo.exceptions.locale"] = "en"
   end
 
-  it "keeps the original status for a write without a CSRF token" do
+  it "keeps the original status and still verifies the CSRF token" do
+    expect(described_class.forgery_protection_strategy)
+      .to eq(ActionController::RequestForgeryProtection::ProtectionMethods::Exception)
+    expect(described_class._process_action_callbacks.map(&:filter)).to include(:verify_authenticity_token)
+
     error_env(status: 500, code: "unexpected")
 
     post :show
