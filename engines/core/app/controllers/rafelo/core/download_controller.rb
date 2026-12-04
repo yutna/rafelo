@@ -22,7 +22,15 @@ module Rafelo
       DOWNLOAD_EMPTY = :rafelo_download_empty
 
       def send_download(filename:, source:, type: nil, max_bytes: nil, event: "download")
+        # A denial here must reach deny_access so the audit row is an
+        # authorization event, not a failed download (BE-02, OPS-08).
         authorize_download!
+        stream_download(filename: filename, source: source, type: type, max_bytes: max_bytes, event: event)
+      end
+
+      private
+
+      def stream_download(filename:, source:, type: nil, max_bytes: nil, event: "download")
         permit = DownloadLimiter.acquire
         raise ApplicationError.new("upstream.unavailable") unless permit
 
@@ -75,8 +83,6 @@ module Rafelo
         producer&.kill
         DownloadLimiter.release(permit)
       end
-
-      private
 
       def authorize_download!
         return if pundit_policy_authorized?
