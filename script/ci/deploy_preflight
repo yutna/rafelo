@@ -49,11 +49,21 @@ def server_hosts(role, errors, name)
     hosts = role["hosts"]
     return hosts if hosts.is_a?(Array)
 
-    errors << "#{name} must list hosts as an array"
+    errors << "OPS-06/SEC-07: #{name} must list hosts as an array"
     []
   else
-    errors << "#{name} must be a list of hosts or a hash with hosts"
+    errors << "OPS-06/SEC-07: #{name} must be a list of hosts or a hash with hosts"
     []
+  end
+end
+
+# A scalar where Kamal expects a mapping must become a preflight message, not a
+# TypeError from #dig. Every nested lookup goes through this helper (OPS-06).
+def dig_hash(value, *keys)
+  keys.reduce(value) do |node, key|
+    return nil unless node.is_a?(Hash)
+
+    node[key]
   end
 end
 
@@ -360,14 +370,19 @@ deploys.each do |name, deploy|
   if deploy["asset_path"] != "/rails/public/vite"
     fail_with(errors, "#{name}: asset_path must be /rails/public/vite")
   end
-  unless deploy.dig("proxy", "buffering", "max_request_body").to_i.positive?
+  unless dig_hash(deploy, "proxy", "buffering", "max_request_body").to_i.positive?
     fail_with(errors, "#{name}: proxy.buffering.max_request_body is missing")
   end
-  secret = deploy.dig("env", "secret")
+  env = deploy["env"]
+  unless env.is_a?(Hash)
+    fail_with(errors, "OPS-06/SEC-07: #{name}: env must be a mapping")
+    env = {}
+  end
+  secret = env["secret"]
   unless secret.is_a?(Array) && secret == [ "RAILS_MASTER_KEY" ]
     fail_with(errors, "#{name}: env.secret must be the list [RAILS_MASTER_KEY]")
   end
-  clear = deploy.dig("env", "clear")
+  clear = env["clear"]
   unless clear.is_a?(Hash)
     fail_with(errors, "#{name}: env.clear is missing")
     clear = {}
@@ -379,12 +394,14 @@ deploys.each do |name, deploy|
   end
 
   servers = deploy["servers"]
+  # Kamal 2.12 maps a top-level servers array to the web role.
+  servers = { "web" => servers } if servers.is_a?(Array)
   unless servers.is_a?(Hash)
-    fail_with(errors, "#{name}: servers must be a hash of roles")
+    fail_with(errors, "OPS-06/SEC-07: #{name}: servers must be a hash of roles or a list of hosts")
     servers = {}
   end
   hosts = servers.sum { |role_name, role| server_hosts(role, errors, "#{name}: servers.#{role_name}").length }
-  if hosts > 1 && deploy.dig("boot", "limit") != 1
+  if hosts > 1 && dig_hash(deploy, "boot", "limit") != 1
     fail_with(errors, "#{name}: more than one host needs boot.limit: 1")
   end
   if name == "single-host" && hosts != 1
@@ -420,14 +437,14 @@ unless single.empty? || multi.empty?
   %w[service image deploy_timeout asset_path].each do |key|
     fail_with(errors, "profiles use different #{key}") unless single[key] == multi[key]
   end
-  unless single.dig("builder", "arch") == multi.dig("builder", "arch")
+  unless dig_hash(single, "builder", "arch") == dig_hash(multi, "builder", "arch")
     fail_with(errors, "profiles use different builder.arch")
   end
 end
 
 # The Dev Container compose image is pinned by script/ci/pins; this check owns
 # config/deploy.yml and compares the deploy accessory's major with that image.
-postgres = single.dig("accessories", "db", "image")
+postgres = dig_hash(single, "accessories", "db", "image")
 if postgres.nil?
   fail_with(errors, "single-host: the PostgreSQL accessory is missing")
 elsif postgres !~ /\Apostgres:(\d+)\.\d+(?:\.\d+)?@sha256:[0-9a-f]{64}\z/
@@ -450,7 +467,7 @@ elsif root_user?(effective_user(dockerfile))
   fail_with(errors, "the final image stage must run as a non-root user")
 end
 
-accessory_secrets = Array(single.dig("accessories", "db", "env", "secret"))
+accessory_secrets = Array(dig_hash(single, "accessories", "db", "env", "secret"))
 available_secrets = if secret_sources.any?
   secret_data.values.compact.flat_map(&:keys).uniq
 elsif File.file?(secrets_example)

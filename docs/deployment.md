@@ -167,7 +167,9 @@ Each profile resolves its own `secrets_path` (missing means `.kamal/secrets`,
 and `config/deploy.<destination>.yml` overlays the base under
 `KAMAL_DESTINATION`; a malformed overlay, including an unknown alias or a
 non-mapping, is reported); the profiles must agree after normalizing `./`,
-`..` and symlinks. The sources are
+`..` and symlinks. A top-level `servers:` array is the web role, as Kamal
+reads it, and a `servers` or `env` value of the wrong shape is a preflight
+message prefixed `OPS-06/SEC-07`, never an exception. The sources are
 `<secrets_path>-common` plus `<secrets_path>` without a destination or
 `<secrets_path>.<destination>` with one, parsed with the Dotenv parser as Kamal
 does, with its substitutions disabled: quotes, comments, `export`, CR/CRLF and
