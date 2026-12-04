@@ -122,8 +122,21 @@ class SecretsParser < Dotenv::Parser
   end
 end
 
+# SEC-07: an invalid byte must be a rule message, not an ArgumentError from
+# the parser. The file is still refused; only the message changes.
+def read_secrets(path, errors)
+  content = File.read(path, encoding: "UTF-8")
+  return content if content.valid_encoding?
+
+  errors << "#{path} is not valid UTF-8"
+  nil
+end
+
 def parse_secrets(path, errors)
-  SecretsParser.new(File.read(path), overwrite: true).call
+  content = read_secrets(path, errors)
+  return nil unless content
+
+  SecretsParser.new(content, overwrite: true).call
 rescue Dotenv::FormatError
   # Never interpolate the gem's message: it contains the offending line, and a
   # comment on that line can hold a secret (SEC-07, OPS-01).
@@ -135,19 +148,25 @@ end
 # bare `export KEY` documentation line in it must not fail CI. It has to show
 # RAILS_MASTER_KEY with a non-empty value, and its key names are the accessory
 # fallback when no real source exists.
-def example_assignments(path)
-  File.read(path).gsub(/\r\n?/, "\n").scan(Dotenv::Parser::LINE)
+def example_assignments(path, errors)
+  content = read_secrets(path, errors)
+  return [] unless content
+
+  content.gsub(/\r\n?/, "\n").scan(Dotenv::Parser::LINE)
     .map { |_export, key, value| [ key, value ] }
 end
 
-def example_names_master_key?(path)
-  raw = example_assignments(path).reverse.find { |key, _value| key == "RAILS_MASTER_KEY" }&.last.to_s.strip
+def example_names_master_key?(path, errors)
+  raw = example_assignments(path, errors).reverse.find { |key, _value| key == "RAILS_MASTER_KEY" }&.last.to_s.strip
   raw = raw[1..-2] if raw.length >= 2 && raw[0] == raw[-1] && [ '"', "'" ].include?(raw[0])
   !raw.strip.empty?
 end
 
-def secret_leak?(path)
-  File.read(path).gsub(/\r\n?/, "\n").scan(Dotenv::Parser::LINE).any? do |_export, key, value|
+def secret_leak?(path, errors)
+  content = read_secrets(path, errors)
+  return false unless content
+
+  content.gsub(/\r\n?/, "\n").scan(Dotenv::Parser::LINE).any? do |_export, key, value|
     key == "RAILS_MASTER_KEY" &&
       value.to_s.match?(%r{config/(?:master\.key|credentials/production\.key)})
   end
@@ -263,7 +282,7 @@ end
 secret_data = secret_sources.to_h { |path| [ path, parse_secrets(path, errors) ] }
 example_keys =
   if File.file?(secrets_example) && (secrets_path == ".kamal/secrets" || secret_sources.empty?)
-    example_assignments(secrets_example).map(&:first)
+    example_assignments(secrets_example, errors).map(&:first)
   else
     []
   end
@@ -275,7 +294,7 @@ if secret_sources.any? && effective_value.to_s.strip.empty?
   named = effective_source || secret_sources.last
   fail_with(errors, "OPS-06/SEC-07: #{named} must name RAILS_MASTER_KEY with a non-empty value; Kamal reads the last source that names it")
 end
-if secrets_path == ".kamal/secrets" && !(File.file?(secrets_example) && example_names_master_key?(secrets_example))
+if secrets_path == ".kamal/secrets" && !(File.file?(secrets_example) && example_names_master_key?(secrets_example, errors))
   fail_with(errors, "OPS-06/SEC-07: .kamal/secrets.example must name RAILS_MASTER_KEY")
 end
 if deploy && secret_sources.empty?
@@ -286,7 +305,7 @@ if deploy && ENV["RAILS_MASTER_KEY"].to_s.strip.empty?
 end
 [ *secret_sources, secrets_example ].each do |path|
   next unless File.file?(path)
-  next unless secret_leak?(path)
+  next unless secret_leak?(path, errors)
 
   fail_with(errors, "#{path} must read RAILS_MASTER_KEY from the deploy environment or a password manager, never config/master.key or a production key")
 end
