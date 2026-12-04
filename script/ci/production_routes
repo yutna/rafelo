@@ -3,6 +3,7 @@
 
 require "json"
 require "optparse"
+require_relative "env_file"
 require_relative "../../engines/core/app/models/rafelo/core/production_routes"
 
 root = File.expand_path("../..", __dir__)
@@ -36,9 +37,7 @@ if routes_path
     )
   end
 else
-  environment = File.readlines(File.join(root, ".env.ci.production"), chomp: true)
-    .reject { |line| line.empty? || line.start_with?("#") }
-    .to_h { |line| line.split("=", 2) }
+  environment = EnvFile.to_h(File.join(root, ".env.ci.production"))
   environment["RAILS_ENV"] = "production"
   environment["SECRET_KEY_BASE_DUMMY"] = "1"
   abort "production_routes: dummy production boot failed" unless system(

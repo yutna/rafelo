@@ -939,6 +939,22 @@ reset
 echo "EXTRA_KEY=1" >> "$tmp/.env.ci.production"
 expect_fail ".env.ci.production key missing from env.clear"
 
+# The file is sourced by the Dockerfile with `set -a`, so read it with the
+# Dotenv grammar: indented comments, blank lines and `export` are ordinary.
+reset
+cat >> "$tmp/.env.ci.production" <<'ENV'
+
+  # a leading-space comment
+export RAILS_HOSTS=example.com
+ENV
+git -C "$tmp" add -A
+expect_pass "comments, a blank line and export in .env.ci.production"
+
+reset
+printf 'export UNSET_KEY\n' >> "$tmp/.env.ci.production"
+git -C "$tmp" add -A
+expect_fail_with "a malformed .env.ci.production line" "is not a valid env file"
+
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"]["secret"] << "OTHER_SECRET"'
 expect_fail "second app env.secret"

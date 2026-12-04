@@ -6,6 +6,7 @@ require "pathname"
 require "yaml"
 require "dotenv"
 require "erb"
+require_relative "env_file"
 
 deploy = false
 root_argument = nil
@@ -111,16 +112,12 @@ abort "deploy_preflight: git ls-files failed" unless $?.success?
 tracked_paths = tracked.lines(chomp: true)
 
 # Kamal parses every secrets source with Dotenv (kamal/secrets.rb), so use the
-# gem's own parser, with its substitutions disabled. Quotes, comments, `export`,
-# CR/CRLF, and the malformed-line behaviour then match Kamal exactly, while no
-# `$VAR` or `$(...)` is evaluated: a documented command substitution never
-# runs and no secret leaves the file. An overridden line still runs during the
-# deploy, so the leak check below reads every assignment, not only the winner.
-class SecretsParser < Dotenv::Parser
-  def self.substitutions
-    []
-  end
-end
+# gem's own parser through EnvFile, with its substitutions disabled. Quotes,
+# comments, `export`, CR/CRLF, and the malformed-line behaviour then match
+# Kamal exactly, while no `$VAR` or `$(...)` is evaluated: a documented command
+# substitution never runs and no secret leaves the file. An overridden line
+# still runs during the deploy, so the leak check below reads every assignment,
+# not only the winner.
 
 # SEC-07: an invalid byte must be a rule message, not an ArgumentError from
 # the parser. The file is still refused; only the message changes.
@@ -136,7 +133,7 @@ def parse_secrets(path, errors)
   content = read_secrets(path, errors)
   return nil unless content
 
-  SecretsParser.new(content, overwrite: true).call
+  EnvFile.parse(content)
 rescue Dotenv::FormatError
   # Never interpolate the gem's message: it contains the offending line, and a
   # comment on that line can hold a secret (SEC-07, OPS-01).
@@ -363,14 +360,19 @@ if File.file?(audit_workflow) && !File.read(audit_workflow).match?(/^\s*schedule
 end
 
 env_file = ".env.ci.production"
-unless File.file?(env_file)
-  fail_with(errors, "#{env_file} is missing")
-  env_keys = []
-else
-  env_keys = File.readlines(env_file, chomp: true)
-    .reject { |line| line.empty? || line.start_with?("#") }
-    .map { |line| line.split("=", 2).first }
-end
+env_keys =
+  if !File.file?(env_file)
+    fail_with(errors, "#{env_file} is missing")
+    []
+  else
+    begin
+      EnvFile.keys(env_file)
+    rescue Dotenv::FormatError
+      # A bare export line is the one malformed form; never echo the line.
+      fail_with(errors, "#{env_file} is not a valid env file: a bare export line needs an assignment of the same key")
+      []
+    end
+  end
 
 profiles = {
   "single-host" => "config/deploy.yml",

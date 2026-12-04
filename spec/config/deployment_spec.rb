@@ -4,6 +4,7 @@ require "open3"
 require "tmpdir"
 require "fileutils"
 require "active_support/encrypted_configuration"
+require_relative "../../script/ci/env_file"
 
 RSpec.describe "Deployment profiles" do
   def load_deploy(path)
@@ -15,9 +16,7 @@ RSpec.describe "Deployment profiles" do
   end
 
   def env_keys
-    File.readlines(Rails.root.join(".env.ci.production"), chomp: true)
-      .reject { |line| line.empty? || line.start_with?("#") }
-      .map { |line| line.split("=", 2).first }
+    EnvFile.keys(Rails.root.join(".env.ci.production"))
   end
 
   def dummy_credentials
