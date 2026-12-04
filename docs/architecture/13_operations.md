@@ -304,10 +304,12 @@ flowchart LR
   dummy credentials and fails on any difference or an empty production file,
   printing paths and never values; without `--deploy` (CI, a local run) it
   skips the comparison, or skips only the empty template state and says so.
-  It resolves `secrets_path` per profile, with the
-  `config/deploy.<destination>.yml` overlay applied under `KAMAL_DESTINATION`
-  (a malformed overlay, including an unknown alias or a non-mapping, is
-  reported): a profile without the key uses
+  It renders each profile file and its
+  `config/deploy.<destination>.yml` overlay as ERB with Kamal's trim mode
+  before parsing, and checks the merged profile (a malformed overlay,
+  including an unknown alias or a non-mapping, is reported; an ERB error is a
+  preflight message): it resolves `secrets_path` per profile under
+  `KAMAL_DESTINATION`, and a profile without the key uses
   `.kamal/secrets`, the profiles must agree after normalizing `./`, `..` and
   symlinks, and the sources are `<secrets_path>-common` plus `<secrets_path>` or
   `<secrets_path>.<destination>` (OPS-06). A top-level `servers:` array is the
@@ -342,8 +344,10 @@ flowchart LR
   `SECRET_KEY_BASE`, one naming `SECRET_KEY_BASE_DUMMY`, the generated
   `asset_path: /rails/public/assets`, two hosts without `boot: limit: 1`, and
   a `config/deploy.yml` without `deploy_timeout`, both `secrets_path` omission
-  directions, an explicit differing `secrets_path`, a destination overlay, a
-  malformed destination overlay and a list overlay, a command substitution in
+  directions, an explicit differing `secrets_path`, a destination overlay, an
+  overlay that changes `env.secret`, a malformed destination overlay and a
+  list overlay, ERB values, an ERB error, a tracked secret under an ERB
+  `secrets_path`, a command substitution in
   the example and in a source, an overridden dangerous `RAILS_MASTER_KEY`
   line, a quoted `RAILS_MASTER_KEY`, an empty last source, an export-only key,
   an export-only accessory key, a CR-only file, an empty root, an `_old`

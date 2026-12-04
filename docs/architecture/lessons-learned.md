@@ -1319,3 +1319,32 @@ the old gateway wording (`01_architecture.md:648`, #1767) and the old layer map
 (`14_working_with_ai.md:219`, #1769). Related IDs: 14 (ADR-32), GEN-01,
 GEN-02, GEN-05, ARCH-04, ARCH-05, ARCH-08, ARCH-09, OOP-01/02/07, SEC-07,
 WF-06, OPS-06.
+
+## 2026-12-05 — v0.66.0 gate — issue #1812
+
+**What happened.** The v0.66.0 gate audit found that the deploy preflight read
+`config/deploy.yml` with `YAML.safe_load_file` and never rendered it as ERB, as
+Kamal does. A valid `asset_path: <%= ... %>` was rejected, and a
+`secrets_path: <%= "config/app" %>` was compared as its literal template text,
+so a tracked `config/app` holding `RAILS_MASTER_KEY` passed the tracked-secret
+check. The destination overlay was also applied only to `secrets_path`, not to
+the other checked keys.
+
+**Root cause.** The preflight kept a hand-written config reader beside Kamal's
+own `ERB` + YAML + overlay loader. The first gate that exercised the
+documented ERB form found the same class as the hand-written parsers section 5
+names: the tool's own input form was not the one the guard read.
+
+**What changed.** `script/ci/deploy_preflight` now renders each profile file
+and its destination overlay through `ERB` with Kamal's `trim_mode: "-"`
+before `YAML.safe_load`, caches the merged profile, and checks the effective
+values. An ERB error is a preflight message that names the file and the
+exception class, never a backtrace or a line. Canaries pin ERB values, an ERB
+error, a tracked secret under an ERB `secrets_path`, and an overlay that
+changes `env.secret`; the tracked-secret case fails on the pre-fix script.
+`09_enforcement.md`, `13_operations.md` and `docs/deployment.md` state the
+rendering and overlay behaviour.
+
+**Spec feedback.** The OPS-06 text described the overlay only for
+`secrets_path`; this change reads it as the effective profile for every check,
+which tightens the guard and matches Kamal. Related IDs: OPS-06, SEC-07, TS-07.

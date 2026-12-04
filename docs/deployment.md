@@ -163,11 +163,12 @@ multi-host job/S3/no-host-volume shape. A tracked secret file is any `.env*`
 except `.env.ci.production`, `config/master.key*`, `config/credentials/*.key*`
 except the dummy key, `.kamal/secrets*` except `.kamal/secrets.example`, and
 any path under a resolved `secrets_path` except `<secrets_path>.example`.
-Each profile resolves its own `secrets_path` (missing means `.kamal/secrets`,
-and `config/deploy.<destination>.yml` overlays the base under
-`KAMAL_DESTINATION`; a malformed overlay, including an unknown alias or a
-non-mapping, is reported); the profiles must agree after normalizing `./`,
-`..` and symlinks. A top-level `servers:` array is the web role, as Kamal
+Each profile file and its `config/deploy.<destination>.yml` overlay are
+rendered as ERB with Kamal's trim mode and merged under `KAMAL_DESTINATION`
+before the checks (a malformed overlay, including an unknown alias or a
+non-mapping, is reported; an ERB error is a preflight message). Each profile
+resolves its own `secrets_path` (missing means `.kamal/secrets`); the profiles
+must agree after normalizing `./`, `..` and symlinks. A top-level `servers:` array is the web role, as Kamal
 reads it, and a `servers` or `env` value of the wrong shape is a preflight
 message prefixed `OPS-06/SEC-07`, never an exception. The sources are
 `<secrets_path>-common` plus `<secrets_path>` without a destination or

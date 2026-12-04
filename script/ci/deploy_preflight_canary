@@ -528,6 +528,17 @@ git -C "$tmp" add -A
 expect_fail_with "a tracked custom secrets backup with an _old suffix" "tracked secret files"
 
 reset
+edit_yaml "$tmp/config/deploy.yml" 'config["secrets_path"] = "<%= \".kamal/app-secrets\" %>"'
+edit_yaml "$tmp/config/deploy.multi.yml" 'config["secrets_path"] = "<%= \".kamal/app-secrets\" %>"'
+rm -f "$tmp/.kamal/secrets"
+cat > "$tmp/.kamal/app-secrets" <<'SECRETS'
+RAILS_MASTER_KEY=$RAILS_MASTER_KEY
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+git -C "$tmp" add -A
+expect_fail_with "a tracked secret under an ERB secrets_path" "tracked secret files"
+
+reset
 cat > "$tmp/.kamal/secrets" <<'SECRETS'
 RAILS_MASTER_KEY=$RAILS_MASTER_KEY
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
@@ -576,6 +587,16 @@ expect_fail_with "a scalar env" "OPS-06/SEC-07: single-host: env must be a mappi
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"]["secret"] = "RAILS_MASTER_KEY"'
 expect_fail_with "a scalar env.secret" "single-host: env.secret must be the list [RAILS_MASTER_KEY]"
+
+# Kamal renders config/deploy.yml as ERB before parsing it, so the preflight
+# must check the effective values, not the template text (OPS-06).
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["asset_path"] = "<%= \"/rails/public/vite\" %>"; config["servers"] = ["<%= \"192.168.0.1\" %>"]'
+expect_pass "ERB values in the deploy profile"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["service"] = "<%= missing_service %>"'
+expect_fail_with "an ERB error in the deploy profile" "cannot be rendered: NameError"
 
 reset
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["boot"]["limit"] = 2'
@@ -1074,6 +1095,15 @@ cat > "$tmp/config/deploy.production.yml" <<'YAML'
 secrets_path: .kamal/app-secrets
 YAML
 expect_fail_with_destination "a destination overlay secrets_path on one profile" "production" "profiles must use one secrets_path"
+
+reset
+cat > "$tmp/config/deploy.production.yml" <<'YAML'
+env:
+  secret:
+    - RAILS_MASTER_KEY
+    - OTHER_SECRET
+YAML
+expect_fail_with_destination "a destination overlay changes env.secret" "production" "env.secret must be the list [RAILS_MASTER_KEY]"
 
 reset
 write_production_credentials "--- {}\n"

@@ -5,6 +5,7 @@ require "optparse"
 require "pathname"
 require "yaml"
 require "dotenv"
+require "erb"
 
 deploy = false
 root_argument = nil
@@ -21,24 +22,6 @@ Dir.chdir(root)
 errors = []
 def fail_with(errors, message)
   errors << message
-end
-
-def read_yaml(errors, path)
-  unless File.file?(path)
-    errors << "#{path} is missing"
-    return {}
-  end
-
-  value = YAML.safe_load_file(path, aliases: true)
-  unless value.is_a?(Hash)
-    errors << "#{path} is not a mapping"
-    return {}
-  end
-
-  value
-rescue Psych::SyntaxError => error
-  errors << "#{path} is not valid YAML: #{error.message}"
-  {}
 end
 
 def server_hosts(role, errors, name)
@@ -114,6 +97,13 @@ def flatten_values(value, prefix = [], into = {})
     end
   end
   into
+end
+
+# SEC-07: a literal key or value must not name the Rails keys. Comments do not
+# deploy, so the parsed effective profile is the source, not the raw file.
+def names_secret_key_base?(value)
+  flatten_paths(value).any? { |path| path.match?(/\bSECRET_KEY_BASE(?:_DUMMY)?\b/) } ||
+    flatten_values(value).values.any? { |entry| entry.to_s.match?(/\bSECRET_KEY_BASE(?:_DUMMY)?\b/) }
 end
 
 tracked = IO.popen(%w[git ls-files], err: File::NULL, &:read)
@@ -216,31 +206,52 @@ def deep_merge(base, overlay)
   end
 end
 
+PROFILE_CONFIGS = {}
+
+# Kamal renders config/deploy.yml through ERB before parsing it, and merges
+# config/deploy.<destination>.yml over the file given with -c
+# (Kamal::Configuration.load_raw_config). Render with the same trim mode and
+# parse the effective file so every check sees the values a deploy sees. An
+# ERB error is a preflight message, never a backtrace, and never echoes a line.
+def load_deploy_file(path, errors, mapping_message: "is not a mapping")
+  rendered = ERB.new(File.read(path), trim_mode: "-").result
+  value = YAML.safe_load(rendered, aliases: true)
+  unless value.is_a?(Hash)
+    errors << "#{path} #{mapping_message}"
+    return nil
+  end
+
+  value
+rescue Psych::Exception => error
+  errors << "#{path} is not valid YAML: #{error.message}"
+  nil
+rescue StandardError, SyntaxError => error
+  errors << "#{path} cannot be rendered: #{error.class}"
+  nil
+end
+
 def profile_config(path, destination, errors)
-  return {} unless File.file?(path)
+  key = [ path, destination ]
+  return PROFILE_CONFIGS[key] if PROFILE_CONFIGS.key?(key)
 
-  begin
-    config = YAML.safe_load_file(path, aliases: true)
-  rescue Psych::SyntaxError
-    # read_yaml reports the base file's error; the overlay has no second reader.
-    return {}
-  end
-  return {} unless config.is_a?(Hash)
-
-  overlay_path = destination.empty? ? nil : path.sub(/\.yml\z/, ".#{destination}.yml")
-  return config unless overlay_path && File.file?(overlay_path)
-
-  begin
-    overlay = YAML.safe_load_file(overlay_path, aliases: true)
-  rescue Psych::Exception => error
-    errors << "#{overlay_path} is not valid YAML: #{error.message}"
-    return config
-  end
-  unless overlay.is_a?(Hash)
-    errors << "#{overlay_path} must be a mapping"
-    return config
-  end
-  deep_merge(config, overlay)
+  PROFILE_CONFIGS[key] =
+    if !File.file?(path)
+      errors << "#{path} is missing"
+      {}
+    else
+      config = load_deploy_file(path, errors)
+      if config
+        overlay_path = destination.empty? ? nil : path.sub(/\.yml\z/, ".#{destination}.yml")
+        if overlay_path && File.file?(overlay_path)
+          overlay = load_deploy_file(overlay_path, errors, mapping_message: "must be a mapping")
+          overlay ? deep_merge(config, overlay) : config
+        else
+          config
+        end
+      else
+        {}
+      end
+    end
 end
 
 def profile_secrets_path(path, destination, errors)
@@ -359,12 +370,12 @@ profiles = {
   "single-host" => "config/deploy.yml",
   "multi-host" => "config/deploy.multi.yml"
 }
-deploys = profiles.to_h { |name, path| [ name, read_yaml(errors, path) ] }
+deploys = profiles.to_h { |name, path| [ name, profile_config(path, destination, errors) ] }
 deploys.each do |name, deploy|
   next if deploy.empty?
 
   path = profiles.fetch(name)
-  if File.read(path).match?(/\bSECRET_KEY_BASE(?:_DUMMY)?\b/)
+  if names_secret_key_base?(deploy)
     fail_with(errors, "#{name}: #{path} must not name SECRET_KEY_BASE or SECRET_KEY_BASE_DUMMY")
   end
 
