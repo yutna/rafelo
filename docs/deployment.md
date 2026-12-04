@@ -182,9 +182,10 @@ value, because the last source wins; the failure names that source and the
 resolved source list. When a production
 key is available it also compares the production and dummy credential key
 paths, printing paths and never values; CI skips that comparison because it
-never holds the key. The default `.kamal/secrets.example` is checked whenever
-it exists, and a custom `<secrets_path>.example` when present; both are checked
-leniently: each must show `RAILS_MASTER_KEY` with a value, and a
+never holds the key. The default `.kamal/secrets.example` is required with the
+default path, and a custom `<secrets_path>.example` is checked when present;
+the default example beside a custom path is checked when it exists. Both are
+checked leniently: each must show `RAILS_MASTER_KEY` with a value, and a
 documentation-only `export` line in it is allowed. A format error names the
 path and the rule, never the line.
 

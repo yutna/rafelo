@@ -1348,3 +1348,22 @@ rendering and overlay behaviour.
 **Spec feedback.** The OPS-06 text described the overlay only for
 `secrets_path`; this change reads it as the effective profile for every check,
 which tightens the guard and matches Kamal. Related IDs: OPS-06, SEC-07, TS-07.
+
+## 2026-12-05 — v0.66.0 gate — issue #1814
+
+**What happened.** PR #1808 added custom-example coverage but changed the
+default path's example check from "must exist and name `RAILS_MASTER_KEY`" to
+"check it when present". A deleted `.kamal/secrets.example` then passed,
+except the accessory error that masks it in this repository. The spec-owner
+monitor found the loosening during the v0.66.0 gate.
+
+**Root cause.** The new `example_paths` kept only existing files, and the spec
+copies were rewritten to match; no canary covered a missing default example.
+
+**What changed.** The default path requires `.kamal/secrets.example` again; a
+custom `<secrets_path>.example` stays "when present", and the default example
+beside a custom path is checked when it exists. `09_enforcement.md`,
+`13_operations.md` and `docs/deployment.md` restore the wording. A missing
+default example canary fails on the pre-fix script.
+
+**Spec feedback.** None. Related IDs: OPS-06, SEC-07, TS-07.
