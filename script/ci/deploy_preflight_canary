@@ -1088,7 +1088,13 @@ reset
 write_production_credentials "$(non_dummy_credentials_yaml)
 extra:
   key: fixture-extra"
-expect_fail "an extra production credential path" "extra=extra.key"
+expect_fail_with "an extra production credential path" "extra=extra.key"
+
+reset
+write_production_credentials "$(non_dummy_credentials_yaml)
+another:
+  nested: fixture"
+expect_fail_with "a different extra production credential path" "extra=another.nested"
 
 reset
 mkdir -p "$tmp/config/credentials"
