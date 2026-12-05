@@ -105,16 +105,19 @@ check_no_placeholder() {
     # and a base release's prose may legitimately mention the examples.
     paths=(. ":(exclude)docs/architecture")
   fi
-  files="$(tracked_files "$app")"
+  if ! files="$(tracked_files "$app")"; then
+    return 1
+  fi
   found="$(printf '%s\n' "$files" | grep -i 'acme' || true)"
   if [ -n "$found" ]; then
     echo "adoption: placeholder path in $app: $found" >&2
     exit 1
   fi
-  set +e
-  found="$(git_matches "$app" 'acme' .)"
-  status=$?
-  set -e
+  if found="$(git_matches "$app" 'acme' .)"; then
+    status=0
+  else
+    status=$?
+  fi
   if [ "$status" -gt 1 ]; then
     exit 1
   fi
@@ -126,10 +129,11 @@ check_no_placeholder() {
   # The kernel brand stays, but an example engine never keeps a kernel Ruby
   # namespace or path after adoption (GEN-07, decision 1). The update proof
   # checks the whole app except the app-owned docs/architecture.
-  set +e
-  found="$(git_matches "$app" "${brand}::Example|${lower}/example_|${lower}_example_" "${paths[@]}")"
-  status=$?
-  set -e
+  if found="$(git_matches "$app" "${brand}::Example|${lower}/example_|${lower}_example_" "${paths[@]}")"; then
+    status=0
+  else
+    status=$?
+  fi
   if [ "$status" -gt 1 ]; then
     exit 1
   fi
