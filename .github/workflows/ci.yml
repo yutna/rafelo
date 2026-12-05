@@ -1210,7 +1210,12 @@ jobs:
                 docker logs rafelo-boot >&2 || true
                 exit 1
               fi
+              # The server and this runner share config/database.yml and the
+              # container env; assert the app connects as the runtime role, not
+              # the migration or superuser role (OPS-06, OPS-08).
               if ! docker exec rafelo-boot ./bin/rails runner '
+                role = ActiveRecord::Base.connection.select_value("SELECT current_user")
+                abort "the app connected as #{role}, not the runtime role #{ENV.fetch("DB_USER")}" unless role == ENV.fetch("DB_USER")
                 job = Rafelo::Core::IdempotencySweepJob.perform_later
                 finished = -> { SolidQueue::Job.uncached { SolidQueue::Job.find_by(active_job_id: job.job_id)&.finished_at } }
                 deadline = Time.current + 60
