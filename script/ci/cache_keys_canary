@@ -63,9 +63,10 @@ jobs:
     steps:
 $(cache plain tmp/cache plain-key plain-)
 "
-if "$root/script/ci/cache_keys" --root "$plain" >/dev/null 2>&1; then
+if plainout=$("$root/script/ci/cache_keys" --root "$plain" 2>&1); then
   fail "a key without hashFiles passed"
 fi
+printf '%s\n' "$plainout" | grep -q "must use hashFiles()" || fail "a key without hashFiles passed for another reason"
 
 # 4. A key that hashes no dependency lock fails.
 nolock="$work/nolock"
@@ -77,9 +78,10 @@ jobs:
     steps:
 $(cache nolock tmp/cache 'key-\${{ runner.os }}-\${{ hashFiles('"'"'README.md'"'"') }}' 'key-\${{ runner.os }}-\${{ hashFiles('"'"'README.md'"'"') }}-')
 "
-if "$root/script/ci/cache_keys" --root "$nolock" >/dev/null 2>&1; then
+if nolockout=$("$root/script/ci/cache_keys" --root "$nolock" 2>&1); then
   fail "a key without a dependency lock passed"
 fi
+printf '%s\n' "$nolockout" | grep -q "must hash a dependency lock" || fail "a key without a dependency lock passed for another reason"
 
 # 4a. hashFiles() as literal text, outside a ${{ }} expression, does not
 #     count: GitHub never evaluates it and the cache never invalidates.
@@ -124,9 +126,10 @@ jobs:
     steps:
 $(cache literal tmp/cache 'key-\${{ runner.os }}-\${{ hashFiles('"'"'README.md'"'"') }}-Gemfile.lock' 'key-\${{ runner.os }}-\${{ hashFiles('"'"'README.md'"'"') }}-')
 "
-if "$root/script/ci/cache_keys" --root "$literal" >/dev/null 2>&1; then
+if literalout=$("$root/script/ci/cache_keys" --root "$literal" 2>&1); then
   fail "a literal lock name outside hashFiles passed"
 fi
+printf '%s\n' "$literalout" | grep -q "must hash a dependency lock" || fail "a literal lock name outside hashFiles passed for another reason"
 cases=$((cases + 1))
 
 # 4c. A lock hashed in a second hashFiles() call passes.
@@ -165,9 +168,10 @@ jobs:
           restore-keys: |
             key-${{ runner.os }}-
 YAML
-if "$root/script/ci/cache_keys" --root "$unrelated" >/dev/null 2>&1; then
+if unrelatedout=$("$root/script/ci/cache_keys" --root "$unrelated" 2>&1); then
   fail "a key that referenced no hashFiles passed"
 fi
+printf '%s\n' "$unrelatedout" | grep -q "must use hashFiles()" || fail "a key that referenced no hashFiles passed for another reason"
 cases=$((cases + 1))
 
 # 4e. An env-held hash the key references passes.
@@ -205,9 +209,10 @@ jobs:
     steps:
 $(cache noos tmp/cache 'key-\${{ hashFiles('"'"'Gemfile.lock'"'"') }}' 'key-\${{ hashFiles('"'"'Gemfile.lock'"'"') }}-')
 "
-if "$root/script/ci/cache_keys" --root "$noos" >/dev/null 2>&1; then
+if noosout=$("$root/script/ci/cache_keys" --root "$noos" 2>&1); then
   fail "a key without an OS dimension passed"
 fi
+printf '%s\n' "$noosout" | grep -q "must include an OS dimension" || fail "a key without an OS dimension passed for another reason"
 cases=$((cases + 1))
 
 # 4f2. matrix.os is a valid OS dimension: a per-OS matrix must not be rejected.
@@ -280,9 +285,10 @@ jobs:
           restore-keys: |
             key-${{ runner.os }}-${{ hashFiles('Gemfile.lock.bak') }}-
 YAML
-if "$root/script/ci/cache_keys" --root "$backup" >/dev/null 2>&1; then
+if backupout=$("$root/script/ci/cache_keys" --root "$backup" 2>&1); then
   fail "a backup lock name passed"
 fi
+printf '%s\n' "$backupout" | grep -q "must hash a dependency lock" || fail "a backup lock name passed for another reason"
 cases=$((cases + 1))
 
 # 4f5. A key shared through workflow-level env passes: the env context merges
@@ -334,9 +340,10 @@ jobs:
           restore-keys: |
             ${{ env.CACHE_KEY }}-
 YAML
-if "$root/script/ci/cache_keys" --root "$envoverride" >/dev/null 2>&1; then
+if envoverrideout=$("$root/script/ci/cache_keys" --root "$envoverride" 2>&1); then
   fail "a job-level env value that overrode the workflow value passed"
 fi
+printf '%s\n' "$envoverrideout" | grep -q "must use hashFiles()" || fail "a job-level env value that overrode the workflow value passed for another reason"
 cases=$((cases + 1))
 
 # 4f7. The step-level value overrides the job-level value: the step's valid
@@ -380,9 +387,10 @@ jobs:
     steps:
 $(cache loose tmp/cache 'key-\${{ runner.os }}-\${{ hashFiles('"'"'Gemfile.lock'"'"') }}' 'key-\${{ runner.os }}-')
 "
-if "$root/script/ci/cache_keys" --root "$loose" >/dev/null 2>&1; then
+if looseout=$("$root/script/ci/cache_keys" --root "$loose" 2>&1); then
   fail "a restore key without the key's hash passed"
 fi
+printf '%s\n' "$looseout" | grep -q "must carry the key's hash" || fail "a restore key without the key's hash passed for another reason"
 cases=$((cases + 1))
 
 # 4h. A composite action's cache step is checked too. The workflow carries a
@@ -418,8 +426,46 @@ runs:
         restore-keys: |
           deps-${{ runner.os }}-
 YAML
-if "$root/script/ci/cache_keys" --root "$action" >/dev/null 2>&1; then
+if actionout=$("$root/script/ci/cache_keys" --root "$action" 2>&1); then
   fail "a composite action cache without a lock passed"
+fi
+printf '%s\n' "$actionout" | grep -q "must use hashFiles()" || fail "a composite action cache without a lock passed for another reason"
+cases=$((cases + 1))
+
+# 4h2. The legal counterpart: a valid composite action cache step passes, so a
+#      guard that rejects every composite action cannot pass 4h.
+actionok="$work/action-ok"
+mkdir -p "$actionok/.github/actions/deps" "$actionok/.github/workflows"
+cat > "$actionok/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache deps
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: deps-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            deps-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+cat > "$actionok/.github/actions/deps/action.yml" <<'YAML'
+name: deps
+runs:
+  using: composite
+  steps:
+    - name: Cache deps
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: tmp/cache
+        key: deps-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+        restore-keys: |
+          deps-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$actionok" >/dev/null 2>&1; then
+  fail "a legal composite action cache failed"
 fi
 cases=$((cases + 1))
 
@@ -750,9 +796,10 @@ jobs:
           path: tmp/cache
           key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
 YAML
-if "$root/script/ci/cache_keys" --root "$norestore" >/dev/null 2>&1; then
+if norestoreout=$("$root/script/ci/cache_keys" --root "$norestore" 2>&1); then
   fail "a cache without restore-keys passed"
 fi
+printf '%s\n' "$norestoreout" | grep -q "fallback policy" || fail "a cache without restore-keys passed for another reason"
 cases=$((cases + 1))
 
 # 6. A cache without a path fails.
@@ -772,9 +819,10 @@ jobs:
           restore-keys: |
             key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
 YAML
-if "$root/script/ci/cache_keys" --root "$nopath" >/dev/null 2>&1; then
+if nopathout=$("$root/script/ci/cache_keys" --root "$nopath" 2>&1); then
   fail "a cache without a path passed"
 fi
+printf '%s\n' "$nopathout" | grep -q "has no path" || fail "a cache without a path passed for another reason"
 cases=$((cases + 1))
 
 # 6a. A brace glob that names a root lock is a valid hashFiles() argument:
