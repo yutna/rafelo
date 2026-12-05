@@ -48,7 +48,7 @@ else
   run!("bundle exec rspec #{spec_dirs.join(' ')}")
 end
 
-run!("npx eslint --cache --cache-location tmp/cache/eslint/#{engine}/ --max-warnings 0 engines/#{engine}")
-run!("npx prettier --check --cache engines/#{engine}")
+run!("npx eslint --cache --cache-strategy content --cache-location tmp/cache/eslint/#{engine}/ --max-warnings 0 engines/#{engine}")
+run!("npx prettier --check --cache --cache-strategy content --cache-location tmp/cache/prettier/.prettier-cache engines/#{engine}")
 
 puts "bin/check #{engine}: ok"

@@ -290,9 +290,9 @@ jobs:
           LINT_HASH: ${{ hashFiles('package-lock.json', 'package.json', 'eslint.config.mjs', 'script/ci/eslint/rafelo.mjs', '.prettierrc.json', '.prettierignore', 'app/frontend/styles/application.css', 'engines/design_system/app/frontend/theme.css', 'tsconfig*.json', 'engines/*/tsconfig.json', 'app/frontend/tsconfig.json') }}
         with:
           path: |
-            tmp/cache/eslint/root
+            tmp/cache/eslint
             tmp/cache/prettier
-          key: lint-${{ runner.os }}-${{ env.LINT_HASH }}-${{ github.ref_name == github.event.repository.default_branch && github.run_id || 'default' }}
+          key: lint-${{ runner.os }}-${{ env.LINT_HASH }}-${{ github.job }}-${{ github.ref_name == github.event.repository.default_branch && github.run_id || 'default' }}
           restore-keys: |
             lint-${{ runner.os }}-${{ env.LINT_HASH }}-
 
@@ -370,6 +370,18 @@ jobs:
 
       - name: Install npm dependencies
         run: npm ci
+
+      - name: Prepare ESLint and Prettier caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          LINT_HASH: ${{ hashFiles('package-lock.json', 'package.json', 'eslint.config.mjs', 'script/ci/eslint/rafelo.mjs', '.prettierrc.json', '.prettierignore', 'app/frontend/styles/application.css', 'engines/design_system/app/frontend/theme.css', 'tsconfig*.json', 'engines/*/tsconfig.json', 'app/frontend/tsconfig.json') }}
+        with:
+          path: |
+            tmp/cache/eslint
+            tmp/cache/prettier
+          key: lint-${{ runner.os }}-${{ env.LINT_HASH }}-${{ github.job }}-${{ github.ref_name == github.event.repository.default_branch && github.run_id || 'default' }}
+          restore-keys: |
+            lint-${{ runner.os }}-${{ env.LINT_HASH }}-
 
       - name: Prepare Bootsnap cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -1235,9 +1247,9 @@ jobs:
           LINT_HASH: ${{ hashFiles('package-lock.json', 'package.json', 'eslint.config.mjs', 'script/ci/eslint/rafelo.mjs', '.prettierrc.json', '.prettierignore', 'app/frontend/styles/application.css', 'engines/design_system/app/frontend/theme.css', 'tsconfig*.json', 'engines/*/tsconfig.json', 'app/frontend/tsconfig.json') }}
         with:
           path: |
-            tmp/cache/eslint/root
+            tmp/cache/eslint
             tmp/cache/prettier
-          key: lint-${{ runner.os }}-${{ env.LINT_HASH }}-${{ github.ref_name == github.event.repository.default_branch && github.run_id || 'default' }}
+          key: lint-${{ runner.os }}-${{ env.LINT_HASH }}-${{ github.job }}-${{ github.ref_name == github.event.repository.default_branch && github.run_id || 'default' }}
           restore-keys: |
             lint-${{ runner.os }}-${{ env.LINT_HASH }}-
 
