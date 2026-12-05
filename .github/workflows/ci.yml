@@ -1162,8 +1162,9 @@ jobs:
         # C3/C4 change the production boot. Start the image's own production
         # command (Thruster in front of Puma) so the entrypoint sees
         # `./bin/rails server` and runs its db:prepare and partition steps, then
-        # wait for the health endpoint (OPS-06). HTTP_PORT moves Thruster off
-        # the privileged port 80 for the runner.
+        # wait for the health endpoint and run a probe job through Solid Queue
+        # (OPS-06, OPS-08). HTTP_PORT moves Thruster off the privileged port 80
+        # for the runner.
         run: |
           set -euo pipefail
           key="$(cat /tmp/rafelo-production.key)"
@@ -1189,16 +1190,38 @@ jobs:
                 docker logs rafelo-boot >&2 || true
                 exit 1
               fi
+              supervisor=false
               for _ in $(seq 1 30); do
                 if docker logs rafelo-boot 2>&1 | grep -F "SolidQueue-" >/dev/null; then
-                  echo "Solid Queue supervisor started"
-                  exit 0
+                  supervisor=true
+                  break
                 fi
                 sleep 1
               done
-              echo "Solid Queue did not start" >&2
-              docker logs rafelo-boot >&2 || true
-              exit 1
+              if [ "$supervisor" != true ]; then
+                echo "Solid Queue did not start" >&2
+                docker logs rafelo-boot >&2 || true
+                exit 1
+              fi
+              echo "Solid Queue supervisor started"
+              sleep 5
+              if ! docker inspect -f '{{.State.Running}}' rafelo-boot 2>/dev/null | grep -q true; then
+                echo "the container stopped after the Solid Queue marker" >&2
+                docker logs rafelo-boot >&2 || true
+                exit 1
+              fi
+              if ! docker exec rafelo-boot ./bin/rails runner '
+                job = Rafelo::Core::IdempotencySweepJob.perform_later
+                deadline = Time.current + 30
+                sleep 0.25 until SolidQueue::Job.find_by(active_job_id: job.job_id)&.finished_at || Time.current > deadline
+                abort "the Solid Queue probe job did not finish" unless SolidQueue::Job.find_by(active_job_id: job.job_id)&.finished_at
+              '; then
+                echo "Solid Queue did not run the probe job" >&2
+                docker logs rafelo-boot >&2 || true
+                exit 1
+              fi
+              echo "Solid Queue ran the probe job"
+              exit 0
             fi
             if ! docker inspect -f '{{.State.Running}}' rafelo-boot 2>/dev/null | grep -q true; then
               break

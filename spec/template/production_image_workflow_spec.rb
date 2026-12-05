@@ -221,6 +221,22 @@ RSpec.describe "Production image workflow" do
         expect(boot).to include("-e DB_NAME=#{database}")
       end
 
+      it "proves the Solid Queue supervisor keeps running after the marker" do
+        boot = step("Boot the production image and check /up").fetch("run")
+
+        expect(boot).to include("supervisor=false")
+        expect(boot).to include('if [ "$supervisor" != true ]')
+        expect(boot).to match(/Solid Queue supervisor started"\n\s+sleep 5\n/)
+        expect(boot).to include("the container stopped after the Solid Queue marker")
+        expect(boot).to include("Rafelo::Core::IdempotencySweepJob.perform_later")
+        expect(boot).to include("the Solid Queue probe job did not finish")
+        expect(boot).to include("Solid Queue ran the probe job")
+        expect(boot.index("Solid Queue supervisor started"))
+          .to be < boot.index("Rafelo::Core::IdempotencySweepJob.perform_later")
+        expect(boot.index("Rafelo::Core::IdempotencySweepJob.perform_later"))
+          .to be < boot.index("Solid Queue ran the probe job")
+      end
+
       it "proves the tracked credentials file is unchanged after the build" do
         expect(step("Verify the tracked production credentials are untouched").fetch("run"))
           .to include("git diff --exit-code -- config/credentials/production.yml.enc")
