@@ -1388,3 +1388,28 @@ indented comments, blank lines, `export` and a malformed line.
 grammar.
 
 **Spec feedback.** None. Related IDs: OPS-06, SEC-07, TS-07.
+
+## 2026-12-05 — v0.69.0 gate — issue #1877
+
+**What happened.** The v0.69.0 gate audit found `cache_keys` rejecting a valid
+restore key spelled `./Gemfile.lock` (F-02), and the v0.68.0 and v0.69.0 gates
+both drew cache-expression findings. Section 5's loop rule applied.
+
+**Root cause.** The script read each `${{ }}` expression as a bag of primaries,
+not as a grammar: operators, grouping, truthiness, env levels, and function
+return types were each a separate hand-written shape, so every fix moved the
+defect to the next shape.
+
+**What changed.** `script/ci/cache_keys` parses the documented GitHub Actions
+expression grammar into an AST (precedence, unary, comparisons, `&&`/`||`,
+parentheses, calls, indexes) and evaluates it with GitHub's value rules. A
+boolean-returning function does not carry a hash; `hashFiles()` calls are
+compared as whole argument sets; hash paths are normalized (`./`,
+`config/../`); `matrix.os` counts only when the job declares it; env values
+resolve at the level they are defined; restore keys must carry the key's hash
+and OS in the same order. The canary grew from 59 to 78 cases, one class per
+case, and every old case still passes.
+
+**Spec feedback.** Filed #1890 (`spec: TS-09 define the restore-key hash call
+and order rule`) for the reading the text does not state. Related IDs: WF-07,
+TS-09, TS-07, OPS-09.
