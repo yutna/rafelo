@@ -1025,6 +1025,105 @@ if ! "$root/script/ci/cache_keys" --root "$literalcachekey" >/dev/null 2>&1; the
 fi
 cases=$((cases + 1))
 
+# 6k. A documented format() expression that wraps the OS and the hash is a
+#     valid key; the guard reads the whole expression tree (#1861).
+formatkey="$work/format-key"
+mkdir -p "$formatkey/.github/workflows"
+cat > "$formatkey/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: k-${{ format('{0}-{1}', runner.os, hashFiles('Gemfile.lock')) }}
+          restore-keys: |
+            k-${{ format('{0}-{1}', runner.os, hashFiles('Gemfile.lock')) }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$formatkey" >/dev/null 2>&1; then
+  fail "a format() key failed"
+fi
+cases=$((cases + 1))
+
+# 6l. hashFiles(format(...)) evaluates to a root lock; the argument is read
+#     through the nested call (#1861).
+formatarg="$work/format-arg"
+mkdir -p "$formatarg/.github/workflows"
+cat > "$formatarg/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: k-${{ runner.os }}-${{ hashFiles(format('{0}', 'Gemfile.lock')) }}
+          restore-keys: |
+            k-${{ runner.os }}-${{ hashFiles(format('{0}', 'Gemfile.lock')) }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$formatarg" >/dev/null 2>&1; then
+  fail "a hashFiles(format(...)) key failed"
+fi
+cases=$((cases + 1))
+
+# 6m. An env value with the OS and hash is reached through format(): the
+#     nested env reference is resolved (#1861).
+formatenv="$work/format-env"
+mkdir -p "$formatenv/.github/workflows"
+cat > "$formatenv/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+env:
+  CACHE_KEY: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ format('{0}', env.CACHE_KEY) }}
+          restore-keys: |
+            ${{ format('{0}', env.CACHE_KEY) }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$formatenv" >/dev/null 2>&1; then
+  fail "an env value through format() failed"
+fi
+cases=$((cases + 1))
+
+# 6n. A format() whose only string is not a lock does not satisfy the lock
+#     rule (#1861).
+formatother="$work/format-other"
+mkdir -p "$formatother/.github/workflows"
+cat > "$formatother/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: k-${{ runner.os }}-${{ hashFiles(format('{0}', 'README.md')) }}
+          restore-keys: |
+            k-${{ runner.os }}-${{ hashFiles(format('{0}', 'README.md')) }}-
+YAML
+if formatotherout=$("$root/script/ci/cache_keys" --root "$formatother" 2>&1); then
+  fail "a format() around a non-lock passed"
+fi
+printf '%s\n' "$formatotherout" | grep -q "must hash a dependency lock" || fail "a non-lock format() failed for another reason"
+cases=$((cases + 1))
+
 # 7. The legal cache passes.
 legal="$work/legal"
 workflow "$legal" "name: CI
