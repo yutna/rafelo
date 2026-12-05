@@ -229,6 +229,7 @@ RSpec.describe "Production image workflow" do
         expect(boot).to match(/Solid Queue supervisor started"\n\s+sleep 5\n/)
         expect(boot).to include("the container stopped after the Solid Queue marker")
         expect(boot).to include("Rafelo::Core::IdempotencySweepJob.perform_later")
+        expect(boot).to include("SolidQueue::Job.uncached")
         expect(boot).to include("the Solid Queue probe job did not finish")
         expect(boot).to include("Solid Queue ran the probe job")
         expect(boot.index("Solid Queue supervisor started"))

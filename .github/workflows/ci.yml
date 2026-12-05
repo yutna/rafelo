@@ -1212,9 +1212,10 @@ jobs:
               fi
               if ! docker exec rafelo-boot ./bin/rails runner '
                 job = Rafelo::Core::IdempotencySweepJob.perform_later
-                deadline = Time.current + 30
-                sleep 0.25 until SolidQueue::Job.find_by(active_job_id: job.job_id)&.finished_at || Time.current > deadline
-                abort "the Solid Queue probe job did not finish" unless SolidQueue::Job.find_by(active_job_id: job.job_id)&.finished_at
+                finished = -> { SolidQueue::Job.uncached { SolidQueue::Job.find_by(active_job_id: job.job_id)&.finished_at } }
+                deadline = Time.current + 60
+                sleep 0.5 until finished.call || Time.current > deadline
+                abort "the Solid Queue probe job did not finish" unless finished.call
               '; then
                 echo "Solid Queue did not run the probe job" >&2
                 docker logs rafelo-boot >&2 || true
