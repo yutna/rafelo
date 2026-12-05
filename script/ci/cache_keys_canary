@@ -1470,6 +1470,87 @@ fi
 printf '%s\n' "$groupingout" | grep -q "must carry the key's hash" || fail "a one-argument restore for a two-argument hash failed for another reason"
 cases=$((cases + 1))
 
+# 6aa2. The same opaque hash argument in the key and restore is the same call;
+#        the token is not a literal path, so the key's known lock still counts.
+dynamicargs="$work/dynamic-args"
+mkdir -p "$dynamicargs/.github/workflows"
+cat > "$dynamicargs/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup
+        id: setup
+        run: echo "lock=Gemfile.lock" >> "$GITHUB_OUTPUT"
+      - name: Cache dynamic args
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock', steps.setup.outputs.lock) }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock', steps.setup.outputs.lock) }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$dynamicargs" >/dev/null 2>&1; then
+  fail "the same opaque hash argument in key and restore failed"
+fi
+cases=$((cases + 1))
+
+# 6aa3. A different opaque hash argument is a different call and cannot match.
+dynamicother="$work/dynamic-other"
+mkdir -p "$dynamicother/.github/workflows"
+cat > "$dynamicother/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup
+        id: setup
+        run: echo "lock=Gemfile.lock" >> "$GITHUB_OUTPUT"
+      - name: Cache dynamic other
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock', steps.setup.outputs.lock) }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock', steps.setup.outputs.other) }}-
+YAML
+if dynamicotherout=$("$root/script/ci/cache_keys" --root "$dynamicother" 2>&1); then
+  fail "a different opaque hash argument passed"
+fi
+printf '%s\n' "$dynamicotherout" | grep -q "must carry the key's hash" || fail "a different opaque hash argument failed for another reason"
+cases=$((cases + 1))
+
+# 6aa4. A literal restore cannot claim the hash of a literal + opaque call.
+dynamicbare="$work/dynamic-bare"
+mkdir -p "$dynamicbare/.github/workflows"
+cat > "$dynamicbare/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup
+        id: setup
+        run: echo "lock=Gemfile.lock" >> "$GITHUB_OUTPUT"
+      - name: Cache dynamic bare
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock', steps.setup.outputs.lock) }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if dynamicbareout=$("$root/script/ci/cache_keys" --root "$dynamicbare" 2>&1); then
+  fail "a literal restore for a literal + opaque call passed"
+fi
+printf '%s\n' "$dynamicbareout" | grep -q "must carry the key's hash" || fail "a literal restore for a literal + opaque call failed for another reason"
+cases=$((cases + 1))
+
 # 6aa. A format() template held in env is concrete and keeps its hash (F-R3-04).
 envtemplate="$work/env-template"
 mkdir -p "$envtemplate/.github/workflows"
