@@ -40,26 +40,49 @@ LISTS = {
 }.freeze
 
 options = { list: nil, paths: nil, null: false, all: false }
-OptionParser.new do |parser|
-  parser.banner = "Usage: script/ci/path_match --list production_image_skip|generator_smoke " \
-                  "[--paths FILE] [--null] [--all]"
-  parser.on("--list NAME") { |value| options[:list] = value }
-  parser.on("--paths FILE") { |value| options[:paths] = value }
-  parser.on("--null") { options[:null] = true }
-  parser.on("--all") { options[:all] = true }
-end.parse!
+parser = OptionParser.new do |option_parser|
+  option_parser.banner = "Usage: script/ci/path_match --list production_image_skip|generator_smoke " \
+                         "[--paths FILE] [--null] [--all]"
+  option_parser.on("--list NAME") { |value| options[:list] = value }
+  option_parser.on("--paths FILE") { |value| options[:paths] = value }
+  option_parser.on("--null") { options[:null] = true }
+  option_parser.on("--all") { options[:all] = true }
+end
+
+begin
+  parser.parse!
+rescue OptionParser::ParseError => error
+  warn "path_match: #{error.message}"
+  exit 2
+end
 
 list = LISTS[options[:list].to_s]
-abort "path_match: unknown list #{options[:list].inspect}; known: #{LISTS.keys.join(', ')}" unless list
+unless list
+  warn "path_match: unknown list #{options[:list].inspect}; known: #{LISTS.keys.join(', ')}"
+  exit 2
+end
 
 content =
   if options[:paths]
-    abort "path_match: paths file does not exist: #{options[:paths]}" unless File.file?(options[:paths])
+    unless File.file?(options[:paths])
+      warn "path_match: paths file does not exist: #{options[:paths]}"
+      exit 2
+    end
 
-    File.binread(options[:paths])
+    begin
+      File.binread(options[:paths])
+    rescue SystemCallError => error
+      warn "path_match: cannot read #{options[:paths]}: #{error.message}"
+      exit 2
+    end
   else
     $stdin.binmode
-    $stdin.read
+    begin
+      $stdin.read
+    rescue SystemCallError => error
+      warn "path_match: cannot read stdin: #{error.message}"
+      exit 2
+    end
   end
 
 paths = options[:null] ? content.split("\0") : content.split("\n", -1)

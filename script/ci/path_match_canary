@@ -22,6 +22,15 @@ def check(failures, name, status, expected)
   end
 end
 
+def check_exit(failures, name, status, expected)
+  if status.exitstatus == expected
+    failures
+  else
+    warn "path_match_canary: #{name}: expected exit #{expected}, got #{status.exitstatus}"
+    failures + 1
+  end
+end
+
 def check_file(failures, path_match, name, content, args, expected)
   Tempfile.create("path-match") do |file|
     file.binmode
@@ -99,13 +108,17 @@ _output, status = run(path_match, %w[--list production_image_skip --all --null],
 cases += 1
 failures = check(failures, "stdin NUL docs plus an app path runs", status, false)
 
-# Bad invocations are clean aborts, not backtraces.
+# Bad invocations are clean aborts with exit 2, not backtraces; the
+# generator decision runs the smoke on any status other than 1.
 _output, status = run(path_match, %w[--list no_such_list], stdin: "docs/readme.md\n")
 cases += 1
-failures = check(failures, "an unknown list aborts", status, false)
+failures = check_exit(failures, "an unknown list aborts with 2", status, 2)
 _output, status = run(path_match, %w[--list production_image_skip --paths /no/such/file], stdin: "")
 cases += 1
-failures = check(failures, "a missing paths file aborts", status, false)
+failures = check_exit(failures, "a missing paths file aborts with 2", status, 2)
+_output, status = run(path_match, %w[--list production_image_skip --bogus], stdin: "")
+cases += 1
+failures = check_exit(failures, "an unknown option aborts with 2", status, 2)
 
 warn "path_match_canary: checked #{cases} cases; failures=#{failures}"
 exit(failures.zero? ? 0 : 1)

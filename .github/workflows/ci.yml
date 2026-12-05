@@ -1250,6 +1250,12 @@ jobs:
             elif script/ci/path_match --list generator_smoke --null --paths "$changed_file" >/dev/null; then
               run=true
               reason="run: triggering paths changed"
+            else
+              matcher_status=$?
+              if [ "$matcher_status" -ne 1 ]; then
+                run=true
+                reason="run: path matcher error"
+              fi
             fi
           else
             run=true

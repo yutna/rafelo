@@ -70,6 +70,9 @@ RSpec.describe "Generator smoke workflow" do
           "script/ci/path_match --list generator_smoke --null --paths"
         )
         expect(decide.fetch("run")).to include("git diff --name-only -z")
+        expect(decide.fetch("run")).to include("matcher_status")
+        expect(decide.fetch("run")).to include('[ "$matcher_status" -ne 1 ]')
+        expect(decide.fetch("run")).to include("run: path matcher error")
         expect(decide.fetch("run")).not_to include("grep -Eq")
         expect(job.fetch("needs")).to include("smoke-needed")
         expect(job.fetch("if")).to include("needs.smoke-needed.outputs.run == 'true'")
