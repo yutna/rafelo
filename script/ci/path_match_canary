@@ -1,0 +1,50 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "open3"
+require "tempfile"
+
+root = File.expand_path("../..", __dir__)
+path_match = File.join(root, "script", "ci", "path_match")
+failures = 0
+cases = 0
+
+def check(failures, name, actual, expected)
+  if actual != expected
+    warn "path_match_canary: #{name}: expected #{expected.inspect}, got #{actual.inspect}"
+    failures + 1
+  else
+    failures
+  end
+end
+
+[
+  [ "a normal image input", "production_image", "Dockerfile", true ],
+  [ "a normal app input", "production_image", "app/models/user.rb", true ],
+  [ "a leading-space path is not the file", "production_image", " Dockerfile", false ],
+  [ "a trailing-space path is not the file", "production_image", "Dockerfile ", false ],
+  [ "a quoted path is not the file", "production_image", '"Dockerfile"', false ],
+  [ "a normal generator input", "generator_smoke", "engines/core/lib/generators/foo.rb", true ],
+  [ "a leading-space generator path", "generator_smoke", " engines/core/lib/generators/foo.rb", false ]
+].each do |name, list, path, expected|
+  Tempfile.create("path-match") do |file|
+    file.write("#{path}\n")
+    file.close
+    _output, status = Open3.capture2e(
+      RbConfig.ruby, path_match, "--list", list, "--paths", file.path
+    )
+    cases += 1
+    failures = check(failures, name, status.success?, expected)
+  end
+end
+
+# The workflow pipes `git diff --name-only` on stdin; a path with a leading
+# space must not be stripped into a match.
+cases += 1
+_output, status = Open3.capture2e(
+  RbConfig.ruby, path_match, "--list", "production_image", stdin_data: " Dockerfile\n"
+)
+failures = check(failures, "a leading-space stdin path is not the file", status.success?, false)
+
+warn "path_match_canary: checked #{cases} cases; failures=#{failures}"
+exit(failures.zero? ? 0 : 1)
