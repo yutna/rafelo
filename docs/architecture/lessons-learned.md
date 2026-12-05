@@ -1406,10 +1406,31 @@ parentheses, calls, indexes) and evaluates it with GitHub's value rules. A
 boolean-returning function does not carry a hash; `hashFiles()` calls are
 compared as whole argument sets; hash paths are normalized (`./`,
 `config/../`); `matrix.os` counts only when the job declares it; env values
-resolve at the level they are defined; restore keys must carry the key's hash
-and OS in the same order. The canary grew from 59 to 78 cases, one class per
-case, and every old case still passes.
+resolve in the scope they are defined and may use only that scope's contexts
+and functions (workflow: `github`, `secrets`, `inputs`, `vars`; job adds
+`needs`, `strategy`, `matrix`; step adds `env`, `runner`, `hashFiles`); restore
+keys must carry the key's hash and OS in the same order. The canary grew from
+59 to 81 cases, one class per case, and every old case still passes.
 
 **Spec feedback.** Filed #1890 (`spec: TS-09 define the restore-key hash call
 and order rule`) for the reading the text does not state. Related IDs: WF-07,
 TS-09, TS-07, OPS-09.
+
+## 2026-12-05 — v0.69.0 gate — issue #1892
+
+**What happened.** The round-2 audit added a template-literal `readFileSync`
+and a new local rule file to the lint configuration; the lint cache input spec
+stayed green because its regex matched only one read shape.
+
+**Root cause.** The spec repeated the hand-written matcher the section 5 loop
+rule names: it read one production of the rule source instead of the rule
+source's grammar.
+
+**What changed.** `spec/support/lint_cache_inputs.mjs` parses
+`eslint.config.mjs` and the local modules it imports with `espree`, resolves
+`new URL` string and template-literal reads, `path.join`, and a `const` alias,
+and fails closed on a shape it cannot resolve. The spec requires every
+resolved path in all six `LINT_HASH` copies; a new imported rule file now
+fails the real spec.
+
+**Spec feedback.** None. Related IDs: WF-07, TS-09, TS-07, TS-05.

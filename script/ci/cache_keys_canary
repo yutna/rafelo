@@ -183,11 +183,11 @@ on: push
 jobs:
   test:
     runs-on: ubuntu-latest
-    env:
-      GEMS_HASH: ${{ hashFiles('Gemfile.lock') }}
     steps:
       - name: Cache envheld
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          GEMS_HASH: ${{ hashFiles('Gemfile.lock') }}
         with:
           path: tmp/cache
           key: key-${{ runner.os }}-${{ env.GEMS_HASH }}
@@ -250,11 +250,11 @@ on: push
 jobs:
   test:
     runs-on: ubuntu-latest
-    env:
-      CACHE_KEY: ${{ runner.os }}-${{ hashFiles('package-lock.json') }}
     steps:
       - name: Cache envkey
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          CACHE_KEY: ${{ runner.os }}-${{ hashFiles('package-lock.json') }}
         with:
           path: node_modules
           key: ${{ env.CACHE_KEY }}
@@ -293,15 +293,15 @@ printf '%s\n' "$backupout" | grep -q "basename must be the lock itself" || fail 
 printf '%s\n' "$backupout" | grep -q "WF-07, TS-09" || fail "the backup lock error does not name the rule"
 cases=$((cases + 1))
 
-# 4f5. A key shared through workflow-level env passes: the env context merges
-#      workflow, job, and step values, so a valid workflow value is enough.
+# 4f5. A key can read a literal workflow-level env value: the env context
+#      merges workflow, job, and step values at the step scope.
 workflowenv="$work/workflow-env"
 mkdir -p "$workflowenv/.github/workflows"
 cat > "$workflowenv/.github/workflows/ci.yml" <<'YAML'
 name: CI
 on: push
 env:
-  CACHE_KEY: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+  PREFIX: key
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -310,68 +310,66 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: tmp/cache
-          key: ${{ env.CACHE_KEY }}
+          key: ${{ env.PREFIX }}-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
           restore-keys: |
-            ${{ env.CACHE_KEY }}-
+            ${{ env.PREFIX }}-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
 YAML
 if ! "$root/script/ci/cache_keys" --root "$workflowenv" >/dev/null 2>&1; then
-  fail "a workflow-level env key failed"
+  fail "a workflow-level env prefix key failed"
 fi
 cases=$((cases + 1))
 
-# 4f6. The job-level value overrides the workflow-level value: a job value
-#      without the hash fails even though the workflow value has it.
+# 4f6. A step key reads the job-level value (the job overrides workflow), and
+#      the step still supplies the hash and OS itself.
 envoverride="$work/env-override"
 mkdir -p "$envoverride/.github/workflows"
 cat > "$envoverride/.github/workflows/ci.yml" <<'YAML'
 name: CI
 on: push
 env:
-  CACHE_KEY: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+  PREFIX: workflow
 jobs:
   test:
     runs-on: ubuntu-latest
     env:
-      CACHE_KEY: ${{ runner.os }}-gems
+      PREFIX: job
     steps:
       - name: Cache job env override
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: tmp/cache
-          key: ${{ env.CACHE_KEY }}
+          key: ${{ env.PREFIX }}-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
           restore-keys: |
-            ${{ env.CACHE_KEY }}-
+            ${{ env.PREFIX }}-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
 YAML
-if envoverrideout=$("$root/script/ci/cache_keys" --root "$envoverride" 2>&1); then
-  fail "a job-level env value that overrode the workflow value passed"
+if ! "$root/script/ci/cache_keys" --root "$envoverride" >/dev/null 2>&1; then
+  fail "a job-level env value read from a step failed"
 fi
-printf '%s\n' "$envoverrideout" | grep -q "must use hashFiles()" || fail "a job-level env value that overrode the workflow value passed for another reason"
 cases=$((cases + 1))
 
-# 4f7. The step-level value overrides the job-level value: the step's valid
-#      value passes even though the job's value lacks the hash.
+# 4f7. The step-level value overrides the job and workflow values.
 stepoverride="$work/step-override"
 mkdir -p "$stepoverride/.github/workflows"
 cat > "$stepoverride/.github/workflows/ci.yml" <<'YAML'
 name: CI
 on: push
 env:
-  CACHE_KEY: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+  PREFIX: workflow
 jobs:
   test:
     runs-on: ubuntu-latest
     env:
-      CACHE_KEY: ${{ runner.os }}-gems
+      PREFIX: job
     steps:
       - name: Cache step env override
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         env:
-          CACHE_KEY: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+          PREFIX: step
         with:
           path: tmp/cache
-          key: ${{ env.CACHE_KEY }}
+          key: ${{ env.PREFIX }}-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
           restore-keys: |
-            ${{ env.CACHE_KEY }}-
+            ${{ env.PREFIX }}-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
 YAML
 if ! "$root/script/ci/cache_keys" --root "$stepoverride" >/dev/null 2>&1; then
   fail "a step-level env value that overrode the job value failed"
@@ -530,14 +528,14 @@ mkdir -p "$envliteralos/.github/workflows"
 cat > "$envliteralos/.github/workflows/ci.yml" <<'YAML'
 name: CI
 on: push
-env:
-  CACHE_KEY: runner.os-${{ hashFiles('Gemfile.lock') }}
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - name: Cache env literal OS
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          CACHE_KEY: runner.os-${{ hashFiles('Gemfile.lock') }}
         with:
           path: tmp/cache
           key: ${{ env.CACHE_KEY }}
@@ -550,7 +548,7 @@ fi
 printf '%s\n' "$envliteralosout" | grep -q "must include an OS dimension" || fail "a literal OS inside an env value failed for another reason"
 cases=$((cases + 1))
 
-# 4l. A literal hash inside a job-level env value does not count either.
+# 4l. A literal hash inside a step-level env value does not count either.
 envliteralhash="$work/env-literal-hash"
 mkdir -p "$envliteralhash/.github/workflows"
 cat > "$envliteralhash/.github/workflows/ci.yml" <<'YAML'
@@ -559,11 +557,11 @@ on: push
 jobs:
   test:
     runs-on: ubuntu-latest
-    env:
-      GEMS_HASH: hashFiles('Gemfile.lock')
     steps:
       - name: Cache env literal hash
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          GEMS_HASH: hashFiles('Gemfile.lock')
         with:
           path: tmp/cache
           key: ${{ env.GEMS_HASH }}-${{ runner.os }}
@@ -955,15 +953,15 @@ mkdir -p "$cycle/.github/workflows"
 cat > "$cycle/.github/workflows/ci.yml" <<'YAML'
 name: CI
 on: push
-env:
-  A: ${{ env.B }}
-  B: ${{ env.A }}-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - name: Cache gems
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          A: ${{ env.B }}
+          B: ${{ env.A }}-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
         with:
           path: tmp/cache
           key: ${{ env.A }}
@@ -1124,20 +1122,20 @@ fi
 cases=$((cases + 1))
 
 # 6m. An env value with the OS and hash is reached through format(): the
-#     nested env reference is resolved (#1861).
+#     nested env reference is resolved at the step scope (#1861).
 formatenv="$work/format-env"
 mkdir -p "$formatenv/.github/workflows"
 cat > "$formatenv/.github/workflows/ci.yml" <<'YAML'
 name: CI
 on: push
-env:
-  CACHE_KEY: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - name: Cache gems
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          CACHE_KEY: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
         with:
           path: tmp/cache
           key: ${{ format('{0}', env.CACHE_KEY) }}
@@ -1549,14 +1547,14 @@ mkdir -p "$dynamic/.github/workflows"
 cat > "$dynamic/.github/workflows/ci.yml" <<'YAML'
 name: CI
 on: push
-env:
-  LOCK: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - name: Cache dynamic index
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          LOCK: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
         with:
           path: tmp/cache
           key: ${{ env[format('{0}', 'LOCK')] }}
@@ -1634,47 +1632,130 @@ jobs:
   test:
     runs-on: ubuntu-latest
     env:
-      B: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+      PREFIX: job
     steps:
       - name: Cache step job
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         env:
-          A: ${{ env.B }}
+          A: ${{ env.PREFIX }}
         with:
           path: tmp/cache
-          key: ${{ env.A }}
+          key: ${{ env.A }}-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
           restore-keys: |
-            ${{ env.A }}-
+            ${{ env.A }}-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
 YAML
 if ! "$root/script/ci/cache_keys" --root "$stepjob" >/dev/null 2>&1; then
   fail "a step env value reading a job env failed"
 fi
 cases=$((cases + 1))
 
-# 6ah. A job env value can read a workflow env value.
+# 6ah. A job env value cannot read a workflow env value: the env context is
+#      step-only, so the job value is empty at runtime.
 jobworkflow="$work/cross-job-workflow"
 mkdir -p "$jobworkflow/.github/workflows"
 cat > "$jobworkflow/.github/workflows/ci.yml" <<'YAML'
 name: CI
 on: push
 env:
-  B: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+  PREFIX: workflow
 jobs:
   test:
     runs-on: ubuntu-latest
     env:
-      A: ${{ env.B }}
+      A: ${{ env.PREFIX }}
     steps:
       - name: Cache job workflow
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: tmp/cache
-          key: ${{ env.A }}
+          key: ${{ env.A }}-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
           restore-keys: |
-            ${{ env.A }}-
+            ${{ env.A }}-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
 YAML
-if ! "$root/script/ci/cache_keys" --root "$jobworkflow" >/dev/null 2>&1; then
-  fail "a job env value reading a workflow env failed"
+if jobworkflowout=$("$root/script/ci/cache_keys" --root "$jobworkflow" 2>&1); then
+  fail "a job env value reading a workflow env passed"
+fi
+printf '%s\n' "$jobworkflowout" | grep -q "env context" || fail "a job env value reading a workflow env failed for another reason"
+cases=$((cases + 1))
+
+# 6ai2. runner.os is step-only: a workflow env value cannot use it.
+runnerworkflow="$work/runner-workflow"
+mkdir -p "$runnerworkflow/.github/workflows"
+cat > "$runnerworkflow/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+env:
+  OS: ${{ runner.os }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache runner workflow
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ env.OS }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ env.OS }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if runnerworkflowout=$("$root/script/ci/cache_keys" --root "$runnerworkflow" 2>&1); then
+  fail "a workflow env value using runner.os passed"
+fi
+printf '%s\n' "$runnerworkflowout" | grep -q "runner context" || fail "a workflow env value using runner.os failed for another reason"
+cases=$((cases + 1))
+
+# 6ai3. hashFiles() is step-only: a job env value cannot call it.
+hashjob="$work/hash-job"
+mkdir -p "$hashjob/.github/workflows"
+cat > "$hashjob/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      GEMS_HASH: ${{ hashFiles('Gemfile.lock') }}
+    steps:
+      - name: Cache hash job
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ env.GEMS_HASH }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ env.GEMS_HASH }}-
+YAML
+if hashjobout=$("$root/script/ci/cache_keys" --root "$hashjob" 2>&1); then
+  fail "a job env value calling hashFiles passed"
+fi
+printf '%s\n' "$hashjobout" | grep -q "hashFiles()" || fail "a job env value calling hashFiles failed for another reason"
+cases=$((cases + 1))
+
+# 6ai4. matrix.os is allowed in a job env value: the job has the matrix
+#       context and the step supplies the hash.
+matrixjob="$work/matrix-job"
+mkdir -p "$matrixjob/.github/workflows"
+cat > "$matrixjob/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    env:
+      OS: ${{ matrix.os }}
+    steps:
+      - name: Cache matrix job
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ env.OS }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ env.OS }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$matrixjob" >/dev/null 2>&1; then
+  fail "a job env value using matrix.os failed"
 fi
 cases=$((cases + 1))
 
@@ -1709,14 +1790,14 @@ mkdir -p "$argcycle/.github/workflows"
 cat > "$argcycle/.github/workflows/ci.yml" <<'YAML'
 name: CI
 on: push
-env:
-  A: ${{ format('{0}', 'x', env.A) }}-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - name: Cache arg cycle
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          A: ${{ format('{0}', 'x', env.A) }}-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
         with:
           path: tmp/cache
           key: ${{ env.A }}
