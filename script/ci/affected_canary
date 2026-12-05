@@ -207,5 +207,33 @@ Tempfile.create("affected-paths") do |file|
   end
 end
 
+# An empty draft pull request is a valid diff: run everything instead of
+# failing the affected job (WF-05, TS-07).
+Dir.mktmpdir("rafelo-affected-empty-canary-") do |dir|
+  cases << "empty draft diff"
+  FileUtils.cp_r(File.join(fixture, "."), dir)
+  git_merge_canary(dir, "init", "-q")
+  git_merge_canary(dir, "config", "user.email", "canary@rafelo.invalid")
+  git_merge_canary(dir, "config", "user.name", "Canary")
+  git_merge_canary(dir, "add", ".")
+  git_merge_canary(dir, "commit", "-q", "-m", "base")
+  git_merge_canary(dir, "commit", "-q", "--allow-empty", "-m", "empty draft")
+
+  output, status = Open3.capture2e(
+    RbConfig.ruby, File.join(root, "script", "ci", "affected"),
+    "--root", dir, "--base", "HEAD^"
+  )
+  actual = output.lines.map(&:strip).reject(&:empty?).reject { |line| line.start_with?("affected:") }
+  engines = Dir[File.join(dir, "engines", "*", "package.yml")]
+            .map { |package| File.basename(File.dirname(package)) }
+            .sort
+  expected = [ "app", *engines.map { |engine| "engine:#{engine}" } ]
+  unless status.success? && actual == expected
+    failures += 1
+    warn "affected_canary: empty draft diff: expected #{expected.inspect}, got #{actual.inspect}"
+    warn output
+  end
+end
+
 warn "affected_canary: checked #{cases.length} cases; failures=#{failures}"
 exit(failures.zero? ? 0 : 1)

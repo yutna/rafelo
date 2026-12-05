@@ -1,0 +1,1 @@
+engines/bad-name/app/models/canary.rb

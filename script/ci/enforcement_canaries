@@ -86,13 +86,13 @@ abort "enforcement_canaries: spec ESLint rule is not enabled: #{missing_active.j
 canaries = [
   {
     check: "affected",
-    name: "empty affected input",
+    name: "invalid engine name",
     bad: "spec/enforcement/fixtures/affected/bad",
     legal: "spec/enforcement/fixtures/affected/legal",
     script: "script/ci/affected",
     bad_args: [ "--paths", "ROOT/paths.txt" ],
     legal_args: [ "--paths", "ROOT/paths.txt" ],
-    expected: "no changed paths"
+    expected: "invalid engine directory name"
   },
   {
     check: "pins",
