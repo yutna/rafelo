@@ -62,5 +62,5 @@ paths =
     $stdin.readlines(chomp: true)
   end
 
-paths = paths.map(&:strip).reject(&:empty?)
+paths = paths.reject(&:empty?)
 exit(paths.any? { |path| list.match?(path) } ? 0 : 1)
