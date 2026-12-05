@@ -106,31 +106,57 @@ function parse(file, source) {
 }
 
 function isReadFileSync(callee, references) {
-  if (callee?.type === "Identifier") {
-    if (importedName(callee, references, "fs", "readFileSync")) return true;
-
-    // A bare readFileSync that is not a resolved local binding is the Node
-    // built-in. A resolved local shadow is not the import.
-    return callee.name === "readFileSync" && !references.get(callee)?.resolved;
-  }
-  if (callee?.type === "MemberExpression" && !callee.computed) {
-    return namespacedMember(callee, references, "fs", "readFileSync");
-  }
-  return false;
+  return resolvesImportMember(callee, references, "fs", "readFileSync", 0, true);
 }
 
 function isPathFunction(callee, references) {
-  if (callee?.type === "Identifier") {
-    if (importedName(callee, references, "path", "join")) return true;
-    if (importedName(callee, references, "path", "resolve")) return true;
-    return false;
+  return (
+    resolvesImportMember(callee, references, "path", "join", 0, false) ||
+    resolvesImportMember(callee, references, "path", "resolve", 0, false)
+  );
+}
+
+function resolvesImportMember(node, references, moduleName, name, depth, builtin) {
+  if (!node || depth > 8) return false;
+
+  if (node.type === "Identifier") {
+    if (importedName(node, references, moduleName, name)) return true;
+
+    const variable = references.get(node)?.resolved;
+    if (!variable) return builtin && node.name === name;
+
+    return variable.defs.some((definition) => {
+      if (definition.type !== "Variable") return false;
+
+      const declarator = definition.node;
+      if (!declarator?.init) return false;
+
+      if (declarator.id.type === "Identifier") {
+        return (
+          resolvesImportMember(declarator.init, references, moduleName, name, depth + 1, false) ||
+          namespacedMember(declarator.init, references, moduleName, name)
+        );
+      }
+
+      if (declarator.id.type === "ObjectPattern") {
+        if (!isModuleBinding(declarator.init, references, moduleName)) return false;
+
+        return declarator.id.properties.some((property) => {
+          if (property.type !== "Property" || property.computed) return false;
+          const key = property.key?.name ?? property.key?.value;
+          if (key !== name) return false;
+          return property.value?.name === node.name;
+        });
+      }
+
+      return false;
+    });
   }
-  if (callee?.type === "MemberExpression" && !callee.computed) {
-    return (
-      namespacedMember(callee, references, "path", "join") ||
-      namespacedMember(callee, references, "path", "resolve")
-    );
+
+  if (node.type === "MemberExpression" && !node.computed) {
+    return namespacedMember(node, references, moduleName, name);
   }
+
   return false;
 }
 
