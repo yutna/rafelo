@@ -14,25 +14,31 @@
 # matrix.os, directly or through an env value at any level). An env cycle fails
 # with the chain that closes it instead of resolving partially.
 #
-# The key is read as a contribution, not as a bag of names. format() references
-# an argument with {n}; an argument the template never references does not
-# reach the key, and hashFiles() contributes only when its argument evaluates
-# to a literal path (an env-held hash becomes the SHA text at runtime and names
-# no file). Unknown calls carry their arguments' contributions, and a
-# non-literal format template or an out-of-range placeholder contributes
-# nothing, so the key fails instead of passing on text GitHub does not
-# evaluate. format() uses {{ and }} for literal braces.
+# The key is read as a contribution, not as a bag of names: an expression is
+# parsed into an AST and evaluated with GitHub's value and context rules.
+# format() references an argument with {n}; an argument the template never
+# references does not reach the key, and hashFiles() contributes only when its
+# argument evaluates to a literal path (an env-held hash becomes the SHA text
+# at runtime and names no file). A function that returns a boolean, such as
+# contains() or a comparison, does not carry its arguments' hash or OS text.
+# format() uses {{ and }} for literal braces. An env value is resolved at the
+# level it is defined: workflow env sees workflow, job env sees workflow and
+# job, step env sees all three.
 #
 # A restore step also needs restore keys that carry the key's hash and OS
-# dimension. This is a deliberate fallback policy: an exact-key restore with no
+# dimension, in the same order, so the restore key can prefix-match the key.
+# This is a deliberate fallback policy: an exact-key restore with no
 # restore-keys is valid GitHub, but it cannot restore the previous cache after
 # the lock changes, so this repository rejects it and names the policy. A save
 # step has no restore-keys input, so that requirement does not apply to it.
 #
-# The expressions are read with a small tokenizer, not a pattern match over the
-# raw text: quoted strings are never code, commas and parentheses nest, and
-# context paths are read segment by segment.
+# The expressions are read with a small recursive-descent parser, not a pattern
+# match over the raw text: quoted strings are never code, operators and
+# parentheses nest, and context paths, indexes, and calls are read as a tree.
+# This keeps the guard from moving one shape at a time (the v0.68.0/v0.69.0
+# findings): every accepted and rejected form is a class the AST owns.
 
+require "json"
 require "optparse"
 require "yaml"
 
@@ -107,8 +113,9 @@ module Expressions
     found
   end
 
-  # A tiny recursive parser for the expression shapes a cache key uses:
-  # strings, dotted and indexed context paths, calls with nested arguments.
+  # A recursive-descent parser for the GitHub Actions expression grammar used
+  # in cache keys: literals, context paths with indexes, calls, parentheses,
+  # unary !, comparisons, && and ||. The AST is evaluated by EnvContext.
   class Parser
     def initialize(text)
       @tokens = tokenize(text)
@@ -116,9 +123,10 @@ module Expressions
     end
 
     def parse
-      primaries = []
-      primaries << parse_primary until current.nil?
-      primaries
+      node = parse_or
+      raise ParseError, "unexpected token #{current.value.inspect}" unless current.nil?
+
+      node
     end
 
     private
@@ -159,12 +167,19 @@ module Expressions
           start = index
           index += 1
           index += 1 while index < text.length && text[index].match?(/[0-9]/)
-          tokens << Token.new(:number, text[start...index])
+          tokens << Token.new(:number, text[start...index].to_i)
         elsif character.match?(/\s/)
           index += 1
-        else
+        elsif text[index, 2] == "==" || text[index, 2] == "!=" ||
+              text[index, 2] == "<=" || text[index, 2] == ">=" ||
+              text[index, 2] == "&&" || text[index, 2] == "||"
+          tokens << Token.new(:punct, text[index, 2])
+          index += 2
+        elsif "()[].,!<>".include?(character)
           tokens << Token.new(:punct, character)
           index += 1
+        else
+          raise ParseError, "unexpected character #{character.inspect}"
         end
       end
       tokens
@@ -180,44 +195,87 @@ module Expressions
       token
     end
 
+    def parse_or
+      node = parse_and
+      while current&.punct?("||")
+        advance
+        node = { type: :binary, operator: "||", left: node, right: parse_and }
+      end
+      node
+    end
+
+    def parse_and
+      node = parse_equality
+      while current&.punct?("&&")
+        advance
+        node = { type: :binary, operator: "&&", left: node, right: parse_equality }
+      end
+      node
+    end
+
+    def parse_equality
+      node = parse_relational
+      while current&.punct?("==") || current&.punct?("!=")
+        operator = advance.value
+        node = { type: :binary, operator: operator, left: node, right: parse_relational }
+      end
+      node
+    end
+
+    def parse_relational
+      node = parse_unary
+      while current&.punct?("<") || current&.punct?("<=") ||
+            current&.punct?(">") || current&.punct?(">=")
+        operator = advance.value
+        node = { type: :binary, operator: operator, left: node, right: parse_unary }
+      end
+      node
+    end
+
+    def parse_unary
+      if current&.punct?("!")
+        advance
+        { type: :unary, operator: "!", operand: parse_unary }
+      else
+        parse_primary
+      end
+    end
+
     def parse_primary
       token = advance
-      return { type: :other } if token.nil?
+      raise ParseError, "unexpected end of expression" if token.nil?
 
       case token.type
-      when :string
-        { type: :string, value: token.value }
+      when :string, :number
+        { type: :literal, value: token.value }
       when :ident
-        current&.punct?("(") ? parse_call(token.value) : parse_path(token.value)
+        return parse_call(token.value) if current&.punct?("(")
+
+        parse_path(token.value)
+      when :punct
+        raise ParseError, "unexpected token #{token.value.inspect}" unless token.value == "("
+
+        node = parse_or
+        expect(")")
+        node
       else
-        { type: :other }
+        raise ParseError, "unexpected token #{token.value.inspect}"
       end
     end
 
     def parse_call(name)
-      { type: :call, name: name, arguments: parse_arguments }
-    end
-
-    def parse_arguments
-      advance # "("
+      expect("(")
       arguments = []
-      argument = []
-      loop do
-        token = current
-        raise ParseError, "unterminated call" if token.nil?
+      unless current&.punct?(")")
+        loop do
+          arguments << parse_or
+          break unless current&.punct?(",")
 
-        if token.punct?(")")
           advance
-          arguments << argument unless argument.empty? && arguments.empty?
-          return arguments
-        elsif token.punct?(",")
-          advance
-          arguments << argument
-          argument = []
-        else
-          argument << parse_primary
         end
       end
+      expect(")")
+      { type: :call, name: name, arguments: arguments }
     end
 
     def parse_path(first)
@@ -228,13 +286,8 @@ module Expressions
           segments << advance.value
         elsif current&.punct?("[")
           advance
-          if current&.type == :string && current(1)&.punct?("]")
-            segments << advance.value
-            advance
-          else
-            consume_index
-            segments << "*"
-          end
+          segments << { index: parse_or }
+          expect("]")
         else
           break
         end
@@ -242,158 +295,229 @@ module Expressions
       { type: :path, segments: segments }
     end
 
-    def consume_index
-      depth = 1
-      while (token = current)
-        advance
-        depth += 1 if token.punct?("[")
-        depth -= 1 if token.punct?("]")
-        break if depth.zero?
-      end
-      raise ParseError, "unterminated index" unless depth.zero?
+    def expect(character)
+      raise ParseError, "expected #{character.inspect}" unless current&.punct?(character)
+
+      advance
     end
   end
 end
 
-# The env context merges the workflow, job, and step maps (the step wins).
-# Only the contents of ${{ }} expressions count; literal text never counts,
-# even when it comes from an env value. A key may reference env.NAME: the
-# referenced value's expressions count, its literal text does not. A chain of
-# env references that returns to a name is a cycle and fails.
+# Evaluates an expression against the cache step's env, job env, workflow env,
+# and matrix. It returns the concrete text when it is known, the truthiness
+# when it is known, the ordered hash/OS contributions that actually reach the
+# output, and the env cycles it saw.
 #
-# Evaluation returns the concrete text when it is known and the hash/OS
-# contributions that actually reach the output.
+# Env values are resolved at the level they are defined, matching GitHub:
+# workflow env sees workflow, job env sees workflow and job, step env sees all
+# three. A value that reads a lower level is empty at runtime, so it does not
+# contribute.
 class EnvContext
-  def initialize(workflow:, job:, step:)
-    @maps = [ step, job, workflow ]
+  LEVELS = {
+    step: %i[step job workflow],
+    job: %i[job workflow],
+    workflow: %i[workflow]
+  }.freeze
+
+  def initialize(workflow:, job:, step:, matrix_os: false)
+    @maps = { workflow: workflow, job: job, step: step }
+    @matrix_os = matrix_os
   end
 
   def evaluate(template)
-    evaluate_template(template.to_s, [])
+    evaluate_template(template.to_s, [], :step)
   end
 
   private
 
-  def evaluate_template(template, stack)
+  def evaluate_template(template, stack, level)
     text = +""
     concrete = true
+    nonempty = false
+    known_truth = true
     contributions = []
     cycles = []
     Expressions.parts(template).each do |part|
       if part.key?(:literal)
         text << part[:literal]
+        nonempty ||= !part[:literal].empty?
         next
       end
 
-      value = evaluate_expression(part[:expression], stack)
-      concrete = false if value[:text].nil?
-      text << value[:text] if value[:text]
+      value = evaluate_expression(part[:expression], stack, level)
+      if value[:text].nil?
+        concrete = false
+      else
+        text << value[:text]
+        nonempty ||= !value[:text].empty?
+      end
+      case value[:truthy]
+      when true
+        nonempty = true if value[:text].nil?
+      when false
+        # A known empty value adds no text; the template can still be non-empty
+        # through its other parts.
+      else
+        known_truth = false
+      end
       contributions.concat(value[:contributions])
       cycles.concat(value[:cycles])
     end
-    { text: concrete ? text : nil, contributions: contributions, cycles: cycles }
+    truthy = if nonempty
+               true
+    elsif concrete && known_truth
+               false
+    end
+    { text: concrete ? text : nil, truthy: truthy, contributions: contributions, cycles: cycles }
   end
 
-  def evaluate_expression(source, stack)
-    primaries = Expressions::Parser.new(source).parse
-    return empty_value unless primaries.length == 1
-
-    evaluate_primary(primaries.first, stack)
+  def evaluate_expression(source, stack, level)
+    evaluate_node(Expressions::Parser.new(source).parse, stack, level)
   end
 
-  def evaluate_primary(primary, stack)
-    case primary[:type]
-    when :string, :number
-      { text: primary[:value].to_s, contributions: [], cycles: [] }
-    when :path
-      evaluate_path(primary[:segments], stack)
-    when :call
-      evaluate_call(primary, stack)
-    else
-      empty_value
+  def evaluate_node(node, stack, level)
+    case node[:type]
+    when :literal then literal_value(node[:value])
+    when :path then evaluate_path(node[:segments], stack, level)
+    when :call then evaluate_call(node, stack, level)
+    when :unary then evaluate_unary(node, stack, level)
+    when :binary then evaluate_binary(node, stack, level)
+    else empty_value
     end
   end
 
-  def evaluate_path(segments, stack)
-    if OS_DIMENSIONS.include?(segments)
-      return { text: nil, contributions: [ { type: :os, dimension: segments } ], cycles: [] }
+  def literal_value(value)
+    text = case value
+    when nil then ""
+    when true then "true"
+    when false then "false"
+    else value.to_s
     end
-    return empty_value unless segments[0] == "env" && segments[1] && segments[1] != "*"
-
-    name = segments[1]
-    if stack.include?(name)
-      return { text: nil, contributions: [], cycles: [ stack[stack.index(name)..] + [ name ] ] }
+    truthy = case value
+    when nil, false then false
+    when true then true
+    when Integer, Float then !value.zero?
+    else !value.empty?
     end
-    value = lookup(name)
-    return empty_value if value.nil?
-
-    evaluate_template(value, stack + [ name ])
+    { text: text, truthy: truthy, contributions: [], cycles: [] }
   end
 
-  def evaluate_call(call, stack)
-    case call[:name]
-    when "hashFiles"
-      evaluate_hash_files(call, stack)
-    when "format"
-      evaluate_format(call, stack)
-    else
-      # Any other function's output may carry its arguments; take their
-      # contributions and do not pretend to know the text.
-      contributions = []
-      cycles = []
-      call[:arguments].each do |argument|
-        value = evaluate_argument(argument, stack)
-        next if value.nil?
-
-        contributions.concat(value[:contributions])
-        cycles.concat(value[:cycles])
-      end
-      { text: nil, contributions: contributions, cycles: cycles }
-    end
-  end
-
-  def evaluate_hash_files(call, stack)
-    contributions = []
+  def evaluate_path(segments, stack, level)
+    names = []
     cycles = []
-    call[:arguments].each do |argument|
-      value = evaluate_argument(argument, stack)
-      next if value.nil?
+    segments.each do |segment|
+      if segment.is_a?(String)
+        names << segment
+      else
+        index_value = evaluate_node(segment[:index], stack, level)
+        cycles.concat(index_value[:cycles])
+        return empty_value(cycles) if index_value[:text].nil?
 
-      cycles.concat(value[:cycles])
-      next if value[:text].nil?
-
-      contributions << { type: :hash, argument: value[:text] }
+        names << index_value[:text]
+      end
     end
-    { text: nil, contributions: contributions, cycles: cycles }
+
+    return literal_value(true) if names == [ "true" ]
+    return literal_value(false) if names == [ "false" ]
+    return literal_value(nil) if names == [ "null" ]
+
+    if names == [ "runner", "os" ]
+      return { text: nil, truthy: true, contributions: [ { type: :os, dimension: [ "runner", "os" ] } ], cycles: cycles }
+    end
+    if names == [ "matrix", "os" ]
+      return empty_value(cycles) unless @matrix_os
+
+      return { text: nil, truthy: true, contributions: [ { type: :os, dimension: [ "matrix", "os" ] } ], cycles: cycles }
+    end
+    if names[0] == "env" && names.length == 2
+      name = names[1]
+      if stack.include?(name)
+        return {
+          text: nil,
+          truthy: nil,
+          contributions: [],
+          cycles: cycles + [ stack[stack.index(name)..] + [ name ] ]
+        }
+      end
+      found = lookup(name, level)
+      return empty_value(cycles) if found.nil?
+
+      value, found_level = found
+      result = evaluate_template(value.to_s, stack + [ name ], found_level)
+      result[:cycles] = cycles + result[:cycles]
+      return result
+    end
+    empty_value(cycles)
   end
 
-  def evaluate_format(call, stack)
-    template = call[:arguments].first
-    return empty_value unless template&.length == 1 && template.first[:type] == :string
+  def evaluate_call(call, stack, level)
+    arguments = call[:arguments].map { |argument| evaluate_node(argument, stack, level) }
+    cycles = arguments.flat_map { |argument| argument[:cycles] }
+    case call[:name]
+    when "hashFiles" then hash_files_value(arguments, cycles)
+    when "format" then format_value(arguments, cycles)
+    when "toJSON" then to_json_value(arguments, cycles)
+    when "fromJSON" then from_json_value(arguments, cycles)
+    when "contains", "startsWith", "endsWith" then boolean_call(call[:name], arguments, cycles)
+    when "success", "failure", "always", "cancelled"
+      { text: nil, truthy: nil, contributions: [], cycles: cycles }
+    else
+      # An unknown function is not assumed to pass its arguments through: a
+      # boolean wrapper would otherwise smuggle a hash into the key. actionlint
+      # owns unknown function names.
+      { text: nil, truthy: nil, contributions: [], cycles: cycles }
+    end
+  end
 
-    parts = format_parts(template.first[:value])
-    return empty_value if parts.nil?
+  def hash_files_value(arguments, cycles)
+    texts = arguments.map { |argument| argument[:text] }
+    known = texts.compact
+    complete = texts.all? { |text| !text.nil? }
+    contributions = if known.empty?
+                      []
+    else
+                      signature = known.map { |text| normalize_hash_path(text) || text }.sort
+                      [ { type: :hash, signature: signature, complete: complete } ]
+    end
+    { text: nil, truthy: known.any? { |text| !text.empty? }, contributions: contributions, cycles: cycles }
+  end
 
-    values = call[:arguments].drop(1).map { |argument| evaluate_argument(argument, stack) }
+  def format_value(arguments, cycles)
+    template = arguments.first
+    return empty_value(cycles) if template.nil? || template[:text].nil?
+
+    parts = format_parts(template[:text])
+    return empty_value(cycles) if parts.nil?
+
+    values = arguments.drop(1)
     text = +""
     concrete = true
+    nonempty = false
     contributions = []
-    cycles = []
     parts.each do |part|
       if part.key?(:literal)
         text << part[:literal]
+        nonempty ||= !part[:literal].empty?
         next
       end
 
       value = values[part[:index]]
-      return empty_value if value.nil?
+      return empty_value(cycles) if value.nil?
 
-      concrete = false if value[:text].nil?
-      text << value[:text] if value[:text]
+      if value[:text].nil?
+        concrete = false
+      else
+        text << value[:text]
+        nonempty ||= !value[:text].empty?
+      end
       contributions.concat(value[:contributions])
-      cycles.concat(value[:cycles])
     end
-    { text: concrete ? text : nil, contributions: contributions, cycles: cycles }
+    truthy = if nonempty
+               true
+    elsif concrete
+               false
+    end
+    { text: concrete ? text : nil, truthy: truthy, contributions: contributions, cycles: cycles }
   end
 
   # GitHub's format() uses {n} for an argument and {{ / }} for a literal brace.
@@ -431,29 +555,176 @@ class EnvContext
     parts
   end
 
-  def evaluate_argument(argument, stack)
-    return nil unless argument.length == 1
+  def to_json_value(arguments, cycles)
+    argument = arguments.first
+    return empty_value(cycles) if argument.nil?
 
-    evaluate_primary(argument.first, stack)
+    if argument[:text].nil?
+      { text: nil, truthy: true, contributions: argument[:contributions], cycles: cycles }
+    else
+      { text: JSON.generate(argument[:text]), truthy: true,
+        contributions: argument[:contributions], cycles: cycles }
+    end
   end
 
-  def empty_value
-    { text: nil, contributions: [], cycles: [] }
+  def from_json_value(arguments, cycles)
+    argument = arguments.first
+    return empty_value(cycles) if argument.nil? || argument[:text].nil?
+
+    parsed = JSON.parse(argument[:text])
+    case parsed
+    when String, Integer, Float, true, false, nil
+      literal_value(parsed)
+    else
+      empty_value(cycles)
+    end
+  rescue JSON::ParserError
+    empty_value(cycles)
   end
 
-  def lookup(name)
-    @maps.each do |map|
-      next unless map.is_a?(Hash)
-      return map[name] if map.key?(name)
+  def boolean_call(name, arguments, cycles)
+    left = arguments[0]
+    right = arguments[1]
+    return { text: nil, truthy: nil, contributions: [], cycles: cycles } if left.nil? || right.nil?
+    return { text: nil, truthy: nil, contributions: [], cycles: cycles } if left[:text].nil? || right[:text].nil?
+
+    result = case name
+    when "contains" then left[:text].downcase.include?(right[:text].downcase)
+    when "startsWith" then left[:text].downcase.start_with?(right[:text].downcase)
+    when "endsWith" then left[:text].downcase.end_with?(right[:text].downcase)
+    else false
+    end
+    { text: result ? "true" : "false", truthy: result, contributions: [], cycles: cycles }
+  end
+
+  def evaluate_unary(node, stack, level)
+    operand = evaluate_node(node[:operand], stack, level)
+    return { text: nil, truthy: nil, contributions: [], cycles: operand[:cycles] } if operand[:truthy].nil?
+
+    result = !operand[:truthy]
+    { text: result ? "true" : "false", truthy: result, contributions: [], cycles: operand[:cycles] }
+  end
+
+  def evaluate_binary(node, stack, level)
+    left = evaluate_node(node[:left], stack, level)
+    right = evaluate_node(node[:right], stack, level)
+    cycles = left[:cycles] + right[:cycles]
+    case node[:operator]
+    when "&&", "||" then logical_value(node[:operator], left, right, cycles)
+    else comparison_value(node[:operator], left, right, cycles)
+    end
+  end
+
+  def logical_value(operator, left, right, cycles)
+    chosen = if operator == "&&"
+               if left[:truthy] == false then left
+               elsif left[:truthy] == true then right
+               end
+    else
+               if left[:truthy] == true then left
+               elsif left[:truthy] == false then right
+               end
+    end
+    if chosen
+      { text: chosen[:text], truthy: chosen[:truthy], contributions: chosen[:contributions], cycles: cycles }
+    else
+      {
+        text: nil,
+        truthy: nil,
+        contributions: common_contributions(left[:contributions], right[:contributions]),
+        cycles: cycles
+      }
+    end
+  end
+
+  def comparison_value(operator, left, right, cycles)
+    return { text: nil, truthy: nil, contributions: [], cycles: cycles } if left[:text].nil? || right[:text].nil?
+
+    result = case operator
+    when "==" then equal_text?(left[:text], right[:text])
+    when "!=" then !equal_text?(left[:text], right[:text])
+    when "<" then compare_text(left[:text], right[:text]).negative?
+    when "<=" then compare_text(left[:text], right[:text]) <= 0
+    when ">" then compare_text(left[:text], right[:text]).positive?
+    when ">=" then compare_text(left[:text], right[:text]) >= 0
+    else false
+    end
+    { text: result ? "true" : "false", truthy: result, contributions: [], cycles: cycles }
+  end
+
+  def equal_text?(left, right)
+    if numeric?(left) && numeric?(right)
+      left.to_f == right.to_f
+    else
+      left.downcase == right.downcase
+    end
+  end
+
+  def compare_text(left, right)
+    if numeric?(left) && numeric?(right)
+      left.to_f <=> right.to_f
+    else
+      left.downcase <=> right.downcase
+    end
+  end
+
+  def numeric?(text)
+    text.match?(/\A-?\d+(\.\d+)?\z/)
+  end
+
+  def common_contributions(left, right)
+    counts = Hash.new(0)
+    left.each { |contribution| counts[contribution_identity(contribution)] += 1 }
+    right.select do |contribution|
+      identity = contribution_identity(contribution)
+      next false unless counts[identity].positive?
+
+      counts[identity] -= 1
+      true
+    end
+  end
+
+  def empty_value(cycles = [])
+    { text: nil, truthy: nil, contributions: [], cycles: cycles }
+  end
+
+  def lookup(name, level)
+    LEVELS.fetch(level).each do |map_level|
+      map = @maps[map_level]
+      next unless map.is_a?(Hash) && map.key?(name)
+
+      return [ map[name], map_level ]
     end
     nil
   end
 end
 
-def cache_action(step)
-  return nil unless step.is_a?(Hash)
+def contribution_identity(contribution)
+  if contribution[:type] == :hash
+    [ :hash, contribution[:signature], contribution[:complete] ]
+  else
+    [ :os, contribution[:dimension] ]
+  end
+end
 
-  CACHE_ACTIONS[step["uses"].to_s.split("@", 2).first]
+def normalize_hash_path(path)
+  return nil if path.start_with?("/")
+
+  parts = path.tr("\\", "/").split("/")
+  stack = []
+  parts.each do |part|
+    case part
+    when "", "."
+      next
+    when ".."
+      return nil if stack.empty?
+
+      stack.pop
+    else
+      stack << part
+    end
+  end
+  stack.join("/")
 end
 
 def brace_expand(pattern)
@@ -490,7 +761,7 @@ end
 
 def root_lock?(argument)
   brace_expand(argument).any? do |candidate|
-    parts = candidate.tr("\\", "/").sub(%r{\A\./}, "").split("/")
+    parts = candidate.tr("\\", "/").split("/")
     base = parts.pop
     directory = parts.join("/")
     LOCKFILES.include?(base) && root_directory?(directory)
@@ -503,7 +774,35 @@ def root_directory?(directory)
   directory.split("/").all? { |segment| segment == "**" || segment == "." }
 end
 
-check = lambda do |where, step, job_env, workflow_env, steps_by_id, all_steps, step_index|
+def matrix_os?(job)
+  matrix = job.dig("strategy", "matrix")
+  case matrix
+  when Hash
+    matrix.key?("os") || Array(matrix["include"]).any? { |entry| entry.is_a?(Hash) && entry.key?("os") }
+  when Array
+    matrix.any? { |entry| entry.is_a?(Hash) && entry.key?("os") }
+  else
+    false
+  end
+end
+
+def subsequence?(needle, haystack)
+  cursor = 0
+  haystack.each do |item|
+    next if cursor >= needle.length
+
+    cursor += 1 if item == needle[cursor]
+  end
+  cursor == needle.length
+end
+
+def cache_action(step)
+  return nil unless step.is_a?(Hash)
+
+  CACHE_ACTIONS[step["uses"].to_s.split("@", 2).first]
+end
+
+check = lambda do |where, step, job_env, workflow_env, steps_by_id, all_steps, step_index, job|
   action = cache_action(step)
   next if action.nil?
 
@@ -515,7 +814,8 @@ check = lambda do |where, step, job_env, workflow_env, steps_by_id, all_steps, s
   end
 
   step_env = step["env"].is_a?(Hash) ? step["env"] : {}
-  env = EnvContext.new(workflow: workflow_env, job: job_env, step: step_env)
+  matrix = job.is_a?(Hash) ? matrix_os?(job) : false
+  env = EnvContext.new(workflow: workflow_env, job: job_env, step: step_env, matrix_os: matrix)
   key_template = with["key"]
   key_env = env
   save = action == :save
@@ -533,7 +833,7 @@ check = lambda do |where, step, job_env, workflow_env, steps_by_id, all_steps, s
            source_with.is_a?(Hash) && source_index && step_index && source_index < step_index
           key_template = source_with["key"]
           source_env = source["env"].is_a?(Hash) ? source["env"] : {}
-          key_env = EnvContext.new(workflow: workflow_env, job: job_env, step: source_env)
+          key_env = EnvContext.new(workflow: workflow_env, job: job_env, step: source_env, matrix_os: matrix)
         else
           errors << "#{where} save key must reference an earlier cache restore step's cache-primary-key"
         end
@@ -550,14 +850,12 @@ check = lambda do |where, step, job_env, workflow_env, steps_by_id, all_steps, s
     { text: nil, contributions: [], cycles: [] }
   end
   result[:cycles].each { |cycle| errors << "#{where} cache env cycle: #{cycle.join(' -> ')}" }
-  hashes = result[:contributions].select { |contribution| contribution[:type] == :hash }
-    .map { |contribution| contribution[:argument] }
-    .uniq
+  hash_calls = result[:contributions].select { |contribution| contribution[:type] == :hash }
   os_dimensions = result[:contributions].select { |contribution| contribution[:type] == :os }
     .map { |contribution| contribution[:dimension] }
     .uniq
-  errors << "#{where} must use hashFiles() in a ${{ }} expression in its key" if hashes.empty?
-  unless hashes.any? { |argument| root_lock?(argument) }
+  errors << "#{where} must use hashFiles() in a ${{ }} expression in its key" if hash_calls.empty?
+  unless hash_calls.any? { |call| call[:signature].any? { |argument| root_lock?(argument) } }
     errors << "#{where} must hash a dependency lock (#{LOCKFILES.join(' or ')}) at the repository root " \
               "with hashFiles() in its key (WF-07, TS-09); the basename must be the lock itself, " \
               "so a copy or a backup never invalidates the cache"
@@ -575,15 +873,18 @@ check = lambda do |where, step, job_env, workflow_env, steps_by_id, all_steps, s
     else
       restore.each do |line|
         line_result = begin
-          EnvContext.new(workflow: workflow_env, job: job_env, step: step_env).evaluate(line)
+          env.evaluate(line)
         rescue Expressions::ParseError => error
           errors << "#{where} has an unreadable ${{ }} expression in a restore key (#{error.message})"
           next
         end
         line_result[:cycles].each { |cycle| errors << "#{where} cache env cycle: #{cycle.join(' -> ')}" }
         line_hashes = line_result[:contributions].select { |contribution| contribution[:type] == :hash }
-          .map { |contribution| contribution[:argument] }
-        hash_carried = (hashes & line_hashes).any?
+        hash_carried = line_hashes.any? do |line_hash|
+          hash_calls.any? do |key_hash|
+            line_hash[:complete] && key_hash[:complete] && line_hash[:signature] == key_hash[:signature]
+          end
+        end
         errors << "#{where} restore key #{line.inspect} must carry the key's hash" unless hash_carried
         line_os = line_result[:contributions].select { |contribution| contribution[:type] == :os }
           .map { |contribution| contribution[:dimension] }
@@ -591,6 +892,17 @@ check = lambda do |where, step, job_env, workflow_env, steps_by_id, all_steps, s
         unless os_carried
           errors << "#{where} restore key #{line.inspect} must carry the key's OS dimension " \
                     "(runner.os or matrix.os)"
+        end
+        key_sequence = result[:contributions]
+          .select { |contribution| %i[hash os].include?(contribution[:type]) }
+          .map { |contribution| contribution_identity(contribution) }
+        line_sequence = line_result[:contributions]
+          .select { |contribution| %i[hash os].include?(contribution[:type]) }
+          .map { |contribution| contribution_identity(contribution) }
+          .select { |identity| key_sequence.include?(identity) }
+        unless subsequence?(line_sequence, key_sequence)
+          errors << "#{where} restore key #{line.inspect} must keep the key's hash and OS order " \
+                    "so it can prefix-match"
         end
       end
     end
@@ -613,7 +925,7 @@ files.each do |path|
       map[step["id"]] = step if step.is_a?(Hash) && step["id"].is_a?(String)
     end
     body["steps"].each_with_index do |step, index|
-      check.call("#{relative}: job #{job}", step, job_env, workflow_env, steps_by_id, body["steps"], index)
+      check.call("#{relative}: job #{job}", step, job_env, workflow_env, steps_by_id, body["steps"], index, body)
     end
   end
 end
@@ -631,7 +943,7 @@ actions.each do |path|
     map[step["id"]] = step if step.is_a?(Hash) && step["id"].is_a?(String)
   end
   action_steps.each_with_index do |step, index|
-    check.call("#{relative}: action", step, {}, {}, steps_by_id, action_steps, index)
+    check.call("#{relative}: action", step, {}, {}, steps_by_id, action_steps, index, nil)
   end
 end
 
