@@ -177,11 +177,49 @@ RSpec.describe "affected selection in CI" do
         expect(affected_select.fetch("run")).to include('script/ci/affected --base "$BASE_SHA"')
       end
 
+      # The scheduled branch also contains "--all", so searching the whole
+      # block cannot tell the fallback apart. Read the else branch alone.
+      def fallback_commands(run = affected_select.fetch("run"))
+        lines = run.lines.map(&:strip).reject do |line|
+          line.empty? || line.start_with?("#")
+        end
+        else_index = lines.index("else")
+        expect(else_index).not_to be_nil
+        lines.drop(else_index + 1).take_while { |line| line != "fi" }
+      end
+
       it "runs every lane when the base commit cannot be read" do
         expect(affected_select.fetch("run")).to include(
           'git rev-parse --verify --quiet "$BASE_SHA^{commit}"'
         )
-        expect(affected_select.fetch("run")).to include("script/ci/affected --all")
+        expect(fallback_commands).to eq(
+          [
+            "script/ci/affected --all",
+            %(script/ci/affected --all --format github >> "$GITHUB_OUTPUT")
+          ]
+        )
+        expect(fallback_commands.join("\n")).not_to include("--base")
+      end
+
+      # A changed fallback must fail the pin above. The mutation rewrites only
+      # the else branch, which a whole-block "--all" search would not notice.
+      it "fails when the fallback selects from a base commit" do
+        run = affected_select.fetch("run")
+        mutated = run.sub(
+          /else\n(?:\s*#[^\n]*\n)*\s*script\/ci\/affected --all\n/,
+          "else\nscript/ci/affected --base \"$BASE_SHA\"\n"
+        )
+
+        expect(mutated).not_to eq(run)
+        expect(fallback_commands(mutated)).not_to eq(
+          [
+            "script/ci/affected --all",
+            %(script/ci/affected --all --format github >> "$GITHUB_OUTPUT")
+          ]
+        )
+        expect(fallback_commands(mutated)).to include(
+          'script/ci/affected --base "$BASE_SHA"'
+        )
       end
     end
   end
