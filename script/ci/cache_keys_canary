@@ -289,6 +289,8 @@ if backupout=$("$root/script/ci/cache_keys" --root "$backup" 2>&1); then
   fail "a backup lock name passed"
 fi
 printf '%s\n' "$backupout" | grep -q "must hash a dependency lock" || fail "a backup lock name passed for another reason"
+printf '%s\n' "$backupout" | grep -q "basename must be the lock itself" || fail "the backup lock error does not name the basename rule"
+printf '%s\n' "$backupout" | grep -q "WF-07, TS-09" || fail "the backup lock error does not name the rule"
 cases=$((cases + 1))
 
 # 4f5. A key shared through workflow-level env passes: the env context merges
