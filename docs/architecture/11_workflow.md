@@ -157,7 +157,22 @@ jobs:
       - uses: actions/checkout@<full commit SHA> # version in this comment (WF-07)
         with:
           fetch-depth: 0
-      - run: script/ci/affected --base HEAD^1
+      - env:
+          # A push compares against the pushed set's first commit; a pull
+          # request uses the tested merge commit's first parent.
+          BASE_SHA: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            script/ci/affected --all
+            script/ci/affected --all --format github >> "$GITHUB_OUTPUT"
+          elif git rev-parse --verify --quiet "$BASE_SHA^{commit}" >/dev/null; then
+            script/ci/affected --base "$BASE_SHA"
+            script/ci/affected --format github --base "$BASE_SHA" >> "$GITHUB_OUTPUT"
+          else
+            # An unreadable base (the first push of a repository) runs everything.
+            script/ci/affected --all
+            script/ci/affected --all --format github >> "$GITHUB_OUTPUT"
+          fi
 ```
 
 In CI, whether a pull request changes `VERSION`, and which engines it affects (`script/ci/affected`), is read from the tested merge commit against its first parent (`git diff --name-only HEAD^1 HEAD`), the base branch as GitHub merged it, never against the event's `base.sha`: on a branch that fell behind `main`, `base.sha` predates the latest release pull request, so that pull request's `VERSION` bump would count as the branch's own change and the check would fail with "v<VERSION> already exists". Locally, `bin/ci` compares with `git merge-base origin/main HEAD`. A push reads its whole pushed set from the event's `before` commit; a new repository's first push has only the 40-zero SHA there, so the affected selection runs every lane and `release_check` validates `VERSION` as a release instead of failing the run. Canary: a fixture merge commit whose first parent already carries the bump reads as unchanged, and a zero base with a valid `VERSION` passes while one below an existing tag fails (verify the parent order of GitHub's test merge commit when adopting).

@@ -221,6 +221,21 @@ RSpec.describe "affected selection in CI" do
           'script/ci/affected --base "$BASE_SHA"'
         )
       end
+
+      # #1339: adopters copy the excerpt, so it must document the shipped
+      # step (WF-03, WF-05), not the superseded --base HEAD^1 reading.
+      it "keeps the documented ci.yml excerpt in step with the workflow" do
+        doc = File.read(Rails.root.join("docs/architecture/11_workflow.md"))
+        excerpt = doc[/```yaml\n# \.github\/workflows\/ci\.yml \(excerpt\)\n(.*?)```/m, 1]
+        expect(excerpt).not_to be_nil
+        documented_step = YAML.safe_load(excerpt)
+          .fetch("jobs").fetch("affected").fetch("steps")
+          .find { |step| step["run"].to_s.include?("script/ci/affected") }
+
+        expect(documented_step).not_to be_nil
+        expect(documented_step.fetch("run")).to eq(affected_select.fetch("run"))
+        expect(documented_step.fetch("env")).to eq(affected_select.fetch("env"))
+      end
     end
   end
 end
