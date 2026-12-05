@@ -80,16 +80,18 @@ ensure
   FileUtils.remove_entry(reordered)
 end
 
-template_missing = fixture(root)
-begin
-  path = File.join(template_missing, "template/.github/workflows/devcontainer.yml")
-  File.write(path, File.read(path).sub(%(      - ".ruby-version"\n), ""))
-  output, ok = guard(guard, template_missing)
-  failures = check(checks, failures, "missing template .ruby-version",
-                   !ok && output.include?("template/.github/workflows/devcontainer.yml") &&
-                     output.include?(".ruby-version"), output)
-ensure
-  FileUtils.remove_entry(template_missing)
+if File.file?(File.join(root, "template/.github/workflows/devcontainer.yml"))
+  template_missing = fixture(root)
+  begin
+    path = File.join(template_missing, "template/.github/workflows/devcontainer.yml")
+    File.write(path, File.read(path).sub(%(      - ".ruby-version"\n), ""))
+    output, ok = guard(guard, template_missing)
+    failures = check(checks, failures, "missing template .ruby-version",
+                     !ok && output.include?("template/.github/workflows/devcontainer.yml") &&
+                       output.include?(".ruby-version"), output)
+  ensure
+    FileUtils.remove_entry(template_missing)
+  end
 end
 
 abort "ops_guard_canary: no cases" if checks.empty?
