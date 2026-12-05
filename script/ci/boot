@@ -1,0 +1,108 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "optparse"
+require "tempfile"
+require "yaml"
+
+# TS-09: boot time is the floor of every Ruby test run and grows with every
+# engine. Time `bin/rails runner nil` in the test environment, with bootsnap
+# on, and fail over `defaults.boot_seconds` in config/budgets.yml.
+options = { root: Dir.pwd }
+OptionParser.new do |parser|
+  parser.banner = "Usage: script/ci/boot [--root DIR]"
+  parser.on("--root DIR") { |value| options[:root] = value }
+end.parse!
+
+root = File.expand_path(options[:root])
+abort "boot: root does not exist: #{root}" unless Dir.exist?(root)
+
+budgets_path = File.join(root, "config", "budgets.yml")
+abort "boot: no config/budgets.yml under #{root}" unless File.file?(budgets_path)
+
+begin
+  budgets = YAML.load_file(budgets_path)
+rescue Psych::SyntaxError => error
+  abort "boot: config/budgets.yml is not valid YAML: #{error.message}"
+end
+unless budgets.is_a?(Hash) && budgets["defaults"].is_a?(Hash)
+  abort "boot: config/budgets.yml has no defaults mapping"
+end
+
+budget = budgets.dig("defaults", "boot_seconds")
+unless budget.is_a?(Integer) && budget.positive?
+  abort "boot: defaults.boot_seconds must be a positive integer, got #{budget.inspect}"
+end
+
+rails = File.join(root, "bin", "rails")
+abort "boot: no bin/rails under #{root}" unless File.file?(rails)
+
+def stop(pid)
+  begin
+    Process.kill("TERM", pid)
+  rescue Errno::ESRCH
+    nil
+  end
+  deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 5
+  loop do
+    begin
+      _, status = Process.wait2(pid, Process::WNOHANG)
+      return if status
+    rescue Errno::ECHILD
+      return
+    end
+    if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+      begin
+        Process.kill("KILL", pid)
+      rescue Errno::ESRCH
+        nil
+      end
+      begin
+        Process.wait2(pid)
+      rescue Errno::ECHILD
+        nil
+      end
+      return
+    end
+    sleep 0.05
+  end
+end
+
+Tempfile.create("boot-log") do |log|
+  log.sync = true
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  begin
+    pid = Process.spawn(
+      { "RAILS_ENV" => "test" }, rails, "runner", "nil",
+      chdir: root, out: log, err: log
+    )
+  rescue SystemCallError => error
+    abort "boot: cannot run bin/rails: #{error.message}"
+  end
+  deadline = started + budget + 30
+  status = nil
+  loop do
+    begin
+      _, status = Process.wait2(pid, Process::WNOHANG)
+    rescue Errno::ECHILD
+      status = nil
+    end
+    break if status
+
+    if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+      stop(pid)
+      abort "boot: bin/rails runner nil did not finish within #{budget + 30}s"
+    end
+    sleep 0.05
+  end
+  elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+  output = File.read(log.path)
+
+  abort "boot: bin/rails runner nil failed:\n#{output}" unless status.success?
+
+  if elapsed > budget
+    abort format("boot: %.2fs over the %ds budget", elapsed, budget)
+  end
+
+  warn format("boot: checked 1 boot; %.2fs of %ds", elapsed, budget)
+end
