@@ -208,6 +208,19 @@ RSpec.describe "Production image workflow" do
         expect(step("Remove the boot container").fetch("if")).to eq("always()")
       end
 
+      it "uses one database name in the prepare, role, and boot steps" do
+        image = step("Build the production image").fetch("run")[/-t (\w+)-ci/, 1]
+        prepare = step("Prepare the image database").fetch("run")
+        roles = step("Create the runtime and migration roles").fetch("run")
+        boot = step("Boot the production image and check /up").fetch("run")
+
+        database = prepare[/-e DB_NAME=(\S+)/, 1]
+
+        expect(database).to eq("#{image}_boot")
+        expect(roles).to include("-d #{database}")
+        expect(boot).to include("-e DB_NAME=#{database}")
+      end
+
       it "proves the tracked credentials file is unchanged after the build" do
         expect(step("Verify the tracked production credentials are untouched").fetch("run"))
           .to include("git diff --exit-code -- config/credentials/production.yml.enc")
