@@ -158,6 +158,33 @@ Dir.mktmpdir("rafelo-affected-unsafe-canary-") do |dir|
   end
 end
 
+# A changed path with a raw invalid UTF-8 byte (core.quotePath=false) must be a
+# clean abort, not an encoding backtrace from strip (#1335).
+Dir.mktmpdir("rafelo-affected-non-utf8-path-") do |dir|
+  cases << "non-UTF-8 changed path"
+  git_merge_canary(dir, "init", "-q")
+  git_merge_canary(dir, "config", "user.email", "canary@rafelo.invalid")
+  git_merge_canary(dir, "config", "user.name", "Canary")
+  FileUtils.mkdir_p(File.join(dir, "app"))
+  File.write(File.join(dir, "app", "a.txt"), "one\n")
+  git_merge_canary(dir, "add", ".")
+  git_merge_canary(dir, "commit", "-q", "-m", "base")
+  File.binwrite(File.join(dir.b, "app", "bad\xFF.txt".b), "x")
+  git_merge_canary(dir, "-c", "core.quotePath=false", "add", ".")
+  git_merge_canary(dir, "-c", "core.quotePath=false", "commit", "-q", "-m", "bad path")
+
+  output, status = Open3.capture2e(
+    RbConfig.ruby, File.join(root, "script", "ci", "affected"),
+    "--root", dir, "--base", "HEAD^"
+  )
+  unless !status.success? && output.include?("invalid UTF-8 changed path") &&
+         !output.include?("ArgumentError") && !output.include?("Encoding::CompatibilityError")
+    failures += 1
+    warn "affected_canary: non-UTF-8 changed path: expected the clean validation failure"
+    warn output
+  end
+end
+
 # engine_name! reads a directory name from the filesystem: one that is not
 # valid UTF-8 must take the clean abort, not raise ArgumentError from match?
 # and print a backtrace that reads as a crash.
@@ -170,15 +197,15 @@ Dir.mktmpdir("rafelo-affected-undecodable-canary-") do |dir|
   File.write(File.join(dir, "engines", "base", "package.yml"), "dependencies: []\n")
   FileUtils.mkdir_p(File.join(dir, "app"))
   File.write(File.join(dir, "app", "a.txt"), "one\n")
-  git_merge_canary(dir, "add", ".")
-  git_merge_canary(dir, "commit", "-q", "-m", "base")
-
   engines = File.join(dir, "engines").b
   FileUtils.mkdir_p(engines + "/".b + "evil\xFF".b)
   File.write(engines + "/".b + "evil\xFF".b + "/package.yml".b, "dependencies: []\n")
+  git_merge_canary(dir, "add", ".")
+  git_merge_canary(dir, "commit", "-q", "-m", "base")
+
   File.write(File.join(dir, "app", "a.txt"), "two\n")
   git_merge_canary(dir, "add", ".")
-  git_merge_canary(dir, "commit", "-q", "-m", "undecodable engine")
+  git_merge_canary(dir, "commit", "-q", "-m", "valid change")
 
   output, status = Open3.capture2e(
     RbConfig.ruby, File.join(root, "script", "ci", "affected"),

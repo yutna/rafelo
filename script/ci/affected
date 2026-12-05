@@ -40,17 +40,26 @@ DERIVED = %w[
 ].freeze
 
 def paths_from_git(root, base)
-  command = [ "git", "-C", root, "diff", "--name-only", "--no-renames", "#{base}...HEAD" ]
-  output = IO.popen(command, &:read)
+  # -z keeps a non-UTF-8 path a byte string and separates paths by NUL, so the
+  # encoding check below sees the raw bytes instead of a backtrace from strip.
+  command = [ "git", "-C", root, "diff", "--name-only", "--no-renames", "-z", "#{base}...HEAD" ]
+  output = IO.popen(command, "rb", &:read)
   abort "affected: git command failed: #{command.join(' ')}" unless $?.success?
 
-  output.lines.map(&:strip).reject(&:empty?)
+  output.split("\0").reject(&:empty?)
 end
 
 def paths_from_file(file)
   abort "affected: paths file does not exist: #{file}" unless File.file?(file)
 
-  File.readlines(file, chomp: true).map(&:strip).reject(&:empty?)
+  File.binread(file).split("\n", -1).reject(&:empty?)
+end
+
+def utf8_path!(path)
+  path = path.dup.force_encoding(Encoding::UTF_8)
+  abort "affected: invalid UTF-8 changed path: #{path.inspect}" unless path.valid_encoding?
+
+  path
 end
 
 ENGINE_NAME = /\A[a-z0-9_]+\z/
@@ -62,7 +71,7 @@ def engine_name!(name)
   return name if name.is_a?(String) && name.match?(ENGINE_NAME)
 
   abort "affected: invalid engine directory name: #{name.inspect}"
-rescue ArgumentError
+rescue ArgumentError, Encoding::CompatibilityError
   abort "affected: invalid engine directory name: #{name.inspect}"
 end
 
@@ -122,6 +131,7 @@ paths =
     base = options[:base] || ENV["BASE_SHA"] || "HEAD~1"
     paths_from_git(ROOT, base)
   end
+paths = paths.map { |path| utf8_path!(path) }
 
 # An empty diff is a valid draft pull request whose first push is an empty
 # plan commit (WF-05). Run everything instead of failing the affected job; a
