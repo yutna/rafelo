@@ -54,8 +54,23 @@ RSpec.describe "Lint caches in CI" do
         LANES.each do |job|
           expect(cache_step(path, job).dig("env", "LINT_HASH")).to include(
             "package-lock.json", "package.json", "eslint.config.mjs",
-            "script/ci/eslint/rafelo.mjs", ".prettierrc.json", ".prettierignore"
+            "script/ci/eslint/rafelo.mjs", "script/ci/skip_forms.json",
+            ".prettierrc.json", ".prettierignore"
           )
+        end
+      end
+
+      it "keys the cache on every file the local rules read at load time" do
+        rule = Rails.root.join("script/ci/eslint/rafelo.mjs").read
+        reads = rule.scan(/readFileSync\(\s*new URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)/)
+          .flatten
+        paths = reads.map do |read|
+          Rails.root.join("script/ci/eslint", read).cleanpath.relative_path_from(Rails.root).to_s
+        end
+
+        expect(paths).not_to be_empty
+        LANES.each do |job|
+          expect(cache_step(path, job).dig("env", "LINT_HASH")).to include(*paths)
         end
       end
 
@@ -83,6 +98,14 @@ RSpec.describe "Lint caches in CI" do
         expect(names.index(CACHE_STEP)).to be < names.index("Lint - Prettier")
       end
     end
+  end
+
+  it "uses one lint input list in every lane and workflow" do
+    hashes = WORKFLOW_PATHS.flat_map do |path|
+      LANES.map { |job| cache_step(path, job).dig("env", "LINT_HASH") }
+    end
+
+    expect(hashes.uniq.length).to eq(1)
   end
 
   it "runs ESLint and Prettier with the content cache strategy" do
