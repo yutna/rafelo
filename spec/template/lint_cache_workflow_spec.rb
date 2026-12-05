@@ -1,60 +1,83 @@
 # frozen_string_literal: true
 
 require "rails_helper"
+require "json"
 require "yaml"
 
 # 09_enforcement.md (lint performance): ESLint and Prettier keep their caches
 # between CI runs, keyed by the files that change what they read. A miss only
-# means the next run lints everything again.
+# means the next run lints everything again. actions/checkout gives every file
+# a fresh mtime, so the cache must key on content to survive it (#1167); the
+# three lanes that write the caches are job-suffixed so each saves its own
+# entry, and the restore prefix stays shared.
 RSpec.describe "Lint caches in CI" do
   WORKFLOW_PATHS = %w[.github/workflows/ci.yml template/.github/workflows/ci.yml].freeze
   CACHE_STEP = "Prepare ESLint and Prettier caches"
+  LANES = %w[lint gate test].freeze
 
-  def lint_steps(path)
+  def job_steps(path, job)
     YAML.safe_load_file(Rails.root.join(path), aliases: true)
-      .fetch("jobs").fetch("lint").fetch("steps")
+      .fetch("jobs").fetch(job).fetch("steps")
+  end
+
+  def cache_step(path, job)
+    job_steps(path, job).find { |candidate| candidate["name"] == CACHE_STEP }
   end
 
   WORKFLOW_PATHS.each do |path|
     describe path do
-      it "caches the ESLint and Prettier cache directories" do
-        step = lint_steps(path).find { |candidate| candidate["name"] == CACHE_STEP }
+      it "caches the whole ESLint directory in every lane that writes it" do
+        LANES.each do |job|
+          step = cache_step(path, job)
+          expect(step).not_to be_nil, "#{job} has no #{CACHE_STEP} step"
 
-        expect(step).not_to be_nil
-        expect(step.fetch("uses")).to match(%r{\Aactions/cache@[0-9a-f]{40}\z})
-        expect(step.dig("with", "path")).to include("tmp/cache/eslint/root", "tmp/cache/prettier")
-        expect(step.dig("with", "key")).to include("${{ env.LINT_HASH }}")
-        expect(step.dig("with", "restore-keys")).to include("lint-${{ runner.os }}-${{ env.LINT_HASH }}-")
+          aggregate_failures do
+            expect(step.fetch("uses")).to match(%r{\Aactions/cache@[0-9a-f]{40}\z})
+            expect(step.dig("with", "path")).to include("tmp/cache/eslint", "tmp/cache/prettier")
+            expect(step.dig("with", "path")).not_to include("tmp/cache/eslint/root")
+          end
+        end
+      end
+
+      it "gives each lane its own key and one shared restore prefix" do
+        keys = LANES.map { |job| cache_step(path, job).dig("with", "key") }
+        restores = LANES.map { |job| cache_step(path, job).dig("with", "restore-keys") }
+
+        aggregate_failures do
+          keys.each { |key| expect(key).to include("${{ env.LINT_HASH }}", "${{ github.job }}") }
+          expect(restores.uniq.length).to eq(1)
+          expect(restores.first).to include("lint-${{ runner.os }}-${{ env.LINT_HASH }}-")
+        end
       end
 
       it "keys the cache on the lint configuration" do
-        step = lint_steps(path).find { |candidate| candidate["name"] == CACHE_STEP }
-
-        expect(step.dig("env", "LINT_HASH")).to include(
-          "package-lock.json", "package.json", "eslint.config.mjs",
-          "script/ci/eslint/rafelo.mjs", ".prettierrc.json", ".prettierignore"
-        )
+        LANES.each do |job|
+          expect(cache_step(path, job).dig("env", "LINT_HASH")).to include(
+            "package-lock.json", "package.json", "eslint.config.mjs",
+            "script/ci/eslint/rafelo.mjs", ".prettierrc.json", ".prettierignore"
+          )
+        end
       end
 
       it "keys the cache on the Tailwind CSS the lint rules read" do
-        step = lint_steps(path).find { |candidate| candidate["name"] == CACHE_STEP }
-
-        expect(step.dig("env", "LINT_HASH")).to include(
-          "app/frontend/styles/application.css",
-          "engines/design_system/app/frontend/theme.css"
-        )
+        LANES.each do |job|
+          expect(cache_step(path, job).dig("env", "LINT_HASH")).to include(
+            "app/frontend/styles/application.css",
+            "engines/design_system/app/frontend/theme.css"
+          )
+        end
       end
 
       it "keys the cache on the TypeScript projects the rules read" do
-        step = lint_steps(path).find { |candidate| candidate["name"] == CACHE_STEP }
-
-        expect(step.dig("env", "LINT_HASH")).to include(
-          "tsconfig*.json", "engines/*/tsconfig.json", "app/frontend/tsconfig.json"
-        )
+        LANES.each do |job|
+          expect(cache_step(path, job).dig("env", "LINT_HASH")).to include(
+            "tsconfig*.json", "engines/*/tsconfig.json", "app/frontend/tsconfig.json"
+          )
+        end
       end
 
       it "restores the cache before the lint steps" do
-        names = lint_steps(path).map { |step| step["name"] }
+        names = job_steps(path, "lint").map { |step| step["name"] }
 
         expect(names.index(CACHE_STEP)).to be < names.index("Lint - ESLint and Prettier")
         expect(names.index(CACHE_STEP)).to be < names.index("Lint - Prettier")
@@ -62,12 +85,21 @@ RSpec.describe "Lint caches in CI" do
     end
   end
 
-  it "runs the scripts that write the cached locations" do
+  it "runs ESLint and Prettier with the content cache strategy" do
     scripts = JSON.parse(File.read(Rails.root.join("package.json"))).fetch("scripts")
+    check = File.read(Rails.root.join("bin/check"))
 
-    expect(scripts.fetch("lint")).to include("--cache", "--cache-location tmp/cache/eslint/root/")
-    expect(scripts.fetch("format:check")).to include(
-      "--cache", "--cache-location tmp/cache/prettier/"
-    )
+    aggregate_failures do
+      expect(scripts.fetch("lint")).to include(
+        "--cache", "--cache-strategy content", "--cache-location tmp/cache/eslint/root/"
+      )
+      expect(scripts.fetch("format:check")).to include(
+        "--cache", "--cache-strategy content", "--cache-location tmp/cache/prettier/"
+      )
+      expect(check).to include("eslint --cache --cache-strategy content --cache-location tmp/cache/eslint/")
+      expect(check).to include(
+        "prettier --check --cache --cache-strategy content --cache-location tmp/cache/prettier/"
+      )
+    end
   end
 end
