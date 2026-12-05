@@ -238,6 +238,16 @@ RSpec.describe "Production image workflow" do
           .to be < boot.index("Solid Queue ran the probe job")
       end
 
+      it "proves the app connects as the runtime role" do
+        boot = step("Boot the production image and check /up").fetch("run")
+
+        expect(boot).to include("SELECT current_user")
+        expect(boot).to include("the app connected as")
+        expect(boot).to include('ENV.fetch("DB_USER")')
+        expect(boot.index("SELECT current_user"))
+          .to be < boot.index("Rafelo::Core::IdempotencySweepJob.perform_later")
+      end
+
       it "proves the tracked credentials file is unchanged after the build" do
         expect(step("Verify the tracked production credentials are untouched").fetch("run"))
           .to include("git diff --exit-code -- config/credentials/production.yml.enc")
