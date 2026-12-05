@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
+# Run the Playwright suite against a Vite build and a test server.
+#
+# The run owns a dedicated test database (TEST_ENV_NUMBER=e2e), so its cleanup
+# truncation can never touch rows of a running bin/ci or another e2e run
+# (AUD-12, TS-03). It fails before building anything when either port is in
+# use, and prints the server log when readiness fails.
 set -euo pipefail
 
 port="${E2E_PORT:-3100}"
 upstream_port="${E2E_UPSTREAM_PORT:-4100}"
+export TEST_ENV_NUMBER="${E2E_TEST_ENV_NUMBER:-e2e}"
 log="$(mktemp)"
 upstream_log="$(mktemp)"
 rails_pid=""
@@ -17,7 +24,19 @@ cleanup() {
 }
 trap cleanup EXIT
 
-rm -f tmp/pids/server.pid
+require_free_port() {
+  local candidate="$1"
+  local variable="$2"
+  if (exec 3<>"/dev/tcp/127.0.0.1/${candidate}") 2>/dev/null; then
+    echo "e2e: port ${candidate} is already in use; stop the other process or set ${variable}" >&2
+    exit 1
+  fi
+}
+require_free_port "$port" E2E_PORT
+require_free_port "$upstream_port" E2E_UPSTREAM_PORT
+
+rm -f tmp/pids/e2e-server.pid tmp/pids/e2e-upstream.pid
+RAILS_ENV=test bin/rails db:prepare >/dev/null
 RAILS_ENV=test bin/vite build >/tmp/rafelo-e2e-vite-build.log 2>&1
 
 export E2E_SERVER=1
@@ -25,23 +44,28 @@ export E2E_SERVER=1
 export CSP_REPORT_ONLY=true
 export ACME_API_BASE_URL="http://127.0.0.1:${upstream_port}/"
 export E2E_UPSTREAM_URL="http://127.0.0.1:${upstream_port}"
-bundle exec puma -b "tcp://127.0.0.1:${upstream_port}" script/ci/e2e_upstream.ru >"$upstream_log" 2>&1 &
+bundle exec puma --pidfile tmp/pids/e2e-upstream.pid -b "tcp://127.0.0.1:${upstream_port}" script/ci/e2e_upstream.ru >"$upstream_log" 2>&1 &
 upstream_pid=$!
 
-for _ in $(seq 1 30); do
-  if curl -sf -o /dev/null "http://127.0.0.1:${upstream_port}/__health"; then break; fi
-  sleep 1
-done
-curl -sf -o /dev/null "http://127.0.0.1:${upstream_port}/__health"
+wait_for() {
+  local url="$1"
+  local attempts="$2"
+  local label="$3"
+  local server_log="$4"
+  for _ in $(seq 1 "$attempts"); do
+    if curl -sf -o /dev/null "$url"; then return 0; fi
+    sleep 1
+  done
+  echo "e2e: ${label} did not answer at ${url}; log follows" >&2
+  cat "$server_log" >&2
+  return 1
+}
+wait_for "http://127.0.0.1:${upstream_port}/__health" 30 "the upstream server" "$upstream_log"
 
 export E2E_SESSION_COOKIE="$(RAILS_ENV=test bin/rails runner 'grants = JSON.parse(File.read("config/grants.json")).fetch("grants"); viewer = Struct.new(:id, :name).new(7, "Ada"); _, token = Rafelo::Core::Session.start(viewer: viewer, access_token: "access", refresh_token: "refresh", access_expires_at: 5.minutes.from_now, grants: grants); print "session_token=#{token}"')"
-RAILS_ENV=test bin/rails server -p "$port" >"$log" 2>&1 &
+RAILS_ENV=test bin/rails server -p "$port" -P tmp/pids/e2e-server.pid >"$log" 2>&1 &
 rails_pid=$!
 
-for _ in $(seq 1 60); do
-  if curl -sf -o /dev/null "http://localhost:${port}/en/component_catalog"; then break; fi
-  sleep 1
-done
-curl -sf -o /dev/null "http://localhost:${port}/en/component_catalog"
+wait_for "http://localhost:${port}/en/component_catalog" 60 "the Rails server" "$log"
 
 PLAYWRIGHT_BASE_URL="http://localhost:${port}" npx playwright test "$@"
