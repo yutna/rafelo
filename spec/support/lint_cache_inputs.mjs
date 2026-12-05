@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // TS-07: derive every file the local ESLint rules read at module load.
 //
-// A regex over `readFileSync(new URL("..."))` only covers one shape. This
-// helper parses each `script/ci/eslint/*.mjs` with espree (the parser ESLint
-// itself uses, already in the stack) and resolves every readFileSync argument
-// to a repository path. An argument it cannot resolve fails loudly, so a new
-// read shape cannot silently drop out of the lint cache key.
+// A regex over `readFileSync(new URL("..."))` only covers one shape, and a
+// name-only walk misses aliases and shadowed bindings. This helper parses
+// `eslint.config.mjs` and the local modules it imports with espree, resolves
+// every identifier through eslint-scope, and maps the readFileSync/path
+// imports to their imported names. Every readFileSync argument it cannot
+// resolve to a repository path fails loudly, so a new read shape cannot
+// silently drop out of the lint cache key.
 import { readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import * as eslintScope from "eslint-scope";
 import * as espree from "espree";
 
 let root = process.cwd();
@@ -36,25 +39,13 @@ while (queue.length > 0) {
   if (!file.endsWith(".mjs") && !file.endsWith(".js")) continue;
 
   const source = readFileSync(file, "utf8");
-  let ast;
-  try {
-    ast = espree.parse(source, { ecmaVersion: "latest", sourceType: "module", loc: true });
-  } catch (error) {
-    fail(`${relative(root, file)}: cannot parse: ${error.message}`);
-  }
+  const { ast, references } = parse(file, source);
   if (file !== configPath) localModules.push(file);
 
-  const constants = new Map();
   walk(ast, (node) => {
-    if (node.type === "VariableDeclarator" && node.id?.type === "Identifier" && node.init) {
-      constants.set(node.id.name, node.init);
-    }
-  });
+    if (node.type !== "CallExpression" || !isReadFileSync(node.callee, references)) return;
 
-  walk(ast, (node) => {
-    if (node.type !== "CallExpression" || !isReadFileSync(node.callee)) return;
-
-    const paths = resolveArgument(node.arguments[0], file, constants, 0);
+    const paths = resolveArgument(node.arguments[0], file, references, 0);
     if (!paths) {
       fail(
         `${relative(root, file)}:${node.loc.start.line}: cannot resolve the readFileSync argument; ` +
@@ -83,38 +74,120 @@ if (localModules.length === 0) {
 
 console.log(JSON.stringify({ inputs: [...inputs].sort() }, null, 2));
 
-function localImports(ast) {
-  const found = [];
-  walk(ast, (node) => {
-    if (
-      node.type === "ImportDeclaration" ||
-      node.type === "ExportNamedDeclaration" ||
-      node.type === "ExportAllDeclaration"
-    ) {
-      if (node.source) found.push(node);
-    }
-  });
-  return found;
+function parse(file, source) {
+  let ast;
+  try {
+    ast = espree.parse(source, {
+      ecmaVersion: "latest",
+      sourceType: "module",
+      loc: true,
+      range: true,
+    });
+  } catch (error) {
+    fail(`${relative(root, file)}: cannot parse: ${error.message}`);
+  }
+
+  let scopeManager;
+  try {
+    scopeManager = eslintScope.analyze(ast, {
+      ecmaVersion: 2022,
+      sourceType: "module",
+      optimistic: true,
+    });
+  } catch (error) {
+    fail(`${relative(root, file)}: cannot analyze scopes: ${error.message}`);
+  }
+
+  const references = new Map();
+  for (const scope of scopeManager.scopes) {
+    for (const reference of scope.references) references.set(reference.identifier, reference);
+  }
+  return { ast, references };
 }
 
-function isReadFileSync(callee) {
-  if (callee?.type === "Identifier" && callee.name === "readFileSync") return true;
-  if (
-    callee?.type === "MemberExpression" &&
-    !callee.computed &&
-    callee.property?.name === "readFileSync"
-  ) {
-    return true;
+function isReadFileSync(callee, references) {
+  if (callee?.type === "Identifier") {
+    if (importedName(callee, references, "fs", "readFileSync")) return true;
+
+    // A bare readFileSync that is not a resolved local binding is the Node
+    // built-in. A resolved local shadow is not the import.
+    return callee.name === "readFileSync" && !references.get(callee)?.resolved;
+  }
+  if (callee?.type === "MemberExpression" && !callee.computed) {
+    return namespacedMember(callee, references, "fs", "readFileSync");
   }
   return false;
 }
 
-function resolveArgument(node, file, constants, depth) {
+function isPathFunction(callee, references) {
+  if (callee?.type === "Identifier") {
+    if (importedName(callee, references, "path", "join")) return true;
+    if (importedName(callee, references, "path", "resolve")) return true;
+    return false;
+  }
+  if (callee?.type === "MemberExpression" && !callee.computed) {
+    return (
+      namespacedMember(callee, references, "path", "join") ||
+      namespacedMember(callee, references, "path", "resolve")
+    );
+  }
+  return false;
+}
+
+function importedName(identifier, references, moduleName, name) {
+  const variable = references.get(identifier)?.resolved;
+  if (!variable) return false;
+
+  const definition = variable.defs.find((entry) => entry.type === "ImportBinding");
+  if (!definition) return false;
+
+  const source = definition.parent?.source?.value;
+  if (!isModule(source, moduleName)) return false;
+  if (definition.node.type === "ImportNamespaceSpecifier") return false;
+  if (definition.node.type === "ImportDefaultSpecifier") return name === "default";
+
+  const imported = definition.node.imported?.name ?? definition.node.imported?.value;
+  return imported === name;
+}
+
+function namespacedMember(member, references, moduleName, name) {
+  if (member.property?.name !== name) return false;
+  return isModuleBinding(member.object, references, moduleName);
+}
+
+function isModuleBinding(identifier, references, moduleName) {
+  if (identifier?.type !== "Identifier") return false;
+
+  const variable = references.get(identifier)?.resolved;
+  if (!variable) return false;
+
+  const definition = variable.defs.find((entry) => entry.type === "ImportBinding");
+  if (!definition) return false;
+  if (
+    definition.node.type !== "ImportNamespaceSpecifier" &&
+    definition.node.type !== "ImportDefaultSpecifier"
+  ) {
+    return false;
+  }
+  return isModule(definition.parent?.source?.value, moduleName);
+}
+
+function isModule(source, moduleName) {
+  if (typeof source !== "string") return false;
+  return source === moduleName || source === `node:${moduleName}`;
+}
+
+function resolveArgument(node, file, references, depth) {
   if (!node || depth > 8) return null;
 
   if (node.type === "Identifier") {
-    const init = constants.get(node.name);
-    return init ? resolveArgument(init, file, constants, depth + 1) : null;
+    const variable = references.get(node)?.resolved;
+    if (!variable) return null;
+
+    const definition = variable.defs.find((entry) => entry.type === "Variable" && entry.node?.init);
+    if (!definition) return null;
+
+    return resolveArgument(definition.node.init, file, references, depth + 1);
   }
 
   if (node.type === "Literal" && typeof node.value === "string") {
@@ -132,14 +205,10 @@ function resolveArgument(node, file, constants, depth) {
   ) {
     const [target, base] = node.arguments;
     if (!isImportMetaUrl(base)) return null;
-    return resolveArgument(target, file, constants, depth + 1);
+    return resolveArgument(target, file, references, depth + 1);
   }
 
-  if (
-    node.type === "CallExpression" &&
-    node.callee?.type === "Identifier" &&
-    (node.callee.name === "join" || node.callee.name === "resolve")
-  ) {
+  if (node.type === "CallExpression" && isPathFunction(node.callee, references)) {
     const parts = [];
     for (const argument of node.arguments) {
       if (isImportMetaDirname(argument)) {
@@ -154,7 +223,7 @@ function resolveArgument(node, file, constants, depth) {
         parts.push(argument.quasis[0].value.cooked);
         continue;
       }
-      const resolved = resolveArgument(argument, file, constants, depth + 1);
+      const resolved = resolveArgument(argument, file, references, depth + 1);
       if (!resolved || resolved.length !== 1) return null;
       parts.push(resolved[0]);
     }
@@ -164,8 +233,8 @@ function resolveArgument(node, file, constants, depth) {
   }
 
   if (node.type === "BinaryExpression" && node.operator === "+") {
-    const left = literalText(node.left, constants, 0);
-    const right = literalText(node.right, constants, 0);
+    const left = literalText(node.left, references, 0);
+    const right = literalText(node.right, references, 0);
     if (left !== null && right !== null) return [resolve(dirname(file), left + right)];
     return null;
   }
@@ -173,19 +242,22 @@ function resolveArgument(node, file, constants, depth) {
   return null;
 }
 
-function literalText(node, constants, depth) {
+function literalText(node, references, depth) {
   if (!node || depth > 8) return null;
   if (node.type === "Identifier") {
-    const init = constants.get(node.name);
-    return init ? literalText(init, constants, depth + 1) : null;
+    const variable = references.get(node)?.resolved;
+    const definition = variable?.defs.find(
+      (entry) => entry.type === "Variable" && entry.node?.init,
+    );
+    return definition ? literalText(definition.node.init, references, depth + 1) : null;
   }
   if (node.type === "Literal" && typeof node.value === "string") return node.value;
   if (node.type === "TemplateLiteral" && node.expressions.length === 0) {
     return node.quasis[0].value.cooked;
   }
   if (node.type === "BinaryExpression" && node.operator === "+") {
-    const left = literalText(node.left, constants, depth + 1);
-    const right = literalText(node.right, constants, depth + 1);
+    const left = literalText(node.left, references, depth + 1);
+    const right = literalText(node.right, references, depth + 1);
     return left !== null && right !== null ? left + right : null;
   }
   return null;
@@ -219,6 +291,20 @@ function toRepositoryPath(absolute) {
     fail(`a local rule reads a file outside the repository: ${absolute}`);
   }
   return path.split(sep).join("/");
+}
+
+function localImports(ast) {
+  const found = [];
+  walk(ast, (node) => {
+    if (
+      node.type === "ImportDeclaration" ||
+      node.type === "ExportNamedDeclaration" ||
+      node.type === "ExportAllDeclaration"
+    ) {
+      if (node.source) found.push(node);
+    }
+  });
+  return found;
 }
 
 function walk(node, visit) {

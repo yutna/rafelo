@@ -149,6 +149,46 @@ RSpec.describe "Lint caches in CI" do
     end
   end
 
+  it "resolves aliased and shadowed bindings to their own declarations" do
+    Dir.mktmpdir("lint-inputs-") do |dir|
+      root = Pathname.new(dir)
+      rules = root.join("script/ci/eslint")
+      FileUtils.mkdir_p(rules)
+      File.write(root.join("eslint.config.mjs"), <<~JS)
+        import extra from "./script/ci/eslint/extra_rule.mjs";
+        export default [ extra ];
+      JS
+      File.write(rules.join("extra_rule.mjs"), <<~JS)
+        import { readFileSync as read } from "node:fs";
+        import { join as pathJoin } from "node:path";
+
+        function first() {
+          const input = new URL("../first.json", import.meta.url);
+          return read(input, "utf8");
+        }
+        function second() {
+          const input = new URL("../second.json", import.meta.url);
+          return read(input, "utf8");
+        }
+        const joined = read(pathJoin(import.meta.dirname, "../third.json"), "utf8");
+        function readFileSync() { return "not a read"; }
+        const ignored = readFileSync();
+        export { first, second, joined, ignored };
+      JS
+      %w[first second third].each do |name|
+        File.write(root.join("script/ci/#{name}.json"), "{}")
+      end
+
+      output, status = lint_cache_inputs(root)
+      expect(status).to be_success, output
+      expect(JSON.parse(output).fetch("inputs")).to contain_exactly(
+        "script/ci/first.json",
+        "script/ci/second.json",
+        "script/ci/third.json"
+      )
+    end
+  end
+
   it "fails on a read shape it cannot resolve" do
     Dir.mktmpdir("lint-inputs-") do |dir|
       root = Pathname.new(dir)

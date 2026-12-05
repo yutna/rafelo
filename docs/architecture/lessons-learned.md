@@ -1428,9 +1428,14 @@ source's grammar.
 
 **What changed.** `spec/support/lint_cache_inputs.mjs` parses
 `eslint.config.mjs` and the local modules it imports with `espree`, resolves
-`new URL` string and template-literal reads, `path.join`, and a `const` alias,
-and fails closed on a shape it cannot resolve. The spec requires every
+every identifier through `eslint-scope` (so an aliased `readFileSync`, an
+aliased `path.join`, and two same-named consts in different scopes each resolve
+to their own declaration), collects `new URL` string and template-literal
+reads, and fails closed on a shape it cannot resolve. The spec requires every
 resolved path in all six `LINT_HASH` copies; a new imported rule file now
-fails the real spec.
+fails the real spec. The first version used a flat last-wins const map and a
+name-only callee match; the round-3 audit found that shadowed and aliased
+reads escaped, so binding resolution is the redesign the loop rule required.
+The spec has 19 examples.
 
 **Spec feedback.** None. Related IDs: WF-07, TS-09, TS-07, TS-05.
