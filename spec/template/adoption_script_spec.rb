@@ -140,6 +140,44 @@ RSpec.describe "script/ci/adoption" do
     expect(out).to include("function\nfunction\noptions-trap-unchanged")
   end
 
+  # #1529: a guard called from a sourcing harness must leave the caller's shell
+  # options alone, and a failed git listing must fail the guard instead of
+  # reading as an app with no files.
+  it "keeps the caller's options after a passing guard call" do
+    git_repository do |root|
+      write_and_commit(root, "README.md", "clean\n")
+      out, err, status = Open3.capture3(
+        { "ADOPTION_SCRIPT" => path, "ADOPTION_APP" => root },
+        "bash", "-c",
+        'set +eu; before_options=$-; source "$ADOPTION_SCRIPT"; ' \
+        'check_no_placeholder "$ADOPTION_APP" all; ' \
+        'after_options=$-; ' \
+        'false; later=$?; ' \
+        '[ "$before_options" = "$after_options" ] && [ "$later" -ne 0 ] && echo "options-unchanged"'
+      )
+      expect(status).to be_success, err
+      expect(out).to include("options-unchanged")
+    end
+  end
+
+  it "fails the guard and keeps the caller when git cannot list files" do
+    Dir.mktmpdir("rafelo-not-a-repo-") do |root|
+      out, err, status = Open3.capture3(
+        { "ADOPTION_SCRIPT" => path, "ADOPTION_APP" => root },
+        "bash", "-c",
+        'set +eu; before_options=$-; source "$ADOPTION_SCRIPT"; ' \
+        'check_no_placeholder "$ADOPTION_APP" all; guard_status=$?; ' \
+        'after_options=$-; ' \
+        'false; later=$?; ' \
+        '[ "$before_options" = "$after_options" ] && [ "$later" -ne 0 ] && ' \
+        'echo "guard-status=$guard_status options-unchanged"'
+      )
+      expect(status).to be_success, err
+      expect(out).to include("guard-status=1 options-unchanged")
+      expect(err).to include("cannot list tracked files")
+    end
+  end
+
   it "fails when the template leaves a modified or untracked file" do
     git_repository do |root|
       write_and_commit(root, "README.md", "clean\n")
