@@ -777,6 +777,254 @@ if "$root/script/ci/cache_keys" --root "$nopath" >/dev/null 2>&1; then
 fi
 cases=$((cases + 1))
 
+# 6a. A brace glob that names a root lock is a valid hashFiles() argument:
+#     splitting on commas would reject it (#1588).
+brace="$work/brace-lock"
+mkdir -p "$brace/.github/workflows"
+cat > "$brace/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('{Gemfile.lock,package-lock.json}') }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('{Gemfile.lock,package-lock.json}') }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$brace" >/dev/null 2>&1; then
+  fail "a brace-glob lock failed"
+fi
+cases=$((cases + 1))
+
+# 6b. A lock in a literal subdirectory is not the repository's dependency
+#     lock: the root lock can change without the vendor copy (#1588).
+vendored="$work/vendored-lock"
+mkdir -p "$vendored/.github/workflows"
+cat > "$vendored/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('vendor/Gemfile.lock') }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('vendor/Gemfile.lock') }}-
+YAML
+if vendoredout=$("$root/script/ci/cache_keys" --root "$vendored" 2>&1); then
+  fail "a subdirectory lock passed"
+fi
+printf '%s\n' "$vendoredout" | grep -q "must hash a dependency lock" || fail "a subdirectory lock failed for another reason"
+cases=$((cases + 1))
+
+# 6c. A glob that can name the root lock is valid; a literal subdirectory is
+#     not (#1588).
+rootglob="$work/root-glob"
+mkdir -p "$rootglob/.github/workflows"
+cat > "$rootglob/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('**/Gemfile.lock') }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('**/Gemfile.lock') }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$rootglob" >/dev/null 2>&1; then
+  fail "a root-lock glob failed"
+fi
+cases=$((cases + 1))
+
+# 6d. A restore key must carry the key's OS dimension as well as its hash:
+#     the hash-first key prefix-restores a macOS cache on Linux (#1595).
+hashfirst="$work/hash-first"
+mkdir -p "$hashfirst/.github/workflows"
+cat > "$hashfirst/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: gems-${{ hashFiles('Gemfile.lock') }}-${{ runner.os }}
+          restore-keys: |
+            gems-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if hashfirstout=$("$root/script/ci/cache_keys" --root "$hashfirst" 2>&1); then
+  fail "a restore key without the OS dimension passed"
+fi
+printf '%s\n' "$hashfirstout" | grep -q "OS dimension" || fail "a restore key without the OS dimension failed for another reason"
+cases=$((cases + 1))
+
+# 6e. A restore key that carries the key's hash and OS dimension passes.
+hashos="$work/hash-os"
+mkdir -p "$hashos/.github/workflows"
+cat > "$hashos/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: gems-${{ hashFiles('Gemfile.lock') }}-${{ runner.os }}
+          restore-keys: |
+            gems-${{ hashFiles('Gemfile.lock') }}-${{ runner.os }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$hashos" >/dev/null 2>&1; then
+  fail "a restore key with the hash and OS dimension failed"
+fi
+cases=$((cases + 1))
+
+# 6f. An env cycle fails with a named message instead of collapsing one branch
+#     and passing on the other's hash and OS (#1610).
+cycle="$work/env-cycle"
+mkdir -p "$cycle/.github/workflows"
+cat > "$cycle/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+env:
+  A: ${{ env.B }}
+  B: ${{ env.A }}-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ env.A }}
+          restore-keys: |
+            ${{ env.A }}-
+YAML
+if cycleout=$("$root/script/ci/cache_keys" --root "$cycle" 2>&1); then
+  fail "an env cycle passed"
+fi
+printf '%s\n' "$cycleout" | grep -q "cycle" || fail "an env cycle failed for another reason"
+cases=$((cases + 1))
+
+# 6g. A quoted string that spells runner.os is not the OS context; only code
+#     outside quotes counts (#1613).
+quotedos="$work/quoted-os"
+mkdir -p "$quotedos/.github/workflows"
+cat > "$quotedos/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ 'runner.os' }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            key-${{ 'runner.os' }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if quotedosout=$("$root/script/ci/cache_keys" --root "$quotedos" 2>&1); then
+  fail "a quoted runner.os passed"
+fi
+printf '%s\n' "$quotedosout" | grep -q "must include an OS dimension" || fail "a quoted runner.os failed for another reason"
+cases=$((cases + 1))
+
+# 6h. An action whose name merely starts with actions/cache/save is not a
+#     cache save step: only the three exact names count (#1613).
+savefoo="$work/save-foo"
+mkdir -p "$savefoo/.github/workflows"
+cat > "$savefoo/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
+      - name: Not a cache save
+        uses: actions/cache/savefoo@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ steps.restore.outputs.cache-primary-key }}
+YAML
+if ! "$root/script/ci/cache_keys" --root "$savefoo" >/dev/null 2>&1; then
+  fail "an actions/cache/savefoo step failed"
+fi
+cases=$((cases + 1))
+
+# 6i. An exact-key restore without restore-keys is rejected by the deliberate
+#     fallback policy, and the message names that policy (#1614).
+exactrestore="$work/exact-restore"
+mkdir -p "$exactrestore/.github/workflows"
+cat > "$exactrestore/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore gems
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: gems-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+YAML
+if exactrestoreout=$("$root/script/ci/cache_keys" --root "$exactrestore" 2>&1); then
+  fail "an exact-key restore without restore-keys passed"
+fi
+printf '%s\n' "$exactrestoreout" | grep -q "fallback policy" || fail "an exact-key restore failed for another reason"
+cases=$((cases + 1))
+
+# 6j. A direct save key that contains the literal text cache-primary-key is a
+#     valid key, not an attempted output reference (#1626).
+literalcachekey="$work/literal-cache-primary-key"
+mkdir -p "$literalcachekey/.github/workflows"
+cat > "$literalcachekey/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Save gems
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: cache-primary-key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}
+YAML
+if ! "$root/script/ci/cache_keys" --root "$literalcachekey" >/dev/null 2>&1; then
+  fail "a direct save key naming cache-primary-key failed"
+fi
+cases=$((cases + 1))
+
 # 7. The legal cache passes.
 legal="$work/legal"
 workflow "$legal" "name: CI
