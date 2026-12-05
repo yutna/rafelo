@@ -160,6 +160,8 @@ RSpec.describe "Lint caches in CI" do
       JS
       File.write(rules.join("extra_rule.mjs"), <<~JS)
         import { readFileSync as read } from "node:fs";
+        import * as fs from "node:fs";
+        import * as path from "node:path";
         import { join as pathJoin } from "node:path";
 
         function first() {
@@ -171,11 +173,17 @@ RSpec.describe "Lint caches in CI" do
           return read(input, "utf8");
         }
         const joined = read(pathJoin(import.meta.dirname, "../third.json"), "utf8");
+        const { readFileSync: destructuredRead } = fs;
+        const copied = read;
+        const fourth = destructuredRead(new URL("../fourth.json", import.meta.url), "utf8");
+        const fifth = copied(new URL("../fifth.json", import.meta.url), "utf8");
+        const { join: destructuredJoin } = path;
+        const sixth = read(destructuredJoin(import.meta.dirname, "../sixth.json"), "utf8");
         function readFileSync() { return "not a read"; }
         const ignored = readFileSync();
-        export { first, second, joined, ignored };
+        export { first, second, joined, fourth, fifth, sixth, ignored };
       JS
-      %w[first second third].each do |name|
+      %w[first second third fourth fifth sixth].each do |name|
         File.write(root.join("script/ci/#{name}.json"), "{}")
       end
 
@@ -184,7 +192,10 @@ RSpec.describe "Lint caches in CI" do
       expect(JSON.parse(output).fetch("inputs")).to contain_exactly(
         "script/ci/first.json",
         "script/ci/second.json",
-        "script/ci/third.json"
+        "script/ci/third.json",
+        "script/ci/fourth.json",
+        "script/ci/fifth.json",
+        "script/ci/sixth.json"
       )
     end
   end
