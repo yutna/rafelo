@@ -968,19 +968,31 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
         run: |
+          # The image runs for every change except path_match's small
+          # non-image allowlist (docs, specs, e2e, AI files). A new Dockerfile
+          # COPY, a Vite/TS input, a lockfile, or an unknown path is a run by
+          # default, so a new input class cannot be missed (#1321 redesign).
+          # `-z`/`--null` keeps git's quoted non-ASCII output out of the
+          # decision; bash command substitution drops NULs, so the list goes
+          # through a temp file.
           set -euo pipefail
           run=false
-          reason="skip: no production image inputs changed"
+          reason="skip: only non-image paths changed"
+          changed_file="$(mktemp)"
+          trap 'rm -f "$changed_file"' EXIT
           if [ "$EVENT_NAME" = "schedule" ] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             run=true
             reason="run: $EVENT_NAME"
           elif [ -n "$BASE_SHA" ]; then
-            if ! changed=$(git diff --name-only --no-renames "$BASE_SHA" HEAD); then
+            if ! git diff --name-only -z --no-renames "$BASE_SHA" HEAD > "$changed_file"; then
               run=true
               reason="run: cannot read the change set"
-            elif printf '%s\n' "$changed" | script/ci/path_match --list production_image >/dev/null; then
+            elif script/ci/path_match --list production_image_skip --all --null --paths "$changed_file" >/dev/null; then
+              run=false
+              reason="skip: only non-image paths changed"
+            else
               run=true
-              reason="run: production image inputs changed"
+              reason="run: production inputs changed"
             fi
           else
             run=true
@@ -1220,19 +1232,30 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
         run: |
+          # `-z`/`--null` keeps git's quoted non-ASCII output out of the
+          # decision; bash command substitution drops NULs, so the list goes
+          # through a temp file.
           set -euo pipefail
           run=false
           reason="skip: no generator/core/registry/routes changes"
+          changed_file="$(mktemp)"
+          trap 'rm -f "$changed_file"' EXIT
           if [ "$EVENT_NAME" = "schedule" ] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             run=true
             reason="run: $EVENT_NAME"
           elif [ -n "$BASE_SHA" ]; then
-            if ! changed=$(git diff --name-only --no-renames "$BASE_SHA" HEAD); then
+            if ! git diff --name-only -z --no-renames "$BASE_SHA" HEAD > "$changed_file"; then
               run=true
               reason="run: cannot read the change set"
-            elif printf '%s\n' "$changed" | script/ci/path_match --list generator_smoke >/dev/null; then
+            elif script/ci/path_match --list generator_smoke --null --paths "$changed_file" >/dev/null; then
               run=true
               reason="run: triggering paths changed"
+            else
+              matcher_status=$?
+              if [ "$matcher_status" -ne 1 ]; then
+                run=true
+                reason="run: path matcher error"
+              fi
             fi
           else
             run=true

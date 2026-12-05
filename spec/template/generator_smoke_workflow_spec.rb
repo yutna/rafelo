@@ -17,8 +17,8 @@ RSpec.describe "Generator smoke workflow" do
       def matched?(path)
         _out, _err, status = Open3.capture3(
           Rails.root.join("script/ci/path_match").to_s,
-          "--list", "generator_smoke",
-          stdin_data: path
+          "--list", "generator_smoke", "--null",
+          stdin_data: "#{path}\0"
         )
         status.success?
       end
@@ -32,6 +32,7 @@ RSpec.describe "Generator smoke workflow" do
           config/routes.rb
           engines/example_orders/config/routes.rb
           script/ci/generator_smoke
+          engines/core/lib/generators/สวัสดี.rb
         ].each do |input|
           expect(matched?(input)).to be(true)
         end
@@ -48,14 +49,15 @@ RSpec.describe "Generator smoke workflow" do
 
       it "drains a change set larger than the pipe buffer before matching" do
         paths = [ "config/routes.rb" ] + 5_000.times.map { |index| "docs/generated/#{index}.md" }
+        input = paths.join("\0")
 
         _out, _err, status = Open3.capture3(
           Rails.root.join("script/ci/path_match").to_s,
-          "--list", "generator_smoke",
-          stdin_data: paths.join("\n")
+          "--list", "generator_smoke", "--null",
+          stdin_data: input
         )
 
-        expect(paths.join("\n").bytesize).to be > 64 * 1024
+        expect(input.bytesize).to be > 64 * 1024
         expect(status).to be_success
       end
 
@@ -64,7 +66,13 @@ RSpec.describe "Generator smoke workflow" do
         decide = needed.fetch("steps").find { |candidate| candidate["id"] == "decide" }
 
         expect(needed.dig("outputs", "run")).to eq("${{ steps.decide.outputs.run }}")
-        expect(decide.fetch("run")).to include("script/ci/path_match --list generator_smoke")
+        expect(decide.fetch("run")).to include(
+          "script/ci/path_match --list generator_smoke --null --paths"
+        )
+        expect(decide.fetch("run")).to include("git diff --name-only -z")
+        expect(decide.fetch("run")).to include("matcher_status")
+        expect(decide.fetch("run")).to include('[ "$matcher_status" -ne 1 ]')
+        expect(decide.fetch("run")).to include("run: path matcher error")
         expect(decide.fetch("run")).not_to include("grep -Eq")
         expect(job.fetch("needs")).to include("smoke-needed")
         expect(job.fetch("if")).to include("needs.smoke-needed.outputs.run == 'true'")
