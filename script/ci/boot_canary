@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+boot="$root/script/ci/boot"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+cases=0
+failures=0
+
+fail() {
+  echo "boot_canary: $1" >&2
+  failures=$((failures + 1))
+}
+
+root_for() {
+  local name="$1"
+  local budget="${2:-}"
+  local rails="$3"
+  local dir="$tmp/$name"
+  mkdir -p "$dir/config" "$dir/bin"
+  if [ -n "$budget" ]; then
+    printf 'defaults:\n  boot_seconds: %s\n' "$budget" > "$dir/config/budgets.yml"
+  fi
+  if [ "$rails" = "yes" ]; then
+    cat > "$dir/bin/rails" <<'SH'
+#!/usr/bin/env bash
+[ "${1:-}" = "runner" ] && [ "${2:-}" = "nil" ] || exit 2
+sleep "${FAKE_BOOT_SECONDS:-0.1}"
+SH
+    chmod +x "$dir/bin/rails"
+  fi
+  printf '%s' "$dir"
+}
+
+# A legal boot under the budget passes.
+cases=$((cases + 1))
+legal="$(root_for legal 2 yes)"
+if ! FAKE_BOOT_SECONDS=0.1 "$boot" --root "$legal" >/dev/null 2>&1; then
+  fail "the legal root failed"
+fi
+
+# A boot over the budget fails and names the budget.
+cases=$((cases + 1))
+slow="$(root_for slow 1 yes)"
+if message="$(FAKE_BOOT_SECONDS=2 "$boot" --root "$slow" 2>&1)"; then
+  fail "the over-budget root passed"
+elif [[ "$message" != *"over the 1s budget"* ]]; then
+  fail "the over-budget root did not name the budget: $message"
+fi
+
+# A failed runner is a finding, not a passing budget.
+cases=$((cases + 1))
+failed="$(root_for failed 2 yes)"
+cat > "$failed/bin/rails" <<'SH'
+#!/usr/bin/env bash
+exit 1
+SH
+chmod +x "$failed/bin/rails"
+if message="$("$boot" --root "$failed" 2>&1)"; then
+  fail "the failed-runner root passed"
+elif [[ "$message" != *"bin/rails runner nil failed"* ]]; then
+  fail "the failed-runner root did not name the runner failure: $message"
+fi
+
+# A bin/rails that cannot run is a finding, not a backtrace.
+cases=$((cases + 1))
+noexec="$(root_for noexec 2 yes)"
+chmod -x "$noexec/bin/rails"
+if message="$("$boot" --root "$noexec" 2>&1)"; then
+  fail "the non-executable runner passed"
+elif [[ "$message" != *"cannot run bin/rails"* ]]; then
+  fail "the non-executable runner did not name the failure: $message"
+fi
+
+# An empty root is a finding, not a green check (TS-07).
+cases=$((cases + 1))
+empty="$(root_for empty 2 no)"
+if message="$("$boot" --root "$empty" 2>&1)"; then
+  fail "the empty root passed"
+elif [[ "$message" != *"no bin/rails"* ]]; then
+  fail "the empty root did not name the missing runner: $message"
+fi
+
+# A missing budget is a finding, not a silent default.
+cases=$((cases + 1))
+missing="$(root_for missing "" yes)"
+printf 'defaults: {}\n' > "$missing/config/budgets.yml"
+if message="$("$boot" --root "$missing" 2>&1)"; then
+  fail "the missing-budget root passed"
+elif [[ "$message" != *"defaults.boot_seconds"* ]]; then
+  fail "the missing-budget root did not name the key: $message"
+fi
+
+# A malformed YAML file is a finding, not a backtrace.
+cases=$((cases + 1))
+bad_yaml="$(root_for bad_yaml "" yes)"
+printf 'defaults: [\n' > "$bad_yaml/config/budgets.yml"
+if message="$("$boot" --root "$bad_yaml" 2>&1)"; then
+  fail "the invalid-YAML root passed"
+elif [[ "$message" != *"not valid YAML"* ]]; then
+  fail "the invalid-YAML root did not name the parser failure: $message"
+fi
+
+# A malformed budget is a finding, not a comparison error.
+cases=$((cases + 1))
+malformed="$(root_for malformed '"8"' yes)"
+if message="$("$boot" --root "$malformed" 2>&1)"; then
+  fail "the malformed-budget root passed"
+elif [[ "$message" != *"positive integer"* ]]; then
+  fail "the malformed-budget root did not name the key: $message"
+fi
+
+if [ "$failures" -ne 0 ]; then
+  echo "boot_canary: checked $cases cases; failures=$failures" >&2
+  exit 1
+fi
+
+echo "boot_canary: checked $cases cases"
