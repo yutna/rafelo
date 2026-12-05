@@ -21,9 +21,11 @@
 # argument evaluates to a literal path (an env-held hash becomes the SHA text
 # at runtime and names no file). A function that returns a boolean, such as
 # contains() or a comparison, does not carry its arguments' hash or OS text.
-# format() uses {{ and }} for literal braces. An env value is resolved at the
-# level it is defined: workflow env sees workflow, job env sees workflow and
-# job, step env sees all three.
+# format() uses {{ and }} for literal braces. An env value is resolved in the
+# scope it is defined: workflow env may use github, secrets, inputs and vars;
+# job env adds needs, strategy and matrix; step env may also use env, runner
+# and hashFiles. A context or function outside its scope is named and
+# contributes nothing, because GitHub evaluates it to empty at runtime.
 #
 # A restore step also needs restore keys that carry the key's hash and OS
 # dimension, in the same order, so the restore key can prefix-match the key.
@@ -318,13 +320,22 @@ class EnvContext
     job: %i[job workflow],
     workflow: %i[workflow]
   }.freeze
+  CONTEXTS = {
+    workflow: %w[github secrets inputs vars].freeze,
+    job: %w[github needs strategy matrix vars secrets inputs].freeze,
+    step: nil
+  }.freeze
+
+  attr_reader :problems
 
   def initialize(workflow:, job:, step:, matrix_os: false)
     @maps = { workflow: workflow, job: job, step: step }
     @matrix_os = matrix_os
+    @problems = []
   end
 
   def evaluate(template)
+    @problems = []
     evaluate_template(template.to_s, [], :step)
   end
 
@@ -421,6 +432,12 @@ class EnvContext
     return literal_value(false) if names == [ "false" ]
     return literal_value(nil) if names == [ "null" ]
 
+    context = names[0]
+    unless context_allowed?(context, level)
+      problem("uses the #{context} context, which is not available in a #{level} env value")
+      return empty_value(cycles)
+    end
+
     if names == [ "runner", "os" ]
       return { text: nil, truthy: true, contributions: [ { type: :os, dimension: [ "runner", "os" ] } ], cycles: cycles }
     end
@@ -454,7 +471,13 @@ class EnvContext
     arguments = call[:arguments].map { |argument| evaluate_node(argument, stack, level) }
     cycles = arguments.flat_map { |argument| argument[:cycles] }
     case call[:name]
-    when "hashFiles" then hash_files_value(arguments, cycles)
+    when "hashFiles"
+      unless level == :step
+        problem("calls hashFiles(), which is only available in a step")
+        return empty_value(cycles)
+      end
+
+      hash_files_value(arguments, cycles)
     when "format" then format_value(arguments, cycles)
     when "toJSON" then to_json_value(arguments, cycles)
     when "fromJSON" then from_json_value(arguments, cycles)
@@ -688,6 +711,15 @@ class EnvContext
     { text: nil, truthy: nil, contributions: [], cycles: cycles }
   end
 
+  def context_allowed?(context, level)
+    allowed = CONTEXTS.fetch(level)
+    allowed.nil? || allowed.include?(context)
+  end
+
+  def problem(message)
+    @problems << message unless @problems.include?(message)
+  end
+
   def lookup(name, level)
     LEVELS.fetch(level).each do |map_level|
       map = @maps[map_level]
@@ -850,6 +882,7 @@ check = lambda do |where, step, job_env, workflow_env, steps_by_id, all_steps, s
     { text: nil, contributions: [], cycles: [] }
   end
   result[:cycles].each { |cycle| errors << "#{where} cache env cycle: #{cycle.join(' -> ')}" }
+  key_env.problems.each { |problem| errors << "#{where} #{problem}" }
   hash_calls = result[:contributions].select { |contribution| contribution[:type] == :hash }
   os_dimensions = result[:contributions].select { |contribution| contribution[:type] == :os }
     .map { |contribution| contribution[:dimension] }
@@ -879,6 +912,7 @@ check = lambda do |where, step, job_env, workflow_env, steps_by_id, all_steps, s
           next
         end
         line_result[:cycles].each { |cycle| errors << "#{where} cache env cycle: #{cycle.join(' -> ')}" }
+        env.problems.each { |problem| errors << "#{where} #{problem}" }
         line_hashes = line_result[:contributions].select { |contribution| contribution[:type] == :hash }
         hash_carried = line_hashes.any? do |line_hash|
           hash_calls.any? do |key_hash|
