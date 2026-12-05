@@ -64,6 +64,36 @@ end
 module Expressions
   class ParseError < StandardError; end
 
+  # A call's arguments hold their own primaries; walk the whole tree so a
+  # nested call (format, join, ...) cannot hide a hash, an OS path, or an env
+  # reference from the checks.
+  def self.flatten(primaries)
+    primaries.flat_map do |primary|
+      nested = primary[:type] == :call ? primary[:arguments].flat_map { |argument| flatten(argument) } : []
+      [ primary ] + nested
+    end
+  end
+
+  # The value of format('...{n}...', arg...) when every argument is a literal
+  # (a string or a number). Anything else is unknown, so the caller fails
+  # closed. GitHub's doubled braces are not used in cache keys.
+  def self.format_value(primary)
+    return nil unless primary[:type] == :call && primary[:name] == "format"
+
+    arguments = primary[:arguments]
+    template = arguments.first
+    return nil unless template&.length == 1 && template.first[:type] == :string
+
+    values = arguments.drop(1).map do |argument|
+      value = argument.length == 1 ? argument.first : nil
+      case value&.dig(:type)
+      when :string, :number then value[:value]
+      else return nil
+      end
+    end
+    template.first[:value].gsub(/\{(\d+)\}/) { values[Regexp.last_match(1).to_i].to_s }
+  end
+
   def self.templates(text)
     found = []
     index = 0
@@ -282,7 +312,7 @@ class EnvContext
   def resolve(template, stack = [])
     resolution = Resolution.new
     Expressions.templates(template.to_s).each do |expression|
-      primaries = Expressions::Parser.new(expression).parse
+      primaries = Expressions.flatten(Expressions::Parser.new(expression).parse)
       resolution.primaries.concat(primaries)
       primaries.each do |primary|
         next unless primary[:type] == :path
@@ -332,9 +362,13 @@ end
 
 def lock_arguments(call)
   call[:arguments].map do |argument|
-    next nil unless argument.length == 1 && argument.first[:type] == :string
+    next nil unless argument.length == 1
 
-    argument.first[:value]
+    primary = argument.first
+    case primary[:type]
+    when :string then primary[:value]
+    when :call then Expressions.format_value(primary)
+    end
   end.compact
 end
 
