@@ -391,13 +391,15 @@ jobs:
           restore-keys: |
             tsc-${{ runner.os }}-${{ env.TSC_HASH }}-
 
+      # actions/cache keeps one entry per key; the job dimension gives the
+      # test and gate lanes separate entries so each saves its own markers (#1553).
       - name: Prepare the check-result cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         env:
           CHECK_CACHE_HASH: ${{ hashFiles('config/check_cache.yml', 'script/ci/check_cache', 'package-lock.json') }}
         with:
           path: tmp/check-cache
-          key: checks-${{ runner.os }}-${{ env.CHECK_CACHE_HASH }}-${{ github.run_id }}
+          key: checks-${{ runner.os }}-${{ env.CHECK_CACHE_HASH }}-${{ github.job }}-${{ github.run_id }}
           restore-keys: |
             checks-${{ runner.os }}-${{ env.CHECK_CACHE_HASH }}-
 
@@ -1269,13 +1271,15 @@ jobs:
           restore-keys: |
             tsc-${{ runner.os }}-${{ env.TSC_HASH }}-
 
+      # actions/cache keeps one entry per key; the job dimension gives the
+      # test and gate lanes separate entries so each saves its own markers (#1553).
       - name: Prepare the check-result cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         env:
           CHECK_CACHE_HASH: ${{ hashFiles('config/check_cache.yml', 'script/ci/check_cache', 'package-lock.json') }}
         with:
           path: tmp/check-cache
-          key: checks-${{ runner.os }}-${{ env.CHECK_CACHE_HASH }}-${{ github.run_id }}
+          key: checks-${{ runner.os }}-${{ env.CHECK_CACHE_HASH }}-${{ github.job }}-${{ github.run_id }}
           restore-keys: |
             checks-${{ runner.os }}-${{ env.CHECK_CACHE_HASH }}-
 
