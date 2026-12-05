@@ -1124,6 +1124,157 @@ fi
 printf '%s\n' "$formatotherout" | grep -q "must hash a dependency lock" || fail "a non-lock format() failed for another reason"
 cases=$((cases + 1))
 
+# 6o. An argument that format() never references does not contribute to the
+#     key: the hash argument is unused, so the key has no lock (#1871).
+formatunused="$work/format-unused"
+mkdir -p "$formatunused/.github/workflows"
+cat > "$formatunused/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: k-${{ format('{0}', runner.os, hashFiles('Gemfile.lock')) }}
+          restore-keys: |
+            k-${{ format('{0}', runner.os, hashFiles('Gemfile.lock')) }}-
+YAML
+if formatunusedout=$("$root/script/ci/cache_keys" --root "$formatunused" 2>&1); then
+  fail "an unreferenced format() hash passed"
+fi
+printf '%s\n' "$formatunusedout" | grep -q "must use hashFiles()" || fail "an unreferenced format() hash failed for another reason"
+cases=$((cases + 1))
+
+# 6p. hashFiles() needs a literal path: an env-held hash becomes the SHA text
+#     at runtime, so hashFiles(<sha>) matches no file and the key has no lock
+#     (#1871).
+formatenvhash="$work/format-env-hash"
+mkdir -p "$formatenvhash/.github/workflows"
+cat > "$formatenvhash/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      LOCK: ${{ hashFiles('Gemfile.lock') }}
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: k-${{ runner.os }}-${{ hashFiles(format('{0}', env.LOCK)) }}
+          restore-keys: |
+            k-${{ runner.os }}-${{ hashFiles(format('{0}', env.LOCK)) }}-
+YAML
+if formatenvhashout=$("$root/script/ci/cache_keys" --root "$formatenvhash" 2>&1); then
+  fail "an env-held hash inside hashFiles passed"
+fi
+printf '%s\n' "$formatenvhashout" | grep -q "must use hashFiles()" || fail "an env-held hash inside hashFiles failed for another reason"
+cases=$((cases + 1))
+
+# 6q. A two-level nested format() is read recursively: the inner format
+#     carries the OS and hash (#1871, #1873).
+formatdeep="$work/format-deep"
+mkdir -p "$formatdeep/.github/workflows"
+cat > "$formatdeep/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: k-${{ format('{0}', format('{0}-{1}', runner.os, hashFiles('Gemfile.lock'))) }}
+          restore-keys: |
+            k-${{ format('{0}', format('{0}-{1}', runner.os, hashFiles('Gemfile.lock'))) }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$formatdeep" >/dev/null 2>&1; then
+  fail "a two-level nested format() failed"
+fi
+cases=$((cases + 1))
+
+# 6r. A key hash through format() and a restore hash written directly are the
+#     same argument, so the restore key is valid (#1874).
+formatmixed="$work/format-mixed"
+mkdir -p "$formatmixed/.github/workflows"
+cat > "$formatmixed/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: k-${{ runner.os }}-${{ hashFiles(format('{0}', 'Gemfile.lock')) }}
+          restore-keys: |
+            k-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$formatmixed" >/dev/null 2>&1; then
+  fail "a mixed format()/direct restore hash failed"
+fi
+cases=$((cases + 1))
+
+# 6s. An out-of-range placeholder makes the format() unknown; it must not
+#     satisfy the lock rule (#1872).
+formatrange="$work/format-range"
+mkdir -p "$formatrange/.github/workflows"
+cat > "$formatrange/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: k-${{ runner.os }}-${{ hashFiles(format('{0}{9}', 'Gemfile.lock')) }}
+          restore-keys: |
+            k-${{ runner.os }}-${{ hashFiles(format('{0}{9}', 'Gemfile.lock')) }}-
+YAML
+if formatrangeout=$("$root/script/ci/cache_keys" --root "$formatrange" 2>&1); then
+  fail "an out-of-range format() placeholder passed"
+fi
+printf '%s\n' "$formatrangeout" | grep -q "must use hashFiles()" || fail "an out-of-range format() placeholder failed for another reason"
+cases=$((cases + 1))
+
+# 6t. Doubled braces are literal braces, not a placeholder: the result is a
+#     brace-wrapped name, not the lock (#1872).
+formatbraces="$work/format-braces"
+mkdir -p "$formatbraces/.github/workflows"
+cat > "$formatbraces/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache gems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: k-${{ runner.os }}-${{ hashFiles(format('{{0}}', 'Gemfile.lock')) }}
+          restore-keys: |
+            k-${{ runner.os }}-${{ hashFiles(format('{{0}}', 'Gemfile.lock')) }}-
+YAML
+if formatbracesout=$("$root/script/ci/cache_keys" --root "$formatbraces" 2>&1); then
+  fail "an escaped-brace format() lock passed"
+fi
+printf '%s\n' "$formatbracesout" | grep -q "must hash a dependency lock" || fail "an escaped-brace format() lock failed for another reason"
+cases=$((cases + 1))
+
 # 7. The legal cache passes.
 legal="$work/legal"
 workflow "$legal" "name: CI
