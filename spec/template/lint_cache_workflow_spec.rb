@@ -1,7 +1,10 @@
 # frozen_string_literal: true
 
 require "rails_helper"
+require "fileutils"
 require "json"
+require "open3"
+require "tmpdir"
 require "yaml"
 
 # 09_enforcement.md (lint performance): ESLint and Prettier keep their caches
@@ -22,6 +25,12 @@ RSpec.describe "Lint caches in CI" do
 
   def cache_step(path, job)
     job_steps(path, job).find { |candidate| candidate["name"] == CACHE_STEP }
+  end
+
+  def lint_cache_inputs(root = Rails.root)
+    Open3.capture2e(
+      "node", Rails.root.join("spec/support/lint_cache_inputs.mjs").to_s, "--root", root.to_s
+    )
   end
 
   WORKFLOW_PATHS.each do |path|
@@ -61,13 +70,10 @@ RSpec.describe "Lint caches in CI" do
       end
 
       it "keys the cache on every file the local rules read at load time" do
-        rule = Rails.root.join("script/ci/eslint/rafelo.mjs").read
-        reads = rule.scan(/readFileSync\(\s*new URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)/)
-          .flatten
-        paths = reads.map do |read|
-          Rails.root.join("script/ci/eslint", read).cleanpath.relative_path_from(Rails.root).to_s
-        end
+        output, status = lint_cache_inputs
+        expect(status).to be_success, output
 
+        paths = JSON.parse(output).fetch("inputs")
         expect(paths).not_to be_empty
         LANES.each do |job|
           expect(cache_step(path, job).dig("env", "LINT_HASH")).to include(*paths)
@@ -106,6 +112,62 @@ RSpec.describe "Lint caches in CI" do
     end
 
     expect(hashes.uniq.length).to eq(1)
+  end
+
+  it "derives every read shape a local rule may use" do
+    Dir.mktmpdir("lint-inputs-") do |dir|
+      root = Pathname.new(dir)
+      rules = root.join("script/ci/eslint")
+      FileUtils.mkdir_p(rules)
+      File.write(root.join("eslint.config.mjs"), <<~JS)
+        import extra from "./script/ci/eslint/extra_rule.mjs";
+        export default [ extra ];
+      JS
+      File.write(rules.join("extra_rule.mjs"), <<~JS)
+        import { readFileSync } from "node:fs";
+        import { join } from "node:path";
+
+        const forms = JSON.parse(readFileSync(new URL("../extra_forms.json", import.meta.url), "utf8"));
+        const template = JSON.parse(readFileSync(new URL(`../template.json`, import.meta.url), "utf8"));
+        const joined = JSON.parse(readFileSync(join(import.meta.dirname, "../joined.json"), "utf8"));
+        const alias = new URL("../aliased.json", import.meta.url);
+        const aliased = JSON.parse(readFileSync(alias, "utf8"));
+        export { forms, template, joined, aliased };
+      JS
+      %w[extra_forms template joined aliased].each do |name|
+        File.write(root.join("script/ci/#{name}.json"), "{}")
+      end
+
+      output, status = lint_cache_inputs(root)
+      expect(status).to be_success, output
+      expect(JSON.parse(output).fetch("inputs")).to contain_exactly(
+        "script/ci/extra_forms.json",
+        "script/ci/template.json",
+        "script/ci/joined.json",
+        "script/ci/aliased.json"
+      )
+    end
+  end
+
+  it "fails on a read shape it cannot resolve" do
+    Dir.mktmpdir("lint-inputs-") do |dir|
+      root = Pathname.new(dir)
+      rules = root.join("script/ci/eslint")
+      FileUtils.mkdir_p(rules)
+      File.write(root.join("eslint.config.mjs"), <<~JS)
+        import extra from "./script/ci/eslint/extra_rule.mjs";
+        export default [ extra ];
+      JS
+      File.write(rules.join("extra_rule.mjs"), <<~JS)
+        import { readFileSync } from "node:fs";
+
+        export const forms = readFileSync(process.env.FORMS, "utf8");
+      JS
+
+      output, status = lint_cache_inputs(root)
+      expect(status).not_to be_success
+      expect(output).to include("cannot resolve the readFileSync argument")
+    end
   end
 
   it "runs ESLint and Prettier with the content cache strategy" do
