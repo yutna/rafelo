@@ -477,7 +477,7 @@ class EnvContext
         return empty_value(cycles)
       end
 
-      hash_files_value(arguments, cycles)
+      hash_files_value(call[:arguments], arguments, cycles)
     when "format" then format_value(arguments, cycles)
     when "toJSON" then to_json_value(arguments, cycles)
     when "fromJSON" then from_json_value(arguments, cycles)
@@ -492,17 +492,22 @@ class EnvContext
     end
   end
 
-  def hash_files_value(arguments, cycles)
-    texts = arguments.map { |argument| argument[:text] }
-    known = texts.compact
-    complete = texts.all? { |text| !text.nil? }
-    contributions = if known.empty?
+  def hash_files_value(nodes, arguments, cycles)
+    signature = nodes.zip(arguments).map do |node, argument|
+      if argument[:text].nil?
+        "expr:#{JSON.generate(node)}"
+      else
+        "path:#{normalize_hash_path(argument[:text]) || argument[:text]}"
+      end
+    end.sort
+    paths = arguments.map { |argument| argument[:text] }.compact
+      .map { |text| normalize_hash_path(text) || text }
+    contributions = if signature.empty?
                       []
     else
-                      signature = known.map { |text| normalize_hash_path(text) || text }.sort
-                      [ { type: :hash, signature: signature, complete: complete } ]
+                      [ { type: :hash, signature: signature, paths: paths } ]
     end
-    { text: nil, truthy: known.any? { |text| !text.empty? }, contributions: contributions, cycles: cycles }
+    { text: nil, truthy: paths.any? { |path| !path.empty? }, contributions: contributions, cycles: cycles }
   end
 
   def format_value(arguments, cycles)
@@ -733,7 +738,7 @@ end
 
 def contribution_identity(contribution)
   if contribution[:type] == :hash
-    [ :hash, contribution[:signature], contribution[:complete] ]
+    [ :hash, contribution[:signature] ]
   else
     [ :os, contribution[:dimension] ]
   end
@@ -888,7 +893,10 @@ check = lambda do |where, step, job_env, workflow_env, steps_by_id, all_steps, s
     .map { |contribution| contribution[:dimension] }
     .uniq
   errors << "#{where} must use hashFiles() in a ${{ }} expression in its key" if hash_calls.empty?
-  unless hash_calls.any? { |call| call[:signature].any? { |argument| root_lock?(argument) } }
+  if hash_calls.any? && hash_calls.all? { |call| call[:paths].empty? }
+    errors << "#{where} must use hashFiles() with a literal path in its key"
+  end
+  unless hash_calls.any? { |call| call[:paths].any? { |argument| root_lock?(argument) } }
     errors << "#{where} must hash a dependency lock (#{LOCKFILES.join(' or ')}) at the repository root " \
               "with hashFiles() in its key (WF-07, TS-09); the basename must be the lock itself, " \
               "so a copy or a backup never invalidates the cache"
@@ -916,7 +924,7 @@ check = lambda do |where, step, job_env, workflow_env, steps_by_id, all_steps, s
         line_hashes = line_result[:contributions].select { |contribution| contribution[:type] == :hash }
         hash_carried = line_hashes.any? do |line_hash|
           hash_calls.any? do |key_hash|
-            line_hash[:complete] && key_hash[:complete] && line_hash[:signature] == key_hash[:signature]
+            line_hash[:signature] == key_hash[:signature]
           end
         end
         errors << "#{where} restore key #{line.inspect} must carry the key's hash" unless hash_carried
