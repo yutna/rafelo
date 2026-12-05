@@ -9,42 +9,103 @@ path_match = File.join(root, "script", "ci", "path_match")
 failures = 0
 cases = 0
 
-def check(failures, name, actual, expected)
-  if actual != expected
-    warn "path_match_canary: #{name}: expected #{expected.inspect}, got #{actual.inspect}"
-    failures + 1
-  else
+def run(path_match, args, stdin: nil)
+  Open3.capture2e(RbConfig.ruby, path_match, *args, stdin_data: stdin)
+end
+
+def check(failures, name, status, expected)
+  if status.success? == expected
     failures
+  else
+    warn "path_match_canary: #{name}: expected #{expected ? 'a match' : 'no match'}, got #{status.success? ? 'a match' : 'no match'}"
+    failures + 1
   end
 end
 
-[
-  [ "a normal image input", "production_image", "Dockerfile", true ],
-  [ "a normal app input", "production_image", "app/models/user.rb", true ],
-  [ "a leading-space path is not the file", "production_image", " Dockerfile", false ],
-  [ "a trailing-space path is not the file", "production_image", "Dockerfile ", false ],
-  [ "a quoted path is not the file", "production_image", '"Dockerfile"', false ],
-  [ "a normal generator input", "generator_smoke", "engines/core/lib/generators/foo.rb", true ],
-  [ "a leading-space generator path", "generator_smoke", " engines/core/lib/generators/foo.rb", false ]
-].each do |name, list, path, expected|
+def check_file(failures, path_match, name, content, args, expected)
   Tempfile.create("path-match") do |file|
-    file.write("#{path}\n")
+    file.binmode
+    file.write(content)
     file.close
-    _output, status = Open3.capture2e(
-      RbConfig.ruby, path_match, "--list", list, "--paths", file.path
-    )
-    cases += 1
-    failures = check(failures, name, status.success?, expected)
+    _output, status = run(path_match, args + [ "--paths", file.path ])
+    check(failures, name, status, expected)
   end
 end
 
-# The workflow pipes `git diff --name-only` on stdin; a path with a leading
-# space must not be stripped into a match.
+# The production-image decision skips only when every changed path is on the
+# non-image allowlist; an empty set, a lockfile, or a new path is a run.
+check_file(failures, path_match, "a documentation-only change skips",
+  "docs/readme.md\n", %w[--list production_image_skip --all], true)
 cases += 1
-_output, status = Open3.capture2e(
-  RbConfig.ruby, path_match, "--list", "production_image", stdin_data: " Dockerfile\n"
-)
-failures = check(failures, "a leading-space stdin path is not the file", status.success?, false)
+check_file(failures, path_match, "docs and specs together skip",
+  "docs/readme.md\nspec/foo_spec.rb\n", %w[--list production_image_skip --all], true)
+cases += 1
+check_file(failures, path_match, "docs plus an app path runs",
+  "docs/readme.md\napp/models/user.rb\n", %w[--list production_image_skip --all], false)
+cases += 1
+check_file(failures, path_match, "an empty change set runs",
+  "", %w[--list production_image_skip --all], false)
+cases += 1
+check_file(failures, path_match, "a lockfile runs",
+  "Gemfile.lock\n", %w[--list production_image_skip --all], false)
+cases += 1
+check_file(failures, path_match, "a non-ASCII app path runs",
+  "app/frontend/pages/สวัสดี.tsx\n", %w[--list production_image_skip --all], false)
+cases += 1
+check_file(failures, path_match, "a non-ASCII docs path skips",
+  "docs/สวัสดี.md\n", %w[--list production_image_skip --all], true)
+cases += 1
+check_file(failures, path_match, "a literal quoted path runs",
+  "\"Dockerfile\"\n", %w[--list production_image_skip --all], false)
+cases += 1
+
+# NUL-separated input keeps git's raw bytes; the workflow uses it so a
+# non-ASCII path is not C-quoted.
+check_file(failures, path_match, "NUL docs plus an app path runs",
+  "docs/readme.md\0app/models/user.rb\0", %w[--list production_image_skip --all --null], false)
+cases += 1
+check_file(failures, path_match, "NUL docs only skips",
+  "docs/readme.md\0", %w[--list production_image_skip --all --null], true)
+cases += 1
+
+# The generator decision keeps its positive list, read from raw bytes.
+check_file(failures, path_match, "a normal generator input matches",
+  "engines/core/lib/generators/foo.rb\n", %w[--list generator_smoke], true)
+cases += 1
+check_file(failures, path_match, "a leading-space generator path does not match",
+  " engines/core/lib/generators/foo.rb\n", %w[--list generator_smoke], false)
+cases += 1
+check_file(failures, path_match, "a non-ASCII generator path matches",
+  "engines/core/lib/generators/สวัสดี.rb\n", %w[--list generator_smoke], true)
+cases += 1
+check_file(failures, path_match, "NUL non-ASCII generator path matches",
+  "engines/core/lib/generators/สวัสดี.rb\0", %w[--list generator_smoke --null], true)
+cases += 1
+check_file(failures, path_match, "NUL app path is not a generator input",
+  "app/models/user.rb\0", %w[--list generator_smoke --null], false)
+cases += 1
+
+# A raw invalid byte is matched as bytes; it cannot raise an encoding error.
+check_file(failures, path_match, "an invalid byte in an app path runs",
+  "app/bad\xFF.txt\0", %w[--list production_image_skip --all --null], false)
+cases += 1
+check_file(failures, path_match, "an invalid byte in a docs path skips",
+  "docs/bad\xFF.md\0", %w[--list production_image_skip --all --null], true)
+cases += 1
+
+# Stdin mode reads the same bytes.
+_output, status = run(path_match, %w[--list production_image_skip --all --null],
+  stdin: "docs/readme.md\0app/models/user.rb\0")
+cases += 1
+failures = check(failures, "stdin NUL docs plus an app path runs", status, false)
+
+# Bad invocations are clean aborts, not backtraces.
+_output, status = run(path_match, %w[--list no_such_list], stdin: "docs/readme.md\n")
+cases += 1
+failures = check(failures, "an unknown list aborts", status, false)
+_output, status = run(path_match, %w[--list production_image_skip --paths /no/such/file], stdin: "")
+cases += 1
+failures = check(failures, "a missing paths file aborts", status, false)
 
 warn "path_match_canary: checked #{cases} cases; failures=#{failures}"
 exit(failures.zero? ? 0 : 1)

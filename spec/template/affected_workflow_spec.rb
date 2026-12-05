@@ -131,10 +131,10 @@ RSpec.describe "affected selection in CI" do
         %w[Gemfile.lock package-lock.json].each do |path|
           _out, _err, status = Open3.capture3(
             Rails.root.join("script/ci/path_match").to_s,
-            "--list", "production_image",
-            stdin_data: path
+            "--list", "production_image_skip", "--all", "--null",
+            stdin_data: "#{path}\0"
           )
-          expect(status).to be_success
+          expect(status).not_to be_success
         end
       end
 

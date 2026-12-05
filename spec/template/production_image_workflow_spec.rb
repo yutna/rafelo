@@ -22,16 +22,16 @@ RSpec.describe "Production image workflow" do
         steps.map { |candidate| candidate["name"] }
       end
 
-      def matched?(path)
+      def runs?(path)
         _out, _err, status = Open3.capture3(
           Rails.root.join("script/ci/path_match").to_s,
-          "--list", "production_image",
-          stdin_data: path
+          "--list", "production_image_skip", "--all", "--null",
+          stdin_data: "#{path}\0"
         )
-        status.success?
+        !status.success?
       end
 
-      it "matches the production-boot inputs and nothing else" do
+      it "runs for every production input and skips only the non-image allowlist" do
         %w[
           Dockerfile
           .dockerignore
@@ -79,36 +79,58 @@ RSpec.describe "Production image workflow" do
           bin/rails
           bin/thrust
           .github/workflows/ci.yml
+          config/frontend_aliases.mts
+          vite.config.mts
+          tsconfig.base.json
+          app/frontend/pages/สวัสดี.tsx
+          engines/core/lib/generators/foo.rb
         ].each do |input|
-          expect(matched?(input)).to be(true)
+          expect(runs?(input)).to be(true)
         end
 
+        # A path the old positive list did not name now runs by default; the
+        # skip list is the only skip, so over-selection is the safe outcome.
         %w[
-          docs/readme.md
           bin/check
           config/initializers.rb
           config/routes.rb.bak
           config/deploy.yml
           config/production_routes.yml
           engines/core/spec/requests/gateway_spec.rb
-          spec/template/production_image_workflow_spec.rb
           prefix/Dockerfile
         ].each do |input|
-          expect(matched?(input)).to be(false)
+          expect(runs?(input)).to be(true)
+        end
+
+        %w[
+          docs/readme.md
+          docs/architecture/09_enforcement.md
+          spec/template/production_image_workflow_spec.rb
+          e2e/app.spec.ts
+          AGENTS.md
+          CLAUDE.md
+          README.md
+          LICENSE
+          THIRD_PARTY_NOTICES.md
+          .opencode/skills/x/SKILL.md
+          .claude/settings.json
+        ].each do |input|
+          expect(runs?(input)).to be(false)
         end
       end
 
       it "drains a change set larger than the pipe buffer before matching" do
         paths = [ "Dockerfile" ] + 5_000.times.map { |index| "docs/generated/#{index}.md" }
+        input = paths.join("\0")
 
         _out, _err, status = Open3.capture3(
           Rails.root.join("script/ci/path_match").to_s,
-          "--list", "production_image",
-          stdin_data: paths.join("\n")
+          "--list", "production_image_skip", "--all", "--null",
+          stdin_data: input
         )
 
-        expect(paths.join("\n").bytesize).to be > 64 * 1024
-        expect(status).to be_success
+        expect(input.bytesize).to be > 64 * 1024
+        expect(status).not_to be_success
       end
 
       it "matches every repository file the boot steps mount" do
@@ -117,7 +139,7 @@ RSpec.describe "Production image workflow" do
           .uniq
 
         expect(mounts).to include("script/ops/database_roles.sql")
-        mounts.each { |mount| expect(matched?(mount)).to be(true) }
+        mounts.each { |mount| expect(runs?(mount)).to be(true) }
       end
 
       it "wires the decision output to the production image job" do
@@ -125,7 +147,10 @@ RSpec.describe "Production image workflow" do
         decide = needed.fetch("steps").find { |candidate| candidate["id"] == "decide" }
 
         expect(needed.dig("outputs", "run")).to eq("${{ steps.decide.outputs.run }}")
-        expect(decide.fetch("run")).to include("script/ci/path_match --list production_image")
+        expect(decide.fetch("run")).to include(
+          "script/ci/path_match --list production_image_skip --all --null --paths"
+        )
+        expect(decide.fetch("run")).to include("git diff --name-only -z")
         expect(decide.fetch("run")).not_to include("grep -Eq")
         expect(job.fetch("needs")).to include("production-image-needed")
         expect(job.fetch("if")).to eq("needs.production-image-needed.outputs.run == 'true'")
