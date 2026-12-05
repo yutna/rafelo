@@ -1410,7 +1410,9 @@ resolve in the scope they are defined and may use only that scope's contexts
 and functions (workflow: `github`, `secrets`, `inputs`, `vars`; job adds
 `needs`, `strategy`, `matrix`; step adds `env`, `runner`, `hashFiles`); restore
 keys must carry the key's hash and OS in the same order. The canary grew from
-59 to 84 cases, one class per case, and every old case still passes.
+59 to 84 cases, one class per case. The 59 old cases passed the #1891
+redesign; five of them asserted workflow/job env values that actionlint
+rejects and were moved to the step scope by #1901.
 
 **Spec feedback.** Filed #1890 (`spec: TS-09 define the restore-key hash call
 and order rule`) for the reading the text does not state. Related IDs: WF-07,
