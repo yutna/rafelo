@@ -11,6 +11,8 @@ wrappers = %w[
 files = Dir[File.join(root, "app/frontend/**/*.{ts,tsx}")] +
         Dir[File.join(root, "engines/*/app/frontend/**/*.{ts,tsx}")]
 files.select! { |path| File.file?(path) && !path.include?("/spec/") }
+abort "frontend_state: no frontend files found under #{root}" if files.empty?
+
 errors = []
 files.each do |path|
   next if wrappers.include?(path)

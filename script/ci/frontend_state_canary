@@ -16,4 +16,30 @@ if "$root/script/ci/frontend_state" "$tmp" >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "frontend_state_canary: checked 1 case"
+empty="$(mktemp -d)"
+trap 'rm -rf "$tmp" "$empty"' EXIT
+mkdir -p "$empty/config"
+cp "$tmp/config/ratchets.yml" "$empty/config/ratchets.yml"
+if message="$("$root/script/ci/frontend_state" "$empty" 2>&1)"; then
+  echo "frontend_state_canary: an empty root passed" >&2
+  exit 1
+fi
+case "$message" in
+  *"no frontend files"*) ;;
+  *)
+    echo "frontend_state_canary: an empty root aborted without the empty-input message: $message" >&2
+    exit 1
+    ;;
+esac
+
+legal="$(mktemp -d)"
+trap 'rm -rf "$tmp" "$empty" "$legal"' EXIT
+mkdir -p "$legal/app/frontend" "$legal/config"
+cp "$tmp/config/ratchets.yml" "$legal/config/ratchets.yml"
+echo 'export const value = 1;' > "$legal/app/frontend/legal.ts"
+if ! "$root/script/ci/frontend_state" "$legal" >/dev/null 2>&1; then
+  echo "frontend_state_canary: the legal root failed" >&2
+  exit 1
+fi
+
+echo "frontend_state_canary: checked 3 cases"
