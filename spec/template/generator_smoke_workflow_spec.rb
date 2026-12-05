@@ -66,6 +66,12 @@ RSpec.describe "Generator smoke workflow" do
         decide = needed.fetch("steps").find { |candidate| candidate["id"] == "decide" }
 
         expect(needed.dig("outputs", "run")).to eq("${{ steps.decide.outputs.run }}")
+        expect(decide.dig("env", "EVENT_NAME")).to eq("${{ github.event_name }}")
+        expect(decide.dig("env", "BASE_SHA"))
+          .to eq("${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}")
+        expect(decide.fetch("run")).to include(
+          '[ "$EVENT_NAME" = "schedule" ] || [ "$EVENT_NAME" = "workflow_dispatch" ]'
+        )
         expect(decide.fetch("run")).to include(
           "script/ci/path_match --list generator_smoke --null --paths"
         )
