@@ -559,7 +559,8 @@ check = lambda do |where, step, job_env, workflow_env, steps_by_id, all_steps, s
   errors << "#{where} must use hashFiles() in a ${{ }} expression in its key" if hashes.empty?
   unless hashes.any? { |argument| root_lock?(argument) }
     errors << "#{where} must hash a dependency lock (#{LOCKFILES.join(' or ')}) at the repository root " \
-              "with hashFiles() in its key"
+              "with hashFiles() in its key (WF-07, TS-09); the basename must be the lock itself, " \
+              "so a copy or a backup never invalidates the cache"
   end
   if os_dimensions.empty?
     errors << "#{where} must include an OS dimension (runner.os or matrix.os) in a ${{ }} expression in its key"
