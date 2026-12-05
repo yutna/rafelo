@@ -44,7 +44,7 @@ export E2E_SERVER=1
 export CSP_REPORT_ONLY=true
 export ACME_API_BASE_URL="http://127.0.0.1:${upstream_port}/"
 export E2E_UPSTREAM_URL="http://127.0.0.1:${upstream_port}"
-bundle exec puma -P tmp/pids/e2e-upstream.pid -b "tcp://127.0.0.1:${upstream_port}" script/ci/e2e_upstream.ru >"$upstream_log" 2>&1 &
+bundle exec puma --pidfile tmp/pids/e2e-upstream.pid -b "tcp://127.0.0.1:${upstream_port}" script/ci/e2e_upstream.ru >"$upstream_log" 2>&1 &
 upstream_pid=$!
 
 wait_for() {
