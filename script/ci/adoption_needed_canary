@@ -50,8 +50,10 @@ end
 
 check("schedule runs both", "schedule", nil, true, true)
 check("manual run runs both", "workflow_dispatch", nil, true, true)
-check("ordinary pull request runs neither", "pull_request", [ "docs/readme.md" ], false, false)
+check("ordinary pull request runs neither", "pull_request", [ "app/frontend/notes.ts" ], false, false)
 check("application template runs current", "pull_request", [ "template/template.rb" ], true, false)
+check("shipped AGENTS.md runs current", "pull_request", [ "AGENTS.md" ], true, false)
+check("shipped docs run current", "pull_request", [ "docs/architecture/09_enforcement.md" ], true, false)
 check("kernel engine runs current", "pull_request", [ "engines/core/app/models/thing.rb" ], true, false)
 check("guard configuration runs current", "pull_request", [ "script/ci/cops/rafelo/matching.rb" ], true, false)
 check("dependency lock runs current", "pull_request", [ "Gemfile.lock" ], true, false)

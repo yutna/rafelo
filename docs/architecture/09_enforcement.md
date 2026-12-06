@@ -1216,7 +1216,8 @@ The template repository also proves what an adopter relies on:
 
 These adoption runs are slow, so they run where they prove something. Adopting
 the commit under test runs on pull requests that change an adoption input (the
-application template, `lib/generators/`, `bin/kernel_update`, `engines/core/`,
+application template, the shipped documents `AGENTS.md` and `docs/`,
+`lib/generators/`, `bin/kernel_update`, `engines/core/`,
 `engines/design_system/`, the guard configurations, `Gemfile`, `Gemfile.lock`,
 `package.json`, `package-lock.json`), on the release pull request, and nightly.
 Updating N-1 to N runs on the release pull request (the one that changes
