@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const inertia = vi.hoisted(() => ({
@@ -112,16 +112,13 @@ describe("SignIn page", () => {
     await waitFor(() => expect(screen.getByTestId("signin.error")).toHaveFocus());
   });
 
-  it("renders an Inertia form that cannot submit natively", () => {
+  it("prevents the native submit so credentials never reach the query string", () => {
     render(<SignIn {...props} />);
 
     const form = screen.getByTestId("signin.submit").closest("form") as HTMLFormElement;
-    expect(form).not.toHaveAttribute("method");
-    expect(form).not.toHaveAttribute("action");
-    expect(
-      Array.from(form.elements).filter(
-        (element) => element instanceof HTMLInputElement && element.type === "hidden",
-      ),
-    ).toHaveLength(0);
+    const event = createEvent.submit(form);
+    fireEvent(form, event);
+
+    expect(event.defaultPrevented).toBe(true);
   });
 });
