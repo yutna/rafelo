@@ -2,6 +2,7 @@
 
 require "fileutils"
 require "json"
+require "open3"
 
 namespace :formats do
   desc "Dump synthetic persisted-format fixtures for the current VERSION"
@@ -57,6 +58,11 @@ namespace :formats do
     root = Rails.root.join("spec/fixtures/formats", "v#{version}")
     abort "formats: missing fixtures for v#{version} at #{root}" unless root.directory?
 
+    n_minus_two = required_n_minus_two(Rails.root, version)
+    if n_minus_two && !Rails.root.join("spec/fixtures/formats", n_minus_two).directory?
+      abort "formats: missing N-2 fixtures for #{n_minus_two} at spec/fixtures/formats/#{n_minus_two}"
+    end
+
     folders = Rails.root.glob("spec/fixtures/formats/v*").select(&:directory?)
     abort "formats: keep at most three fixture folders (SEC-16)" if folders.length > 3
 
@@ -92,7 +98,27 @@ namespace :formats do
     missing = job_classes.map(&:name) - current.map { |data| data["job_class"] }
     abort "formats: missing job fixtures: #{missing.join(", ")}" if missing.any?
 
-    puts "formats: ok for #{folders.map { |folder| folder.basename }.join(", ")}"
+    window = n_minus_two ? "; N-2 #{n_minus_two}" : ""
+    puts "formats: ok for #{folders.map { |folder| folder.basename }.join(", ")}#{window}"
+  end
+
+  # The release tags are the checked source for the N-2 window: the folders
+  # that happen to remain cannot prove which release is two behind. A
+  # repository with fewer than three releases has no N-2 window yet.
+  def required_n_minus_two(root, version)
+    current = Gem::Version.new(version)
+    output, status = Open3.capture2("git", "-C", root.to_s, "tag", "--list", "v*")
+    abort "formats: cannot read the release tags" unless status.success?
+
+    previous = output.lines.filter_map do |line|
+      match = line.strip.match(/\Av(\d+\.\d+\.\d+)\z/)
+      match && Gem::Version.new(match[1])
+    end.uniq.select { |tag| tag < current }.sort
+    return if previous.length < 2
+
+    "v#{previous[-2]}"
+  rescue Errno::ENOENT
+    abort "formats: cannot read the release tags (git is missing)"
   end
 
   def read_json!(path)
