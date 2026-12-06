@@ -6,6 +6,7 @@ require "open3"
 require "tmpdir"
 require "yaml"
 require "rails_helper"
+require_relative "../../template/lib/rafelo_template"
 load Rails.root.join("script/ci/kernel_update").to_s
 
 RSpec.describe "bin/kernel_update" do
@@ -46,16 +47,63 @@ RSpec.describe "bin/kernel_update" do
     guard_paths = lambda do |path|
       File.readlines(path).filter_map { |line| line[/\A\/(\S+)/, 1] }
     end
-    # The root file also guards this repository's template source and the
-    # SEC-16 meta-canary; those paths do not exist in an adopted app.
-    root_only = %w[
+    expect(guard_paths.call("template/.github/CODEOWNERS")).to match_array(
+      guard_paths.call(".github/CODEOWNERS") - root_only_paths
+    )
+  end
+
+  # WF-03/SEC-16: a root-only entry is a guard path this repository owns and an
+  # adopted app does not have. If a shared guard path is listed here, the
+  # template never guards it in an adopter, and a normal change to it merges
+  # there without an owner.
+  describe "root-only guard paths" do
+    it "lists only paths an adopted app does not have" do
+      shipped = root_only_paths.select { |path| shipped_to_adopters?(path, adopter_paths) }
+      expect(shipped).to be_empty, "root-only paths shipped to adopters: #{shipped.join(", ")}"
+    end
+
+    it "rejects a shared path reclassified as root-only" do
+      shared = "app/frontend/entrypoints/application.tsx"
+      expect(adopter_paths).to include(shared)
+      reclassified = root_only_paths + [ shared ]
+
+      expect(reclassified.select { |path| shipped_to_adopters?(path, adopter_paths) }).to eq([ shared ])
+    end
+  end
+
+  def root_only_paths
+    %w[
       template/.github/CODEOWNERS
       template/adopter/spec/fixtures/formats/
       spec/ci/approvals_spec.rb
+      spec/template/kernel_update_spec.rb
     ]
-    expect(guard_paths.call("template/.github/CODEOWNERS")).to match_array(
-      guard_paths.call(".github/CODEOWNERS") - root_only
-    )
+  end
+
+  def shipped_to_adopters?(path, adopter_paths)
+    prefix = path.delete_suffix("/")
+    adopter_paths.any? { |file| file == prefix || file.start_with?("#{prefix}/") }
+  end
+
+  def adopter_paths
+    source_root = File.expand_path("../..", __dir__)
+    RafeloTemplate.payload(source_root).flat_map do |entry|
+      source = File.expand_path(entry.fetch("source"), source_root)
+      target = entry.fetch("destination", entry.fetch("source"))
+      if File.file?(source)
+        [ target ]
+      else
+        RafeloTemplate.payload_files(source, entry).map do |file|
+          relative = file.delete_prefix("#{source}/")
+          File.join(
+            target,
+            RafeloTemplate.render_path(
+              relative, entry.fetch("mode", "copy"), "smoke_shop", "SmokeShop"
+            )
+          )
+        end
+      end
+    end
   end
 
   # GEN-07: the updater reads the same payload as the template renderer. A
