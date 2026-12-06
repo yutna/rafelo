@@ -6,21 +6,31 @@ const inertia = vi.hoisted(() => ({
   post: vi.fn(),
   setData: vi.fn(),
   processing: false,
+  callOnError: true,
 }));
 
-vi.mock("@inertiajs/react", () => ({
-  Head: () => null,
-  useForm: () => ({
-    data: { email: "", password: "" },
-    setData: inertia.setData,
-    post: (url: string, options?: { onError?: (errors: Record<string, string>) => void }) => {
-      inertia.post(url);
-      options?.onError?.(inertia.errors);
+vi.mock("@inertiajs/react", async () => {
+  const { useUiState } = await import("@core/lib/use_ui_state");
+
+  return {
+    Head: () => null,
+    useForm: () => {
+      const [state, updateErrors] = useUiState({ errors: {} as Record<string, string> });
+
+      return {
+        data: { email: "", password: "" },
+        setData: inertia.setData,
+        post: (url: string, options?: { onError?: (errors: Record<string, string>) => void }) => {
+          inertia.post(url);
+          updateErrors({ errors: { ...inertia.errors } });
+          if (inertia.callOnError) options?.onError?.(inertia.errors);
+        },
+        processing: inertia.processing,
+        errors: state.errors,
+      };
     },
-    processing: inertia.processing,
-    errors: inertia.errors,
-  }),
-}));
+  };
+});
 
 import SignIn from "./new";
 
@@ -52,6 +62,7 @@ describe("SignIn page", () => {
   beforeEach(() => {
     inertia.errors = {};
     inertia.processing = false;
+    inertia.callOnError = true;
     inertia.post.mockClear();
     inertia.setData.mockClear();
   });
@@ -73,15 +84,15 @@ describe("SignIn page", () => {
     expect(inertia.post).not.toHaveBeenCalled();
   });
 
-  it("focuses the server error summary after a failed submit", async () => {
-    const { rerender } = render(<SignIn {...props} />);
+  it("focuses the server error summary from form.errors after a failed submit", async () => {
+    inertia.callOnError = false;
+    render(<SignIn {...props} />);
+    inertia.errors = { base: "Wrong email or password" };
 
     fireEvent.submit(screen.getByTestId("signin.submit").closest("form") as HTMLFormElement);
-    rerender(
-      <SignIn {...props} data={{ error: "Wrong email or password", formHref: "/en/sign_in" }} />,
-    );
 
     await waitFor(() => expect(screen.getByTestId("signin.error")).toHaveFocus());
+    expect(screen.getByTestId("signin.error")).toHaveTextContent("Wrong email or password");
   });
 
   it("renders a flash error from errors.base after a redirect", () => {
@@ -91,9 +102,10 @@ describe("SignIn page", () => {
   });
 
   it("renders and focuses a submitted form field error", async () => {
-    inertia.errors = { email: "can't be blank" };
     render(<SignIn {...props} />);
+    inertia.errors = { email: "can't be blank" };
 
+    expect(screen.queryByTestId("signin.email.error")).not.toBeInTheDocument();
     fireEvent.submit(screen.getByTestId("signin.submit").closest("form") as HTMLFormElement);
 
     await waitFor(() => expect(screen.getByTestId("signin.email")).toHaveFocus());
@@ -101,12 +113,14 @@ describe("SignIn page", () => {
   });
 
   it("refocuses the summary when the same server error repeats", async () => {
-    inertia.errors = { base: "Wrong email or password" };
+    inertia.callOnError = false;
     render(<SignIn {...props} />);
+    inertia.errors = { base: "Wrong email or password" };
 
+    fireEvent.submit(screen.getByTestId("signin.submit").closest("form") as HTMLFormElement);
     await waitFor(() => expect(screen.getByTestId("signin.error")).toHaveFocus());
-    screen.getByTestId("signin.submit").focus();
 
+    screen.getByTestId("signin.submit").focus();
     fireEvent.submit(screen.getByTestId("signin.submit").closest("form") as HTMLFormElement);
 
     await waitFor(() => expect(screen.getByTestId("signin.error")).toHaveFocus());
