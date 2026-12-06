@@ -264,10 +264,15 @@ const TEST_I18N_MODULE = /(^|\/)test_i18n$/;
 const ROLE_NAME_MESSAGE =
   "Take the accessible name from a direct i18nName(...) call imported from a test_i18n module (TS-04).";
 
+// The callee is unwrapped so a parenthesized, asserted or computed call still
+// matches. A destructured alias (`const { getByRole: q } = render()`) and
+// `.call` remain outside the predicate: resolving an alias needs a scope-aware
+// binding model, and the form is rare (#1143 records the limit).
 const roleQuery = (node) => {
   if (node.type !== "CallExpression") return false;
-  if (node.callee.type === "Identifier") return ROLE_QUERY_NAME.test(node.callee.name);
-  return ROLE_QUERY_NAME.test(memberName(node.callee) ?? "");
+  const callee = unwrapRoleExpression(node.callee);
+  if (callee.type === "Identifier") return ROLE_QUERY_NAME.test(callee.name);
+  return ROLE_QUERY_NAME.test(memberName(callee) ?? "");
 };
 
 const directNameValue = (options) => {
@@ -306,6 +311,9 @@ const unwrapRoleExpression = (node) => {
   return current;
 };
 
+// TS-04 role-name owner: this is the only guard that checks a role query's
+// accessible name. `script/ci/test_selectors` checks text and CSS selectors
+// only, so the two can no longer disagree (#1713).
 const roleNameFromI18n = {
   meta: {
     type: "problem",
@@ -351,9 +359,12 @@ const roleNameFromI18n = {
     return {
       CallExpression(node) {
         if (!roleQuery(node)) return;
-        const value = unwrapRoleExpression(directNameValue(node.arguments[1]));
-        if (value && !i18nNameCall(value)) {
-          context.report({ node: value, messageId: "helper" });
+        const options = node.arguments[1];
+        const value = unwrapRoleExpression(directNameValue(options));
+        // No direct `name` (including a nested one) is the same finding as a
+        // name that is not the helper: TS-04 requires the direct call.
+        if (!value || !i18nNameCall(value)) {
+          context.report({ node: value ?? options ?? node, messageId: "helper" });
         }
       },
     };
