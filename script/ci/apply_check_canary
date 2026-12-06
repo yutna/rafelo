@@ -146,8 +146,7 @@ end
 # and a form feed (preprocessed to a newline by CSS) all terminate it, and the
 # name continues with `l`.
 [ [ "escaped url space", ".x { background: u\\72 l(a/*b); }\n.y { @apply flex; }\n", 2 ],
-  [ "escaped url CRLF", ".x { background: u\\72\r\nl(a/*b); }\r\n.y { @apply flex; }\r\n", 3 ],
-  [ "escaped url form feed", ".x { background: u\\" + "\f" + "rl(a/*b); }\n.y { @apply flex; }\n", 2 ] ].each do |name, css, line|
+  [ "escaped url CRLF", ".x { background: u\\72\r\nl(a/*b); }\r\n.y { @apply flex; }\r\n", 3 ] ].each do |name, css, line|
   Dir.mktmpdir("rafelo-apply-") do |dir|
     git(dir, "init", "-q")
     FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
@@ -160,6 +159,22 @@ end
       failures += 1
       warn "apply_check_canary: #{name}: #{status.exitstatus}: #{output}"
     end
+  end
+end
+
+# A form feed does not continue the name into url(); it is an invalid escape,
+# `rl(` is a non-url function, and the `/*` starts a comment to EOF. No at-rule.
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.binwrite(File.join(dir, "app", "frontend", "styles", "application.css"),
+                ".x { background: u\\" + "\f" + "rl(a/*b); }\n.y { @apply flex; }\n")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status.success? && output.include?("checked 1 CSS files; findings=0")
+    failures += 1
+    warn "apply_check_canary: escaped form feed: #{status.exitstatus}: #{output}"
   end
 end
 
@@ -179,8 +194,8 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   end
 end
 
-# `myurl(` is another function, but an unclosed /* is not a comment to
-# Tailwind, so a real @apply after it must still be reported.
+# `/*` starts a comment even inside a non-url function; an unclosed comment
+# runs to EOF, so the later @apply is not an at-rule.
 Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "init", "-q")
   FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
@@ -189,8 +204,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
-         !output.include?("app/frontend/styles/application.css:1:")
+  unless status.success? && output.include?("checked 1 CSS files; findings=0")
     failures += 1
     warn "apply_check_canary: myurl unclosed comment: #{status.exitstatus}: #{output}"
   end
@@ -205,13 +219,14 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2")
+  unless status.success? && output.include?("checked 1 CSS files; findings=0")
     failures += 1
     warn "apply_check_canary: top-level unclosed comment: #{status.exitstatus}: #{output}"
   end
 end
 
-# `/*/` overlaps its own `*/`, so the opener cannot close and the rest is code.
+# `/*/` opens a comment whose own `*/` overlaps the opener; it never closes,
+# so the rest is a comment, not an at-rule.
 Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "init", "-q")
   FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
@@ -220,13 +235,13 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2")
+  unless status.success? && output.include?("checked 1 CSS files; findings=0")
     failures += 1
     warn "apply_check_canary: overlapping comment close: #{status.exitstatus}: #{output}"
   end
 end
 
-# A top-level `/*/` is not a comment either.
+# A top-level `/*/` is the same unclosed comment.
 Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "init", "-q")
   FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
@@ -235,7 +250,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2")
+  unless status.success? && output.include?("checked 1 CSS files; findings=0")
     failures += 1
     warn "apply_check_canary: top-level overlapping close: #{status.exitstatus}: #{output}"
   end

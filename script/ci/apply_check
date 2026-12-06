@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
+require "crass"
 require "open3"
 require "optparse"
 
@@ -19,145 +20,33 @@ abort "apply_check: git ls-files failed; checked 0" unless status.success?
 files = output.lines.map(&:strip).reject(&:empty?)
 abort "apply_check: no CSS files found under #{root}; checked 0" if files.empty?
 
-# A CSS comment is not an at-rule: `/* use @apply here */` outside
-# design_system is prose. Strings stay in the output so a `/*` inside
-# `content` never opens a comment, and newlines are kept so line numbers match
-# the file (FE-06). An unquoted url() is one token: `url(a/*b)` holds data, not
-# a comment, so a later @apply must still be seen.
-def without_comments(source)
-  code = +""
-  state = :code
-  quote = nil
-  quote_return = :code
-  index = 0
-  # Tailwind keeps scanning after a `/*` that never closes; only a comment
-  # with a `*/` after the opener is prose. One rindex keeps the lookahead
-  # linear, and the closer must start after the opener ends (`/*/` does not
-  # close itself).
-  last_comment_close = source.rindex("*/")
-  while index < source.length
-    char = source[index]
-    following = source[index + 1]
-    case state
-    when :code
-      if char == "/" && following == "*" && last_comment_close && index + 1 < last_comment_close
-        state = :comment
-        index += 2
-        next
-      elsif char == '"' || char == "'"
-        quote = char
-        quote_return = :code
-        state = :string
-      else
-        length, scanned = url_token_length(source, index)
-        if length
-          code << source[index, length]
-          state = :url
-          index += length
-          next
-        elsif scanned.positive?
-          # Not a url, but the identifier was scanned; skip it so a run of
-          # line continuations is not rescanned at every backslash (TS-07).
-          code << source[index, scanned]
-          index += scanned
-          next
-        end
-      end
-      code << char
-    when :comment
-      if char == "*" && following == "/"
-        state = :code
-        index += 2
-        next
-      end
-      code << "\n" if char == "\n"
-    when :url
-      if char == '"' || char == "'"
-        quote = char
-        quote_return = :url
-        state = :string
-      elsif char == "\\"
-        code << char << following.to_s
-        index += 2
-        next
-      elsif char == ")"
-        state = :code
-      end
-      code << char
-    when :string
-      code << char
-      if char == "\\"
-        code << following.to_s if following
-        index += 2
-        next
-      end
-      state = quote_return if char == quote
-    end
-    index += 1
+# Crass is the CSS parser the stack already carries (through loofah). It
+# tokenizes comments, strings, url() and escapes itself, so this guard only
+# looks at real at-rules: `content: "@apply"` and `/* @apply */` are not
+# at-rules (#1161, #1199, #1200).
+def each_node(node, &block)
+  case node
+  when Array
+    node.each { |child| each_node(child, &block) }
+  when Hash
+    yield node
+    node.each_value { |value| each_node(value, &block) if value.is_a?(Array) || value.is_a?(Hash) }
   end
-  code
 end
 
-# [url token length, bytes scanned] at index. The length includes the `(` when
-# the identifier is `url(`; it is nil for another identifier. The scanned count
-# is at least 1 for an identifier, even when it is not a url, so the caller can
-# advance past it and a run of line continuations costs one scan (TS-07). CSS
-# escapes in the name are decoded first (`u\72l(` is `url(`), and the token
-# starts at an identifier boundary so `myurl(` is another function.
-def url_token_length(source, index)
-  return [ nil, 0 ] if index.positive? && source[index - 1] =~ /[A-Za-z0-9_-]/
-  return [ nil, 0 ] unless source[index] =~ /[A-Za-z_\\-]/
+# Source line of every `@apply` at-rule. Crass keeps the source position, so
+# an at-rule after skipped tokens keeps its line (#1197), and an escaped url()
+# cannot hide it (#1190).
+def apply_lines(source)
+  lines = []
+  each_node(Crass.parse(source)) do |node|
+    next unless node[:node] == :at_rule
+    next unless node[:name].to_s.casecmp("apply").zero?
 
-  cursor = index
-  decoded = +""
-  while cursor < source.length
-    char = source[cursor]
-    if char == "\\"
-      escaped, length = css_escape(source, cursor)
-      return [ nil, cursor - index ] if length.zero?
-
-      decoded << escaped
-      cursor += length
-    elsif char =~ /[A-Za-z0-9_-]/
-      decoded << char
-      cursor += 1
-    else
-      break
-    end
-    return [ nil, cursor - index ] unless "url".start_with?(decoded.downcase)
+    position = node[:tokens]&.first&.fetch(:pos, nil) || node[:pos].to_i
+    lines << source[0...position].count("\n") + 1
   end
-  return [ nil, cursor - index ] unless source[cursor] == "("
-  return [ nil, cursor - index ] unless decoded.casecmp("url").zero?
-
-  [ cursor - index + 1, cursor - index + 1 ]
-end
-
-# [decoded text, bytes consumed] for the CSS escape at index.
-def css_escape(source, index)
-  following = source[index + 1]
-  return [ nil, 0 ] if following.nil?
-
-  if following =~ /[0-9A-Fa-f]/
-    cursor = index + 1
-    hex = +""
-    while cursor < source.length && hex.length < 6 && source[cursor] =~ /[0-9A-Fa-f]/
-      hex << source[cursor]
-      cursor += 1
-    end
-    if cursor < source.length && source[cursor] =~ /\s/
-      cursor += source[cursor] == "\r" && source[cursor + 1] == "\n" ? 2 : 1
-    end
-    value = hex.to_i(16)
-    valid = value.positive? && value <= 0x10FFFF && !(0xD800..0xDFFF).cover?(value)
-    decoded = valid ? [ value ].pack("U") : "\uFFFD"
-    [ decoded, cursor - index ]
-  elsif following == "\n" || following == "\r" || following == "\f"
-    cursor = index + 2
-    cursor += 1 if following == "\r" && source[cursor] == "\n"
-    [ "", cursor - index ]
-  else
-    [ following, 2 ]
-  end
+  lines.uniq
 end
 
 findings = 0
@@ -167,10 +56,8 @@ files.each do |path|
   absolute = File.join(root, path)
   next unless File.file?(absolute)
 
-  without_comments(File.read(absolute)).lines(chomp: true).each_with_index do |line, index|
-    next unless line.match?(/@apply\b/)
-
-    puts "#{path}:#{index + 1}: apply-outside-design-system: @apply is allowed only in engines/design_system/ (FE-06)"
+  apply_lines(File.read(absolute)).each do |line|
+    puts "#{path}:#{line}: apply-outside-design-system: @apply is allowed only in engines/design_system/ (FE-06)"
     findings += 1
   end
 end

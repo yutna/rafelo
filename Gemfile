@@ -4,6 +4,8 @@ ruby file: ".ruby-version"
 
 # Bundle edge Rails instead: gem "rails", github: "rails/rails", branch: "main"
 gem "rails", "8.1.4.1"
+# CSS parser for the apply_check guard (FE-06); already in the lock through loofah.
+gem "crass", "1.0.9"
 # The modern asset pipeline for Rails [https://github.com/rails/propshaft]
 gem "propshaft", "1.3.2"
 gem "pundit", "2.5.2"
