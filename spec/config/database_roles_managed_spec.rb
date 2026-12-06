@@ -53,6 +53,24 @@ RSpec.describe "Database role script on a managed admin", :database_roles,
     expect(privilege("core_sessions", "UPDATE")).to be(true)
   end
 
+  it "clears a pre-existing CREATEROLE runtime" do
+    @connection.exec("CREATE ROLE acme_runtime CREATEROLE LOGIN")
+
+    run_script
+
+    expect(role_attribute("acme_runtime", "rolcreaterole")).to be(false)
+  end
+
+  def role_attribute(name, attribute)
+    allowed = %w[rolsuper rolcreatedb rolcreaterole rolreplication rolbypassrls]
+    raise ArgumentError, attribute unless allowed.include?(attribute)
+
+    @connection.exec_params(
+      "SELECT #{attribute} FROM pg_roles WHERE rolname = $1",
+      [ name ]
+    ).getvalue(0, 0) == "t"
+  end
+
   def run_script
     script = File.read(Rails.root.join("script/ops/database_roles.sql"))
 

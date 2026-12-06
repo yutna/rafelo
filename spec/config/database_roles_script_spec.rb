@@ -85,17 +85,22 @@ RSpec.describe "Database role script", :database_roles,
     expect(privilege("core_audits", "UPDATE", "acme_runtime")).to be(false)
   end
 
-  it "resets elevated attributes and a migration-role membership" do
+  it "resets elevated attributes and every role membership" do
     @connection.exec("CREATE ROLE acme_runtime SUPERUSER CREATEDB CREATEROLE REPLICATION LOGIN")
-    @connection.exec("CREATE ROLE acme_migrator LOGIN")
+    @connection.exec("CREATE ROLE acme_migrator CREATEROLE LOGIN")
     @connection.exec("GRANT acme_migrator TO acme_runtime")
+    @connection.exec("GRANT pg_read_all_data TO acme_runtime")
+    @connection.exec("GRANT pg_execute_server_program TO acme_runtime")
+    @connection.exec("GRANT pg_read_all_data TO acme_migrator")
 
     run_script
 
-    %w[rolsuper rolcreatedb rolcreaterole rolreplication rolbypassrls].each do |attribute|
-      expect(role_attribute("acme_runtime", attribute)).to be(false)
+    %w[acme_runtime acme_migrator].each do |name|
+      ROLE_ATTRIBUTES.each do |attribute|
+        expect(role_attribute(name, attribute)).to be(false)
+      end
+      expect(role_memberships(name)).to be_empty
     end
-    expect(member?("acme_runtime", "acme_migrator")).to be(false)
   end
 
   def run_script
@@ -123,11 +128,13 @@ RSpec.describe "Database role script", :database_roles,
     ).getvalue(0, 0) == "t"
   end
 
-  def member?(member, role)
-    @connection.exec_params(
-      "SELECT pg_has_role($1, $2, 'MEMBER')",
-      [ member, role ]
-    ).getvalue(0, 0) == "t"
+  def role_memberships(name)
+    @connection.exec_params(<<~SQL, [ name ]).column_values(0)
+      SELECT r.rolname
+      FROM pg_auth_members m
+      JOIN pg_roles r ON r.oid = m.roleid
+      WHERE m.member = $1::regrole
+    SQL
   end
 
   def owner(relation)

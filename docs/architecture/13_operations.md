@@ -479,8 +479,13 @@ stores `nil` for a value that does not parse. Its spec covers all three forms.
   with the passwords as `psql` variables. It is re-runnable, and on an
   existing database it transfers ownership of the existing tables and
   sequences to the migration role, so the release that introduces the roles
-  runs it before its first deploy. A real-database spec runs it twice on a
-  scratch database and checks ownership and every privilege.
+  runs it before its first deploy. It also clears an existing role's elevated
+  attributes and every role membership (a predefined role such as
+  `pg_read_all_data` or `pg_execute_server_program` would defeat the
+  ownership boundary), and fails with the named attribute or membership when
+  only a superuser can clear it. A real-database spec runs it twice on a
+  scratch database and checks ownership, every privilege, the attribute
+  reset, and the membership revoke.
 - **Partitioned by month.** The audit table, `core_audit_events`, lives in
   `engines/core/db/migrate` with the other kernel tables (ARCH-03) and is
   partitioned by month on the event time. One idempotent routine creates the

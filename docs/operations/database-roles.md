@@ -40,6 +40,16 @@ the deploy superuser), grants the runtime role its DML, and applies the
 audit-only `INSERT`/`SELECT` grants to `core_audits` as well as
 `core_audit_events`.
 
+The script is also the repair path for an existing database. It clears
+`SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION` and `BYPASSRLS` on both
+roles, and revokes every role membership from them; a predefined role such as
+`pg_read_all_data` or `pg_execute_server_program` would otherwise defeat the
+ownership boundary. A managed admin can clear `CREATEROLE` with `ADMIN OPTION`
+but needs a superuser for `SUPERUSER`, `CREATEDB`, `REPLICATION`,
+`BYPASSRLS`, and for a membership granted by another admin. The script fails
+with the named attribute or membership instead of leaving it in place; that
+failure blocks the deploy.
+
 Then put the same passwords in the `database.password` and
 `database.migration_password` credentials (BE-08) and set `DB_USER`,
 `DB_MIGRATION_USER`, and `DB_NAME` in the deploy profile. The entrypoint runs
