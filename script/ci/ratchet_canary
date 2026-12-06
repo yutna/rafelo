@@ -295,8 +295,8 @@ Dir.mktmpdir("rafelo-ratchet-clones-") do |dir|
 end
 
 # The merge_group payload has no pull request user: the author is resolved
-# from the PR number, and a missing gh fails closed with the approval message
-# and no network fallback (WF-03).
+# from the merge-group ref, and a missing gh fails closed with the approval
+# message and no network fallback (WF-03).
 Dir.mktmpdir("rafelo-ratchet-merge-group-") do |dir|
   init_repo(dir)
   write_root(dir)
@@ -319,8 +319,8 @@ Dir.mktmpdir("rafelo-ratchet-merge-group-") do |dir|
   env = {
     "PATH" => "#{bin}:#{ENV.fetch("PATH", "")}",
     "GITHUB_REPOSITORY" => "canary/repo",
-    "PR_NUMBER" => "7",
-    "HEAD_REF" => "refs/heads/pr-7-merge",
+    "PR_NUMBER" => "",
+    "HEAD_REF" => "refs/heads/gh-readonly-queue/main/pr-7-#{base[0, 12]}",
     "PR_AUTHOR" => ""
   }
 
