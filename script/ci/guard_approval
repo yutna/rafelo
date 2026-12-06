@@ -44,8 +44,29 @@ end
 
 number = Approvals.pull_request_number(pr, head_ref)
 reviews = Approvals.reviews(file: reviews_file, pr: number, repository: repository)
-unless Approvals.approved_by_owner?(codeowners, reviews, author: author)
-  guards.each do |path|
+approvals = Approvals.approved_logins(reviews, author: author)
+unsupported = guards.filter_map do |path|
+  owners = codeowners.owners_for(path)
+  next if owners.empty?
+  next if owners.any? { |owner| Approvals.user_owner?(owner) }
+
+  [ path, owners ]
+end
+unless unsupported.empty?
+  unsupported.each do |path, owners|
+    warn "guard_approval: CODEOWNERS lists only team or email owners for #{path.inspect}: " \
+         "#{owners.join(", ")}; list a user login so this guard can be approved"
+  end
+  exit 1
+end
+
+missing = guards.reject do |path|
+  codeowners.owners_for(path).any? do |owner|
+    Approvals.user_owner?(owner) && approvals.include?(owner.downcase)
+  end
+end
+unless missing.empty?
+  missing.each do |path|
     warn "guard_approval: guard file changed without an approval from an owner other than the author: #{path.inspect}"
   end
   exit 1

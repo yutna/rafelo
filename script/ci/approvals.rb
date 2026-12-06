@@ -131,14 +131,28 @@ module Approvals
       @entries = entries.freeze
     end
 
-    def owner_logins
-      entries.flat_map(&:owners).uniq.freeze
+    # GitHub gives the last matching pattern precedence. An entry with no
+    # owners clears ownership for that path; it is not a guard.
+    def owners_for(path)
+      return [] if Approvals.ratchet_file?(path)
+
+      entry = entries.reverse_each.find { |candidate| candidate.match?(path) }
+      entry ? entry.owners : []
     end
 
     def guard_entry?(path)
-      return false if Approvals.ratchet_file?(path)
+      owners_for(path).any?
+    end
 
-      entries.any? { |entry| entry.match?(path) }
+    # The ratchet rule is "any listed owner", not a per-path owner. Teams and
+    # emails cannot be matched to a review login, so callers must decide what
+    # to do when they are the only owners.
+    def user_owner_logins
+      entries.flat_map(&:owners).select { |owner| Approvals.user_owner?(owner) }.uniq.freeze
+    end
+
+    def unsupported_owners
+      entries.flat_map(&:owners).reject { |owner| Approvals.user_owner?(owner) }.uniq.freeze
     end
 
     private
@@ -154,8 +168,10 @@ module Approvals
     Codeowners.parse(text)
   end
 
-  def owner_logins(codeowners)
-    codeowners.owner_logins
+  # @usernames are stripped to logins; a team keeps `org/team`, and an email
+  # keeps its `@`. Only a bare login can match a review's user.login.
+  def user_owner?(owner)
+    !owner.include?("/") && !owner.include?("@")
   end
 
   def guard_entry?(codeowners, path)
@@ -262,20 +278,26 @@ module Approvals
     results
   end
 
-  def approved_by_owner?(codeowners, reviews, author: nil)
-    owners = codeowners.owner_logins
+  # Logins with a live approval. A change request anywhere blocks every
+  # approval, and the author of the pull request never counts (WF-03).
+  def approved_logins(reviews, author: nil)
     states = latest_states(reviews)
-    return false if states.values.include?("CHANGES_REQUESTED")
+    return [] if states.values.include?("CHANGES_REQUESTED")
 
     author = author.to_s.strip.downcase
-    return false if author.empty?
+    return [] if author.empty?
 
-    states.any? do |login, state|
-      next false unless state == "APPROVED"
-      next false unless owners.any? { |owner| owner.casecmp?(login) }
+    states.filter_map do |login, state|
+      next unless state == "APPROVED"
+      next if login.casecmp?(author)
 
-      !login.casecmp?(author)
+      login.downcase
     end
+  end
+
+  def approved_by_owner?(owners, reviews, author: nil)
+    approvals = approved_logins(reviews, author: author)
+    owners.any? { |owner| user_owner?(owner) && approvals.include?(owner.downcase) }
   end
 
   def pull_request_number(pr, head_ref)
