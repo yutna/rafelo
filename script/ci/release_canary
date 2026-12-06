@@ -53,10 +53,11 @@ def payload_release(workflow)
 end
 
 def payload_release?(shape, text)
-  return false if shape == :steps && text.match?(RELEASE_CHECK)
-  return text.match?(RELEASE_COMMAND) if shape == :steps
+  return text.include?('script/ci/release_preflight "$VERSION"') unless shape == :steps
 
-  text.include?('script/ci/release_preflight "$VERSION"')
+  text.lines.any? do |line|
+    line.match?(RELEASE_COMMAND) && !line.match?(/--(?:check|dry-run)\b/)
+  end
 end
 
 Dir.mktmpdir("rafelo-release-canary-") do |dir|
@@ -399,6 +400,29 @@ shape, text = payload_release(check_only)
 cases += 1
 cases, failures = expect(
   "check-only step is not a release", cases - 1, failures,
+  (shape == :steps && payload_release?(shape, text)) ? 1 : 0, 0, text
+)
+
+mixed = {
+  "jobs" => { "release" => { "steps" => [
+    { "run" => "script/ci/release --check" },
+    { "run" => "script/ci/release" }
+  ] } }
+}
+shape, text = payload_release(mixed)
+cases += 1
+cases, failures = expect(
+  "mixed check and release steps", cases - 1, failures,
+  (shape == :steps && payload_release?(shape, text)) ? 0 : 1, 0, text
+)
+
+option_before = {
+  "jobs" => { "release" => { "steps" => [ { "run" => "script/ci/release --root . --check" } ] } }
+}
+shape, text = payload_release(option_before)
+cases += 1
+cases, failures = expect(
+  "option before the check flag", cases - 1, failures,
   (shape == :steps && payload_release?(shape, text)) ? 1 : 0, 0, text
 )
 
