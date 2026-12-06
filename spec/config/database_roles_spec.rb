@@ -36,11 +36,14 @@ RSpec.describe "Database roles" do
     expect(sql).to include("ALTER TABLE public.%I OWNER TO acme_migrator")
   end
 
-  it "resets elevated attributes and the migration-role membership" do
+  it "resets elevated attributes and every role membership" do
     sql = File.read(Rails.root.join("script/ops/database_roles.sql"))
 
-    expect(sql).to include("NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS")
-    expect(sql).to include("REVOKE acme_migrator FROM acme_runtime")
+    expect(sql).to include("ALTER ROLE %I NO%s")
+    expect(sql).to include("pg_auth_members")
+    expect(sql).to include("REVOKE %I FROM %I")
+    expect(sql).to include("a superuser must remove")
+    expect(sql).to include("a superuser must revoke")
   end
 
   it "keeps the grants restricted when a new partition is created" do

@@ -262,22 +262,23 @@ RSpec.describe "Production image workflow" do
         expect(boot).to include("pid <> pg_backend_pid()")
         expect(boot).to include("usename <> 'acme_runtime'")
         expect(boot).to include("the server and queue worker did not connect as acme_runtime")
-        expect(boot).to include("the server and queue worker connect as the runtime role")
+        expect(boot).to include("at least one app backend connects as the runtime role")
         expect(boot.index("Solid Queue ran the probe job"))
           .to be < boot.index("pg_stat_activity")
         expect(boot.index("pg_stat_activity"))
-          .to be < boot.index("the server and queue worker connect as the runtime role")
+          .to be < boot.index("at least one app backend connects as the runtime role")
       end
 
-      it "proves the runtime role has no elevated privileges" do
+      it "proves the database roles have no elevated privileges or memberships" do
         boot = step("Boot the production image and check /up").fetch("run")
 
         expect(boot).to include("pg_roles")
         expect(boot).to include("rolsuper")
-        expect(boot).to include("the runtime role has elevated privileges")
-        expect(boot).to include("the runtime role is a member of acme_migrator")
-        expect(boot.index("the runtime role has elevated privileges"))
-          .to be < boot.index("the server and queue worker connect as the runtime role")
+        expect(boot).to include("a database role has elevated privileges")
+        expect(boot).to include("pg_auth_members")
+        expect(boot).to include("a database role holds a role membership")
+        expect(boot.index("a database role has elevated privileges"))
+          .to be < boot.index("at least one app backend connects as the runtime role")
       end
 
       it "proves the tracked credentials file is unchanged after the build" do

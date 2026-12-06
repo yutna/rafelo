@@ -31,43 +31,41 @@ ALTER ROLE acme_runtime WITH LOGIN PASSWORD :'runtime_password';
 ALTER ROLE acme_migrator WITH LOGIN PASSWORD :'migration_password';
 
 -- CREATE ROLE with LOGIN only creates an unprivileged role. A role that
--- already existed may carry SUPERUSER, CREATEDB, CREATEROLE, REPLICATION or
--- BYPASSRLS; reset them when the actor may, and fail loudly when only a
--- superuser can. A managed admin without CREATEDB cannot change CREATEDB, so
--- it must not issue that ALTER for an unprivileged role.
+-- already existed may carry an elevated attribute; clear each one in its own
+-- ALTER so a managed admin clears what it may (CREATEROLE) and the failures
+-- are reported together. SUPERUSER and BYPASSRLS need a superuser; CREATEDB
+-- and REPLICATION need the matching attribute on the actor.
 DO $$
 DECLARE
   role_name text;
-  elevated text;
+  attributes constant text[] := ARRAY['SUPERUSER', 'CREATEDB', 'CREATEROLE', 'REPLICATION', 'BYPASSRLS'];
+  current_attributes boolean[];
+  index integer;
+  failures text := '';
 BEGIN
   FOREACH role_name IN ARRAY ARRAY['acme_runtime', 'acme_migrator']
   LOOP
-    SELECT string_agg(attribute, ', ') INTO elevated
-    FROM (
-      SELECT 'SUPERUSER' AS attribute FROM pg_roles WHERE rolname = role_name AND rolsuper
-      UNION ALL
-      SELECT 'CREATEDB' FROM pg_roles WHERE rolname = role_name AND rolcreatedb
-      UNION ALL
-      SELECT 'CREATEROLE' FROM pg_roles WHERE rolname = role_name AND rolcreaterole
-      UNION ALL
-      SELECT 'REPLICATION' FROM pg_roles WHERE rolname = role_name AND rolreplication
-      UNION ALL
-      SELECT 'BYPASSRLS' FROM pg_roles WHERE rolname = role_name AND rolbypassrls
-    ) attributes;
+    SELECT ARRAY[rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls]
+    INTO current_attributes
+    FROM pg_roles
+    WHERE rolname = role_name;
 
-    IF elevated IS NOT NULL THEN
-      BEGIN
-        EXECUTE format(
-          'ALTER ROLE %I NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS',
-          role_name
-        );
-      EXCEPTION
-        WHEN insufficient_privilege THEN
-          RAISE EXCEPTION
-            'database_roles: a superuser must remove % from %', elevated, role_name;
-      END;
-    END IF;
+    FOR index IN 1..array_length(attributes, 1)
+    LOOP
+      IF current_attributes[index] THEN
+        BEGIN
+          EXECUTE format('ALTER ROLE %I NO%s', role_name, attributes[index]);
+        EXCEPTION
+          WHEN insufficient_privilege THEN
+            failures := failures || format('%s on %s; ', attributes[index], role_name);
+        END;
+      END IF;
+    END LOOP;
   END LOOP;
+
+  IF failures <> '' THEN
+    RAISE EXCEPTION 'database_roles: a superuser must remove %', rtrim(failures, '; ');
+  END IF;
 END
 $$;
 
@@ -86,17 +84,35 @@ EXCEPTION
 END
 $$;
 
--- The runtime role must never hold the migration role's privileges. A
--- grant made by another admin cannot be revoked here; the check after the
--- REVOKE fails instead of leaving it in place.
+-- The runtime and migration roles must hold no role membership: a
+-- predefined role such as pg_read_all_data or pg_execute_server_program
+-- would defeat the ownership boundary. Clear every membership; a grant made
+-- by another admin needs a superuser and is reported.
 DO $$
+DECLARE
+  role_name text;
+  granted text;
+  failures text := '';
 BEGIN
-  IF pg_has_role('acme_runtime', 'acme_migrator', 'MEMBER') THEN
-    EXECUTE 'REVOKE acme_migrator FROM acme_runtime';
-  END IF;
-  IF pg_has_role('acme_runtime', 'acme_migrator', 'MEMBER') THEN
-    RAISE EXCEPTION
-      'database_roles: acme_runtime is still a member of acme_migrator; a superuser must revoke it';
+  FOREACH role_name IN ARRAY ARRAY['acme_runtime', 'acme_migrator']
+  LOOP
+    FOR granted IN
+      SELECT r.rolname
+      FROM pg_auth_members m
+      JOIN pg_roles r ON r.oid = m.roleid
+      WHERE m.member = role_name::regrole
+    LOOP
+      BEGIN
+        EXECUTE format('REVOKE %I FROM %I', granted, role_name);
+      EXCEPTION
+        WHEN insufficient_privilege THEN
+          failures := failures || format('%s from %s; ', granted, role_name);
+      END;
+    END LOOP;
+  END LOOP;
+
+  IF failures <> '' THEN
+    RAISE EXCEPTION 'database_roles: a superuser must revoke %', rtrim(failures, '; ');
   END IF;
 END
 $$;

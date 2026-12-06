@@ -1258,13 +1258,17 @@ jobs:
                 END IF;
                 IF EXISTS (
                   SELECT 1 FROM pg_roles
-                  WHERE rolname = 'acme_runtime'
+                  WHERE rolname IN ('acme_runtime', 'acme_migrator')
                     AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
                 ) THEN
-                  RAISE EXCEPTION 'the runtime role has elevated privileges';
+                  RAISE EXCEPTION 'a database role has elevated privileges';
                 END IF;
-                IF pg_has_role('acme_runtime', 'acme_migrator', 'MEMBER') THEN
-                  RAISE EXCEPTION 'the runtime role is a member of acme_migrator';
+                IF EXISTS (
+                  SELECT 1 FROM pg_auth_members m
+                  JOIN pg_roles r ON r.oid = m.member
+                  WHERE r.rolname IN ('acme_runtime', 'acme_migrator')
+                ) THEN
+                  RAISE EXCEPTION 'a database role holds a role membership';
                 END IF;
               END
               $$;
@@ -1274,7 +1278,7 @@ jobs:
                 docker logs rafelo-boot >&2 || true
                 exit 1
               fi
-              echo "the server and queue worker connect as the runtime role"
+              echo "at least one app backend connects as the runtime role"
               exit 0
             fi
             if ! docker inspect -f '{{.State.Running}}' rafelo-boot 2>/dev/null | grep -q true; then
