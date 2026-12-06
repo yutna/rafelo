@@ -277,6 +277,8 @@ RSpec.describe "Production image workflow" do
         expect(boot).to include("a database role has elevated privileges")
         expect(boot).to include("pg_auth_members")
         expect(boot).to include("a database role holds a role membership")
+        expect(boot).to include("pg_get_userbyid(datdba)")
+        expect(boot).to include("the runtime role owns the database")
         expect(boot.index("a database role has elevated privileges"))
           .to be < boot.index("at least one app backend connects as the runtime role")
       end
