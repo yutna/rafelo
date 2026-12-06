@@ -36,6 +36,13 @@ RSpec.describe "Database roles" do
     expect(sql).to include("ALTER TABLE public.%I OWNER TO acme_migrator")
   end
 
+  it "resets elevated attributes and the migration-role membership" do
+    sql = File.read(Rails.root.join("script/ops/database_roles.sql"))
+
+    expect(sql).to include("NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS")
+    expect(sql).to include("REVOKE acme_migrator FROM acme_runtime")
+  end
+
   it "keeps the grants restricted when a new partition is created" do
     source = File.read(Rails.root.join("engines/core/app/models/rafelo/core/audit_partitions.rb"))
 

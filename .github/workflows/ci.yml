@@ -1256,6 +1256,16 @@ jobs:
                 IF runtime_count < 1 THEN
                   RAISE EXCEPTION 'the server and queue worker did not connect as acme_runtime';
                 END IF;
+                IF EXISTS (
+                  SELECT 1 FROM pg_roles
+                  WHERE rolname = 'acme_runtime'
+                    AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
+                ) THEN
+                  RAISE EXCEPTION 'the runtime role has elevated privileges';
+                END IF;
+                IF pg_has_role('acme_runtime', 'acme_migrator', 'MEMBER') THEN
+                  RAISE EXCEPTION 'the runtime role is a member of acme_migrator';
+                END IF;
               END
               $$;
           SQL

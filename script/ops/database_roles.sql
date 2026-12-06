@@ -30,6 +30,47 @@ $$;
 ALTER ROLE acme_runtime WITH LOGIN PASSWORD :'runtime_password';
 ALTER ROLE acme_migrator WITH LOGIN PASSWORD :'migration_password';
 
+-- CREATE ROLE with LOGIN only creates an unprivileged role. A role that
+-- already existed may carry SUPERUSER, CREATEDB, CREATEROLE, REPLICATION or
+-- BYPASSRLS; reset them when the actor may, and fail loudly when only a
+-- superuser can. A managed admin without CREATEDB cannot change CREATEDB, so
+-- it must not issue that ALTER for an unprivileged role.
+DO $$
+DECLARE
+  role_name text;
+  elevated text;
+BEGIN
+  FOREACH role_name IN ARRAY ARRAY['acme_runtime', 'acme_migrator']
+  LOOP
+    SELECT string_agg(attribute, ', ') INTO elevated
+    FROM (
+      SELECT 'SUPERUSER' AS attribute FROM pg_roles WHERE rolname = role_name AND rolsuper
+      UNION ALL
+      SELECT 'CREATEDB' FROM pg_roles WHERE rolname = role_name AND rolcreatedb
+      UNION ALL
+      SELECT 'CREATEROLE' FROM pg_roles WHERE rolname = role_name AND rolcreaterole
+      UNION ALL
+      SELECT 'REPLICATION' FROM pg_roles WHERE rolname = role_name AND rolreplication
+      UNION ALL
+      SELECT 'BYPASSRLS' FROM pg_roles WHERE rolname = role_name AND rolbypassrls
+    ) attributes;
+
+    IF elevated IS NOT NULL THEN
+      BEGIN
+        EXECUTE format(
+          'ALTER ROLE %I NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS',
+          role_name
+        );
+      EXCEPTION
+        WHEN insufficient_privilege THEN
+          RAISE EXCEPTION
+            'database_roles: a superuser must remove % from %', elevated, role_name;
+      END;
+    END IF;
+  END LOOP;
+END
+$$;
+
 -- The admin that runs this script must be able to SET ROLE acme_migrator to
 -- transfer table ownership and set its default privileges. A managed
 -- provider's admin is not a superuser; on PostgreSQL 16+ the role that
@@ -42,6 +83,21 @@ EXCEPTION
     RAISE EXCEPTION
       'database_roles: % must be a superuser or hold ADMIN OPTION on acme_migrator',
       current_user;
+END
+$$;
+
+-- The runtime role must never hold the migration role's privileges. A
+-- grant made by another admin cannot be revoked here; the check after the
+-- REVOKE fails instead of leaving it in place.
+DO $$
+BEGIN
+  IF pg_has_role('acme_runtime', 'acme_migrator', 'MEMBER') THEN
+    EXECUTE 'REVOKE acme_migrator FROM acme_runtime';
+  END IF;
+  IF pg_has_role('acme_runtime', 'acme_migrator', 'MEMBER') THEN
+    RAISE EXCEPTION
+      'database_roles: acme_runtime is still a member of acme_migrator; a superuser must revoke it';
+  END IF;
 END
 $$;
 
