@@ -10,22 +10,31 @@ const inertia = vi.hoisted(() => ({
   setData: vi.fn(),
 }));
 
-vi.mock("@inertiajs/react", () => ({
-  Link: ({ href, children }: { href: string; children: React.ReactNode }) => (
-    <a href={href}>{children}</a>
-  ),
-  useForm: (data: Record<string, string>) => ({
-    data,
-    errors: inertia.errors,
-    processing: inertia.processing,
-    setData: inertia.setData,
-    transform: () => undefined,
-    patch: (_url: string, options?: { onError?: (errors: Record<string, string>) => void }) => {
-      inertia.patch(_url, options);
-      options?.onError?.(inertia.errors);
+vi.mock("@inertiajs/react", async () => {
+  const { useUiState } = await import("@core/lib/use_ui_state");
+
+  return {
+    Link: ({ href, children }: { href: string; children: React.ReactNode }) => (
+      <a href={href}>{children}</a>
+    ),
+    useForm: (data: Record<string, string>) => {
+      const [state, updateErrors] = useUiState({ errors: {} as Record<string, string> });
+
+      return {
+        data,
+        errors: state.errors,
+        processing: inertia.processing,
+        setData: inertia.setData,
+        transform: () => undefined,
+        patch: (_url: string, options?: { onError?: (errors: Record<string, string>) => void }) => {
+          inertia.patch(_url, options);
+          updateErrors({ errors: { ...inertia.errors } });
+          options?.onError?.(inertia.errors);
+        },
+      };
     },
-  }),
-}));
+  };
+});
 
 import { OrdersEditScreen } from "./edit_screen";
 
@@ -63,9 +72,10 @@ describe("OrdersEditScreen", () => {
   });
 
   it("patches the edit and focuses the base error from form.errors", async () => {
-    inertia.errors = { base: "The order changed since you opened it." };
     renderScreen();
+    inertia.errors = { base: "The order changed since you opened it." };
 
+    expect(screen.queryByTestId("example_orders.orders.form.base-error")).not.toBeInTheDocument();
     submit();
 
     expect(inertia.patch).toHaveBeenCalledWith(
@@ -75,16 +85,25 @@ describe("OrdersEditScreen", () => {
     await waitFor(() =>
       expect(screen.getByTestId("example_orders.orders.form.base-error")).toHaveFocus(),
     );
+    expect(screen.getByTestId("example_orders.orders.form.base-error")).toHaveTextContent(
+      "The order changed since you opened it.",
+    );
   });
 
   it("focuses the first invalid field from form.errors", async () => {
-    inertia.errors = { customerName: "can't be blank" };
     renderScreen();
+    inertia.errors = { customerName: "can't be blank" };
 
+    expect(
+      screen.queryByTestId("example_orders.orders.form.customer.error"),
+    ).not.toBeInTheDocument();
     submit();
 
     await waitFor(() =>
       expect(screen.getByTestId("example_orders.orders.form.customer")).toHaveFocus(),
+    );
+    expect(screen.getByTestId("example_orders.orders.form.customer.error")).toHaveTextContent(
+      "can't be blank",
     );
   });
 });
