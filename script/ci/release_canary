@@ -4,6 +4,7 @@
 require "fileutils"
 require "open3"
 require "tmpdir"
+require "yaml"
 
 root = File.expand_path("../..", __dir__)
 script = File.join(root, "script", "ci", "release")
@@ -269,6 +270,27 @@ end
 cases += 1
 status, output = run_preflight.call(root, File.read(File.join(root, "VERSION")).strip)
 cases, failures = expect("preflight on this repository", cases - 1, failures, status, 0, output)
+
+# The milestone-triggered release workflow must call the preflight with the
+# closed milestone's version; the cases above exercise the script directly.
+workflow_path = File.join(root, ".github", "workflows", "release.yml")
+abort "release_canary: .github/workflows/release.yml is missing" unless File.file?(workflow_path)
+workflow = YAML.safe_load_file(workflow_path, aliases: true)
+preflight_call = workflow.dig("jobs", "release", "with", "preflight").to_s
+cases, failures = expect(
+  "release workflow preflight", cases, failures,
+  preflight_call.include?('script/ci/release_preflight "$VERSION"') ? 0 : 1, 0, preflight_call
+)
+
+# The payload release workflow keeps its own check in script/ci/release.
+payload_path = File.join(root, "template", ".github", "workflows", "release.yml")
+abort "release_canary: template/.github/workflows/release.yml is missing" unless File.file?(payload_path)
+payload = YAML.safe_load_file(payload_path, aliases: true)
+payload_runs = payload.dig("jobs", "release", "steps").filter_map { |step| step["run"] }.join("\n")
+cases, failures = expect(
+  "payload release workflow check", cases, failures,
+  payload_runs.include?("script/ci/release") ? 0 : 1, 0, payload_runs
+)
 
 if failures.positive?
   warn "release_canary: checked #{cases} cases; failures=#{failures}"
