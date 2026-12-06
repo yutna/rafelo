@@ -257,6 +257,38 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   end
 end
 
+# A string value is content, not an at-rule: `content: "@apply"` is legal and
+# must not be reported (#1161).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.write(File.join(dir, "app", "frontend", "styles", "application.css"),
+             ".x { content: \"@apply\"; }\n")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status.success? && output.include?("checked 1 CSS files; findings=0")
+    failures += 1
+    warn "apply_check_canary: string @apply is content: #{status.exitstatus}: #{output}"
+  end
+end
+
+# A real at-rule beside a string is still reported, and the string line is not.
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.write(File.join(dir, "app", "frontend", "styles", "application.css"),
+             ".x { content: \"@apply\"; }\n.y { @apply flex; }\n")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+         !output.include?("app/frontend/styles/application.css:1:")
+    failures += 1
+    warn "apply_check_canary: at-rule beside a string: #{status.exitstatus}: #{output}"
+  end
+end
+
 # CRLF keeps the line number of the real @apply.
 Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "init", "-q")
