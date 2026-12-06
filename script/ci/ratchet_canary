@@ -344,6 +344,24 @@ Dir.mktmpdir("rafelo-ratchet-merge-group-") do |dir|
                    "a rise needs an approval from a CODEOWNERS owner other than the pull request author")
 end
 
+# A team or email owner cannot be matched to a review login; fail clearly.
+Dir.mktmpdir("rafelo-ratchet-team-owner-") do |dir|
+  init_repo(dir)
+  write_root(dir)
+  write_engine(dir)
+  File.write(File.join(dir, ".github", "CODEOWNERS"), "/engines/widgets/app/ @canary/team\n")
+  base = commit(dir, "team owner")
+  write_root(dir, "eslint_disable" => 1)
+  commit(dir, "rise")
+  owner_review = reviews(dir, "team-owner", [
+    { "user" => { "login" => "owner" }, "state" => "APPROVED" }
+  ])
+  cases += 1
+  status, output = run_case(script, dir, base, owner_review, author: "outsider")
+  failures = check(failures, "team owner cannot approve a rise", 1, status, output,
+                   "teams or emails")
+end
+
 # A new key is recorded at its real value; it is not a rise.
 Dir.mktmpdir("rafelo-ratchet-new-key-") do |dir|
   init_repo(dir)

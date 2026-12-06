@@ -22,6 +22,38 @@ RSpec.describe Approvals do
     expect(entry.match?("docs/build-app/troubleshooting.md")).to be(true)
   end
 
+  def codeowners(text)
+    described_class::Codeowners.new(described_class.parse_codeowners(text))
+  end
+
+  it "gives the last matching pattern precedence" do
+    owners = codeowners("* @maintainer\n/script/ci/ @security\n")
+
+    expect(owners.owners_for("script/ci/guard")).to eq([ "security" ])
+    expect(owners.owners_for("README.md")).to eq([ "maintainer" ])
+  end
+
+  it "uses only the last of two identical patterns" do
+    owners = codeowners("*.js @alice\n*.js @bob\n")
+
+    expect(owners.owners_for("app.js")).to eq([ "bob" ])
+  end
+
+  it "treats an ownerless last match as unowned" do
+    owners = codeowners("/apps/ @octocat\n/apps/github\n")
+
+    expect(owners.owners_for("apps/github/x.rb")).to eq([])
+    expect(owners.guard_entry?("apps/github/x.rb")).to be(false)
+    expect(owners.owners_for("apps/shop/x.rb")).to eq([ "octocat" ])
+  end
+
+  it "separates user logins from teams and emails" do
+    owners = codeowners("/script/ci/ @owner @example-org/team docs@example.com\n")
+
+    expect(owners.user_owner_logins).to eq([ "owner" ])
+    expect(owners.unsupported_owners).to contain_exactly("example-org/team", "docs@example.com")
+  end
+
   it "matches a changed path whose bytes are not valid UTF-8" do
     entry = described_class.parse_codeowners("* @owner\n").first
 
