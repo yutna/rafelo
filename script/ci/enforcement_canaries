@@ -4,6 +4,7 @@
 require "json"
 require "open3"
 require "optparse"
+require "tmpdir"
 
 require_relative "eslint/canary_cases"
 require_relative "eslint/support"
@@ -18,6 +19,14 @@ root = File.expand_path(root)
 abort "enforcement_canaries: root does not exist: #{root}; checked 0" unless Dir.exist?(root)
 
 REQUIRED_CHECKS = %w[affected pins actions_pinned workflow_policy skips test_selectors frontend_boundary page_props].freeze
+
+# These two read a repository (the pull request diff or the ratchet tree), so
+# an empty root is the meaningful failure case; prove it here instead of
+# asking for a fixture pair that only exists for the checks above.
+EMPTY_ROOT_CHECKS = {
+  "guard_approval" => "base",
+  "ratchet" => "config/ratchets.yml is missing"
+}.freeze
 
 config_path = File.join(root, "config", "ci.rb")
 abort "enforcement_canaries: config/ci.rb is missing; checked 0" unless File.file?(config_path)
@@ -372,5 +381,20 @@ canaries.each do |canary|
   end
 end
 
-warn "enforcement_canaries: checked #{canaries.length} canaries; failures=#{failures}"
+Dir.mktmpdir("rafelo-empty-root-") do |empty_root|
+  EMPTY_ROOT_CHECKS.each do |name, needle|
+    output, status = Open3.capture2e(
+      { "BASE_SHA" => nil, "EVENT" => nil },
+      RbConfig.ruby, File.join(root, "script", "ci", name), "--root", empty_root
+    )
+    next if status.exitstatus == 1 && output.include?(needle)
+
+    warn "enforcement_canaries: #{name} did not fail on an empty root with #{needle.inspect}"
+    warn output
+    failures += 1
+  end
+end
+
+warn "enforcement_canaries: checked #{canaries.length} canaries and " \
+     "#{EMPTY_ROOT_CHECKS.length} empty-root checks; failures=#{failures}"
 exit(failures.zero? ? 0 : 1)

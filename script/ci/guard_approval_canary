@@ -229,6 +229,22 @@ Dir.mktmpdir("rafelo-guard-canary-") do |dir|
     warn "guard_approval_canary: ratchet file: exited #{status}: #{output}"
   end
 
+  # A non-ratchet config file in a guarded path is still a guard.
+  File.write(File.join(dir, ".github", "CODEOWNERS"),
+             "/config/ @owner\n/engines/core/app/ @owner @second\n/spec/enforcement/ @owner @second\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "guard the config directory")
+  config_base = git(dir, "rev-parse", "HEAD").strip
+  File.write(File.join(dir, "config", "budgets.yml"), "changed: true\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "config budgets")
+  cases += 1
+  status, output = run_case(script, dir, config_base, empty, "pull_request", "outsider")
+  if status != 1
+    failures += 1
+    warn "guard_approval_canary: config/budgets.yml is a guard: exited #{status}: #{output}"
+  end
+
   # A non-guard file changed passes.
   File.write(File.join(dir, "README.md"), "changed\n")
   git(dir, "add", ".")
