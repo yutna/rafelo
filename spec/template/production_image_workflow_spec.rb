@@ -269,6 +269,17 @@ RSpec.describe "Production image workflow" do
           .to be < boot.index("the server and queue worker connect as the runtime role")
       end
 
+      it "proves the runtime role has no elevated privileges" do
+        boot = step("Boot the production image and check /up").fetch("run")
+
+        expect(boot).to include("pg_roles")
+        expect(boot).to include("rolsuper")
+        expect(boot).to include("the runtime role has elevated privileges")
+        expect(boot).to include("the runtime role is a member of acme_migrator")
+        expect(boot.index("the runtime role has elevated privileges"))
+          .to be < boot.index("the server and queue worker connect as the runtime role")
+      end
+
       it "proves the tracked credentials file is unchanged after the build" do
         expect(step("Verify the tracked production credentials are untouched").fetch("run"))
           .to include("git diff --exit-code -- config/credentials/production.yml.enc")
