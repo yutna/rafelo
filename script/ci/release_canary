@@ -37,6 +37,26 @@ def expect(name, cases, failures, status, expected, output, pattern = nil)
   [ cases + 1, failures ]
 end
 
+# A release workflow is either the payload steps or a reusable-workflow
+# caller. The payload step is the command itself; the caller puts the
+# preflight in `with.preflight`.
+RELEASE_COMMAND = %r{(?<![A-Za-z0-9_/])script/ci/release(?:\s|$)}.freeze
+
+def payload_release(workflow)
+  steps = workflow.dig("jobs", "release", "steps")
+  if steps.is_a?(Array)
+    [ :steps, steps.filter_map { |step| step.is_a?(Hash) ? step["run"] : nil }.join("\n") ]
+  else
+    [ :caller, workflow.dig("jobs", "release", "with", "preflight").to_s ]
+  end
+end
+
+def payload_release?(shape, text)
+  return text.match?(RELEASE_COMMAND) if shape == :steps
+
+  text.include?('script/ci/release_preflight "$VERSION"')
+end
+
 Dir.mktmpdir("rafelo-release-canary-") do |dir|
   FileUtils.mkdir_p(File.join(dir, "spec", "fixtures", "formats", "v0.20.0"))
   FileUtils.mkdir_p(File.join(dir, "config", "locales"))
@@ -308,24 +328,56 @@ workflow_path = File.join(root, ".github", "workflows", "release.yml")
 abort "release_canary: .github/workflows/release.yml is missing" unless File.file?(workflow_path)
 workflow = YAML.safe_load_file(workflow_path, aliases: true)
 payload_path = File.join(root, "template", ".github", "workflows", "release.yml")
-template_payload = File.file?(payload_path)
 
-if template_payload
+if File.file?(payload_path)
+  # Kernel repository: the root caller is the oss-kit reusable workflow and
+  # the template copy is the payload.
   preflight_call = workflow.dig("jobs", "release", "with", "preflight").to_s
   cases, failures = expect(
     "release workflow preflight", cases, failures,
     preflight_call.include?('script/ci/release_preflight "$VERSION"') ? 0 : 1, 0, preflight_call
   )
+  payload = YAML.safe_load_file(payload_path, aliases: true)
 else
-  payload_path = workflow_path
+  # An adopted app has no template/ tree: its root workflow is the payload,
+  # either the steps copy or a reusable-workflow caller kept after adoption.
+  payload = workflow
 end
 
 # The payload release workflow keeps its own check in script/ci/release.
-payload = YAML.safe_load_file(payload_path, aliases: true)
-payload_runs = payload.dig("jobs", "release", "steps").filter_map { |step| step["run"] }.join("\n")
+shape, payload_text = payload_release(payload)
 cases, failures = expect(
-  "payload release workflow check", cases, failures,
-  payload_runs.include?("script/ci/release") ? 0 : 1, 0, payload_runs
+  "payload release workflow (#{shape})", cases, failures,
+  payload_release?(shape, payload_text) ? 0 : 1, 0, payload_text
+)
+
+# A reusable caller has no steps; it must name the preflight with the
+# milestone version instead of crashing on the absent steps array.
+caller = {
+  "jobs" => {
+    "release" => {
+      "uses" => "yutna/oss-kit/.github/workflows/release.yml@main",
+      "with" => { "preflight" => 'script/ci/release_preflight "$VERSION"' }
+    }
+  }
+}
+shape, text = payload_release(caller)
+cases += 1
+cases, failures = expect(
+  "adopted caller shape", cases - 1, failures,
+  (shape == :caller && payload_release?(shape, text)) ? 0 : 1, 0, text
+)
+
+# A preflight-only step is not the release step: the command is a prefix of
+# release_preflight, so the check must match whole tokens.
+preflight_only = {
+  "jobs" => { "release" => { "steps" => [ { "run" => 'script/ci/release_preflight "$VERSION"' } ] } }
+}
+shape, text = payload_release(preflight_only)
+cases += 1
+cases, failures = expect(
+  "preflight-only step is not a release", cases - 1, failures,
+  (shape == :steps && payload_release?(shape, text)) ? 1 : 0, 0, text
 )
 
 if failures.positive?
