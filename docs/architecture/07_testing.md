@@ -233,9 +233,11 @@ ratchet.
 
 Playwright and React Testing Library select an element in one of two ways:
 
-- by role with its accessible name, where the name comes from an i18n key
-  through a test helper that resolves the key in the test's locale, so a copy
-  change or a locale switch does not break the test;
+- by role with its accessible name, where the name is a direct
+  `i18nName(...)` call imported from a `test_i18n` module (the test helper
+  that resolves the key in the test's locale), so a copy change or a locale
+  switch does not break the test. A hoisted result, a parameter, a member, a
+  conditional, or a template is not accepted;
 - by test id (FE-09), for states and for elements without a useful role.
 
 Never by CSS selector, tag name, or literal visible text. Text queries count
