@@ -277,6 +277,21 @@ Dir.mktmpdir("rafelo-guard-canary-") do |dir|
     warn "guard_approval_canary: *.rb leaves a nested .txt unguarded: exited #{status}: #{output}"
   end
 
+  # A pattern without a slash still sees a dotfile directory: FNM_DOTMATCH
+  # keeps `.github/` visible to the matcher (WF-03).
+  File.write(File.join(dir, ".github", "CODEOWNERS"), "*.yml @owner\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "extension pattern for yml")
+  File.write(File.join(dir, ".github", "dotfile-canary.yml"), "one\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "dotfile yml")
+  cases += 1
+  status, output = run_case(script, dir, "HEAD~1", empty, "pull_request", "outsider")
+  if status != 1
+    failures += 1
+    warn "guard_approval_canary: *.yml guards a dotfile directory: exited #{status}: #{output}"
+  end
+
   # A lone * matches a whole path, nested directories included.
   File.write(File.join(dir, ".github", "CODEOWNERS"), "* @owner\n")
   git(dir, "add", ".")
@@ -501,6 +516,55 @@ Dir.mktmpdir("rafelo-guard-docs-") do |docs_dir|
   if status != 1 || !output.include?("cannot read")
     failures += 1
     warn "guard_approval_canary: failed CODEOWNERS read: exited #{status}: #{output}"
+  end
+end
+
+# A root CODEOWNERS is loaded when .github/CODEOWNERS is absent, and it is
+# loaded once for the whole diff (WF-03).
+Dir.mktmpdir("rafelo-guard-root-") do |root_dir|
+  git(root_dir, "init", "-q")
+  git(root_dir, "config", "user.email", "canary@rafelo.invalid")
+  git(root_dir, "config", "user.name", "Canary")
+  FileUtils.mkdir_p(File.join(root_dir, "script", "ci"))
+  File.write(File.join(root_dir, "CODEOWNERS"), "/script/ci/ @owner\n")
+  File.write(File.join(root_dir, "script", "ci", "guard"), "one\n")
+  File.write(File.join(root_dir, "README.md"), "one\n")
+  git(root_dir, "add", ".")
+  git(root_dir, "commit", "-q", "-m", "base")
+
+  File.write(File.join(root_dir, "script", "ci", "guard"), "two\n")
+  git(root_dir, "add", ".")
+  git(root_dir, "commit", "-q", "-m", "guard")
+  root_empty = reviews(root_dir, "empty", [])
+  root_owner = reviews(root_dir, "owner", [
+    { "user" => { "login" => "owner" }, "state" => "APPROVED" }
+  ])
+  cases += 1
+  status, output = run_case(script, root_dir, "HEAD~1", root_empty, "pull_request", "outsider")
+  if status != 1
+    failures += 1
+    warn "guard_approval_canary: root-only CODEOWNERS: exited #{status}: #{output}"
+  end
+  cases += 1
+  status, output = run_case(script, root_dir, "HEAD~1", root_owner, "pull_request", "outsider")
+  if status != 0
+    failures += 1
+    warn "guard_approval_canary: root-only CODEOWNERS owner approval: exited #{status}: #{output}"
+  end
+
+  show_calls = File.join(root_dir, "git-show-calls")
+  FileUtils.rm_f(show_calls)
+  cases += 1
+  status, output = run_case(script, root_dir, "HEAD~1", root_empty, "pull_request", "outsider",
+                            git_shim(root_dir).merge("GIT_SHOW_CALLS" => show_calls))
+  shows = File.exist?(show_calls) ? File.readlines(show_calls, chomp: true).size : 0
+  if status != 1
+    failures += 1
+    warn "guard_approval_canary: root-only CODEOWNERS guard: exited #{status}: #{output}"
+  end
+  if shows != 1
+    failures += 1
+    warn "guard_approval_canary: root-only CODEOWNERS loaded #{shows} times, expected 1"
   end
 end
 
