@@ -96,7 +96,6 @@ const FORBIDDEN_NAMES = new Set([
   "getByPlaceholder",
   "getByAltText",
   "getByTitle",
-  "locator",
   "querySelector",
   "querySelectorAll",
 ]);
@@ -158,10 +157,15 @@ for (const [file, relative] of files) {
       const receiver = calleeReceiver(node.expression);
       const playwrightPage =
         receiver && ts.isIdentifier(receiver) && PLAYWRIGHT_RECEIVERS.has(receiver.text);
+      // A bare helper such as `dragAndDrop(...)` is not a locator chain; the
+      // locator-only names apply to member calls only (#2004).
+      const memberCall =
+        ts.isPropertyAccessExpression(node.expression) ||
+        ts.isElementAccessExpression(node.expression);
       if (
         name &&
         ((playwrightPage && PAGE_SELECTOR_METHODS.has(name)) ||
-          ALWAYS_SELECTOR_METHODS.has(name) ||
+          (memberCall && ALWAYS_SELECTOR_METHODS.has(name)) ||
           FORBIDDEN_NAMES.has(name) ||
           FORBIDDEN_BY.test(name))
       ) {
