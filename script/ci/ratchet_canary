@@ -456,6 +456,16 @@ Dir.mktmpdir("rafelo-ratchet-skip-count-") do |dir|
   cases += 1
   status, output = run_case(script, dir, base, nil)
   failures = check(failures, "metadata skip is counted", 1, status, output, "skipped_tests is 2")
+
+  # The metadata can sit on a continuation line; the issue reference stays on
+  # the :skip line.
+  File.write(File.join(dir, "spec", "multiline_metadata_spec.rb"),
+             "it 'skips with multiline metadata',\n  :skip do #123\nend\n")
+  commit(dir, "multiline metadata skip")
+  cases += 1
+  status, output = run_case(script, dir, base, nil)
+  failures = check(failures, "multiline metadata skip is counted", 1, status, output,
+                   "skipped_tests is 3")
 end
 
 
