@@ -2,7 +2,8 @@
 # frozen_string_literal: true
 
 # Canary for script/ci/ops_guard (OPS-06, OPS-09): the legal copy passes, a
-# workflow without .ruby-version fails, and a reordered first deploy fails.
+# workflow without .ruby-version fails, a reordered first deploy fails, and the
+# template copy without .ruby-version fails on its own path.
 
 require "fileutils"
 require "open3"
@@ -27,6 +28,11 @@ def fixture(root)
   FileUtils.mkdir_p(File.join(dir, "docs"))
   FileUtils.cp(File.join(root, ".github/workflows/devcontainer.yml"),
                File.join(dir, ".github/workflows/devcontainer.yml"))
+  template_workflow = File.join(root, "template/.github/workflows/devcontainer.yml")
+  if File.file?(template_workflow)
+    FileUtils.mkdir_p(File.join(dir, "template/.github/workflows"))
+    FileUtils.cp(template_workflow, File.join(dir, "template/.github/workflows/devcontainer.yml"))
+  end
   FileUtils.cp(File.join(root, "docs/deployment.md"), File.join(dir, "docs/deployment.md"))
   dir
 end
@@ -72,6 +78,20 @@ begin
   failures = check(checks, failures, "reordered first deploy", !ok && output.include?("first-deploy order"), output)
 ensure
   FileUtils.remove_entry(reordered)
+end
+
+if File.file?(File.join(root, "template/.github/workflows/devcontainer.yml"))
+  template_missing = fixture(root)
+  begin
+    path = File.join(template_missing, "template/.github/workflows/devcontainer.yml")
+    File.write(path, File.read(path).sub(%(      - ".ruby-version"\n), ""))
+    output, ok = guard(guard, template_missing)
+    failures = check(checks, failures, "missing template .ruby-version",
+                     !ok && output.include?("template/.github/workflows/devcontainer.yml") &&
+                       output.include?(".ruby-version"), output)
+  ensure
+    FileUtils.remove_entry(template_missing)
+  end
 end
 
 abort "ops_guard_canary: no cases" if checks.empty?
