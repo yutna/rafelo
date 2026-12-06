@@ -397,6 +397,20 @@ Dir.mktmpdir("rafelo-ratchet-missing-file-") do |dir|
   failures = check(failures, "missing engine ratchets file", 1, status, output, "every engine needs a ratchets file")
 end
 
+# An engine added after the base with no ratchets file fails too.
+Dir.mktmpdir("rafelo-ratchet-new-engine-") do |dir|
+  init_repo(dir)
+  write_root(dir)
+  base = commit(dir, "base without the engine")
+  FileUtils.mkdir_p(File.join(dir, "engines", "fresh"))
+  File.write(File.join(dir, "engines", "fresh", "package.yml"), "name: fresh\n")
+  commit(dir, "new engine")
+  cases += 1
+  status, output = run_case(script, dir, base, nil)
+  failures = check(failures, "new engine missing ratchets file", 1, status, output,
+                   "every engine needs a ratchets file")
+end
+
 # An identifier such as :skip_post_write is not a skipped test; a real skip is.
 Dir.mktmpdir("rafelo-ratchet-skip-count-") do |dir|
   init_repo(dir)

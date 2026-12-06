@@ -34,8 +34,8 @@ end
 
 abort "guard_approval: --base or BASE_SHA is required" if base.to_s.empty?
 
-changed = Approvals.changed_files(root, base)
 codeowners = Approvals.codeowners(root, base: base)
+changed = Approvals.changed_files(root, base)
 guards = changed.select { |path| Approvals.guard_entry?(codeowners, path) }
 if guards.empty?
   puts "guard_approval: checked #{changed.size} changed file(s); guard files=0"
