@@ -37,6 +37,8 @@ abort "adoption_needed: root does not exist: #{root}" unless Dir.exist?(root)
 # this list next to the admission rule in docs/architecture/09_enforcement.md.
 ADOPTION_INPUTS = %w[
   template/
+  AGENTS.md
+  docs/
   lib/generators/
   bin/
   engines/core/
