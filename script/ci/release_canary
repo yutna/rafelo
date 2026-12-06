@@ -40,7 +40,8 @@ end
 # A release workflow is either the payload steps or a reusable-workflow
 # caller. The payload step is the command itself; the caller puts the
 # preflight in `with.preflight`.
-RELEASE_COMMAND = %r{(?<![A-Za-z0-9_/])script/ci/release(?:\s|$)}.freeze
+RELEASE_COMMAND = %r{(?<![A-Za-z0-9_/])(?:\./)?script/ci/release(?:\s|$)}.freeze
+RELEASE_CHECK = %r{(?<![A-Za-z0-9_/])(?:\./)?script/ci/release\s+--(?:check|dry-run)\b}.freeze
 
 def payload_release(workflow)
   steps = workflow.dig("jobs", "release", "steps")
@@ -52,6 +53,7 @@ def payload_release(workflow)
 end
 
 def payload_release?(shape, text)
+  return false if shape == :steps && text.match?(RELEASE_CHECK)
   return text.match?(RELEASE_COMMAND) if shape == :steps
 
   text.include?('script/ci/release_preflight "$VERSION"')
@@ -377,6 +379,26 @@ shape, text = payload_release(preflight_only)
 cases += 1
 cases, failures = expect(
   "preflight-only step is not a release", cases - 1, failures,
+  (shape == :steps && payload_release?(shape, text)) ? 1 : 0, 0, text
+)
+
+# A shell-equivalent ./ prefix is a valid command; the check mode is not a
+# release step.
+dotted = { "jobs" => { "release" => { "steps" => [ { "run" => "./script/ci/release" } ] } } }
+shape, text = payload_release(dotted)
+cases += 1
+cases, failures = expect(
+  "dotted release step", cases - 1, failures,
+  (shape == :steps && payload_release?(shape, text)) ? 0 : 1, 0, text
+)
+
+check_only = {
+  "jobs" => { "release" => { "steps" => [ { "run" => "script/ci/release --check" } ] } }
+}
+shape, text = payload_release(check_only)
+cases += 1
+cases, failures = expect(
+  "check-only step is not a release", cases - 1, failures,
   (shape == :steps && payload_release?(shape, text)) ? 1 : 0, 0, text
 )
 
