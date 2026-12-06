@@ -3,17 +3,28 @@
 
 require "fileutils"
 require "open3"
-require "tmpdir"
 require "timeout"
+require "tmpdir"
 
 root = File.expand_path("../..", __dir__)
 script = File.join(root, "script", "ci", "apply_check")
 
+TIMEOUT_SECONDS = 5
+KILL_GRACE_SECONDS = 1
+
+# Every case runs through the timeout path: a stuck guard must not outlive the
+# canary. On timeout the guard gets TERM, then KILL after a short grace, and is
+# reaped in every branch (#1191).
 def run(script, root)
-  Open3.capture2e(script, "--root", root)
+  run_with_timeout(script, root, TIMEOUT_SECONDS)
 end
 
-# A stuck guard must not outlive the canary; kill it on timeout.
+def signal(name, pid)
+  Process.kill(name, pid)
+rescue Errno::ESRCH
+  nil
+end
+
 def run_with_timeout(script, root, seconds)
   output = +""
   Open3.popen2e(script, "--root", root) do |stdin, stdout, wait|
@@ -21,8 +32,13 @@ def run_with_timeout(script, root, seconds)
     begin
       Timeout.timeout(seconds) { output << stdout.read }
     rescue Timeout::Error
-      Process.kill("TERM", wait.pid)
-      wait.value
+      signal("TERM", wait.pid)
+      begin
+        Timeout.timeout(KILL_GRACE_SECONDS) { wait.value }
+      rescue Timeout::Error
+        signal("KILL", wait.pid)
+        wait.value
+      end
       return [ output, nil ]
     end
     [ output, wait.value ]
@@ -36,6 +52,27 @@ end
 
 failures = 0
 cases = 0
+
+# A guard that ignores TERM is killed after the grace period and reaped, so a
+# stuck case cannot stall the suite (#1191).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  stubborn = File.join(dir, "stubborn")
+  File.write(stubborn, <<~RUBY)
+    #!/usr/bin/env ruby
+    Signal.trap("TERM") { }
+    sleep 10
+  RUBY
+  FileUtils.chmod(0o755, stubborn)
+  cases += 1
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  output, status = run_with_timeout(stubborn, dir, 0.2)
+  elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+  unless status.nil? && elapsed < (0.2 + KILL_GRACE_SECONDS + 1)
+    failures += 1
+    warn "apply_check_canary: stubborn guard: status=#{status&.exitstatus} " \
+         "elapsed=#{elapsed.round(2)}s output=#{output.inspect}"
+  end
+end
 
 Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "init", "-q")
@@ -357,7 +394,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
                 ".\\61 " + "\\61 " * (escapes - 1) + "x { color: red; }\n")
   git(dir, "add", "-A")
   cases += 1
-  output, status = run_with_timeout(script, dir, 30)
+  output, status = run(script, dir)
   if status.nil?
     failures += 1
     warn "apply_check_canary: long identifier timed out"
@@ -377,7 +414,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
                 "." + ("\\\n" * continuations) + "x { color: red; }\n")
   git(dir, "add", "-A")
   cases += 1
-  output, status = run_with_timeout(script, dir, 30)
+  output, status = run(script, dir)
   if status.nil?
     failures += 1
     warn "apply_check_canary: line continuations timed out"
