@@ -231,9 +231,12 @@ change its own judge.
 
 CODEOWNERS names a user for every guard path: a team or email owner cannot be
 matched to a review login, and the workflow token cannot read organization
-membership. A team-only file is bootstrapped by an administrator's commit on
-`main` outside `guard_approval`; the blocked pull request then updates onto
-that base, because the check reads the merge base's file.
+membership. The template's `@OWNER` is a placeholder, not a login: replace it
+before the first guard change. A team-only or placeholder file is bootstrapped
+by an administrator's commit on `main` outside `guard_approval` (through a
+temporary ruleset bypass, or by editing the ruleset first and restoring it);
+the blocked pull request then updates onto that base, because the check reads
+the merge base's file.
 
 On a plan without branch protection for private repositories (verify when
 adopting), nothing can be required. The guarantees then fall back to required

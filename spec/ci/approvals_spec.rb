@@ -54,6 +54,11 @@ RSpec.describe Approvals do
     expect(owners.unsupported_owners).to contain_exactly("example-org/team", "docs@example.com")
   end
 
+  it "recognizes the template placeholder as a non-approvable owner" do
+    expect(described_class.placeholder_owner?("OWNER")).to be(true)
+    expect(described_class.placeholder_owner?("alice")).to be(false)
+  end
+
   it "guards the SEC-16 tool, its canaries and its fixtures in both CODEOWNERS files" do
     paths = %w[
       lib/tasks/formats.rake

@@ -48,14 +48,22 @@ approvals = Approvals.approved_logins(reviews, author: author)
 unsupported = guards.filter_map do |path|
   owners = codeowners.owners_for(path)
   next if owners.empty?
-  next if owners.any? { |owner| Approvals.user_owner?(owner) }
+  next if owners.any? { |owner| Approvals.user_owner?(owner) && !Approvals.placeholder_owner?(owner) }
 
   [ path, owners ]
 end
 unless unsupported.empty?
   unsupported.each do |path, owners|
+    if owners.any? { |owner| Approvals.placeholder_owner?(owner) }
+      warn "guard_approval: CODEOWNERS still has the template placeholder @OWNER for #{path.inspect}; " \
+           "an administrator must replace it with a user login on the base branch outside this check " \
+           "(WF-03 adoption bootstrap), then update this pull request so the check reads the new base"
+    end
+    team_owners = owners.reject { |owner| Approvals.placeholder_owner?(owner) }
+    next if team_owners.empty?
+
     warn "guard_approval: CODEOWNERS lists only team or email owners for #{path.inspect}: " \
-         "#{owners.join(", ")}; a review login cannot match them. This pull request cannot repair it: " \
+         "#{team_owners.join(", ")}; a review login cannot match them. This pull request cannot repair it: " \
          "an administrator must add a user login for the path to the base branch's CODEOWNERS " \
          "outside this check (WF-03 adoption bootstrap), then update this pull request so the check reads the new base"
   end

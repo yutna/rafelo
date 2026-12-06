@@ -378,11 +378,14 @@ the rule it serves.
    guard file except the ratchet files, which the ratchet check covers
    (ARCH-12). Every guard path names at least one user login, not only a team
    or an email: `guard_approval` matches the review's login, and the workflow
-   token cannot read organization membership. A team-only file is bootstrapped
-   once by an administrator who adds the user login on the base branch outside
-   the check (through the ruleset bypass); the blocked pull request then
-   updates onto that base, because the check reads the merge-base file and a
-   pull request cannot change its own judge. Give your AI agent its own GitHub
+   token cannot read organization membership. The template's `@OWNER` is a
+   placeholder, not a login: replace it before the first guard change. A
+   team-only or placeholder file is bootstrapped once by an administrator who
+   adds the user login on the base branch outside the check (through a
+   temporary ruleset bypass, or by editing the ruleset first and restoring it);
+   the blocked pull request then updates onto that base, because the check
+   reads the merge-base file and a pull request cannot change its own judge.
+   Give your AI agent its own GitHub
    identity (a machine user or a GitHub App) with write access, never a
    person's account (WF-03), and have it adapt the shipped AI files as
    `14_working_with_ai.md` describes.

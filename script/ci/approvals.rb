@@ -168,6 +168,15 @@ module Approvals
     Codeowners.parse(text)
   end
 
+  # The template ships @OWNER as a placeholder. It parses as a user login, but
+  # it cannot approve a guard change; the bootstrap replaces it on the base
+  # branch (WF-03, #1994).
+  PLACEHOLDER_OWNERS = %w[OWNER].freeze
+
+  def placeholder_owner?(owner)
+    PLACEHOLDER_OWNERS.include?(owner.to_s)
+  end
+
   # @usernames are stripped to logins; a team keeps `org/team`, and an email
   # keeps its `@`. Only a bare login can match a review's user.login.
   def user_owner?(owner)

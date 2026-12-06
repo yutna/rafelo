@@ -718,6 +718,29 @@ Dir.mktmpdir("rafelo-guard-ownership-") do |dir|
     warn "guard_approval_canary: email owner did not fail clearly: exited #{status}: #{output}"
   end
 
+  # The template's @OWNER placeholder parses as a user login; a fresh
+  # adopter's first pull request cannot replace it either.
+  File.write(File.join(dir, ".github", "CODEOWNERS"),
+             "/script/ci/ @OWNER\n/.github/CODEOWNERS @OWNER\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "template placeholder owners")
+  base = git(dir, "rev-parse", "HEAD").strip
+  File.write(File.join(dir, ".github", "CODEOWNERS"),
+             "/script/ci/ @alice\n/.github/CODEOWNERS @alice\n")
+  File.write(File.join(dir, "script", "ci", "placeholder.rb"), "one\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "replace the placeholder in the pull request")
+  placeholder_alice = reviews(dir, "placeholder-alice", [
+    { "user" => { "login" => "alice" }, "state" => "APPROVED" }
+  ])
+  cases += 1
+  status, output = run_case(script, dir, base, placeholder_alice, "pull_request", "outsider")
+  if status != 1 || !output.include?("template placeholder @OWNER") ||
+     !output.include?("replace it with a user login")
+    failures += 1
+    warn "guard_approval_canary: the template placeholder was not reported: exited #{status}: #{output}"
+  end
+
   # A pull request cannot repair a team-only base: the checker reads the merge
   # base's CODEOWNERS, so the user login added in the head never applies.
   File.write(File.join(dir, ".github", "CODEOWNERS"),
