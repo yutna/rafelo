@@ -35,6 +35,12 @@
 /engines/*/package.yml                   @OWNER
 /spec/enforcement/                       @OWNER
 
+# Persisted formats (SEC-16): the N-2 check, its canaries and its fixtures.
+/lib/tasks/formats.rake                  @OWNER
+/spec/tasks/formats_spec.rb              @OWNER
+/spec/config/formats_spec.rb             @OWNER
+/spec/fixtures/formats/                  @OWNER
+
 # Scripts, CI, and the image definition
 /script/                                 @OWNER
 /bin/                                    @OWNER

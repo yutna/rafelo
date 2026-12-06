@@ -54,6 +54,24 @@ RSpec.describe Approvals do
     expect(owners.unsupported_owners).to contain_exactly("example-org/team", "docs@example.com")
   end
 
+  it "guards the SEC-16 tool, its canaries and its fixtures in both CODEOWNERS files" do
+    paths = %w[
+      lib/tasks/formats.rake
+      spec/tasks/formats_spec.rb
+      spec/config/formats_spec.rb
+      spec/fixtures/formats/v0.70.0/jobs.json
+    ]
+
+    %w[.github/CODEOWNERS template/.github/CODEOWNERS].each do |file|
+      codeowners = described_class::Codeowners.new(
+        described_class.parse_codeowners(Rails.root.join(file).read)
+      )
+      paths.each do |path|
+        expect(codeowners.guard_entry?(path)).to be(true), "#{file} does not guard #{path}"
+      end
+    end
+  end
+
   it "matches a changed path whose bytes are not valid UTF-8" do
     entry = described_class.parse_codeowners("* @owner\n").first
 

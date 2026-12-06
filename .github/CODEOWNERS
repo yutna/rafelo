@@ -35,6 +35,12 @@
 /engines/*/package.yml                   @yutna
 /spec/enforcement/                       @yutna
 
+# Persisted formats (SEC-16): the N-2 check, its canaries and its fixtures.
+/lib/tasks/formats.rake                  @yutna
+/spec/tasks/formats_spec.rb              @yutna
+/spec/config/formats_spec.rb             @yutna
+/spec/fixtures/formats/                  @yutna
+
 # Scripts, CI, and the image definition
 /script/                                 @yutna
 /bin/                                    @yutna

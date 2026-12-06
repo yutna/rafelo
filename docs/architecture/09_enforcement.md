@@ -1238,6 +1238,7 @@ it proposes the change in the pull request and a person decides.
 | The declared graph | every `package.yml` (each `dependencies:` change) |
 | Budgets, the check cache, and ratchets | `config/budgets.yml`, `config/ci_time.yml`, `config/check_cache.yml` (CODEOWNERS); `config/ratchets.yml` and `engines/*/config/ratchets.yml` (no CODEOWNERS entry; a rise needs an owner through the ratchet check, see Ratchets) |
 | Canaries | `spec/enforcement/` |
+| Persisted formats | `lib/tasks/formats.rake`, `spec/tasks/formats_spec.rb`, `spec/config/formats_spec.rb`, `spec/fixtures/formats/` |
 | Production routes | `config/production_routes.yml` (the routes no registry entry declares, SEC-12) |
 | CI | `script/ci/`, `config/ci.rb`, `.github/` |
 
