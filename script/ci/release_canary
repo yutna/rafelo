@@ -259,12 +259,42 @@ Dir.mktmpdir("rafelo-release-preflight-") do |dir|
   status, output = run_preflight.call(dir, "0.20.0")
   cases, failures = expect("preflight without the formats fixture", cases - 1, failures, status, 1, output, /missing formats fixture for v0\.20\.0/)
 
+  FileUtils.mkdir_p(File.join(dir, "spec", "fixtures", "formats", "v0.20.0"))
+  File.write(File.join(dir, "spec", "fixtures", "formats", "v0.20.0", "sessions.json"), "[]\n")
+  cases += 1
+  output, status = Open3.capture2e(preflight, "0.20.0", chdir: dir)
+  cases, failures = expect("preflight bare invocation", cases - 1, failures, status.exitstatus, 0, output)
+
+  # The preflight checks the fixture directory's presence; formats:check
+  # validates its contents. Pin that boundary.
+  FileUtils.rm_f(File.join(dir, "spec", "fixtures", "formats", "v0.20.0", "sessions.json"))
+  cases += 1
+  output, status = Open3.capture2e(preflight, "0.20.0", chdir: dir)
+  cases, failures = expect("preflight with an empty formats fixture", cases - 1, failures, status.exitstatus, 0, output)
+
+  File.write(File.join(dir, "VERSION"), "0.20.0 \n")
+  cases += 1
+  output, status = Open3.capture2e(preflight, "0.20.0", chdir: dir)
+  cases, failures = expect("preflight with trailing VERSION whitespace", cases - 1, failures, status.exitstatus, 1, output, /VERSION is 0\.20\.0/)
+
+  File.write(File.join(dir, "VERSION"), "0.20.0\njunk\n")
+  cases += 1
+  output, status = Open3.capture2e(preflight, "0.20.0", chdir: dir)
+  cases, failures = expect("preflight with a second VERSION line", cases - 1, failures, status.exitstatus, 1, output, /VERSION is 0\.20\.0/)
+
   tags = git(dir, "tag", "--list").strip
   cases += 1
   unless tags.empty?
     failures += 1
     warn "release_canary: preflight created a tag: #{tags}"
   end
+end
+
+Dir.mktmpdir("rafelo-release-preflight-no-version-") do |missing|
+  FileUtils.mkdir_p(File.join(missing, "spec", "fixtures", "formats", "v0.20.0"))
+  cases += 1
+  output, status = Open3.capture2e(preflight, "0.20.0", chdir: missing)
+  cases, failures = expect("preflight without VERSION", cases - 1, failures, status.exitstatus, 1, output, /VERSION is missing/)
 end
 
 cases += 1
