@@ -46,7 +46,16 @@ RSpec.describe "bin/kernel_update" do
     guard_paths = lambda do |path|
       File.readlines(path).filter_map { |line| line[/\A\/(\S+)/, 1] }
     end
-    expect(guard_paths.call("template/.github/CODEOWNERS")).to match_array(guard_paths.call(".github/CODEOWNERS"))
+    # The root file also guards this repository's template source and the
+    # SEC-16 meta-canary; those paths do not exist in an adopted app.
+    root_only = %w[
+      template/.github/CODEOWNERS
+      template/adopter/spec/fixtures/formats/
+      spec/ci/approvals_spec.rb
+    ]
+    expect(guard_paths.call("template/.github/CODEOWNERS")).to match_array(
+      guard_paths.call(".github/CODEOWNERS") - root_only
+    )
   end
 
   # GEN-07: the updater reads the same payload as the template renderer. A
