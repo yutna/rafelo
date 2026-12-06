@@ -74,6 +74,27 @@ def git_show_failure(dir)
   { "PATH" => "#{bin}:#{ENV.fetch("PATH", "")}" }
 end
 
+# A git wrapper whose `ls-tree` fails, to prove a failed CODEOWNERS lookup
+# aborts instead of becoming an empty owner list (WF-03).
+def git_ls_tree_failure(dir)
+  bin = File.join(dir, "broken-ls-tree-bin")
+  FileUtils.mkdir_p(bin)
+  real_git = ENV.fetch("PATH", "").split(File::PATH_SEPARATOR)
+    .map { |entry| File.join(entry, "git") }
+    .find { |path| File.executable?(path) }
+  abort "guard_approval_canary: git is not on PATH" if real_git.nil?
+
+  File.write(File.join(bin, "git"), <<~BASH)
+    #!/usr/bin/env bash
+    for arg in "$@"; do
+      if [ "$arg" = "ls-tree" ]; then exit 1; fi
+    done
+    exec #{real_git} "$@"
+  BASH
+  File.chmod(0o755, File.join(bin, "git"))
+  { "PATH" => "#{bin}:#{ENV.fetch("PATH", "")}" }
+end
+
 Dir.mktmpdir("rafelo-guard-canary-") do |dir|
   git(dir, "init", "-q")
   git(dir, "config", "user.email", "canary@rafelo.invalid")
@@ -333,8 +354,8 @@ Dir.mktmpdir("rafelo-guard-canary-") do |dir|
   git(dir, "add", ".")
   git(dir, "commit", "-q", "-m", "non-ascii guard")
   cases += 1
-  status, output = run_case(script, dir, base_quoted, nil, "pull_request", "outsider")
-  if status != 1
+  status, output = run_case(script, dir, base_quoted, empty, "pull_request", "outsider")
+  if status != 1 || !output.include?("script/ci/\\xC3\\xA9vil.rb")
     failures += 1
     warn "guard_approval_canary: non-ASCII guard path: exited #{status}: #{output}"
   end
@@ -351,8 +372,8 @@ Dir.mktmpdir("rafelo-guard-canary-") do |dir|
   git(dir, "add", ".")
   git(dir, "commit", "-q", "-m", "spaced guard")
   cases += 1
-  status, output = run_case(script, dir, "HEAD~1", nil, "pull_request", "outsider")
-  if status != 1
+  status, output = run_case(script, dir, "HEAD~1", empty, "pull_request", "outsider")
+  if status != 1 || !output.include?("dir with space/guard file.rb")
     failures += 1
     warn "guard_approval_canary: spaced guard path: exited #{status}: #{output}"
   end
@@ -361,8 +382,8 @@ Dir.mktmpdir("rafelo-guard-canary-") do |dir|
   git(dir, "add", ".")
   git(dir, "commit", "-q", "-m", "quoted guard")
   cases += 1
-  status, output = run_case(script, dir, "HEAD~1", nil, "pull_request", "outsider")
-  if status != 1
+  status, output = run_case(script, dir, "HEAD~1", empty, "pull_request", "outsider")
+  if status != 1 || !output.include?('quo\"te.rb')
     failures += 1
     warn "guard_approval_canary: quoted guard path: exited #{status}: #{output}"
   end
@@ -400,6 +421,35 @@ Dir.mktmpdir("rafelo-guard-canary-") do |dir|
 
     failures += 1
     warn "guard_approval_canary: #{name}: exited #{status}, expected #{expected}: #{output}"
+  end
+
+  # A leading or middle slash anchors the pattern to the repository root: a
+  # vendor copy of the same path is not guarded.
+  File.write(File.join(dir, ".github", "CODEOWNERS"), "/script/ci/ @owner\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "anchored script directory")
+  FileUtils.mkdir_p(File.join(dir, "vendor", "script", "ci"))
+  File.write(File.join(dir, "vendor", "script", "ci", "guard.rb"), "one\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "vendor script")
+  cases += 1
+  status, output = run_case(script, dir, "HEAD~1", empty, "pull_request", "outsider")
+  if status != 0
+    failures += 1
+    warn "guard_approval_canary: leading slash does not match a vendor path: exited #{status}: #{output}"
+  end
+
+  File.write(File.join(dir, ".github", "CODEOWNERS"), "script/ci @owner\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "middle slash pattern")
+  File.write(File.join(dir, "vendor", "script", "ci", "guard2.rb"), "one\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "vendor script again")
+  cases += 1
+  status, output = run_case(script, dir, "HEAD~1", empty, "pull_request", "outsider")
+  if status != 0
+    failures += 1
+    warn "guard_approval_canary: middle slash does not match a vendor path: exited #{status}: #{output}"
   end
 
   # An inline comment is not part of the owner list: a reviewer whose login is
@@ -500,6 +550,23 @@ Dir.mktmpdir("rafelo-guard-canary-") do |dir|
   if status != 1 || !output.include?("without an approval") || output.include?("invalid byte sequence")
     failures += 1
     warn "guard_approval_canary: invalid UTF-8 guard path: exited #{status}: #{output}"
+  end
+
+  # A bad base and a failed CODEOWNERS lookup fail closed with their own
+  # messages, not with an empty owner list (WF-03).
+  cases += 1
+  status, output = run_case(script, dir, "deadbeef", nil, "pull_request", "outsider")
+  if status != 1 || !output.include?("invalid base")
+    failures += 1
+    warn "guard_approval_canary: invalid base: exited #{status}: #{output}"
+  end
+
+  cases += 1
+  status, output = run_case(script, dir, "HEAD", nil, "pull_request", "outsider",
+                            git_ls_tree_failure(dir))
+  if status != 1 || !output.include?("cannot list")
+    failures += 1
+    warn "guard_approval_canary: failed CODEOWNERS list: exited #{status}: #{output}"
   end
 end
 
