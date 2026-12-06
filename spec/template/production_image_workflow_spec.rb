@@ -244,7 +244,7 @@ RSpec.describe "Production image workflow" do
           .to be < boot.index("Solid Queue ran the probe job")
       end
 
-      it "proves the app connects as the runtime role" do
+      it "proves a runner process connects as the runtime role" do
         boot = step("Boot the production image and check /up").fetch("run")
 
         expect(boot).to include("SELECT current_user")
@@ -252,6 +252,21 @@ RSpec.describe "Production image workflow" do
         expect(boot).to include('ENV.fetch("DB_USER")')
         expect(boot.index("SELECT current_user"))
           .to be < boot.index("Rafelo::Core::IdempotencySweepJob.perform_later")
+      end
+
+      it "proves the server's backends use the runtime role" do
+        boot = step("Boot the production image and check /up").fetch("run")
+
+        expect(boot).to include("-U postgres")
+        expect(boot).to include("pg_stat_activity")
+        expect(boot).to include("pid <> pg_backend_pid()")
+        expect(boot).to include("usename <> 'acme_runtime'")
+        expect(boot).to include("the server and queue worker did not connect as acme_runtime")
+        expect(boot).to include("the server and queue worker connect as the runtime role")
+        expect(boot.index("Solid Queue ran the probe job"))
+          .to be < boot.index("pg_stat_activity")
+        expect(boot.index("pg_stat_activity"))
+          .to be < boot.index("the server and queue worker connect as the runtime role")
       end
 
       it "proves the tracked credentials file is unchanged after the build" do
