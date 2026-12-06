@@ -55,7 +55,9 @@ end
 unless unsupported.empty?
   unsupported.each do |path, owners|
     warn "guard_approval: CODEOWNERS lists only team or email owners for #{path.inspect}: " \
-         "#{owners.join(", ")}; list a user login so this guard can be approved"
+         "#{owners.join(", ")}; a review login cannot match them. This pull request cannot repair it: " \
+         "an administrator must add a user login for the path to the base branch's CODEOWNERS " \
+         "outside this check (WF-03 adoption bootstrap), then update this pull request so the check reads the new base"
   end
   exit 1
 end
