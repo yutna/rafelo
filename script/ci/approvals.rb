@@ -18,6 +18,53 @@ module Approvals
     # GitHub's search order: .github/, the root, then docs/.
     LOCATIONS = %w[.github/CODEOWNERS CODEOWNERS docs/CODEOWNERS].freeze
 
+    # One parsed CODEOWNERS line: a gitignore-style pattern and its owners.
+    # GitHub's documented differences from gitignore are that `!` and `[ ]`
+    # do not work, and that a whitespace-preceded `#` starts an inline
+    # comment after the owners.
+    class Entry
+      FLAGS = File::FNM_PATHNAME | File::FNM_EXTGLOB | File::FNM_DOTMATCH
+
+      attr_reader :pattern, :owners
+
+      def initialize(pattern, owners)
+        @pattern = pattern.b.freeze
+        @owners = owners.map { |owner| owner.b.freeze }.freeze
+        @globs = compile(@pattern).freeze
+      end
+
+      def match?(path)
+        @globs.any? { |glob| File.fnmatch?(glob, path.b, FLAGS) }
+      end
+
+      private
+
+      # A leading slash anchors the pattern; a pattern without a slash matches
+      # at any depth. A trailing slash or `/**` marks a directory: it owns the
+      # directory's contents, not a sibling file beside it. A last segment
+      # without a wildcard also names a directory, so it owns what is below it.
+      def compile(pattern)
+        directory = pattern.end_with?("/".b) || pattern.end_with?("/**".b)
+        body = pattern.delete_prefix("/".b)
+        body = body.delete_suffix("/**".b) if body.end_with?("/**".b)
+        body = body.delete_suffix("/".b) if body.end_with?("/".b)
+        return [] if body.empty?
+
+        anchored = pattern.start_with?("/".b) || body.include?("/".b)
+        base = anchored ? body : "**/".b + body
+        contents = base + "/**/*".b
+        last = body.split("/".b).last.to_s
+
+        if directory
+          [ contents ]
+        elsif last.match?(/[*?\[\]{}]/n)
+          [ base ]
+        else
+          [ base, contents ]
+        end
+      end
+    end
+
     def self.load(root, base: nil)
       if base && !base.to_s.empty?
         validate_base!(root, base)
@@ -33,14 +80,14 @@ module Approvals
           )
           abort "approvals: cannot read #{candidate} at #{base}" unless show_status.success?
 
-          return new(Approvals.parse_codeowners(output))
+          return new(parse(output))
         end
         return new([])
       end
 
       LOCATIONS.each do |candidate|
         path = File.join(root, candidate)
-        return new(Approvals.parse_codeowners(File.read(path))) if File.file?(path)
+        return new(parse(File.binread(path))) if File.file?(path)
       end
       new([])
     end
@@ -52,21 +99,51 @@ module Approvals
       abort "approvals: invalid base #{base}" unless status.success?
     end
 
+    def self.parse(text)
+      text.to_s.b.each_line(chomp: true).filter_map { |line| parse_line(line) }
+    end
+
+    def self.parse_line(line)
+      stripped = line.strip
+      return if stripped.empty? || stripped.start_with?("#".b)
+
+      stripped = stripped.sub(/\s+#.*\z/n, "".b)
+      pattern, *tokens = stripped.split
+      return if pattern.nil?
+
+      owners = tokens.map { |token| owner_login(token) }
+      return if owners.any?(&:nil?)
+
+      Entry.new(pattern, owners).freeze
+    end
+
+    # GitHub accepts @username, @org/team-name, or an account email. Any other
+    # token makes the line invalid, as GitHub skips invalid lines.
+    def self.owner_login(token)
+      return token.delete_prefix("@".b) if token.start_with?("@".b)
+      return token if token.match?(/\A[^@\s]+@[^@\s]+\z/n)
+
+      nil
+    end
+    private_class_method :parse_line, :owner_login
+
     def initialize(entries)
       @entries = entries.freeze
     end
 
-    attr_reader :entries
-
     def owner_logins
-      entries.flat_map { |entry| entry[:owners] }.uniq
+      entries.flat_map(&:owners).uniq.freeze
     end
 
     def guard_entry?(path)
       return false if Approvals.ratchet_file?(path)
 
-      entries.any? { |entry| Approvals.match?(entry[:pattern], path) }
+      entries.any? { |entry| entry.match?(path) }
     end
+
+    private
+
+    attr_reader :entries
   end
 
   def codeowners(root, base: nil)
@@ -74,48 +151,11 @@ module Approvals
   end
 
   def parse_codeowners(text)
-    text.lines(chomp: true).filter_map do |line|
-      stripped = line.strip
-      next if stripped.empty? || stripped.start_with?("#")
-
-      pattern, *owners = stripped.split
-      next if pattern.nil? || owners.empty?
-
-      { pattern: pattern, owners: owners.map { |owner| owner.delete_prefix("@") } }
-    end
+    Codeowners.parse(text)
   end
 
   def owner_logins(codeowners)
     codeowners.owner_logins
-  end
-
-  # GitHub CODEOWNERS follows gitignore: a leading slash anchors the pattern,
-  # a pattern without a slash matches at any depth, and a pattern that names a
-  # directory owns everything below it (github.com docs, "CODEOWNERS syntax").
-  def normalize(pattern)
-    body = pattern.delete_prefix("/")
-    body = body.delete_suffix("/**") if body.end_with?("/**")
-    body = body.delete_suffix("/") if body.end_with?("/")
-    [ body, pattern.end_with?("/") || pattern.end_with?("/**") ]
-  end
-
-  def anchored?(pattern)
-    pattern.start_with?("/") || pattern.delete_prefix("/").delete_suffix("/").include?("/")
-  end
-
-  def match?(pattern, path)
-    normalized, directory = normalize(pattern)
-    return false if normalized.empty?
-
-    base = anchored?(pattern) ? normalized : "**/#{normalized}"
-    last = normalized.split("/").last.to_s
-    directory ||= !last.match?(/[*?\[\]{}]/)
-    candidates = [ base ]
-    candidates << "#{base}/**/*" if directory
-
-    candidates.any? do |candidate|
-      File.fnmatch?(candidate, path, File::FNM_PATHNAME | File::FNM_EXTGLOB | File::FNM_DOTMATCH)
-    end
   end
 
   def guard_entry?(codeowners, path)
@@ -123,20 +163,22 @@ module Approvals
   end
 
   def ratchet_file?(path)
-    File.fnmatch?("config/ratchets.yml", path) ||
-      File.fnmatch?("engines/*/config/ratchets.yml", path, File::FNM_PATHNAME)
+    pattern = path.b
+    File.fnmatch?("config/ratchets.yml".b, pattern) ||
+      File.fnmatch?("engines/*/config/ratchets.yml".b, pattern, File::FNM_PATHNAME)
   end
 
   def changed_files(root, base)
     # Rename detection would hide a guard file moved to an unguarded path.
     # NUL separation keeps git from quoting a non-ASCII, spaced, or quoted
     # path, which would otherwise hide a guard file from the matcher (WF-03).
+    # Read the output as bytes so a path with invalid UTF-8 does not raise.
     output, status = Open3.capture2(
       "git", "-C", root, "diff", "--name-only", "-z", "--no-renames", "#{base}...HEAD"
     )
     abort "approvals: git diff failed for base #{base}" unless status.success?
 
-    output.split("\0").reject(&:empty?)
+    output.b.split("\0".b).reject(&:empty?)
   end
 
   def reviews(file: nil, pr: nil, repository: nil)

@@ -371,6 +371,63 @@ Dir.mktmpdir("rafelo-guard-canary-") do |dir|
     warn "guard_approval_canary: #{name}: exited #{status}, expected #{expected}: #{output}"
   end
 
+  # An inline comment is not part of the owner list: a reviewer whose login is
+  # one of the comment's words is not an owner (WF-03).
+  File.write(File.join(dir, ".github", "CODEOWNERS"), "*.js @owner #This is an inline comment.\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "inline comment owners")
+  FileUtils.mkdir_p(File.join(dir, "inline"))
+  File.write(File.join(dir, "inline", "comment.js"), "one\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "inline comment guard")
+  inline_base = git(dir, "rev-parse", "HEAD~1").strip
+  comment_word = reviews(dir, "comment-word", [
+    { "user" => { "login" => "is" }, "state" => "APPROVED" }
+  ])
+  cases += 1
+  status, output = run_case(script, dir, inline_base, comment_word, "pull_request", "outsider")
+  if status != 1
+    failures += 1
+    warn "guard_approval_canary: inline comment word is not an owner: exited #{status}: #{output}"
+  end
+  inline_owner = reviews(dir, "inline-owner", [
+    { "user" => { "login" => "owner" }, "state" => "APPROVED" }
+  ])
+  cases += 1
+  status, output = run_case(script, dir, inline_base, inline_owner, "pull_request", "outsider")
+  if status != 0
+    failures += 1
+    warn "guard_approval_canary: inline comment owner approval: exited #{status}: #{output}"
+  end
+
+  # GitHub's directory form owns the matched directories and their contents,
+  # not a file beside them: docs/*/ owns docs/build-app/... but not
+  # docs/README.md (WF-03).
+  File.write(File.join(dir, ".github", "CODEOWNERS"), "docs/*/ @owner\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "directory pattern")
+  directory_base = git(dir, "rev-parse", "HEAD").strip
+  FileUtils.mkdir_p(File.join(dir, "docs"))
+  File.write(File.join(dir, "docs", "README.md"), "one\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "docs direct file")
+  cases += 1
+  status, output = run_case(script, dir, directory_base, nil, "pull_request", "outsider")
+  if status != 0
+    failures += 1
+    warn "guard_approval_canary: docs/*/ leaves docs/README.md unguarded: exited #{status}: #{output}"
+  end
+  FileUtils.mkdir_p(File.join(dir, "docs", "build-guide"))
+  File.write(File.join(dir, "docs", "build-guide", "troubleshooting.md"), "one\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "docs nested file")
+  cases += 1
+  status, output = run_case(script, dir, "HEAD~1", empty, "pull_request", "outsider")
+  if status != 1
+    failures += 1
+    warn "guard_approval_canary: docs/*/ guards docs/build-guide/...: exited #{status}: #{output}"
+  end
+
   # Restore the every-path pattern for the load-count case below.
   File.write(File.join(dir, ".github", "CODEOWNERS"), "* @owner\n")
   git(dir, "add", ".")
@@ -395,6 +452,23 @@ Dir.mktmpdir("rafelo-guard-canary-") do |dir|
   if shows != 1
     failures += 1
     warn "guard_approval_canary: many guard files loaded CODEOWNERS #{shows} times, expected 1"
+  end
+
+  # A changed path whose bytes are not valid UTF-8 is still a guard path: the
+  # diff is read as bytes and the guard reports its own message, not a Ruby
+  # backtrace (WF-03).
+  File.write(File.join(dir, ".github", "CODEOWNERS"), "/script/ci/ @owner\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "guard the script directory")
+  invalid_base = git(dir, "rev-parse", "HEAD").strip
+  File.write(File.join(dir.b, "script/ci/\xFF-invalid.rb".b), "one\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "invalid byte guard")
+  cases += 1
+  status, output = run_case(script, dir, invalid_base, empty, "pull_request", "outsider")
+  if status != 1 || !output.include?("without an approval") || output.include?("invalid byte sequence")
+    failures += 1
+    warn "guard_approval_canary: invalid UTF-8 guard path: exited #{status}: #{output}"
   end
 end
 
