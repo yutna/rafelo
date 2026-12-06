@@ -1210,9 +1210,9 @@ jobs:
                 docker logs rafelo-boot >&2 || true
                 exit 1
               fi
-              # The server and this runner share config/database.yml and the
-              # container env; assert the app connects as the runtime role, not
-              # the migration or superuser role (OPS-06, OPS-08).
+              # This runner process proves config/database.yml and the app's
+              # own connection use the runtime role, not the migration or
+              # superuser role (OPS-06, OPS-08).
               if ! docker exec rafelo-boot ./bin/rails runner '
                 role = ActiveRecord::Base.connection.select_value("SELECT current_user")
                 abort "the app connected as #{role}, not the runtime role #{ENV.fetch("DB_USER")}" unless role == ENV.fetch("DB_USER")
@@ -1227,6 +1227,44 @@ jobs:
                 exit 1
               fi
               echo "Solid Queue ran the probe job"
+              # `docker exec` starts a new process with the container's
+              # environment, so the runner above cannot see an entrypoint that
+              # changes the server's environment. Read the server's and queue
+              # worker's actual backends as the throwaway superuser instead
+              # (OPS-06, OPS-08).
+              if ! docker exec -i -e PGPASSWORD=postgres rafelo-boot \
+                psql -h 127.0.0.1 -U postgres -d rafelo_boot \
+                  -v ON_ERROR_STOP=1 -tA <<'SQL'
+              DO $$
+              DECLARE
+                bad text;
+                runtime_count integer;
+              BEGIN
+                SELECT string_agg(DISTINCT usename::text, ', ') INTO bad
+                FROM pg_stat_activity
+                WHERE datname = current_database()
+                  AND pid <> pg_backend_pid()
+                  AND usename <> 'acme_runtime';
+                IF bad IS NOT NULL THEN
+                  RAISE EXCEPTION 'the app connected as %, not the runtime role acme_runtime', bad;
+                END IF;
+                SELECT count(*) INTO runtime_count
+                FROM pg_stat_activity
+                WHERE datname = current_database()
+                  AND pid <> pg_backend_pid()
+                  AND usename = 'acme_runtime';
+                IF runtime_count < 1 THEN
+                  RAISE EXCEPTION 'the server and queue worker did not connect as acme_runtime';
+                END IF;
+              END
+              $$;
+          SQL
+              then
+                echo "the server did not prove the runtime role" >&2
+                docker logs rafelo-boot >&2 || true
+                exit 1
+              fi
+              echo "the server and queue worker connect as the runtime role"
               exit 0
             fi
             if ! docker inspect -f '{{.State.Running}}' rafelo-boot 2>/dev/null | grep -q true; then
