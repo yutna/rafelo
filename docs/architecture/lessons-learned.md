@@ -1487,3 +1487,26 @@ one per method and one per safe chain; the repository scan is 63 files, 0
 findings. The guard fails closed when the Playwright declarations are missing.
 
 **Spec feedback.** None. Related IDs: TS-04, TS-07.
+
+## 2026-12-06 — v0.72.0 gate — issue #1994
+
+**What happened.** The v0.72.0 gate audit found R4-02 (S2): the template's
+`@OWNER` placeholder parses as a user login, so a fresh adopter's first guard
+pull request was rejected with the generic "without an approval" message. The
+team/email bootstrap message from #1969 never fired, and the pull request that
+replaces the placeholder is itself a guard change, so it cannot repair the
+merge base.
+
+**Root cause.** The #1969 fix covered real teams and emails but treated every
+bare token as a user. The template's placeholder is a bare token, so the same
+adoption-bootstrap class had one more member.
+
+**What changed.** `Approvals.placeholder_owner?` recognizes `OWNER`;
+`guard_approval` classifies it as unsupported and prints its own remedy:
+replace the placeholder on the base branch outside the check, then update the
+pull request. `guard_approval_canary` grows to 62 cases with the placeholder
+base. The adoption, guard-files and WF-03 text name the placeholder and the
+real ruleset step (a temporary bypass or a ruleset edit, then restore), which
+also closes R4-03 (#1995).
+
+**Spec feedback.** None. Related IDs: WF-03.

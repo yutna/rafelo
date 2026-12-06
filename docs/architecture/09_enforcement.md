@@ -1271,11 +1271,13 @@ Code owners also cover `engines/core/` and `engines/design_system/`
 
 `guard_approval` matches a review's `user.login`, so every guard path names at
 least one user login in addition to any team or email; the workflow token
-cannot read organization membership. A team-only CODEOWNERS is bootstrapped by
-an administrator's commit on the base branch, outside the check (for example
-through the ruleset bypass); the blocked pull request then updates onto that
-base. The check reads the merge base, so the pull request cannot add the user
-login it needs itself.
+cannot read organization membership. The template's `@OWNER` is a placeholder,
+not a login: replace it before the first guard change. A team-only or
+placeholder CODEOWNERS is bootstrapped by an administrator's commit on the
+base branch, outside the check (through a temporary ruleset bypass, or by
+editing the ruleset first and restoring it); the blocked pull request then
+updates onto that base. The check reads the merge base, so the pull request
+cannot add the user login it needs itself.
 
 Branch protection requires a code owner's review. The generated files
 (`.dependency-cruiser.engines.generated.json` and every generated
