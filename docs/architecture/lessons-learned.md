@@ -1510,3 +1510,25 @@ real ruleset step (a temporary bypass or a ruleset edit, then restore), which
 also closes R4-03 (#1995).
 
 **Spec feedback.** None. Related IDs: WF-03.
+
+## 2026-12-06 — v0.72.0 gate — issue #2004
+
+**What happened.** The round-2 v0.72.0 gate audit found R5-01 (S2): the
+declaration-derived selector model called the locator-only names
+(`dragAndDrop`, `frameLocator`, `locator`) by name alone, so a normal helper
+`async function dragAndDrop(...)` in an e2e test was reported as a selector.
+This was the third finding on `test_selectors` (#1713, #1993, #2004), so the
+loop rule applied to the receiver/application, not the method list.
+
+**Root cause.** The method set came from Playwright's declarations, but the
+call shape was still a name heuristic: `ALWAYS_SELECTOR_METHODS.has(name)`
+ignored whether the call had a receiver at all.
+
+**What changed.** `test_selectors` applies `locator`/`frameLocator`/
+`dragAndDrop` only to member calls; a bare identifier call is a local helper.
+`locator` is out of the bare forbidden-name set (the Page/Frame declaration
+set and the member rule still cover it). The canary grew to 26 cases with a
+legal bare helper for each name; the audit probe still reports seven selector
+calls and leaves the safe role/test-id/navigation chains clean.
+
+**Spec feedback.** None. Related IDs: TS-04, TS-07.
