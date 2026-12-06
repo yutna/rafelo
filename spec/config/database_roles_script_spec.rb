@@ -103,6 +103,15 @@ RSpec.describe "Database role script", :database_roles,
     end
   end
 
+  it "moves a database owned by the runtime role to the migration role" do
+    @connection.exec("CREATE ROLE acme_runtime LOGIN")
+    @connection.exec("ALTER DATABASE #{scratch.name} OWNER TO acme_runtime")
+
+    run_script
+
+    expect(database_owner).to eq("acme_migrator")
+  end
+
   def run_script
     script = File.read(Rails.root.join("script/ops/database_roles.sql"))
 
@@ -135,6 +144,13 @@ RSpec.describe "Database role script", :database_roles,
       JOIN pg_roles r ON r.oid = m.roleid
       WHERE m.member = $1::regrole
     SQL
+  end
+
+  def database_owner
+    @connection.exec_params(
+      "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = $1",
+      [ scratch.name ]
+    ).getvalue(0, 0)
   end
 
   def owner(relation)

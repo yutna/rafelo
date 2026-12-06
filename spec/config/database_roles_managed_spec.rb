@@ -53,6 +53,14 @@ RSpec.describe "Database role script on a managed admin", :database_roles,
     expect(privilege("core_sessions", "UPDATE")).to be(true)
   end
 
+  it "names a superuser-only attribute before the password change" do
+    @admin.exec("CREATE ROLE acme_runtime SUPERUSER LOGIN")
+
+    expect { run_script }.to raise_error(
+      PG::RaiseException, /a superuser must remove SUPERUSER on acme_runtime/
+    )
+  end
+
   it "clears a pre-existing CREATEROLE runtime" do
     @connection.exec("CREATE ROLE acme_runtime CREATEROLE LOGIN")
 

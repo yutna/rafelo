@@ -50,6 +50,11 @@ but needs a superuser for `SUPERUSER`, `CREATEDB`, `REPLICATION`,
 with the named attribute or membership instead of leaving it in place; that
 failure blocks the deploy.
 
+A database created by an older setup can be owned by `acme_runtime`; its owner
+is an implicit member of `pg_database_owner` and can drop the database. The
+script moves the database to `acme_migrator` when it runs as a superuser (or a
+role with `CREATEDB`), and otherwise fails with the named error.
+
 Then put the same passwords in the `database.password` and
 `database.migration_password` credentials (BE-08) and set `DB_USER`,
 `DB_MIGRATION_USER`, and `DB_NAME` in the deploy profile. The entrypoint runs

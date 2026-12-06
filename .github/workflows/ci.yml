@@ -1270,6 +1270,13 @@ jobs:
                 ) THEN
                   RAISE EXCEPTION 'a database role holds a role membership';
                 END IF;
+                IF (
+                  SELECT pg_get_userbyid(datdba)
+                  FROM pg_database
+                  WHERE datname = current_database()
+                ) = 'acme_runtime' THEN
+                  RAISE EXCEPTION 'the runtime role owns the database';
+                END IF;
               END
               $$;
           SQL

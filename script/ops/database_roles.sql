@@ -27,9 +27,6 @@ BEGIN
 END
 $$;
 
-ALTER ROLE acme_runtime WITH LOGIN PASSWORD :'runtime_password';
-ALTER ROLE acme_migrator WITH LOGIN PASSWORD :'migration_password';
-
 -- CREATE ROLE with LOGIN only creates an unprivileged role. A role that
 -- already existed may carry an elevated attribute; clear each one in its own
 -- ALTER so a managed admin clears what it may (CREATEROLE) and the failures
@@ -83,6 +80,33 @@ EXCEPTION
       current_user;
 END
 $$;
+
+-- A legacy database can be owned by the runtime role, which makes it an
+-- implicit member of pg_database_owner without a pg_auth_members row; that
+-- owner can drop the database. Move the owner to the migration role.
+DO $$
+DECLARE
+  owner_name text;
+BEGIN
+  SELECT pg_get_userbyid(datdba) INTO owner_name
+  FROM pg_database
+  WHERE datname = current_database();
+
+  IF owner_name = 'acme_runtime' THEN
+    BEGIN
+      EXECUTE format('ALTER DATABASE %I OWNER TO acme_migrator', current_database());
+    EXCEPTION
+      WHEN insufficient_privilege THEN
+        RAISE EXCEPTION
+          'database_roles: a superuser or a CREATEDB role must change the owner of % from acme_runtime to acme_migrator',
+          current_database();
+    END;
+  END IF;
+END
+$$;
+
+ALTER ROLE acme_runtime WITH LOGIN PASSWORD :'runtime_password';
+ALTER ROLE acme_migrator WITH LOGIN PASSWORD :'migration_password';
 
 -- The runtime and migration roles must hold no role membership: a
 -- predefined role such as pg_read_all_data or pg_execute_server_program

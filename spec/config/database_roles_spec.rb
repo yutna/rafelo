@@ -42,6 +42,7 @@ RSpec.describe "Database roles" do
     expect(sql).to include("ALTER ROLE %I NO%s")
     expect(sql).to include("pg_auth_members")
     expect(sql).to include("REVOKE %I FROM %I")
+    expect(sql).to include("ALTER DATABASE %I OWNER TO acme_migrator")
     expect(sql).to include("a superuser must remove")
     expect(sql).to include("a superuser must revoke")
   end
