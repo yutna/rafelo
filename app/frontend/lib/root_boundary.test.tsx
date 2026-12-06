@@ -31,7 +31,10 @@ describe("RootBoundary", () => {
     );
 
     const alert = screen.getByTestId("app.root_error");
+    expect(alert).toHaveAttribute("role", "alert");
     expect(alert).toHaveTextContent("request-1");
+    const title = screen.getByTestId("app.root_error.title");
+    expect(title.tagName).toBe("H1");
     expect(screen.getByTestId("app.root_error.home")).toHaveAttribute("href", "/en");
     expect(reporter).toHaveBeenCalledTimes(1);
   });

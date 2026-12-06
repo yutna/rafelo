@@ -22,7 +22,9 @@ describe("FlashStatus", () => {
 
     render(<FlashStatus />);
 
-    expect(screen.getByTestId("page.flash")).toHaveTextContent("Saved");
+    const flash = screen.getByTestId("page.flash");
+    expect(flash).toHaveAttribute("role", "status");
+    expect(flash).toHaveAttribute("aria-live", "polite");
     expect(screen.getByTestId("page.flash.notice")).toBeInTheDocument();
   });
 
@@ -31,6 +33,7 @@ describe("FlashStatus", () => {
 
     render(<FlashStatus />);
 
+    expect(screen.getByTestId("page.flash.alert")).toHaveAttribute("role", "alert");
     expect(screen.getByTestId("page.flash.alert")).toHaveTextContent("Failed");
     expect(screen.getByTestId("page.flash.notice")).toHaveTextContent("Saved");
   });

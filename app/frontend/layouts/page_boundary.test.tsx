@@ -64,7 +64,10 @@ describe("PageBoundary", () => {
       </PageBoundary>,
     );
 
-    expect(screen.getByTestId("page.error")).toHaveTextContent("request-1");
+    const error = screen.getByTestId("page.error");
+    expect(error).toHaveAttribute("role", "alert");
+    expect(error).toHaveTextContent("request-1");
+    expect(screen.getByTestId("page.error.title").tagName).toBe("H1");
     expect(screen.getByTestId("page.error.retry")).toBeVisible();
     expect(screen.getByTestId("page.error.home")).toHaveAttribute("href", "/en");
     expect(screen.getByTestId("page.error.title")).toHaveFocus();

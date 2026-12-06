@@ -131,6 +131,7 @@ describe("LayoutRoot", () => {
       expect(link).toHaveAttribute("href", "#main-content");
 
       const main = screen.getByTestId("app.main");
+      expect(main.tagName).toBe("MAIN");
       expect(main).toHaveAttribute("id", "main-content");
       expect(main).toHaveAttribute("tabindex", "-1");
 
