@@ -41,6 +41,11 @@
 /spec/config/formats_spec.rb             @yutna
 /spec/fixtures/formats/                  @yutna
 
+# The template source and the meta-canary guard future adopters.
+/template/.github/CODEOWNERS             @yutna
+/template/adopter/spec/fixtures/formats/ @yutna
+/spec/ci/approvals_spec.rb               @yutna
+
 # Scripts, CI, and the image definition
 /script/                                 @yutna
 /bin/                                    @yutna

@@ -113,8 +113,10 @@ ADR change; do not work around it.
   `config/budgets.yml`, any `ratchets.yml` count, canary fixtures,
   `config/production_routes.yml`, `lib/tasks/formats.rake`,
   `spec/tasks/formats_spec.rb`, `spec/config/formats_spec.rb`,
-  `spec/fixtures/formats/`, `script/ci/`, `config/ci.rb`, `.github/` (CI
-  workflows included). Propose the change in the pull request; a person
+  `spec/fixtures/formats/`, `template/.github/CODEOWNERS`,
+  `template/adopter/spec/fixtures/formats/`, `spec/ci/approvals_spec.rb`,
+  `script/ci/`, `config/ci.rb`, `.github/` (CI workflows included). Propose
+  the change in the pull request; a person
   approves it (for a ratchet count, an owner approves a rise through the
   ratchet check; a fall needs no approval).
 - Copy code from another engine, or reach its private code by any route

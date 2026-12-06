@@ -70,6 +70,17 @@ RSpec.describe Approvals do
         expect(codeowners.guard_entry?(path)).to be(true), "#{file} does not guard #{path}"
       end
     end
+
+    root = described_class::Codeowners.new(
+      described_class.parse_codeowners(Rails.root.join(".github/CODEOWNERS").read)
+    )
+    %w[
+      template/.github/CODEOWNERS
+      template/adopter/spec/fixtures/formats/v0.1.0/jobs.json
+      spec/ci/approvals_spec.rb
+    ].each do |path|
+      expect(root.guard_entry?(path)).to be(true), ".github/CODEOWNERS does not guard #{path}"
+    end
   end
 
   it "matches a changed path whose bytes are not valid UTF-8" do
