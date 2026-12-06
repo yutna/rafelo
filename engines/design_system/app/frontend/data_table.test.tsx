@@ -46,6 +46,11 @@ describe("DataTable", () => {
     const table = await screen.findByTestId("orders-table");
 
     expect(screen.getByRole("table", { name: i18nName("data_table.caption") })).toBe(table);
+    expect(
+      within(table)
+        .getAllByTestId(/^orders-table\.sort\./)
+        .map((header) => header.textContent),
+    ).toEqual([NAME_HEADER, TOTAL_HEADER]);
     const nameHeader = within(table).getByRole("columnheader", {
       name: i18nName("data_table.name"),
     });
@@ -59,6 +64,11 @@ describe("DataTable", () => {
       ["ada", ["Ada", "1,200"]],
       ["grace", ["Grace", "900"]],
     ] as const) {
+      expect(
+        within(screen.getByTestId(`orders-table.row.${row}`))
+          .getAllByTestId(new RegExp(`^orders-table\\.cell\\.${row}\\.`))
+          .map((cell) => cell.textContent),
+      ).toEqual(values);
       values.forEach((value, index) => {
         expect(
           screen.getByTestId(`orders-table.cell.${row}.${index === 0 ? "name" : "total"}`),
