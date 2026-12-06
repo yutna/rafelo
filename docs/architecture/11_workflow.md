@@ -229,6 +229,12 @@ admin bypass. Both checks read CODEOWNERS and run their scripts from the merge
 base, never from the pull request under review, so a pull request cannot
 change its own judge.
 
+CODEOWNERS names a user for every guard path: a team or email owner cannot be
+matched to a review login, and the workflow token cannot read organization
+membership. A team-only file is bootstrapped by an administrator's commit on
+`main` outside `guard_approval`; the blocked pull request then updates onto
+that base, because the check reads the merge base's file.
+
 On a plan without branch protection for private repositories (verify when
 adopting), nothing can be required. The guarantees then fall back to required
 CI status where the platform offers it, and otherwise to convention:

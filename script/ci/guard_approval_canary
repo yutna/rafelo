@@ -696,7 +696,8 @@ Dir.mktmpdir("rafelo-guard-ownership-") do |dir|
   git(dir, "commit", "-q", "-m", "team guard")
   cases += 1
   status, output = run_case(script, dir, base, empty, "pull_request", "outsider")
-  if status != 1 || !output.include?("example-org/team")
+  if status != 1 || !output.include?("example-org/team") ||
+     !output.include?("administrator must add a user login")
     failures += 1
     warn "guard_approval_canary: team owner did not fail clearly: exited #{status}: #{output}"
   end
@@ -711,9 +712,33 @@ Dir.mktmpdir("rafelo-guard-ownership-") do |dir|
   git(dir, "commit", "-q", "-m", "email guard")
   cases += 1
   status, output = run_case(script, dir, base, empty, "pull_request", "outsider")
-  if status != 1 || !output.include?("docs@example.com")
+  if status != 1 || !output.include?("docs@example.com") ||
+     !output.include?("administrator must add a user login")
     failures += 1
     warn "guard_approval_canary: email owner did not fail clearly: exited #{status}: #{output}"
+  end
+
+  # A pull request cannot repair a team-only base: the checker reads the merge
+  # base's CODEOWNERS, so the user login added in the head never applies.
+  File.write(File.join(dir, ".github", "CODEOWNERS"),
+             "/script/ci/ @example-org/team\n/.github/CODEOWNERS @example-org/team\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "team-only guard base")
+  base = git(dir, "rev-parse", "HEAD").strip
+  File.write(File.join(dir, ".github", "CODEOWNERS"),
+             "/script/ci/ @alice\n/.github/CODEOWNERS @alice\n")
+  File.write(File.join(dir, "script", "ci", "bootstrap.rb"), "one\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "add a user login in the pull request")
+  alice = reviews(dir, "alice", [
+    { "user" => { "login" => "alice" }, "state" => "APPROVED" }
+  ])
+  cases += 1
+  status, output = run_case(script, dir, base, alice, "pull_request", "outsider")
+  if status != 1 || !output.include?("administrator must add a user login") ||
+     !output.include?("outside this check")
+    failures += 1
+    warn "guard_approval_canary: a team-only base cannot be repaired by the pull request: exited #{status}: #{output}"
   end
 end
 

@@ -376,9 +376,16 @@ the rule it serves.
    nothing outside `example_*` may depend on them (GEN-08).
 7. Assign CODEOWNERS for `engines/core`, `engines/design_system`, and every
    guard file except the ratchet files, which the ratchet check covers
-   (ARCH-12). Give your AI agent its own GitHub identity (a machine user or a
-   GitHub App) with write access, never a person's account (WF-03), and have
-   it adapt the shipped AI files as `14_working_with_ai.md` describes.
+   (ARCH-12). Every guard path names at least one user login, not only a team
+   or an email: `guard_approval` matches the review's login, and the workflow
+   token cannot read organization membership. A team-only file is bootstrapped
+   once by an administrator who adds the user login on the base branch outside
+   the check (through the ruleset bypass); the blocked pull request then
+   updates onto that base, because the check reads the merge-base file and a
+   pull request cannot change its own judge. Give your AI agent its own GitHub
+   identity (a machine user or a GitHub App) with write access, never a
+   person's account (WF-03), and have it adapt the shipped AI files as
+   `14_working_with_ai.md` describes.
 8. Set up logging, error reporting, backups, and deployment from
    `13_operations.md` before the first real user.
 

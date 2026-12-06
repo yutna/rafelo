@@ -1442,3 +1442,25 @@ reads escaped, so binding resolution is the redesign the loop rule required.
 The spec has 19 examples.
 
 **Spec feedback.** None. Related IDs: WF-07, TS-09, TS-07, TS-05.
+
+## 2026-12-06 — v0.71.0 gate — issue #1969
+
+**What happened.** An adopter whose organization replaced the template's
+`@OWNER` with a team, such as `@acme/team`, could not approve any guard change.
+`guard_approval` told the pull request to list a user login, but the check reads
+the merge base's CODEOWNERS, so the pull request that added one was rejected
+too. The only way through was to disable or bypass the check.
+
+**Root cause.** The message named the state the checker needed but not who
+could reach it, and the adoption step said to assign CODEOWNERS without saying
+that a guard path needs a user login. The checker cannot resolve a team or an
+email to a review login with the token the pull request workflow has.
+
+**What changed.** The message now says the pull request cannot repair itself:
+an administrator adds the user login on the base branch outside the check
+(WF-03 adoption bootstrap), then the pull request updates onto that base.
+`00_README.md`, `09_enforcement.md` and `11_workflow.md` state the same.
+`guard_approval_canary` has 61 cases, including a team-only base where the head
+adds a user login and receives that user's approval, and still fails.
+
+**Spec feedback.** None. Related IDs: WF-03.
