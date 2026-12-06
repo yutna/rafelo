@@ -6,5 +6,4 @@ if [ "${@: -2:1}" == "./bin/rails" ] && [ "${@: -1:1}" == "server" ]; then
   ACME_DATABASE_ROLE=migration ./bin/rails rafelo:audit:partitions
 fi
 
-export ACME_DATABASE_ROLE=migration
 exec "${@}"
