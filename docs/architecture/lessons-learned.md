@@ -1464,3 +1464,26 @@ an administrator adds the user login on the base branch outside the check
 adds a user login and receives that user's approval, and still fails.
 
 **Spec feedback.** None. Related IDs: WF-03.
+
+## 2026-12-06 — v0.72.0 gate — issue #1993
+
+**What happened.** The v0.72.0 gate audit found R4-01 (S1): the TS-04 selector
+guard missed Playwright's deprecated selector-taking methods. `page.click('.x')`,
+`page.$('.x')`, `page.fill('#x', …)` and `page.waitForSelector('.x')` passed
+`test_selectors` and ESLint. The previous gate had already drawn a finding on
+`test_selectors`, so section 5's loop rule applied.
+
+**Root cause.** The script kept a hand-written deny-list of Playwright methods
+(`locator`, `querySelector`, the text helpers); every method outside that list
+was invisible. The second gate reached another member of the same class.
+
+**What changed.** `script/ci/test_selectors.mjs` reads the installed
+`playwright-core` declarations and takes every `Page`/`Frame` method whose first
+parameter is `selector`, plus `dragAndDrop(source, target)`; calls on the
+`page`/`frame` fixtures are findings. `locator`, `frameLocator` and
+`dragAndDrop` are findings on a locator chain too. `getByRole`/`getByTestId`
+chains and page navigation remain legal. The canary grew from 13 to 23 cases,
+one per method and one per safe chain; the repository scan is 63 files, 0
+findings. The guard fails closed when the Playwright declarations are missing.
+
+**Spec feedback.** None. Related IDs: TS-04, TS-07.
