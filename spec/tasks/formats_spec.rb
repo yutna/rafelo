@@ -3,6 +3,7 @@ require "rake"
 require "tmpdir"
 require "fileutils"
 require "json"
+require "open3"
 
 RSpec.describe "formats tasks" do
   ACTIVE_JOB = <<~RUBY
@@ -51,7 +52,7 @@ RSpec.describe "formats tasks" do
       .max_by { |path| Gem::Version.new(path.basename.to_s.delete_prefix("v")) }
   end
 
-  def prepare_root(version: "0.0.1")
+  def prepare_root(version: "0.0.1", tags: [])
     source = latest_fixture
     Dir.mktmpdir("rafelo-formats-") do |dir|
       root = Pathname.new(dir)
@@ -59,6 +60,9 @@ RSpec.describe "formats tasks" do
       FileUtils.mkdir_p(root.join("spec/fixtures/formats/v#{version}"))
       allow(Rails).to receive(:root).and_return(root)
       allow(Rails.application).to receive(:eager_load!)
+      allow(Open3).to receive(:capture2)
+        .with("git", "-C", root.to_s, "tag", "--list", "v*")
+        .and_return([ tags.map { |tag| "v#{tag}\n" }.join, double(success?: true) ])
       yield root, source
     end
   end
@@ -97,6 +101,25 @@ RSpec.describe "formats tasks" do
         .map { |row| row["job_class"] }
       expect(names).to eq([ "ActiveFixtureJob" ])
       expect { run_task("formats:check") }.not_to raise_error
+    end
+  end
+
+  it "requires the N-2 fixture folder and fails when it is deleted" do
+    prepare_root(version: "0.0.3", tags: %w[0.0.1 0.0.2 0.0.3]) do |root, source|
+      write_job(root, "active_fixture_job", ACTIVE_JOB)
+      %w[v0.0.1 v0.0.2 v0.0.3].each do |name|
+        folder = root.join("spec/fixtures/formats", name)
+        FileUtils.mkdir_p(folder)
+        copy_fixture_files(source, folder)
+        File.write(folder.join("jobs.json"), JSON.pretty_generate([ job_row(ActiveFixtureJob) ]))
+      end
+
+      expect { run_task("formats:check") }.not_to raise_error
+
+      FileUtils.rm_rf(root.join("spec/fixtures/formats/v0.0.1"))
+      expect { run_task("formats:check") }
+        .to raise_error(SystemExit, /missing N-2 fixtures for v0.0.1/)
+        .and output(/missing N-2 fixtures for v0.0.1/).to_stderr
     end
   end
 
