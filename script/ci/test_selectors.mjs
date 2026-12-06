@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 // TS-04 text and CSS selectors. Role queries and their accessible names are
 // owned by the ESLint rule `rafelo/role-name-from-i18n`; this script does not
-// duplicate that check (see #1713). The AST ignores comments and strings, so a
-// comment naming a selector is not a finding (#1140).
+// duplicate that check (see #1713). Playwright's selector-taking methods are
+// read from its own type declarations, not a hand-written deny-list (#1993).
+// The AST ignores comments and strings, so a comment naming a selector is not
+// a finding (#1140).
 let root = process.cwd();
 const args = process.argv.slice(2);
 for (let index = 0; index < args.length; index += 1) {
@@ -27,6 +30,65 @@ const TEST_PATTERNS = [
   /^engines\/[^/]+\/app\/frontend\/.*\.test\.tsx?$/,
   /^engines\/[^/]+\/e2e\/.*\.ts$/,
 ];
+
+const SCRIPT_ROOT = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
+const PLAYWRIGHT_TYPES = path.join(
+  SCRIPT_ROOT,
+  "node_modules",
+  "playwright-core",
+  "types",
+  "types.d.ts",
+);
+
+// Playwright's deprecated selector methods (page.click, page.$, page.fill,
+// page.waitForSelector, ...) are not a list to maintain here: read the
+// installed package's own declarations and take every Page/Frame method whose
+// first parameter is `selector`. A selector on a locator chain is caught by
+// the always-selector methods below.
+function playwrightSelectorMethods() {
+  if (!fs.existsSync(PLAYWRIGHT_TYPES)) {
+    console.error(
+      `test_selectors: cannot read Playwright declarations at ${PLAYWRIGHT_TYPES}; ` +
+        "install the dev dependencies before running this guard",
+    );
+    process.exit(1);
+  }
+
+  const source = ts.createSourceFile(
+    PLAYWRIGHT_TYPES,
+    fs.readFileSync(PLAYWRIGHT_TYPES, "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const methods = new Set();
+  for (const statement of source.statements) {
+    if (!ts.isInterfaceDeclaration(statement)) continue;
+    if (statement.name.text !== "Page" && statement.name.text !== "Frame") continue;
+    for (const member of statement.members) {
+      if (!ts.isMethodSignature(member) || member.parameters.length === 0) continue;
+      const first = member.parameters[0];
+      if (!ts.isIdentifier(first.name)) continue;
+      const name = member.name.getText(source);
+      if (
+        first.name.text === "selector" ||
+        (name === "dragAndDrop" && first.name.text === "source")
+      ) {
+        methods.add(name);
+      }
+    }
+  }
+  if (methods.size === 0) {
+    console.error(
+      "test_selectors: found no Playwright selector methods in the installed declarations",
+    );
+    process.exit(1);
+  }
+  return methods;
+}
+
+const PAGE_SELECTOR_METHODS = playwrightSelectorMethods();
+const ALWAYS_SELECTOR_METHODS = new Set(["locator", "frameLocator", "dragAndDrop"]);
+const PLAYWRIGHT_RECEIVERS = new Set(["page", "frame"]);
 const FORBIDDEN_BY =
   /^(?:get|query|find)(?:All)?By(?:Text|LabelText|PlaceholderText|DisplayValue|Title|AltText)$/;
 const FORBIDDEN_NAMES = new Set([
@@ -72,6 +134,13 @@ function calleeName(callee) {
   return null;
 }
 
+function calleeReceiver(callee) {
+  if (ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)) {
+    return callee.expression;
+  }
+  return null;
+}
+
 let findings = 0;
 function report(relative, line) {
   console.log(`${relative}:${line}: ${MESSAGE}`);
@@ -86,7 +155,16 @@ for (const [file, relative] of files) {
   function visit(node) {
     if (ts.isCallExpression(node)) {
       const name = calleeName(node.expression);
-      if (name && (FORBIDDEN_NAMES.has(name) || FORBIDDEN_BY.test(name))) {
+      const receiver = calleeReceiver(node.expression);
+      const playwrightPage =
+        receiver && ts.isIdentifier(receiver) && PLAYWRIGHT_RECEIVERS.has(receiver.text);
+      if (
+        name &&
+        ((playwrightPage && PAGE_SELECTOR_METHODS.has(name)) ||
+          ALWAYS_SELECTOR_METHODS.has(name) ||
+          FORBIDDEN_NAMES.has(name) ||
+          FORBIDDEN_BY.test(name))
+      ) {
         lines.add(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1);
       }
     }
