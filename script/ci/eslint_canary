@@ -280,6 +280,27 @@ Dir.mktmpdir("rafelo-eslint-count-") do |dir|
   end
 end
 
+# `config/*.mts` is linted by `eslint .`, so a path-scoped override there must
+# be caught like app/ or an engine's (#1177).
+Dir.mktmpdir("rafelo-eslint-config-dir-") do |dir|
+  FileUtils.mkdir_p(File.join(dir, "config"))
+  File.write(File.join(dir, "config", "frontend_aliases.mts"), "export const a = 1;\n")
+  File.write(File.join(dir, "eslint.config.mjs"), <<~JS)
+    export default [
+      { files: ["**/*.{ts,tsx,mts,cts}"], rules: {} },
+      { files: ["config/**/*.mts"], languageOptions: { parserOptions: { project: true } } },
+    ];
+  JS
+  checks += 1
+  output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+                                   "--root", dir, chdir: root)
+  unless status&.exitstatus == 1 && output.include?("config/frontend_aliases.mts") &&
+         output.include?("TS-07")
+    failures += 1
+    warn "eslint_canary: check_config config dir: #{status&.exitstatus}: #{output.lines.last}"
+  end
+end
+
 # The traversal's order is the guard's own: `readdirSync` happens to be
 # sorted through libuv, so check_config reads with opendir (unordered by
 # contract) and sorts. This fixture's raw order is not byte order, so removing
