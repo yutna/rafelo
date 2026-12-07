@@ -242,33 +242,44 @@ const attributeValue = (attribute) => {
 };
 
 // A RegExp source is text, not a URL, even when it starts with "/" (#1526).
-// Only the first argument is the source; a nested expression in another call
-// stays in the bare check.
+// Only the first argument, through type wrappers, is the source; a nested
+// call or callback stays in the bare check.
 const inRegExpSource = (node) => {
   let child = node;
-  for (let current = node.parent; current; child = current, current = current.parent) {
-    const call =
-      current.type === "CallExpression" || current.type === "NewExpression";
-    if (call && calleeName(current.callee) === "RegExp" && current.arguments[0] === child) {
-      return true;
-    }
+  let parent = node.parent;
+  while (parent && WRAPPERS.has(parent.type)) {
+    child = parent;
+    parent = parent.parent;
   }
-  return false;
+  return (
+    parent !== null &&
+    parent !== undefined &&
+    (parent.type === "CallExpression" || parent.type === "NewExpression") &&
+    calleeName(parent.callee) === "RegExp" &&
+    parent.arguments[0] === child
+  );
 };
 
-// A JSX child expression renders text; it does not navigate (#1526). An
+// A JSX child expression renders text; it does not navigate (#1526). Only the
+// expression's own value counts, through wrappers and a conditional, logical
+// or sequence value: a callback in the child may still build a URL. An
 // attribute value stays in the bare check, because a component URL prop such
 // as Inertia's `to` is not in the attribute allow-list.
+const JSX_TEXT_WRAPPERS = new Set([
+  ...WRAPPERS,
+  "ConditionalExpression",
+  "LogicalExpression",
+  "SequenceExpression",
+]);
 const inJsxText = (node) => {
-  for (let current = node.parent; current; current = current.parent) {
-    if (
-      current.type === "JSXExpressionContainer" &&
-      (current.parent?.type === "JSXElement" || current.parent?.type === "JSXFragment")
-    ) {
-      return true;
-    }
+  let parent = node.parent;
+  while (parent && JSX_TEXT_WRAPPERS.has(parent.type)) {
+    parent = parent.parent;
   }
-  return false;
+  return (
+    parent?.type === "JSXExpressionContainer" &&
+    (parent.parent?.type === "JSXElement" || parent.parent?.type === "JSXFragment")
+  );
 };
 
 // True when the node sits inside a fetch argument, a `new URL` argument, or a
