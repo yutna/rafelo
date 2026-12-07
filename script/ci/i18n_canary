@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# CT-08/TS-07: i18n:check must fail on each catalog rule 09 claims a canary
+# for: one top-level key per file matching its name, a duplicate key found
+# through the YAML node tree, and a blank or nil value. Each case builds a
+# temporary tree at the checker's real entry point.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+tsx="$root/node_modules/.bin/tsx"
+if [ ! -x "$tsx" ]; then
+  echo "i18n_canary: tsx is not installed at $tsx" >&2
+  exit 1
+fi
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+cases=0
+
+fail() {
+  echo "i18n_canary: $1" >&2
+  exit 1
+}
+
+run_check() {
+  (cd "$root" && "$tsx" --tsconfig tsconfig.tooling.json script/contracts/i18n.mts --check --root "$1" 2>&1)
+}
+
+write_legal() {
+  local dir="$1"
+  mkdir -p "$dir/config/locales" "$dir/app/frontend/locales" \
+    "$dir/engines/core/config/locales" "$dir/engines/core/app/frontend/locales" \
+    "$dir/engines/core/app/frontend/contracts"
+  cat > "$dir/config/locales.yml" <<'YAML'
+available:
+  - en
+default: en
+YAML
+  cat > "$dir/config/locales/en.yml" <<'YAML'
+en:
+  app:
+    greeting: Hello
+YAML
+  cat > "$dir/engines/core/config/locales/en.yml" <<'YAML'
+en:
+  core:
+    hello: Core
+YAML
+  cat > "$dir/app/frontend/locales/en.json" <<'JSON'
+{
+  "greeting": "Hello"
+}
+JSON
+  cat > "$dir/engines/core/app/frontend/locales/en.json" <<'JSON'
+{
+  "hello": "Core"
+}
+JSON
+  cat > "$dir/engines/core/app/frontend/contracts/locales.generated.ts" <<'TS'
+// Generated from config/locales.yml; do not edit.
+import { z } from "zod";
+
+export const localeSchema = z.enum(["en"] as const);
+export type Locale = z.infer<typeof localeSchema>;
+export const defaultLocale: Locale = "en";
+TS
+}
+
+expect_failure() {
+  local name="$1" dir="$2" expected="$3" output
+  if output="$(run_check "$dir")"; then
+    fail "$name passed"
+  fi
+  if ! printf '%s\n' "$output" | grep -qF -- "$expected"; then
+    printf '%s\n' "$output" >&2
+    fail "$name failed for another reason (wanted: $expected)"
+  fi
+  cases=$((cases + 1))
+}
+
+expect_success() {
+  local name="$1" dir="$2" output
+  if ! output="$(run_check "$dir")"; then
+    printf '%s\n' "$output" >&2
+    fail "$name failed"
+  fi
+  cases=$((cases + 1))
+}
+
+# 1. A current pair of catalogs and all generated files pass.
+legal="$work/legal"
+write_legal "$legal"
+expect_success "the legal catalogs" "$legal"
+
+# 2. A second top-level key in one locale file.
+second="$work/second"
+write_legal "$second"
+cat >> "$second/config/locales/en.yml" <<'YAML'
+th:
+  app:
+    greeting: สวัสดี
+YAML
+expect_failure "a second top-level key" "$second" "must hold exactly the en top-level key"
+
+# 3. A top-level key that does not match the file name.
+wrong="$work/wrong"
+write_legal "$wrong"
+cat > "$wrong/config/locales/en.yml" <<'YAML'
+fr:
+  app:
+    greeting: Bonjour
+YAML
+expect_failure "a wrong file key" "$wrong" "must hold exactly the en top-level key"
+
+# 4. A duplicate key in one YAML mapping, found through the node tree.
+duplicate="$work/duplicate"
+write_legal "$duplicate"
+cat > "$duplicate/config/locales/en.yml" <<'YAML'
+en:
+  app:
+    greeting: Hello
+    greeting: Hi
+YAML
+expect_failure "a duplicate key" "$duplicate" "Map keys must be unique"
+
+# 5. A blank value.
+blank="$work/blank"
+write_legal "$blank"
+cat > "$blank/config/locales/en.yml" <<'YAML'
+en:
+  app:
+    greeting: ""
+YAML
+expect_failure "a blank value" "$blank" "app.greeting is blank"
+
+# 6. A nil value.
+nil="$work/nil"
+write_legal "$nil"
+cat > "$nil/config/locales/en.yml" <<'YAML'
+en:
+  app:
+    greeting:
+YAML
+expect_failure "a nil value" "$nil" "app.greeting is blank or unsupported"
+
+echo "i18n_canary: checked ${cases} case(s)"

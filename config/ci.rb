@@ -76,6 +76,7 @@ CI.run do
   step "Contracts: errors canary", "script/ci/errors_canary"
   step "Contracts: permissions", "npm run permissions:check"
   step "Contracts: i18n", "script/ci/check_cache i18n"
+  step "Contracts: i18n canary", "script/ci/i18n_canary"
   step "Docs: check", "npm run docs:check"
   step "Docs: canary", "npm run docs:canary"
   step "Formats: compatibility", "env RAILS_ENV=test bin/rails formats:check"
