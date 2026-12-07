@@ -13,7 +13,7 @@ import { join, relative, resolve } from "node:path";
 
 import { ESLint } from "eslint";
 
-import { SymlinkError, discoverSourceFiles } from "./discovery.mts";
+import { ReadError, SymlinkError, discoverSourceFiles } from "./discovery.mts";
 
 const SOURCE_FILE = /\.(?:ts|tsx|mts|cts)$/;
 // ESLint's flat-config file names. The check only proves one exists; ESLint's
@@ -107,6 +107,26 @@ function scopeName(path) {
   return segments[0];
 }
 
+const PROBE_EXTENSIONS = ["ts", "tsx", "mts", "cts"];
+
+// A directory is entered only when ESLint would lint something in it. Probing
+// each source extension keeps a directory that only holds .mts or .cts files,
+// while an ignored tmp/, vendor/ or public/ tree (and a symlink or unreadable
+// directory there) is skipped without being read (#2053).
+async function lintedDirectory(directory) {
+  for (const extension of PROBE_EXTENSIONS) {
+    let ignored;
+    try {
+      ignored = await eslint.isPathIgnored(join(directory, `probe.${extension}`));
+    } catch {
+      // Fail closed: descend and let the read or the file's config report it.
+      return true;
+    }
+    if (!ignored) return true;
+  }
+  return false;
+}
+
 async function discoveredScopes() {
   let files;
   try {
@@ -114,6 +134,7 @@ async function discoveredScopes() {
       root,
       readdir: readEntries,
       isIgnored: (path) => eslint.isPathIgnored(path),
+      linted: lintedDirectory,
       sourceFile: SOURCE_FILE,
       skip: SKIP_DIRECTORIES,
     });
@@ -124,7 +145,10 @@ async function discoveredScopes() {
           "replace it with a real file or directory",
       );
     }
-    fail(`cannot read ${relative(root, error.path ?? root)}: ${error.message}`);
+    if (error instanceof ReadError) {
+      fail(`cannot read ${relative(root, error.path)}: ${error.message}`);
+    }
+    fail(`cannot read ${root}: ${error.message}`);
   }
 
   const byScope = new Map();
