@@ -1692,7 +1692,8 @@ binding through ESLint's scope: a `useForm(...)` call, a variable bound to one,
 a destructured binding from one, or a chained `.transform()`; `submit(method,
 url)` takes its URL second. The `form` name row stays as the conservative
 fallback for an object not bound to `useForm`. New canaries: five form cases
-(13 reports) and two legal cases (`useForm` with a dynamic target, a
+(9 `no-built-url` reports; the batch's 14 messages include five
+`react-hooks/rules-of-hooks`) and two legal cases (`useForm` with a dynamic target, a
 `customer.location` field); `eslint_canary` 238 → 244.
 
 **Spec feedback.** None. Related IDs: FE-18, ARCH-10, TS-07.
