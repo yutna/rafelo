@@ -15,8 +15,10 @@ import {
   heldBackRows,
   heldBackTable,
   PACK_CONFLICTS,
+  recordValueTerms,
   rewriteGenerated,
   rewriteHeldBack,
+  tableCells,
   type Definition,
   type Finding,
 } from "./lib";
@@ -469,6 +471,78 @@ expectNone("CT-01 table matches the shared props schema", checkEnvelopeTable(ct0
 expectNone(
   "CT-01 canonical fixture matches the shared props schema",
   checkEnvelopeTable(ct01Fixture),
+);
+// The row reader: optional leading and trailing borders, an escaped pipe in a
+// cell, and a borderless row whose last cell ends in an escaped pipe.
+expect("table row with both borders", tableCells("| a | b |").join(",") === "a,b");
+expect("table row without a leading border", tableCells("a | b |").join(",") === "a,b");
+expect("table row without a trailing border", tableCells("| a | b").join(",") === "a,b");
+expect("table row without either border", tableCells("a | b").join(",") === "a,b");
+expect(
+  "table row whose last cell ends in an escaped pipe",
+  tableCells("| a | b \\|").join(",") === "a,b |",
+);
+expect(
+  "table row whose last cell ends in an escaped backslash before the border",
+  tableCells("| a | b \\\\|").join(",") === "a,b \\",
+);
+expect(
+  "table row with an escaped pipe inside a cell",
+  tableCells("| a | field \\| note | c |").join(",") === "a,field | note,c",
+);
+expectNone(
+  "CT-01 borderless row ending in an escaped pipe",
+  checkEnvelopeTable(
+    mutate(
+      ct01Fixture,
+      "| `errors` | object | Shared: field key to a message. |",
+      "| `errors` | object | Shared: field key to a message \\|",
+    ),
+  ),
+);
+expectNone(
+  "CT-01 borderless row with no escaped pipe",
+  checkEnvelopeTable(
+    mutate(
+      ct01Fixture,
+      "| `trace` | object | Shared: `requestId` and `traceId`. |",
+      "| `trace` | object | Shared: `requestId` and `traceId`.",
+    ),
+  ),
+);
+expectNone(
+  "CT-01 row without a leading border",
+  checkEnvelopeTable(
+    mutate(
+      ct01Fixture,
+      "| `trace` | object | Shared: `requestId` and `traceId`. |",
+      "`trace` | object | Shared: `requestId` and `traceId`. |",
+    ),
+  ),
+);
+expectFinding(
+  "CT-01 type cell with a contradictory parenthetical",
+  checkEnvelopeTable(mutate(ct01Fixture, "| `app` | object |", "| `app` | object (array) |")),
+  /gives app type "object \(array\)", expected "object"/,
+);
+expectFinding(
+  "CT-01 union type with a contradictory parenthetical",
+  checkEnvelopeTable(mutate(ct01Fixture, "object or `null`", "object or `null` (array)")),
+  /gives pagination type "object or null \(array\)", expected "object or null"/,
+);
+expect(
+  "errors value term follows a string record value",
+  recordValueTerms({ type: "object", additionalProperties: { type: "string" } }).join(",") ===
+    "string",
+);
+expect(
+  "errors value term follows an object record value",
+  recordValueTerms({ type: "object", additionalProperties: { type: "object" } }).join(",") ===
+    "object",
+);
+expect(
+  "errors value term is empty without a record value",
+  recordValueTerms({ type: "object" }).length === 0,
 );
 expectFinding(
   "CT-01 table missing app.signInHref",
