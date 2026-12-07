@@ -41,6 +41,37 @@ step_scripts.each do |name|
   abort "enforcement_canaries: config/ci.rb names missing script/ci/#{name}" unless File.file?(path)
 end
 
+# Every wired script/ci step is a guard unless it is a runner or a harness.
+# A guard needs a canary: its own `<name>_canary`, or the canary named here
+# that exercises it (the fixture pairs below, or a wrapper's underlying check).
+# A new guard with no canary fails this meta-check (#1580, TS-07).
+RUNNERS = %w[concurrency generator_smoke rspec].freeze
+HARNESSES = %w[enforcement_canaries].freeze
+COVERED_BY = {
+  "actions_pinned" => "enforcement_canaries",
+  "page_props" => "enforcement_canaries",
+  "pins" => "enforcement_canaries",
+  "ratchet_ci" => "ratchet_canary",
+  "release_check" => "release_canary"
+}.freeze
+CANARY_NAMES = /_canar(?:y|ies)\z/
+
+guards = step_scripts.reject do |name|
+  name.match?(CANARY_NAMES) || RUNNERS.include?(name) || HARNESSES.include?(name)
+end
+missing_guard_canaries = guards.reject do |name|
+  canary = COVERED_BY[name] || "#{name}_canary"
+  File.file?(File.join(root, "script", "ci", canary))
+end
+unless missing_guard_canaries.empty?
+  abort "enforcement_canaries: no canary for guard #{missing_guard_canaries.join(', ')} (TS-07)"
+end
+
+stale_coverage = (RUNNERS + HARNESSES + COVERED_BY.keys) - step_scripts
+unless stale_coverage.empty?
+  abort "enforcement_canaries: coverage names a script not in config/ci.rb: #{stale_coverage.join(', ')}"
+end
+
 canary_scripts = Dir[File.join(root, "script", "ci", "*_canary")]
                  .map { |path| File.basename(path) }.sort
 missing_wiring = canary_scripts - step_scripts

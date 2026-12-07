@@ -128,6 +128,28 @@ RSpec.describe "enforcement_canaries" do
       output, status = run_meta(directory, script)
       expect(status.exitstatus).to eq(1), output
       expect(output).to include("no canary for rafelo/fake-rule")
+
+      # #1580: a new wired guard without a canary fails the meta-check; adding
+      # its canary and wiring it satisfies the requirement.
+      FileUtils.cp(File.join(root, "eslint.config.mjs"), eslint_config)
+      FileUtils.cp(File.join(root, "script", "ci", "eslint", "rafelo.mjs"), plugin)
+      guard = File.join(directory, "script", "ci", "audit_guard")
+      File.write(guard, "#!/usr/bin/env ruby\n")
+      File.write(ci_config, File.read(ci_config).sub(
+        /^end\n/, "  step \"Audit: guard\", \"script/ci/audit_guard\"\nend\n"
+      ))
+      output, status = run_meta(directory, script)
+      expect(status.exitstatus).to eq(1), output
+      expect(output).to include("no canary for guard audit_guard")
+
+      File.write(File.join(directory, "script", "ci", "audit_guard_canary"), "#!/usr/bin/env ruby\n")
+      File.write(ci_config, File.read(ci_config).sub(
+        "  step \"Audit: guard\", \"script/ci/audit_guard\"\n",
+        "  step \"Audit: guard\", \"script/ci/audit_guard\"\n" \
+        "  step \"Audit: guard canary\", \"script/ci/audit_guard_canary\"\n"
+      ))
+      output, status = run_meta(directory, script)
+      expect(status.exitstatus).to eq(0), output
     end
 
     Dir.mktmpdir("rafelo-meta-empty-") do |directory|
