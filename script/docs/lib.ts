@@ -129,11 +129,23 @@ export function checkPackConflicts(text: string): Finding[] {
   }
 
   for (const row of rows) {
-    if (!/\b(?:ADR-\d+|[A-Z]{2,4}-\d{2,3})\b/.test(row.rule)) {
+    // An ID-shaped placeholder such as TODO-99 is not a project rule: every
+    // ID-shaped token must use a known rule prefix or ADR. A specific rule
+    // that does not exist is caught by the citation check.
+    const tokens = [...row.rule.matchAll(/\b([A-Z]{2,4})-(\d{2,3})\b/g)].map((match) => match[0]);
+    if (tokens.length === 0) {
       findings.push({
         file: "AGENTS.md",
         message: `the pack conflict for ${row.label} has no project rule or ADR`,
       });
+    }
+    for (const token of tokens) {
+      if (!isRuleId(token) && !token.startsWith("ADR-")) {
+        findings.push({
+          file: "AGENTS.md",
+          message: `the pack conflict for ${row.label} names unknown rule or ADR ${token}`,
+        });
+      }
     }
     if (row.resolution.length === 0 || /^(?:—|-|n\/a|tbd|todo)$/i.test(row.resolution)) {
       findings.push({

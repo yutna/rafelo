@@ -361,6 +361,23 @@ expectFinding(
   /has no project rule or ADR/,
 );
 expectFinding(
+  "pack conflict with a placeholder rule",
+  checkPackConflicts(
+    packTable([`| \`${PACK_CONFLICTS[0]}\` | TODO-99 | the resolution |`, ...packRows.slice(1)]),
+  ),
+  /names unknown rule or ADR TODO-99/,
+);
+expectFinding(
+  "pack conflict with a known and a placeholder rule",
+  checkPackConflicts(
+    packTable([
+      `| \`${PACK_CONFLICTS[0]}\` | ARCH-05, FOO-12 | the resolution |`,
+      ...packRows.slice(1),
+    ]),
+  ),
+  /names unknown rule or ADR FOO-12/,
+);
+expectFinding(
   "pack conflict with an empty resolution",
   checkPackConflicts(
     packTable([`| \`${PACK_CONFLICTS[0]}\` | ARCH-05 |  |`, ...packRows.slice(1)]),
