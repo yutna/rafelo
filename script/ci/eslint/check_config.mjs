@@ -2,25 +2,19 @@
 // rules may run only through projectService, so lint stays affected-only
 // (09_enforcement.md, TS-07). `npm run lint` runs this before ESLint.
 //
-// Every TypeScript file in every scope (root, app, config, each engine, script,
-// e2e) is resolved through ESLint's own configuration loader, in byte order, so a
-// path-scoped override or an ignored prefix cannot hide one. A file or scope
-// the check cannot resolve fails closed; it is never left out silently.
+// The file set is every TypeScript file ESLint would lint under the root: the
+// walk prunes only `.git` and `node_modules`, and each candidate is kept only
+// when ESLint's own configuration and ignore test accept it, so no
+// directory-name list can drift from `eslint .` (#1177, #2040). The report is
+// in byte order, proven by discovery.mts's unit test rather than the host's
+// readdir order (#1164, #2041).
 import { existsSync, opendirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 import { ESLint } from "eslint";
 
-const SKIP_DIRECTORIES = new Set([
-  ".git",
-  "node_modules",
-  "public",
-  "tmp",
-  "vendor",
-  "coverage",
-  "test-results",
-  "playwright-report",
-]);
+import { SymlinkError, discoverSourceFiles } from "./discovery.mts";
+
 const SOURCE_FILE = /\.(?:ts|tsx|mts|cts)$/;
 // ESLint's flat-config file names. The check only proves one exists; ESLint's
 // own loader decides which one wins, so the check cannot disagree with it.
@@ -32,35 +26,22 @@ const CONFIG_NAMES = [
   "eslint.config.mts",
   "eslint.config.cts",
 ];
+// ESLint always ignores these two, so pruning them by name is exact.
+const SKIP_DIRECTORIES = new Set([".git", "node_modules"]);
 
-function fail(message) {
-  console.error(`eslint_config: ${message}`);
+function fail(reason) {
+  console.error(`eslint_config: ${reason}; checked 0 (TS-07)`);
   process.exit(1);
 }
 
-let root = process.cwd();
-let configPath = null;
-let filePath = null;
-
-const args = process.argv.slice(2);
-for (let index = 0; index < args.length; index += 1) {
-  const arg = args[index];
-  if (arg === "--root") root = args[++index];
-  else if (arg === "--config") configPath = args[++index];
-  else if (arg === "--file") filePath = args[++index];
-  else fail(`unknown argument ${arg}; checked 0 (TS-07)`);
+function statFile(path, label) {
+  try {
+    return statSync(path);
+  } catch (error) {
+    fail(`cannot read ${label} ${path}: ${error.message}`);
+  }
 }
 
-root = resolve(root);
-if (!existsSync(root)) fail(`root does not exist: ${root}; checked 0 (TS-07)`);
-if (!configPath && !CONFIG_NAMES.some((name) => existsSync(join(root, name)))) {
-  fail(`no ESLint configuration under ${root}; checked 0 (TS-07)`);
-}
-
-// `opendir` promises no order; Node's `readdirSync` happens to sort through
-// libuv, which made the explicit sort unprovable. Reading through the raw
-// handle and sorting here keeps the order the guard's contract, and the
-// canary's unsorted fixture fails when this sort is removed (#1164, TS-07).
 function readEntries(directory) {
   const handle = opendirSync(directory);
   const entries = [];
@@ -74,119 +55,128 @@ function readEntries(directory) {
   return entries;
 }
 
-function sortedEntries(directory) {
-  return readEntries(directory).sort((left, right) =>
-    left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
-  );
+let root = process.cwd();
+let configPath = null;
+let filePath = null;
+
+const args = process.argv.slice(2);
+function valueFor(option, index) {
+  const value = args[index + 1];
+  if (value === undefined || value.startsWith("--")) fail(`${option} needs a value`);
+  return value;
+}
+for (let index = 0; index < args.length; index += 1) {
+  const arg = args[index];
+  if (arg === "--root") {
+    root = valueFor(arg, index);
+    index += 1;
+  } else if (arg === "--config") {
+    configPath = valueFor(arg, index);
+    index += 1;
+  } else if (arg === "--file") {
+    filePath = valueFor(arg, index);
+    index += 1;
+  } else fail(`unknown argument ${arg}`);
 }
 
-function refuseSymlink(directory, entry) {
-  if (!entry.isSymbolicLink()) return;
-  fail(
-    `symlink ${relative(root, join(directory, entry.name))} is not followed; ` +
-      "replace it with a real file or directory (TS-07)",
-  );
-}
+root = resolve(root);
+if (!existsSync(root)) fail(`root does not exist: ${root}`);
+const rootStat = statFile(root, "root");
+if (!rootStat.isDirectory()) fail(`root is not a directory: ${root}`);
 
-function sourceFiles(directory) {
-  const files = [];
-  if (!existsSync(directory)) return files;
-  for (const entry of sortedEntries(directory)) {
-    if (SKIP_DIRECTORIES.has(entry.name)) continue;
-    refuseSymlink(directory, entry);
-    if (entry.isDirectory()) {
-      files.push(...sourceFiles(join(directory, entry.name)));
-    } else if (SOURCE_FILE.test(entry.name)) {
-      files.push(join(directory, entry.name));
-    }
-  }
-  return files;
-}
-
-function configScopes() {
-  const scopes = [];
-  const addScope = (name, files) => {
-    if (files.length > 0) scopes.push({ name, files });
-  };
-
-  const rootEntries = sortedEntries(root).filter((entry) => !SKIP_DIRECTORIES.has(entry.name));
-  for (const entry of rootEntries) refuseSymlink(root, entry);
-  addScope(
-    "root",
-    rootEntries
-      .filter((entry) => entry.isFile() && SOURCE_FILE.test(entry.name))
-      .map((entry) => join(root, entry.name)),
-  );
-  // Every directory `eslint .` reaches. `config/*.mts` carries the frontend
-  // alias and React configs, so a path-scoped override there must be caught
-  // too (#1177).
-  for (const directory of ["app", "config", "e2e", "script"]) {
-    addScope(directory, sourceFiles(join(root, directory)));
-  }
-
-  const engines = join(root, "engines");
-  if (existsSync(engines)) {
-    for (const engine of sortedEntries(engines)) {
-      refuseSymlink(engines, engine);
-      if (engine.isDirectory())
-        addScope(`engines/${engine.name}`, sourceFiles(join(engines, engine.name)));
-    }
-  }
-
-  return scopes;
+if (!configPath && !CONFIG_NAMES.some((name) => existsSync(join(root, name)))) {
+  fail(`no ESLint configuration under ${root}`);
 }
 
 const eslintOptions = { cwd: root };
 if (configPath) {
-  configPath = resolve(configPath);
-  if (!existsSync(configPath)) fail(`config does not exist: ${configPath}; checked 0 (TS-07)`);
+  // An explicit config is read under the root like --file, so a caller that
+  // passes both cannot silently load the current directory's config (TS-07).
+  configPath = resolve(root, configPath);
+  if (!existsSync(configPath)) fail(`config does not exist: ${configPath}`);
+  if (!statFile(configPath, "config").isFile()) fail(`config is not a file: ${configPath}`);
   eslintOptions.overrideConfigFile = configPath;
+}
+
+const eslint = new ESLint(eslintOptions);
+
+function scopeName(path) {
+  const segments = path.split(/[\\/]/);
+  if (segments.length === 1) return "root";
+  if (segments[0] === "engines" && segments.length > 2) return `engines/${segments[1]}`;
+  return segments[0];
+}
+
+async function discoveredScopes() {
+  let files;
+  try {
+    files = await discoverSourceFiles({
+      root,
+      readdir: readEntries,
+      isIgnored: (path) => eslint.isPathIgnored(path),
+      sourceFile: SOURCE_FILE,
+      skip: SKIP_DIRECTORIES,
+    });
+  } catch (error) {
+    if (error instanceof SymlinkError) {
+      fail(
+        `symlink ${relative(root, error.path)} is not followed; ` +
+          "replace it with a real file or directory",
+      );
+    }
+    fail(`cannot read ${relative(root, error.path ?? root)}: ${error.message}`);
+  }
+
+  const byScope = new Map();
+  for (const file of files) {
+    const scope = scopeName(relative(root, file));
+    if (!byScope.has(scope)) byScope.set(scope, []);
+    byScope.get(scope).push(file);
+  }
+  return [...byScope.entries()].map(([name, scopeFiles]) => ({ name, files: scopeFiles }));
 }
 
 let scopes;
 if (filePath) {
   const file = resolve(root, filePath);
-  if (!existsSync(file) || !statSync(file).isFile()) {
-    fail(`file does not exist: ${file}; checked 0 (TS-07)`);
+  if (!existsSync(file)) fail(`file does not exist: ${file}`);
+  if (!statFile(file, "file").isFile()) fail(`file is not a file: ${file}`);
+
+  let ignored;
+  try {
+    ignored = await eslint.isPathIgnored(file);
+  } catch (error) {
+    fail(`${relative(root, file)}: ${error.message}`);
   }
+  if (ignored) fail(`${relative(root, file)} is ignored by ESLint`);
   scopes = [{ name: relative(root, file), files: [file] }];
 } else {
-  scopes = configScopes();
+  scopes = await discoveredScopes();
 }
-if (scopes.length === 0) fail(`no TypeScript file under ${root}; checked 0 (TS-07)`);
+if (scopes.length === 0) fail(`no TypeScript file under ${root}`);
 
-const eslint = new ESLint(eslintOptions);
 let checkedFiles = 0;
 let checkedScopes = 0;
 
 for (const scope of scopes) {
   let resolved = 0;
   for (const file of scope.files) {
-    let ignored;
-    try {
-      ignored = await eslint.isPathIgnored(file);
-    } catch (error) {
-      if (/could not find config file/i.test(error.message)) {
-        fail(`no ESLint configuration under ${root}; checked 0 (TS-07)`);
-      }
-      fail(`${relative(root, file)}: ${error.message}; checked 0 (TS-07)`);
-    }
-    if (ignored) continue;
-
     let config;
     try {
       config = await eslint.calculateConfigForFile(file);
     } catch (error) {
-      if (/could not find config file/i.test(error.message)) {
-        fail(`no ESLint configuration under ${root}; checked 0 (TS-07)`);
-      }
-      fail(`${relative(root, file)}: ${error.message}; checked 0 (TS-07)`);
+      fail(`${relative(root, file)}: ${error.message}`);
     }
+    if (config === undefined) fail(`${relative(root, file)} is ignored by ESLint`);
 
-    const parserOptions = config?.languageOptions?.parserOptions ?? {};
-    if (parserOptions.project !== undefined) {
+    const project = config?.languageOptions?.parserOptions?.project;
+    // `project: false` and `null` are valid, non-type-aware settings; only a
+    // truthy, string or array project switches typescript-eslint to
+    // whole-project type checking (TS-07, #2046).
+    if (project !== undefined && project !== false && project !== null) {
       fail(
-        `${relative(root, file)} sets parserOptions.project; use projectService so lint stays affected-only (09_enforcement.md, TS-07)`,
+        `${relative(root, file)} sets parserOptions.project; ` +
+          "use projectService so lint stays affected-only (09_enforcement.md)",
       );
     }
 
@@ -196,10 +186,9 @@ for (const scope of scopes) {
   if (resolved > 0) checkedScopes += 1;
 }
 
-if (checkedFiles === 0) {
-  fail(`no lintable TypeScript file under ${root}; checked 0 (TS-07)`);
-}
+if (checkedFiles === 0) fail(`no lintable TypeScript file under ${root}`);
 
 console.log(
-  `eslint_config: checked ${checkedFiles} file${checkedFiles === 1 ? "" : "s"} across ${checkedScopes} scope${checkedScopes === 1 ? "" : "s"}; parserOptions.project absent`,
+  `eslint_config: checked ${checkedFiles} file${checkedFiles === 1 ? "" : "s"} across ` +
+    `${checkedScopes} scope${checkedScopes === 1 ? "" : "s"}; parserOptions.project absent`,
 );

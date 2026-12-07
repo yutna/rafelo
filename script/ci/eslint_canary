@@ -259,6 +259,165 @@ end
   end
 end
 
+# ESLint's own configuration and ignores decide the file set: a scoped
+# override under a nested public/ directory and under a new top-level
+# directory is resolved, while an ignored tmp/ file is not (#2040).
+[ [ "check_config nested public", "engines/aaa/app/frontend/public/card.tsx", "**/public/**" ],
+  [ "check_config new top-level", "stories/card.tsx", "stories/**" ] ].each do |name, path, pattern|
+  Dir.mktmpdir("rafelo-eslint-coverage-") do |dir|
+    FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
+    File.write(File.join(dir, path), "export const card = 1;\n")
+    File.write(File.join(dir, "eslint.config.mjs"), <<~JS)
+      export default [
+        { files: ["**/*.{ts,tsx,mts,cts}"], rules: {} },
+        { files: ["#{pattern}"], languageOptions: { parserOptions: { project: true } } },
+      ];
+    JS
+    checks += 1
+    output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+                                     "--root", dir, chdir: root)
+    unless status&.exitstatus == 1 && output.include?(path) && output.include?("TS-07")
+      failures += 1
+      warn "eslint_canary: #{name}: #{status&.exitstatus}: #{output.lines.last}"
+    end
+  end
+end
+
+# An ignored tmp/ directory is walked but its file is not resolved; the real
+# app file still is, so the count stays honest (#2040).
+Dir.mktmpdir("rafelo-eslint-ignored-dirs-") do |dir|
+  FileUtils.mkdir_p(File.join(dir, "app"))
+  FileUtils.mkdir_p(File.join(dir, "tmp"))
+  File.write(File.join(dir, "app", "x.ts"), "export const x = 1;\n")
+  File.write(File.join(dir, "tmp", "y.ts"), "export const y = 1;\n")
+  File.write(File.join(dir, "eslint.config.mjs"), <<~JS)
+    export default [
+      { ignores: ["tmp/**"] },
+      { files: ["**/*.{ts,tsx}"], rules: {} },
+    ];
+  JS
+  checks += 1
+  output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+                                   "--root", dir, chdir: root)
+  unless status&.exitstatus == 0 && output.include?("checked 1 file across 1 scope")
+    failures += 1
+    warn "eslint_canary: check_config ignored dirs: #{status&.exitstatus}: #{output.lines.last}"
+  end
+end
+
+# A .cts file is in the source extensions and gets the same resolution.
+Dir.mktmpdir("rafelo-eslint-cts-") do |dir|
+  FileUtils.mkdir_p(File.join(dir, "app"))
+  File.write(File.join(dir, "app", "x.cts"), "export const x = 1;\n")
+  File.write(File.join(dir, "eslint.config.mjs"), <<~JS)
+    export default [
+      { files: ["**/*.cts"], rules: {} },
+      { files: ["app/**"], languageOptions: { parserOptions: { project: true } } },
+    ];
+  JS
+  checks += 1
+  output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+                                   "--root", dir, chdir: root)
+  unless status&.exitstatus == 1 && output.include?("app/x.cts") &&
+         output.include?("parserOptions.project")
+    failures += 1
+    warn "eslint_canary: check_config cts: #{status&.exitstatus}: #{output.lines.last}"
+  end
+end
+
+# `project: false` is valid, non-type-aware configuration and must not fail.
+Dir.mktmpdir("rafelo-eslint-project-false-") do |dir|
+  File.write(File.join(dir, "a.ts"), "export const a = 1;\n")
+  File.write(File.join(dir, "eslint.config.mjs"), <<~JS)
+    export default [
+      {
+        files: ["**/*.ts"],
+        languageOptions: { parserOptions: { projectService: true, project: false } },
+        rules: {},
+      },
+    ];
+  JS
+  checks += 1
+  output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+                                   "--root", dir, chdir: root)
+  unless status&.exitstatus == 0 && output.include?("parserOptions.project absent")
+    failures += 1
+    warn "eslint_canary: check_config project false: #{status&.exitstatus}: #{output.lines.last}"
+  end
+end
+
+# A --config path is read under --root, so a caller in another directory
+# cannot load the wrong config and miss a scoped project (#2042).
+Dir.mktmpdir("rafelo-eslint-config-root-") do |dir|
+  File.write(File.join(dir, "a.ts"), "export const a = 1;\n")
+  File.write(File.join(dir, "eslint.config.mjs"), <<~JS)
+    export default [
+      { files: ["**/*.ts"], languageOptions: { parserOptions: { project: true } }, rules: {} },
+    ];
+  JS
+  checks += 1
+  output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+                                   "--root", dir, "--config", "eslint.config.mjs", chdir: root)
+  unless status&.exitstatus == 1 && output.include?("a.ts") &&
+         output.include?("parserOptions.project")
+    failures += 1
+    warn "eslint_canary: check_config config under root: #{status&.exitstatus}: #{output.lines.last}"
+  end
+end
+
+# A symlink nested below the scopes the old walk knew about is still refused.
+Dir.mktmpdir("rafelo-eslint-nested-symlink-") do |dir|
+  FileUtils.mkdir_p(File.join(dir, "app", "deep"))
+  File.write(File.join(dir, "real.ts"), "export const x = 1;\n")
+  File.symlink(File.join(dir, "real.ts"), File.join(dir, "app", "deep", "linked.ts"))
+  File.write(File.join(dir, "eslint.config.mjs"),
+             "export default [{ files: [\"**/*.{ts,tsx}\"], rules: {} }];\n")
+  checks += 1
+  output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+                                   "--root", dir, chdir: root)
+  unless status&.exitstatus == 1 && output.include?("symlink app/deep/linked.ts") &&
+         output.include?("TS-07")
+    failures += 1
+    warn "eslint_canary: check_config nested symlink: #{status&.exitstatus}: #{output.lines.last}"
+  end
+end
+
+# Every option and every failure is validated: a missing value, a root that is
+# a file, a missing config, a missing or directory --file, and an all-ignored
+# root fail closed with TS-07 and a count of 0, never a stack trace (#2042,
+# #2048).
+Dir.mktmpdir("rafelo-eslint-branches-") do |dir|
+  root_file = File.join(dir, "root.txt")
+  File.write(root_file, "not a directory\n")
+  File.write(File.join(dir, "eslint.config.mjs"),
+             "export default [{ files: [\"**/*.ts\"], rules: {} }];\n")
+  all_ignored = File.join(dir, "all_ignored")
+  FileUtils.mkdir_p(all_ignored)
+  File.write(File.join(all_ignored, "x.ts"), "export const x = 1;\n")
+  File.write(File.join(all_ignored, "eslint.config.mjs"), <<~JS)
+    export default [
+      { ignores: ["**/*.ts"] },
+      { files: ["**/*.ts"], rules: {} },
+    ];
+  JS
+  [ [ "missing root", [ "--root", File.join(dir, "missing") ], "root does not exist" ],
+    [ "root is a file", [ "--root", root_file ], "root is not a directory" ],
+    [ "missing value", [ "--root" ], "--root needs a value" ],
+    [ "missing config", [ "--root", dir, "--config", "nope.mjs" ], "config does not exist" ],
+    [ "missing file", [ "--root", dir, "--file", "nope.ts" ], "file does not exist" ],
+    [ "file is a directory", [ "--root", dir, "--file", "all_ignored" ], "file is not a file" ],
+    [ "all ignored", [ "--root", all_ignored ], "no TypeScript file" ] ].each do |name, args, reason|
+    checks += 1
+    output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+                                     *args, chdir: root)
+    unless status&.exitstatus == 1 && output.include?(reason) &&
+           output.include?("checked 0 (TS-07)") && !output.include?("TypeError")
+      failures += 1
+      warn "eslint_canary: check_config #{name}: #{status&.exitstatus}: #{output.lines.last}"
+    end
+  end
+end
+
 # Only a resolved file and its scope count, not the ignored engine's (#1166).
 Dir.mktmpdir("rafelo-eslint-count-") do |dir|
   FileUtils.mkdir_p(File.join(dir, "app"))
@@ -301,10 +460,11 @@ Dir.mktmpdir("rafelo-eslint-config-dir-") do |dir|
   end
 end
 
-# The traversal's order is the guard's own: `readdirSync` happens to be
-# sorted through libuv, so check_config reads with opendir (unordered by
-# contract) and sorts. This fixture's raw order is not byte order, so removing
-# the sort reports another engine and fails the case (#1164, TS-07).
+# The sort is proven deterministically by discovery.test.ts with an injected
+# unordered reader; this case proves the integration: the first reported path
+# is the byte-order first engine. On a host whose readdir already returns
+# sorted names this case cannot fail on a removed sort, which is why the unit
+# test, not the filesystem, owns the proof (#1164, #2041).
 Dir.mktmpdir("rafelo-eslint-order-") do |dir|
   %w[mmm zzz aaa kkk bbb qqq ddd yyy ccc xxx nnn ppp].each do |name|
     pages = File.join(dir, "engines", name, "app", "frontend", "pages")
@@ -317,26 +477,15 @@ Dir.mktmpdir("rafelo-eslint-order-") do |dir|
       { files: ["engines/**/*.tsx"], languageOptions: { parserOptions: { project: true } } },
     ];
   JS
-  engines = File.join(dir, "engines")
-  raw = Dir.children(engines)
-  if raw.first == raw.sort.first
-    # The host returned byte order; add a name that sorts before every other,
-    # so raw order and byte order cannot agree on the first entry.
-    pages = File.join(engines, "000", "app", "frontend", "pages")
-    FileUtils.mkdir_p(pages)
-    File.write(File.join(pages, "x.tsx"), "export const x = 1;\n")
-    raw = Dir.children(engines)
-  end
-  expected = raw.sort.first
+  expected = Dir.children(File.join(dir, "engines")).sort.first
   checks += 1
   output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
                                    "--root", dir, chdir: root)
-  unless raw.first != expected &&
-         status&.exitstatus == 1 &&
+  unless status&.exitstatus == 1 &&
          output.include?("engines/#{expected}/app/frontend/pages/x.tsx") &&
          output.include?("parserOptions.project")
     failures += 1
-    warn "eslint_canary: check_config byte order: raw=#{raw.inspect} " \
+    warn "eslint_canary: check_config byte order: expected=#{expected} " \
          "exit=#{status&.exitstatus}: #{output.lines.last}"
   end
 end
