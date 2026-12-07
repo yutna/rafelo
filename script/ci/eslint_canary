@@ -27,6 +27,15 @@ missing_fixtures = (cases + legal_cases)
                    .reject { |fixture| File.file?(fixture) }
 abort "eslint_canary: missing fixture #{missing_fixtures.first}; checked 0" if missing_fixtures.any?
 
+# #2074: a URL case proves the exact number of reports, so a removed branch or
+# a duplicated one fails; the count ignores other rules' messages.
+url_cases_without_count = cases.select do |test|
+  test[:rules].include?("rafelo/no-built-url") && !test[:count]
+end
+if url_cases_without_count.any?
+  abort "eslint_canary: URL case without a count: #{url_cases_without_count.first[:name]}; checked 0"
+end
+
 failures = 0
 checks = 0
 
@@ -78,9 +87,10 @@ cases.each_with_index do |test, index|
     failures += 1
     warn "eslint_canary: #{test[:name]} did not report #{missing.join(', ')}; got #{reported.compact.uniq.join(', ')}"
   end
-  if test[:count] && messages.length != test[:count]
+  expected = messages.select { |message| test[:rules].include?(message["ruleId"]) }
+  if test[:count] && expected.length != test[:count]
     failures += 1
-    warn "eslint_canary: #{test[:name]} reported #{messages.length} times, expected #{test[:count]}"
+    warn "eslint_canary: #{test[:name]} reported #{expected.length} times, expected #{test[:count]}"
   end
 end
 
