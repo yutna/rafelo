@@ -2,8 +2,8 @@
 // rules may run only through projectService, so lint stays affected-only
 // (09_enforcement.md, TS-07). `npm run lint` runs this before ESLint.
 //
-// Every TypeScript file in every scope (root, app, each engine, script, e2e)
-// is resolved through ESLint's own configuration loader, in byte order, so a
+// Every TypeScript file in every scope (root, app, config, each engine, script,
+// e2e) is resolved through ESLint's own configuration loader, in byte order, so a
 // path-scoped override or an ignored prefix cannot hide one. A file or scope
 // the check cannot resolve fails closed; it is never left out silently.
 import { existsSync, opendirSync, statSync } from "node:fs";
@@ -117,7 +117,10 @@ function configScopes() {
       .filter((entry) => entry.isFile() && SOURCE_FILE.test(entry.name))
       .map((entry) => join(root, entry.name)),
   );
-  for (const directory of ["app", "e2e", "script"]) {
+  // Every directory `eslint .` reaches. `config/*.mts` carries the frontend
+  // alias and React configs, so a path-scoped override there must be caught
+  // too (#1177).
+  for (const directory of ["app", "config", "e2e", "script"]) {
     addScope(directory, sourceFiles(join(root, directory)));
   }
 
