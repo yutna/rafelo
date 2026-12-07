@@ -1,12 +1,7 @@
-declare const form: {
-  get: (url: string) => void;
-  post: (url: string) => void;
-  put: (url: string) => void;
-  patch: (url: string) => void;
-  delete: (url: string) => void;
-};
+import { useForm } from "@inertiajs/react";
 
 export function submit(): void {
+  const form = useForm({});
   form.get("/orders");
   form.post("/orders");
   form.put("/orders/1");
