@@ -1641,3 +1641,32 @@ carries as #2081.
 
 **Spec feedback.** #2062 stays open; #2080 asks about `mailto:`/`tel:`.
 Related IDs: FE-18, ARCH-10, TS-07.
+
+## 2026-12-07 — v0.75.0 gate — #2071
+
+**What happened.** `script/ci/frontend_urls` scanned the frontend text for
+four conditions: `dangerouslySetInnerHTML`, an `@engines/` import outside the
+page resolver, `import.meta.glob` outside the page resolver, and any
+`@inertiajs/` import in design_system outside `link.tsx`/`deferred.tsx`. The
+last one contradicted FE-03 and the ESLint `designSystemInertia` allow-list:
+it keyed on the file name, not the imported names, so a valid
+`deferred_section.tsx` importing only `Deferred` failed `bin/ci`. The gate
+audit also showed the text scan false-positives comments and its canary only
+checked the exit status.
+
+**Root cause.** The scan was a second owner beside ESLint for every condition,
+with a hand-written file-name policy that drifted from the rule three other
+places already enforced. #1532 canaried the conditions but pinned the wrong
+Inertia contract; #2071 is the second audit in a row on this component, so
+section 5's loop rule applies.
+
+**What changed.** The scan and its canary are retired. Each condition has one
+owner in `eslint.config.mjs`, proven by `eslint_canary` at real paths:
+`react/no-danger` (dangerous HTML + safe HTML), the `@engines/*` import group
+(bad import + page-resolver print-config), the `import.meta.glob` selector
+(bad glob + page-resolver legal), and the `designSystemInertia` import
+allow-list (bad imports + Link/Deferred legal). Every one is stricter than the
+text scan because ESLint checks tests too. The FE-18 traceability row names
+the ESLint rules and drops `frontend_urls`; `config/ci.rb` loses both steps.
+
+**Spec feedback.** None. Related IDs: FE-03, FE-18, ARCH-10, TS-07.
