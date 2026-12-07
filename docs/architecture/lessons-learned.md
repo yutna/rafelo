@@ -1670,3 +1670,29 @@ text scan because ESLint checks tests too. The FE-18 traceability row names
 the ESLint rules and drops `frontend_urls`; `config/ci.rb` loses both steps.
 
 **Spec feedback.** None. Related IDs: FE-03, FE-18, ARCH-10, TS-07.
+
+## 2026-12-07 — v0.75.0 gate round 2 — #2084
+
+**What happened.** The round-2 audit of the #2070 redesign found two S2s. A
+`customer.location = "https://..."` data assignment was reported because the
+new `location` branch accepted any identifier receiver; and a `useForm` result
+was caught only when the receiver was literally named `form`, so
+`const signIn = useForm({}); signIn.post("/orders")`, a destructured
+`post("/orders")`, `form.submit("post", "/orders")` and
+`form.transform(...).post("/orders")` all passed.
+
+**Root cause.** The location branch tested the receiver's type, not its root
+object; the form row was another name in the sink table, and `useForm` returns
+an ordinary object, so the name carries no information about the binding.
+
+**What changed.** `isLocationObject`/`locationTarget` require the root object
+to be `window`, `document`, `globalThis` or `self` (so `window.top.location`
+still counts and `customer.location` does not). `isFormHelper` resolves the
+binding through ESLint's scope: a `useForm(...)` call, a variable bound to one,
+a destructured binding from one, or a chained `.transform()`; `submit(method,
+url)` takes its URL second. The `form` name row stays as the conservative
+fallback for an object not bound to `useForm`. New canaries: five form cases
+(13 reports) and two legal cases (`useForm` with a dynamic target, a
+`customer.location` field); `eslint_canary` 238 → 244.
+
+**Spec feedback.** None. Related IDs: FE-18, ARCH-10, TS-07.

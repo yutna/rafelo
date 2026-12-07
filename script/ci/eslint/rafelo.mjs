@@ -97,10 +97,12 @@ const LEADING_URL = /^(?:\/|[a-z][a-z0-9+.-]*:\/\/)/i;
 const LEADING_SCHEME = /^(?:mailto|tel|sms|geo|urn|data|javascript|blob):/i;
 const EXTERNAL_ORIGIN = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 const URL_ATTRIBUTES = new Set(["action", "formAction", "href", "poster", "src", "srcSet"]);
-// The URL argument of a navigation or form helper, by receiver. Inertia's
-// router and its `useForm` helper share the verbs; `window.location` and
-// `document.location` read as the receiver `location`, `window.history` as
-// `history`. `history.pushState`/`replaceState` take the URL third (#2070).
+// The URL argument of a navigation helper, by receiver. Inertia's router,
+// `window.location`/`document.location` (receiver `location`), `window.history`
+// (receiver `history`) and the browser objects. `history.pushState`/
+// `replaceState` take the URL third (#2070). A `form`-named object keeps a
+// conservative row, and a `useForm` result is resolved through the binding
+// that created it so aliases and destructured helpers work (#2084).
 const NAVIGATION_METHODS = new Map([
   ["router", new Set(["visit", "push", "replace", "get", "post", "put", "patch", "delete"])],
   ["form", new Set(["get", "post", "put", "patch", "delete"])],
@@ -109,6 +111,7 @@ const NAVIGATION_METHODS = new Map([
   ["history", new Set(["pushState", "replaceState"])],
   ["navigator", new Set(["sendBeacon"])],
 ]);
+const FORM_METHODS = new Set(["get", "post", "put", "patch", "delete"]);
 const HISTORY_METHODS = new Set(["pushState", "replaceState"]);
 // Constructors whose first argument is a URL (#2070).
 const URL_CONSTRUCTORS = new Set(["URL", "Request", "EventSource", "Worker"]);
@@ -218,9 +221,61 @@ const isBrowserFetch = (callee) => {
   return memberName(callee) === "fetch" && FETCH_RECEIVERS.has(receiverName(callee.object));
 };
 
+const findVariable = (scope, name) => {
+  for (let current = scope; current; current = current.upper) {
+    const variable = current.set.get(name);
+    if (variable) return variable;
+  }
+  return null;
+};
+
+const isUseFormCall = (node) =>
+  node?.type === "CallExpression" && calleeName(node.callee) === "useForm";
+
+// The object Inertia's `useForm` returns, a destructured binding from one, or
+// a chained `.transform()` result. Resolved through the binding, so a plain
+// `form` parameter or a domain field is not a sink (#2084).
+const isFormHelper = (node, context) => {
+  if (!node) return false;
+  if (isUseFormCall(node)) return true;
+  if (node.type === "CallExpression") {
+    return (
+      node.callee?.type === "MemberExpression" &&
+      memberName(node.callee) === "transform" &&
+      isFormHelper(node.callee.object, context)
+    );
+  }
+  if (node.type !== "Identifier") return false;
+  const sourceCode = context.sourceCode ?? context.getSourceCode();
+  const variable = findVariable(sourceCode.getScope(node), node.name);
+  const declarator = variable?.defs?.[0]?.node;
+  return Boolean(declarator?.type === "VariableDeclarator" && isUseFormCall(declarator.init));
+};
+
+const verbArgument = (node) => {
+  const method = node.arguments[0];
+  if (method?.type !== "Literal" || typeof method.value !== "string") return null;
+  return HTTP_METHOD.test(method.value) ? 1 : null;
+};
+
+// `form.post(url)`, a destructured `post(url)`, and `form.submit("post", url)`
+// on a `useForm` result (#2084).
+const formArgument = (node, context) => {
+  const callee = node.callee;
+  if (!callee || !isFormHelper(callee.type === "Identifier" ? callee : callee.object, context)) {
+    return null;
+  }
+  const method = callee.type === "Identifier" ? callee.name : memberName(callee);
+  if (method === "submit") return verbArgument(node);
+  return FORM_METHODS.has(method) ? 0 : null;
+};
+
 // The argument index of a URL sink call, or null. One table feeds the
 // visitor, `inUrlContext` and the canary table (#2070).
-const navigationArgument = (callee) => {
+const navigationArgument = (node, context) => {
+  const form = formArgument(node, context);
+  if (form !== null) return form;
+  const callee = node?.callee;
   if (!callee || callee.type !== "MemberExpression") return null;
   const methods = NAVIGATION_METHODS.get(receiverName(callee.object));
   const method = memberName(callee);
@@ -232,23 +287,31 @@ const navigationArgument = (callee) => {
 // takes its URL second (#2070).
 const xhrArgument = (node) => {
   if (memberName(node.callee) !== "open") return null;
-  const method = node.arguments[0];
-  if (method?.type !== "Literal" || typeof method.value !== "string") return null;
-  return HTTP_METHOD.test(method.value) ? 1 : null;
+  return verbArgument(node);
 };
 
-const isLocationObject = (node) =>
-  receiverName(node) === "location" ||
-  (node?.type === "MemberExpression" && memberName(node) === "location");
+const rootName = (node) => {
+  let current = node;
+  while (current?.type === "MemberExpression") current = current.object;
+  return current?.type === "Identifier" ? current.name : null;
+};
+
+const isLocationObject = (node) => {
+  if (node?.type === "Identifier") return node.name === "location";
+  return (
+    node?.type === "MemberExpression" &&
+    memberName(node) === "location" &&
+    LOCATION_HOLDERS.has(rootName(node.object))
+  );
+};
 
 // `location.href = ...`, `location.pathname = ...`, `window.location = ...`.
+// A plain `customer.location` field is not a navigation sink (#2084).
 const locationTarget = (node) => {
   if (node?.type === "Identifier") return node.name === "location";
   if (node?.type !== "MemberExpression") return false;
   const property = memberName(node);
-  if (property === "location") {
-    return LOCATION_HOLDERS.has(receiverName(node.object)) || node.object?.type === "Identifier";
-  }
+  if (property === "location") return LOCATION_HOLDERS.has(rootName(node.object));
   if (!LOCATION_PROPERTIES.has(property)) return false;
   return isLocationObject(node.object);
 };
@@ -330,12 +393,12 @@ const inJsxText = (node) => {
 
 // True when the node is the URL argument of a sink, not merely inside the
 // call: a string in a fetch's options object stays in the bare check (#2073).
-const inUrlContext = (node) => {
+const inUrlContext = (node, context) => {
   let child = node;
   for (let current = node.parent; current; child = current, current = current.parent) {
     if (current.type === "CallExpression") {
       const isFetch = calleeName(current.callee) === "fetch";
-      const index = isFetch ? 0 : (navigationArgument(current.callee) ?? xhrArgument(current));
+      const index = isFetch ? 0 : (navigationArgument(current, context) ?? xhrArgument(current));
       if (index !== null && current.arguments[index] === child) return true;
     }
     if (current.type === "NewExpression") {
@@ -385,7 +448,7 @@ const noBuiltUrl = {
         if (isBrowserFetch(node.callee)) {
           checkArgument(context, node.arguments[0], { allowKernel: true });
         }
-        const index = navigationArgument(node.callee);
+        const index = navigationArgument(node, context);
         if (index !== null) checkArgument(context, node.arguments[index]);
         const xhr = xhrArgument(node);
         if (xhr !== null) checkArgument(context, node.arguments[xhr]);
@@ -409,13 +472,13 @@ const noBuiltUrl = {
         if (isUrlAttribute(node)) checkArgument(context, attributeValue(node));
       },
       TemplateLiteral(node) {
-        if (inUrlContext(node) || isLeftOfConcat(node)) return;
+        if (inUrlContext(node, context) || isLeftOfConcat(node)) return;
         if (inRegExpSource(node) || inJsxText(node)) return;
         checkArgument(context, node, { bare: true });
       },
       BinaryExpression(node) {
         if (node.operator !== "+") return;
-        if (inUrlContext(node) || isLeftOfConcat(node)) return;
+        if (inUrlContext(node, context) || isLeftOfConcat(node)) return;
         if (inRegExpSource(node) || inJsxText(node)) return;
         checkArgument(context, node, { bare: true });
       },
