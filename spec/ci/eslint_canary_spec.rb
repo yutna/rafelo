@@ -42,3 +42,43 @@ RSpec.describe "eslint_canary paths" do
     end
   end
 end
+
+# #1163: one reader for both canaries; a failed or non-JSON answer aborts with
+# the rule ID and a count of 0 instead of leaking a JSON::ParserError.
+RSpec.describe "eslint print-config reader" do
+  support = File.expand_path("../../script/ci/eslint/support", __dir__)
+
+  def run_reader(support, root)
+    Open3.capture2e(
+      RbConfig.ruby, "-r", support, "-e",
+      "Rafelo::ESLint.print_config(ARGV[0], 'app/frontend/x.ts')", root
+    )
+  end
+
+  def fake_eslint(root, body)
+    binary = File.join(root, "node_modules", ".bin", "eslint")
+    FileUtils.mkdir_p(File.dirname(binary))
+    File.write(binary, "#!/usr/bin/env ruby\n#{body}\n")
+    FileUtils.chmod(0o755, binary)
+  end
+
+  it "fails with the rule ID and checked 0 on invalid JSON" do
+    Dir.mktmpdir("rafelo-eslint-reader-") do |root|
+      fake_eslint(root, "puts 'not json'")
+      output, status = run_reader(support, root)
+
+      expect(status.exitstatus).to eq(1), output
+      expect(output).to include("invalid JSON for app/frontend/x.ts; checked 0 (TS-07)")
+    end
+  end
+
+  it "fails with the rule ID and checked 0 when the binary fails" do
+    Dir.mktmpdir("rafelo-eslint-reader-") do |root|
+      fake_eslint(root, "warn 'boom'; exit 2")
+      output, status = run_reader(support, root)
+
+      expect(status.exitstatus).to eq(1), output
+      expect(output).to include("failed for app/frontend/x.ts: boom; checked 0 (TS-07)")
+    end
+  end
+end
