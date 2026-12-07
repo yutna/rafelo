@@ -1557,7 +1557,7 @@ keeps at-rules at every depth, and walks `walkAtRules`; comments, strings and
 FF to newlines, the at-rule-name escapes PostCSS does not resolve are decoded
 before parsing (#2018), and an unterminated comment opener is neutralized and
 the file parsed again, matching Tailwind (#2017). `crass` leaves the Gemfile;
-`postcss` is the direct dev dependency (WF-06). The canary is 28 cases:
+`postcss` is the direct dev dependency (WF-06). The canary is 30 cases:
 restored findings=1 for the five flipped cases, a media block, a layer block,
 a nested rule, an escaped at-rule name, and a non-git root.
 
