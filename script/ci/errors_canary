@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# CT-06/TS-07: errors:check must fail on every catalog rule it claims to
+# enforce, and the generated TypeScript must be current. Each case builds a
+# temporary tree at the checker's real entry point and asserts both the exit
+# status and the rule's own message.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+tsx="$root/node_modules/.bin/tsx"
+if [ ! -x "$tsx" ]; then
+  echo "errors_canary: tsx is not installed at $tsx" >&2
+  exit 1
+fi
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+cases=0
+
+fail() {
+  echo "errors_canary: $1" >&2
+  exit 1
+}
+
+run_check() {
+  (cd "$root" && "$tsx" --tsconfig tsconfig.tooling.json script/contracts/errors.mts --check --root "$1" 2>&1)
+}
+
+write_generated() {
+  local dir="$1" code="$2" status="$3" retryable="$4"
+  mkdir -p "$dir/engines/core/app/frontend"
+  printf '// Generated from config/errors.yml; do not edit.\nexport const errors = {\n  "%s": { status: %s, retryable: %s },\n} as const;\n' \
+    "$code" "$status" "$retryable" > "$dir/engines/core/app/frontend/errors.generated.ts"
+}
+
+write_legal() {
+  local dir="$1" code="${2:-request.bad}" status="${3:-400}" retryable="${4:-false}"
+  mkdir -p "$dir/config"
+  cat > "$dir/config/errors.yml" <<YAML
+$code:
+  status: $status
+  i18n_key: errors.bad
+  retryable: $retryable
+YAML
+  write_generated "$dir" "$code" "$status" "$retryable"
+}
+
+expect_failure() {
+  local name="$1" dir="$2" expected="$3" output
+  if output="$(run_check "$dir")"; then
+    fail "$name passed"
+  fi
+  if ! printf '%s\n' "$output" | grep -qF -- "$expected"; then
+    printf '%s\n' "$output" >&2
+    fail "$name failed for another reason (wanted: $expected)"
+  fi
+  cases=$((cases + 1))
+}
+
+expect_success() {
+  local name="$1" dir="$2" output
+  if ! output="$(run_check "$dir")"; then
+    printf '%s\n' "$output" >&2
+    fail "$name failed"
+  fi
+  cases=$((cases + 1))
+}
+
+# 1. A current catalog and generated file pass.
+legal="$work/legal"
+write_legal "$legal"
+expect_success "the legal catalog" "$legal"
+
+# 2. A code outside the lowercase dotted shape.
+shape="$work/shape"
+write_legal "$shape" "Bad.Code"
+expect_failure "a bad code shape" "$shape" "Bad.Code is not a valid code"
+
+# 3. An engine catalog code without its engine prefix.
+prefix="$work/prefix"
+write_legal "$prefix"
+mkdir -p "$prefix/engines/billing/config"
+cat > "$prefix/engines/billing/config/errors.yml" <<'YAML'
+orders.missing:
+  status: 404
+  i18n_key: errors.missing
+  retryable: false
+YAML
+expect_failure "an engine prefix mismatch" "$prefix" "must start with billing."
+
+# 4. A duplicate code inside one YAML node tree.
+duplicate="$work/duplicate"
+write_legal "$duplicate"
+cat > "$duplicate/config/errors.yml" <<'YAML'
+request.bad:
+  status: 400
+  i18n_key: errors.bad
+  retryable: false
+request.bad:
+  status: 401
+  i18n_key: errors.again
+  retryable: true
+YAML
+expect_failure "a duplicate code" "$duplicate" "Map keys must be unique"
+
+# 5. A status outside the integer 400..599 range.
+status="$work/status"
+write_legal "$status" request.bad 600 false
+expect_failure "an out-of-range status" "$status" "status must be an integer 400..599"
+
+# 6. An empty i18n_key.
+key="$work/key"
+write_legal "$key" request.bad 400 false
+cat > "$key/config/errors.yml" <<'YAML'
+request.bad:
+  status: 400
+  i18n_key: ""
+  retryable: false
+YAML
+expect_failure "an empty i18n_key" "$key" "i18n_key must be a non-empty string"
+
+# 7. A non-boolean retryable.
+retryable="$work/retryable"
+write_legal "$retryable" request.bad 400 '"yes"'
+expect_failure "a non-boolean retryable" "$retryable" "retryable must be boolean"
+
+# 8. A stale generated TypeScript file.
+stale="$work/stale"
+write_legal "$stale"
+write_generated "$stale" request.bad 500 false
+expect_failure "a stale generated file" "$stale" "errors.generated.ts is stale"
+
+# 9. A missing generated TypeScript file.
+missing="$work/missing"
+write_legal "$missing"
+rm -f "$missing/engines/core/app/frontend/errors.generated.ts"
+expect_failure "a missing generated file" "$missing" "errors.generated.ts is missing"
+
+echo "errors_canary: checked ${cases} case(s)"
