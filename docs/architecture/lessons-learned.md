@@ -1584,3 +1584,28 @@ with a regex-source and a display-text legal case.
 
 **Spec feedback.** #2062 asks FE-18 to state the URL-context reading. Related
 IDs: FE-18, ARCH-10, TS-07.
+
+## 2026-12-07 — v0.75.0 — #1501
+
+**What happened.** The `rafelo/no-built-url` canary table named one case per
+selector family but not one per form: `new URL` and member `window.URL` /
+`window.fetch` template, concatenation and cast arguments, a conditional
+external base, the page-resolver and formatter `new URL` sites, a standalone
+absolute or protocol-relative template/concatenation, and the non-http base
+schemes had no case. A later edit could remove a branch and the table stayed
+green.
+
+**Root cause.** The 2026-12-01 redesign replaced the selector groups with one
+evaluator, but the canaries still followed the old selector list rather than
+the evaluator's forms and scheme classes.
+
+**What changed.** `eslint_canary` grows to 214 cases with one bad case per
+argument form, receiver (`new URL`, `new window.URL`, `window.fetch`), base
+form and scheme class (`HTTPS://`, `ftp:`, `blob:`, `mailto:`, `data:`,
+`javascript:`), plus the page-resolver/formatter `new URL` sites and the
+standalone absolute/protocol-relative forms. Legal counterparts pin the
+variable member forms and the static boundary: an external base held in a
+`const` is not evaluated (the 2026-12-01 boundary), so it stays a legal case
+rather than a bad one.
+
+**Spec feedback.** None. Related IDs: FE-18, ARCH-10, TS-07.
