@@ -1609,3 +1609,35 @@ variable member forms and the static boundary: an external base held in a
 rather than a bad one.
 
 **Spec feedback.** None. Related IDs: FE-18, ARCH-10, TS-07.
+
+## 2026-12-07 — v0.75.0 gate — #2070
+
+**What happened.** The v0.75.0 gate audit found the built-URL sink list
+narrower than FE-18: `router.get`/`post`/`put`/`patch`/`delete`, the
+`useForm` helpers, `window.open`, `navigator.sendBeacon`, `xhr.open`,
+`new EventSource`/`Worker`/`Request`, `<object data>`, `window.location =` and
+`location.pathname =` reported nothing. It also found `inUrlContext` treated
+every node inside any `.fetch` call as the URL argument, so a template in the
+fetch options escaped the bare check, and that a URL case's exact count was
+optional and counted other rules' messages.
+
+**Root cause.** #1525 added exactly the three sink names its canaries named
+(`router.visit`, `location.href`, `history.pushState`); the sink set lived in
+two hand-picked lists (objects and methods) that the visitor, `inUrlContext`
+and the canary table each read differently. `inUrlContext` checked the call
+type, not argument identity.
+
+**What changed.** One sink table now drives the visitor, `inUrlContext` and the
+canary table: receiver → methods (`router`, `form`, `window`, `location`,
+`history`, `navigator`), the `xhr.open("GET", url)` second argument, the four
+URL constructors, the JSX URL attributes plus `<object data>`, and the
+`location.href`/`location.pathname`/`window.location` assignments. Context is
+argument identity for fetch, navigation, xhr and constructors. Every
+`rafelo/no-built-url` case must carry `count`, and the count filters by the
+case's expected rules. `eslint_canary` grows to 238 cases, one per sink form
+and attribute. The text predicate is unchanged: the gate's finding 1 (text one
+variable or helper away still reports) waits for the #2062 spec answer and
+carries as #2081.
+
+**Spec feedback.** #2062 stays open; #2080 asks about `mailto:`/`tel:`.
+Related IDs: FE-18, ARCH-10, TS-07.

@@ -67,10 +67,12 @@ const skipNeedsIssue = {
 // the alternatives of a conditional or logical expression. The rule reports
 //
 //  - a browser fetch argument (bare, or a window/globalThis/self receiver;
-//    a Cache API `cache.fetch` is not browser fetch), a `new URL` first
-//    argument, a JSX URL attribute, a router/history/location navigation
-//    target, or a `location.href` assignment whose static value is an app
-//    path ("/...") or an absolute URL (any scheme: http, https, mailto, tel,
+//    a Cache API `cache.fetch` is not browser fetch), a `new URL`, `Request`,
+//    `EventSource` or `Worker` first argument, a JSX URL attribute (or
+//    `<object data>`), a router/form/window/navigator/history/location
+//    navigation target, an `xhr.open` URL, or a `location.href`/
+//    `location.pathname` assignment whose static value is an app path
+//    ("/...") or an absolute URL (any scheme: http, https, mailto, tel,
 //    data, javascript, ...), except the exact bare /core/client_errors fetch;
 //  - a `new URL` base with an absolute origin (a scheme or "//");
 //  - any other template or concatenation whose leading text is URL-shaped (an
@@ -94,18 +96,25 @@ const FIXED_URL = /^(?:\/|[a-z][a-z0-9+.-]*:)/i;
 const LEADING_URL = /^(?:\/|[a-z][a-z0-9+.-]*:\/\/)/i;
 const LEADING_SCHEME = /^(?:mailto|tel|sms|geo|urn|data|javascript|blob):/i;
 const EXTERNAL_ORIGIN = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
-const URL_ATTRIBUTES = new Set(["href", "src", "srcSet", "action", "formAction", "poster"]);
-// The ordinary navigation calls: Inertia's router, history, and location.
-// `history.pushState`/`replaceState` take the URL as the third argument.
-const NAVIGATION_OBJECTS = new Set(["router", "location", "history"]);
-const NAVIGATION_METHODS = new Set([
-  "visit",
-  "push",
-  "replace",
-  "assign",
-  "pushState",
-  "replaceState",
+const URL_ATTRIBUTES = new Set(["action", "formAction", "href", "poster", "src", "srcSet"]);
+// The URL argument of a navigation or form helper, by receiver. Inertia's
+// router and its `useForm` helper share the verbs; `window.location` and
+// `document.location` read as the receiver `location`, `window.history` as
+// `history`. `history.pushState`/`replaceState` take the URL third (#2070).
+const NAVIGATION_METHODS = new Map([
+  ["router", new Set(["visit", "push", "replace", "get", "post", "put", "patch", "delete"])],
+  ["form", new Set(["get", "post", "put", "patch", "delete"])],
+  ["window", new Set(["open"])],
+  ["location", new Set(["assign", "replace"])],
+  ["history", new Set(["pushState", "replaceState"])],
+  ["navigator", new Set(["sendBeacon"])],
 ]);
+const HISTORY_METHODS = new Set(["pushState", "replaceState"]);
+// Constructors whose first argument is a URL (#2070).
+const URL_CONSTRUCTORS = new Set(["URL", "Request", "EventSource", "Worker"]);
+const HTTP_METHOD = /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/i;
+const LOCATION_PROPERTIES = new Set(["href", "pathname"]);
+const LOCATION_HOLDERS = new Set(["document", "globalThis", "self", "window"]);
 const WRAPPERS = new Set([
   "TSAsExpression",
   "TSSatisfiesExpression",
@@ -174,8 +183,6 @@ const evaluate = (node) => {
       return dedupe([...evaluate(node.left), ...evaluate(node.right)]);
     case "SequenceExpression":
       return evaluate(node.expressions[node.expressions.length - 1]);
-    case "NewExpression":
-      return calleeName(node.callee) === "Request" ? evaluate(node.arguments[0]) : [DYNAMIC];
     default:
       return WRAPPERS.has(node.type) ? evaluate(node.expression) : [DYNAMIC];
   }
@@ -205,29 +212,46 @@ const receiverName = (node) => {
 // (#1494).
 const FETCH_RECEIVERS = new Set(["window", "globalThis", "self"]);
 
-const isFetchCall = (callee) => calleeName(callee) === "fetch";
-
 const isBrowserFetch = (callee) => {
   if (!callee) return false;
   if (callee.type === "Identifier") return callee.name === "fetch";
   return memberName(callee) === "fetch" && FETCH_RECEIVERS.has(receiverName(callee.object));
 };
 
-// The argument index a navigation call takes its URL in, or null. `router`
-// is Inertia's shared router; location and history are the browser objects,
-// with or without a `window.` prefix.
+// The argument index of a URL sink call, or null. One table feeds the
+// visitor, `inUrlContext` and the canary table (#2070).
 const navigationArgument = (callee) => {
   if (!callee || callee.type !== "MemberExpression") return null;
-  if (!NAVIGATION_OBJECTS.has(receiverName(callee.object))) return null;
+  const methods = NAVIGATION_METHODS.get(receiverName(callee.object));
   const method = memberName(callee);
-  if (!NAVIGATION_METHODS.has(method)) return null;
-  return method === "pushState" || method === "replaceState" ? 2 : 0;
+  if (!methods || !methods.has(method)) return null;
+  return HISTORY_METHODS.has(method) ? 2 : 0;
 };
 
-const isLocationHref = (node) =>
-  node?.type === "MemberExpression" &&
-  receiverName(node.object) === "location" &&
-  memberName(node) === "href";
+// `xhr.open("GET", url)`: any `.open` whose first argument is an HTTP method
+// takes its URL second (#2070).
+const xhrArgument = (node) => {
+  if (memberName(node.callee) !== "open") return null;
+  const method = node.arguments[0];
+  if (method?.type !== "Literal" || typeof method.value !== "string") return null;
+  return HTTP_METHOD.test(method.value) ? 1 : null;
+};
+
+const isLocationObject = (node) =>
+  receiverName(node) === "location" ||
+  (node?.type === "MemberExpression" && memberName(node) === "location");
+
+// `location.href = ...`, `location.pathname = ...`, `window.location = ...`.
+const locationTarget = (node) => {
+  if (node?.type === "Identifier") return node.name === "location";
+  if (node?.type !== "MemberExpression") return false;
+  const property = memberName(node);
+  if (property === "location") {
+    return LOCATION_HOLDERS.has(receiverName(node.object)) || node.object?.type === "Identifier";
+  }
+  if (!LOCATION_PROPERTIES.has(property)) return false;
+  return isLocationObject(node.object);
+};
 
 const isFixedUrl = (candidate) => FIXED_URL.test(candidate.text);
 
@@ -245,8 +269,16 @@ const checkArgument = (context, node, { allowKernel = false, bare = false } = {}
   if (fixed) context.report({ node, messageId: "built" });
 };
 
-const isUrlAttribute = (attribute) =>
-  attribute.name.type === "JSXIdentifier" && URL_ATTRIBUTES.has(attribute.name.name);
+const isUrlAttribute = (attribute) => {
+  if (attribute.name.type !== "JSXIdentifier") return false;
+  if (URL_ATTRIBUTES.has(attribute.name.name)) return true;
+  return (
+    attribute.name.name === "data" &&
+    attribute.parent?.type === "JSXOpeningElement" &&
+    attribute.parent.name.type === "JSXIdentifier" &&
+    attribute.parent.name.name === "object"
+  );
+};
 
 const attributeValue = (attribute) => {
   if (!attribute.value) return null;
@@ -296,21 +328,28 @@ const inJsxText = (node) => {
   );
 };
 
-// True when the node sits inside a fetch argument, a `new URL` argument, or a
-// URL attribute value: the argument checks report it there, once.
+// True when the node is the URL argument of a sink, not merely inside the
+// call: a string in a fetch's options object stays in the bare check (#2073).
 const inUrlContext = (node) => {
   let child = node;
   for (let current = node.parent; current; child = current, current = current.parent) {
-    if (current.type === "CallExpression" && isFetchCall(current.callee)) return true;
-    if (current.type === "NewExpression" && calleeName(current.callee) === "URL") return true;
-    if (current.type === "JSXAttribute") return isUrlAttribute(current);
     if (current.type === "CallExpression") {
-      const index = navigationArgument(current.callee);
+      const isFetch = calleeName(current.callee) === "fetch";
+      const index = isFetch ? 0 : (navigationArgument(current.callee) ?? xhrArgument(current));
       if (index !== null && current.arguments[index] === child) return true;
     }
+    if (current.type === "NewExpression") {
+      const name = calleeName(current.callee);
+      if (name === "URL" && (current.arguments[0] === child || current.arguments[1] === child)) {
+        return true;
+      }
+      if (URL_CONSTRUCTORS.has(name) && current.arguments[0] === child) return true;
+    }
+    if (current.type === "JSXAttribute") return isUrlAttribute(current);
     if (
       current.type === "AssignmentExpression" &&
-      isLocationHref(current.left) &&
+      current.operator === "=" &&
+      locationTarget(current.left) &&
       current.right === child
     ) {
       return true;
@@ -348,15 +387,19 @@ const noBuiltUrl = {
         }
         const index = navigationArgument(node.callee);
         if (index !== null) checkArgument(context, node.arguments[index]);
+        const xhr = xhrArgument(node);
+        if (xhr !== null) checkArgument(context, node.arguments[xhr]);
       },
       AssignmentExpression(node) {
-        if (node.operator === "=" && isLocationHref(node.left)) {
+        if (node.operator === "=" && locationTarget(node.left)) {
           checkArgument(context, node.right);
         }
       },
       NewExpression(node) {
-        if (calleeName(node.callee) !== "URL") return;
+        const name = calleeName(node.callee);
+        if (!URL_CONSTRUCTORS.has(name)) return;
         checkArgument(context, node.arguments[0]);
+        if (name !== "URL") return;
         const base = node.arguments[1];
         if (base && evaluate(base).some((candidate) => EXTERNAL_ORIGIN.test(candidate.text))) {
           context.report({ node: base, messageId: "base" });
