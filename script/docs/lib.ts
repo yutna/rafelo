@@ -904,11 +904,16 @@ export function tableCells(line: string): string[] {
   return cells.map((value) => value.trim());
 }
 
-function ct01Rows(text: string): { key: string; type: string; purpose: string }[] | undefined {
+const CT01_KEY = /^(?:\*\*|__)?`([^`]+)`(?:\*\*|__)?$/;
+
+function ct01Rows(
+  text: string,
+): { rows: { key: string; type: string; purpose: string }[]; malformed: string[] } | undefined {
   const heading = text.indexOf("### CT-01");
   if (heading < 0) return undefined;
 
   const rows: { key: string; type: string; purpose: string }[] = [];
+  const malformed: string[] = [];
   let inTable = false;
   for (const line of text.slice(heading).split("\n")) {
     const borderlessRow = inTable && line.trim() !== "" && tableCells(line).length >= 3;
@@ -918,12 +923,17 @@ function ct01Rows(text: string): { key: string; type: string; purpose: string }[
     }
     const cells = tableCells(line);
     if (cells.length < 3) continue;
-    const key = cells[0].match(/^`([^`]+)`$/);
-    if (!key) continue;
+    const key = cells[0].match(CT01_KEY);
+    if (!key) {
+      // A decorated or partial key cell is not silently skipped: a table that
+      // still names the key in backticks is reported, not treated as prose.
+      if (cells[0].includes("`")) malformed.push(cells[0]);
+      continue;
+    }
     inTable = true;
     rows.push({ key: key[1], type: cells[1] ?? "", purpose: cells.slice(2).join(" | ") });
   }
-  return inTable ? rows : undefined;
+  return inTable ? { rows, malformed } : undefined;
 }
 
 function schemaType(node: unknown): string {
@@ -957,8 +967,8 @@ function normalizeType(value: string): string {
 }
 
 export function checkEnvelopeTable(text: string): Finding[] {
-  const rows = ct01Rows(text);
-  if (!rows) {
+  const parsed = ct01Rows(text);
+  if (!parsed) {
     return [
       {
         file: "docs/architecture/04_contracts.md",
@@ -967,7 +977,15 @@ export function checkEnvelopeTable(text: string): Finding[] {
     ];
   }
 
+  const { rows, malformed } = parsed;
   const findings: Finding[] = [];
+  for (const cell of malformed) {
+    findings.push({
+      file: "docs/architecture/04_contracts.md",
+      message: `the CT-01 table has a malformed key cell ${cell}`,
+    });
+  }
+
   const schema = sharedSchemaProperties();
   const tableKeys = new Set(rows.map((row) => row.key));
   const shared = new Set([...tableKeys].filter((key) => !PAGE_KEYS.has(key)));
@@ -986,6 +1004,27 @@ export function checkEnvelopeTable(text: string): Finding[] {
       findings.push({
         file: "docs/architecture/04_contracts.md",
         message: `the CT-01 table names an unknown shared key ${key}`,
+      });
+    }
+  }
+
+  // A page key is part of the envelope even though it is not a shared prop:
+  // each of the five rows must be present exactly once.
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(row.key, (counts.get(row.key) ?? 0) + 1);
+  for (const key of PAGE_KEYS) {
+    if (!counts.has(key)) {
+      findings.push({
+        file: "docs/architecture/04_contracts.md",
+        message: `the CT-01 table is missing page key ${key}`,
+      });
+    }
+  }
+  for (const [key, count] of counts) {
+    if (count > 1) {
+      findings.push({
+        file: "docs/architecture/04_contracts.md",
+        message: `the CT-01 table names ${key} ${count} times`,
       });
     }
   }
