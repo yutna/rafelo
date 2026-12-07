@@ -825,7 +825,8 @@ const NESTED_SCOPE: Record<string, "direct" | "tree" | "items"> = {
   trace: "direct",
   nav: "items",
 };
-const RECORD_VALUE_TERMS: Record<string, string[]> = { errors: ["message", "string"] };
+const RECORD_VALUE_NAMES: Record<string, string[]> = { errors: ["message"] };
+const TYPE_WORDS = /\b(object|array|string|boolean|number|null)\b/i;
 const PROSE_TOKENS = new Set([
   "null",
   "true",
@@ -869,6 +870,40 @@ function identifiers(node: unknown, mode: "direct" | "tree" | "items"): Set<stri
   return found;
 }
 
+// CT-01/CT-09: one GFM row reader. A table row has an optional leading pipe,
+// an optional trailing pipe, and cells separated by unescaped pipes; a
+// backslash escapes a pipe (or another backslash) inside a cell. A borderless
+// row may end in an escaped pipe, so the trailing border is dropped only when
+// the last pipe is unescaped. Every CT-01 row form has a canary.
+export function tableCells(line: string): string[] {
+  let text = line.trim();
+  if (text.startsWith("|")) text = text.slice(1);
+  if (text.endsWith("|")) {
+    let backslashes = 0;
+    for (let index = text.length - 2; index >= 0 && text[index] === "\\"; index -= 1) {
+      backslashes += 1;
+    }
+    if (backslashes % 2 === 0) text = text.slice(0, -1);
+  }
+
+  const cells: string[] = [];
+  let cell = "";
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === "\\" && (text[index + 1] === "|" || text[index + 1] === "\\")) {
+      cell += text[index + 1];
+      index += 1;
+    } else if (char === "|") {
+      cells.push(cell);
+      cell = "";
+    } else {
+      cell += char;
+    }
+  }
+  cells.push(cell);
+  return cells.map((value) => value.trim());
+}
+
 function ct01Rows(text: string): { key: string; type: string; purpose: string }[] | undefined {
   const heading = text.indexOf("### CT-01");
   if (heading < 0) return undefined;
@@ -876,14 +911,12 @@ function ct01Rows(text: string): { key: string; type: string; purpose: string }[
   const rows: { key: string; type: string; purpose: string }[] = [];
   let inTable = false;
   for (const line of text.slice(heading).split("\n")) {
-    if (!line.trimStart().startsWith("|")) {
+    const borderlessRow = inTable && line.trim() !== "" && tableCells(line).length >= 3;
+    if (!line.trimStart().startsWith("|") && !borderlessRow) {
       if (inTable) break;
       continue;
     }
-    const cells = line
-      .split(/(?<!\\)\|/)
-      .slice(1, -1)
-      .map((cell) => cell.trim());
+    const cells = tableCells(line);
     if (cells.length < 3) continue;
     const key = cells[0].match(/^`([^`]+)`$/);
     if (!key) continue;
@@ -901,12 +934,23 @@ function schemaType(node: unknown): string {
   return String(object.type ?? "unknown");
 }
 
+// The record value's type is the schema's, not a word the table may pin by
+// itself: a table that still says "string" after the value became an object
+// fails until it names the new type. `message` stays a semantic name.
+export function recordValueTerms(node: unknown): string[] {
+  if (!node || typeof node !== "object") return [];
+  const additional = (node as Record<string, unknown>).additionalProperties;
+  if (!additional || typeof additional !== "object") return [];
+  const type = schemaType(additional);
+  return type === "unknown" ? [] : [type];
+}
+
 function normalizeType(value: string): string {
   return value
     .replace(/\\\|/g, "|")
     .replace(/\|/g, " or ")
     .replace(/`/g, "")
-    .replace(/\s*\([^()]*\)\s*$/, "")
+    .replace(/\s*\(([^()]*)\)\s*$/, (match, inner: string) => (TYPE_WORDS.test(inner) ? match : ""))
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
@@ -961,12 +1005,13 @@ export function checkEnvelopeTable(text: string): Finding[] {
     }
   }
 
-  for (const [key, terms] of Object.entries(RECORD_VALUE_TERMS)) {
+  for (const [key, names] of Object.entries(RECORD_VALUE_NAMES)) {
     const row = rows.find((candidate) => candidate.key === key);
+    const terms = [...names, ...recordValueTerms(schema[key])];
     if (row && !terms.some((term) => row.purpose.includes(term))) {
       findings.push({
         file: "docs/architecture/04_contracts.md",
-        message: `the CT-01 table does not name the ${key} value ${terms[0]}`,
+        message: `the CT-01 table does not name the ${key} value ${names[0]}`,
       });
     }
   }
