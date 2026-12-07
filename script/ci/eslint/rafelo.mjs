@@ -66,11 +66,12 @@ const skipNeedsIssue = {
 // cast, a concatenation of static parts, the leading quasi of a template, and
 // the alternatives of a conditional or logical expression. The rule reports
 //
-//  - a fetch argument, a `new URL` first argument, a JSX URL attribute, a
-//    router/history/location navigation target, or a `location.href`
-//    assignment whose static value is an app path ("/...") or an absolute
-//    URL (any scheme: http, https, mailto, tel, data, javascript, ...),
-//    except the exact bare /core/client_errors fetch;
+//  - a browser fetch argument (bare, or a window/globalThis/self receiver;
+//    a Cache API `cache.fetch` is not browser fetch), a `new URL` first
+//    argument, a JSX URL attribute, a router/history/location navigation
+//    target, or a `location.href` assignment whose static value is an app
+//    path ("/...") or an absolute URL (any scheme: http, https, mailto, tel,
+//    data, javascript, ...), except the exact bare /core/client_errors fetch;
 //  - a `new URL` base with an absolute origin (a scheme or "//");
 //  - any other template or concatenation whose leading text is URL-shaped (an
 //    app path, a scheme followed by "//", or mailto/tel/sms/geo/urn/data/
@@ -199,6 +200,19 @@ const receiverName = (node) => {
   return memberName(node);
 };
 
+// Browser fetch: the bare call or a window/globalThis/self receiver. A Cache
+// API `cache.fetch` reads a same-origin asset, not a URL the app builds
+// (#1494).
+const FETCH_RECEIVERS = new Set(["window", "globalThis", "self"]);
+
+const isFetchCall = (callee) => calleeName(callee) === "fetch";
+
+const isBrowserFetch = (callee) => {
+  if (!callee) return false;
+  if (callee.type === "Identifier") return callee.name === "fetch";
+  return memberName(callee) === "fetch" && FETCH_RECEIVERS.has(receiverName(callee.object));
+};
+
 // The argument index a navigation call takes its URL in, or null. `router`
 // is Inertia's shared router; location and history are the browser objects,
 // with or without a `window.` prefix.
@@ -287,7 +301,7 @@ const inJsxText = (node) => {
 const inUrlContext = (node) => {
   let child = node;
   for (let current = node.parent; current; child = current, current = current.parent) {
-    if (current.type === "CallExpression" && calleeName(current.callee) === "fetch") return true;
+    if (current.type === "CallExpression" && isFetchCall(current.callee)) return true;
     if (current.type === "NewExpression" && calleeName(current.callee) === "URL") return true;
     if (current.type === "JSXAttribute") return isUrlAttribute(current);
     if (current.type === "CallExpression") {
@@ -329,7 +343,7 @@ const noBuiltUrl = {
   create(context) {
     return {
       CallExpression(node) {
-        if (calleeName(node.callee) === "fetch") {
+        if (isBrowserFetch(node.callee)) {
           checkArgument(context, node.arguments[0], { allowKernel: true });
         }
         const index = navigationArgument(node.callee);
