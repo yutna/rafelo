@@ -57,7 +57,7 @@ RSpec.describe "enforcement_canaries" do
       File.write(fake_eslint, "#!/usr/bin/env ruby\nwarn 'boom'\nexit 1\n")
       output, status = run_meta(directory, script)
       expect(status.exitstatus).to eq(1), output
-      expect(output).to include("eslint --print-config failed")
+      expect(output).to include("eslint print-config failed for", "checked 0 (TS-07)")
 
       FileUtils.rm_rf(node_modules)
       FileUtils.ln_s(File.join(root, "node_modules"), node_modules)
