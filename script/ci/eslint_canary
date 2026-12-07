@@ -263,7 +263,12 @@ end
 # override under a nested public/ directory and under a new top-level
 # directory is resolved, while an ignored tmp/ file is not (#2040).
 [ [ "check_config nested public", "engines/aaa/app/frontend/public/card.tsx", "**/public/**" ],
-  [ "check_config new top-level", "stories/card.tsx", "stories/**" ] ].each do |name, path, pattern|
+  [ "check_config new top-level", "stories/card.tsx", "stories/**" ],
+  # tmp/** is root-relative, so a nested app/tmp/ or engine vendor/ path is
+  # linted and must be reported: the walk skips a directory only when ESLint
+  # ignores it, not by name (#2053, #2056).
+  [ "check_config nested tmp", "app/tmp/x.ts", "app/tmp/**" ],
+  [ "check_config nested vendor", "engines/aaa/vendor/x.ts", "engines/**/vendor/**" ] ].each do |name, path, pattern|
   Dir.mktmpdir("rafelo-eslint-coverage-") do |dir|
     FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
     File.write(File.join(dir, path), "export const card = 1;\n")
@@ -302,6 +307,47 @@ Dir.mktmpdir("rafelo-eslint-ignored-dirs-") do |dir|
   unless status&.exitstatus == 0 && output.include?("checked 1 file across 1 scope")
     failures += 1
     warn "eslint_canary: check_config ignored dirs: #{status&.exitstatus}: #{output.lines.last}"
+  end
+end
+
+# An ignored nested directory is not read, and a symlink under an ignored
+# tmp/ cannot block lint although the walk visits the root (#2053).
+Dir.mktmpdir("rafelo-eslint-ignored-nested-") do |dir|
+  FileUtils.mkdir_p(File.join(dir, "app", "ignored"))
+  File.write(File.join(dir, "app", "x.ts"), "export const x = 1;\n")
+  File.write(File.join(dir, "app", "ignored", "y.ts"), "export const y = 1;\n")
+  File.write(File.join(dir, "eslint.config.mjs"), <<~JS)
+    export default [
+      { ignores: ["app/ignored/**"] },
+      { files: ["**/*.{ts,tsx}"], rules: {} },
+    ];
+  JS
+  checks += 1
+  output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+                                   "--root", dir, chdir: root)
+  unless status&.exitstatus == 0 && output.include?("checked 1 file across 1 scope")
+    failures += 1
+    warn "eslint_canary: check_config ignored nested dir: #{status&.exitstatus}: #{output.lines.last}"
+  end
+end
+
+Dir.mktmpdir("rafelo-eslint-ignored-symlink-") do |dir|
+  FileUtils.mkdir_p(File.join(dir, "app"))
+  FileUtils.mkdir_p(File.join(dir, "tmp_target"))
+  File.write(File.join(dir, "app", "x.ts"), "export const x = 1;\n")
+  File.symlink(File.join(dir, "tmp_target"), File.join(dir, "tmp"))
+  File.write(File.join(dir, "eslint.config.mjs"), <<~JS)
+    export default [
+      { ignores: ["tmp/**"] },
+      { files: ["**/*.{ts,tsx}"], rules: {} },
+    ];
+  JS
+  checks += 1
+  output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+                                   "--root", dir, chdir: root)
+  unless status&.exitstatus == 0 && output.include?("checked 1 file across 1 scope")
+    failures += 1
+    warn "eslint_canary: check_config ignored symlink: #{status&.exitstatus}: #{output.lines.last}"
   end
 end
 
