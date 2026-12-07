@@ -9,8 +9,8 @@ module Rafelo
     module_function
 
     def existing_path(root, *paths)
-      paths.find { |path| File.exist?(File.join(root, path)) } ||
-        abort("eslint_canary: none of #{paths.join(', ')} exists; checked 0")
+      paths.find { |path| File.file?(File.join(root, path)) } ||
+        abort("eslint_canary: none of #{paths.join(', ')} is a file; checked 0")
     end
 
     def paths(root)

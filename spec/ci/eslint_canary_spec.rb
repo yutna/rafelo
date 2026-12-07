@@ -20,7 +20,22 @@ RSpec.describe "eslint_canary paths" do
       )
 
       expect(status.exitstatus).to eq(1), output
-      expect(output).to include("none of engines/core/app/frontend/missing.ts exists; checked 0")
+      expect(output).to include("none of engines/core/app/frontend/missing.ts is a file; checked 0")
+    end
+  end
+
+  it "refuses a directory as a path" do
+    Dir.mktmpdir("rafelo-eslint-paths-") do |directory|
+      FileUtils.mkdir_p(File.join(directory, "engines/core/app/frontend/folder.tsx"))
+
+      output, status = Open3.capture2e(
+        RbConfig.ruby, "-r", cases, "-e",
+        "Rafelo::ESLintCanary.existing_path(ARGV[0], 'engines/core/app/frontend/folder.tsx')",
+        directory
+      )
+
+      expect(status.exitstatus).to eq(1), output
+      expect(output).to include("none of engines/core/app/frontend/folder.tsx is a file; checked 0")
     end
   end
 
