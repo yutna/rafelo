@@ -222,11 +222,62 @@ check_config_fixtures = File.join(FIXTURES, "check_config")
   reason ||= "parserOptions.project"
   output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"), *args, chdir: root)
   next if status.exitstatus == expected &&
-          (expected.zero? || output.include?(reason)) &&
+          (expected.zero? || (output.include?(reason) && output.include?("TS-07"))) &&
           (mention.nil? || output.include?(mention))
 
   failures += 1
   warn "eslint_canary: #{name} exited #{status.exitstatus}, expected #{expected}: #{output.lines.last}"
+end
+
+# A symlinked file or engine hides a path from the traversal; the check
+# refuses it with the path and TS-07 instead of skipping it silently (#1166).
+[ [ "symlinked app file", "app/linked.ts", lambda { |dir|
+    FileUtils.mkdir_p(File.join(dir, "app"))
+    File.write(File.join(dir, "real.ts"), "export const x = 1;\n")
+    File.symlink(File.join(dir, "real.ts"), File.join(dir, "app", "linked.ts"))
+  } ],
+  [ "symlinked engine", "engines/linked", lambda { |dir|
+    FileUtils.mkdir_p(File.join(dir, "app"))
+    FileUtils.mkdir_p(File.join(dir, "real_engine"))
+    FileUtils.mkdir_p(File.join(dir, "engines"))
+    File.write(File.join(dir, "app", "x.ts"), "export const x = 1;\n")
+    File.write(File.join(dir, "real_engine", "y.ts"), "export const y = 1;\n")
+    File.symlink(File.join(dir, "real_engine"), File.join(dir, "engines", "linked"))
+  } ] ].each do |name, path, build|
+  Dir.mktmpdir("rafelo-eslint-symlink-") do |dir|
+    build.call(dir)
+    File.write(File.join(dir, "eslint.config.mjs"),
+               "export default [{ files: [\"**/*.{ts,tsx}\"], rules: {} }];\n")
+    checks += 1
+    output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+                                     "--root", dir, chdir: root)
+    unless status&.exitstatus == 1 && output.include?("symlink #{path}") &&
+           output.include?("TS-07")
+      failures += 1
+      warn "eslint_canary: check_config #{name}: #{status&.exitstatus}: #{output.lines.last}"
+    end
+  end
+end
+
+# Only a resolved file and its scope count, not the ignored engine's (#1166).
+Dir.mktmpdir("rafelo-eslint-count-") do |dir|
+  FileUtils.mkdir_p(File.join(dir, "app"))
+  FileUtils.mkdir_p(File.join(dir, "engines", "ignored"))
+  File.write(File.join(dir, "app", "x.ts"), "export const x = 1;\n")
+  File.write(File.join(dir, "engines", "ignored", "b.ts"), "export const b = 2;\n")
+  File.write(File.join(dir, "eslint.config.mjs"), <<~JS)
+    export default [
+      { ignores: ["engines/ignored/**"] },
+      { files: ["**/*.{ts,tsx}"], rules: {} },
+    ];
+  JS
+  checks += 1
+  output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+                                   "--root", dir, chdir: root)
+  unless status&.exitstatus == 0 && output.include?("checked 1 file across 1 scope")
+    failures += 1
+    warn "eslint_canary: check_config resolved count: #{status&.exitstatus}: #{output.lines.last}"
+  end
 end
 
 # The traversal's order is the guard's own: `readdirSync` happens to be
