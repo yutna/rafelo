@@ -48,13 +48,13 @@ for (let index = 0; index < args.length; index += 1) {
   if (arg === "--root") root = args[++index];
   else if (arg === "--config") configPath = args[++index];
   else if (arg === "--file") filePath = args[++index];
-  else fail(`unknown argument ${arg}`);
+  else fail(`unknown argument ${arg}; checked 0 (TS-07)`);
 }
 
 root = resolve(root);
-if (!existsSync(root)) fail(`root does not exist: ${root}; checked 0`);
+if (!existsSync(root)) fail(`root does not exist: ${root}; checked 0 (TS-07)`);
 if (!configPath && !CONFIG_NAMES.some((name) => existsSync(join(root, name)))) {
-  fail(`no ESLint configuration under ${root}; checked 0`);
+  fail(`no ESLint configuration under ${root}; checked 0 (TS-07)`);
 }
 
 // `opendir` promises no order; Node's `readdirSync` happens to sort through
@@ -80,12 +80,21 @@ function sortedEntries(directory) {
   );
 }
 
+function refuseSymlink(directory, entry) {
+  if (!entry.isSymbolicLink()) return;
+  fail(
+    `symlink ${relative(root, join(directory, entry.name))} is not followed; ` +
+      "replace it with a real file or directory (TS-07)",
+  );
+}
+
 function sourceFiles(directory) {
   const files = [];
   if (!existsSync(directory)) return files;
   for (const entry of sortedEntries(directory)) {
+    if (SKIP_DIRECTORIES.has(entry.name)) continue;
+    refuseSymlink(directory, entry);
     if (entry.isDirectory()) {
-      if (SKIP_DIRECTORIES.has(entry.name)) continue;
       files.push(...sourceFiles(join(directory, entry.name)));
     } else if (SOURCE_FILE.test(entry.name)) {
       files.push(join(directory, entry.name));
@@ -100,9 +109,11 @@ function configScopes() {
     if (files.length > 0) scopes.push({ name, files });
   };
 
+  const rootEntries = sortedEntries(root).filter((entry) => !SKIP_DIRECTORIES.has(entry.name));
+  for (const entry of rootEntries) refuseSymlink(root, entry);
   addScope(
     "root",
-    sortedEntries(root)
+    rootEntries
       .filter((entry) => entry.isFile() && SOURCE_FILE.test(entry.name))
       .map((entry) => join(root, entry.name)),
   );
@@ -113,6 +124,7 @@ function configScopes() {
   const engines = join(root, "engines");
   if (existsSync(engines)) {
     for (const engine of sortedEntries(engines)) {
+      refuseSymlink(engines, engine);
       if (engine.isDirectory())
         addScope(`engines/${engine.name}`, sourceFiles(join(engines, engine.name)));
     }
@@ -124,7 +136,7 @@ function configScopes() {
 const eslintOptions = { cwd: root };
 if (configPath) {
   configPath = resolve(configPath);
-  if (!existsSync(configPath)) fail(`config does not exist: ${configPath}; checked 0`);
+  if (!existsSync(configPath)) fail(`config does not exist: ${configPath}; checked 0 (TS-07)`);
   eslintOptions.overrideConfigFile = configPath;
 }
 
@@ -132,13 +144,13 @@ let scopes;
 if (filePath) {
   const file = resolve(root, filePath);
   if (!existsSync(file) || !statSync(file).isFile()) {
-    fail(`file does not exist: ${file}; checked 0`);
+    fail(`file does not exist: ${file}; checked 0 (TS-07)`);
   }
   scopes = [{ name: relative(root, file), files: [file] }];
 } else {
   scopes = configScopes();
 }
-if (scopes.length === 0) fail(`no TypeScript file under ${root}; checked 0`);
+if (scopes.length === 0) fail(`no TypeScript file under ${root}; checked 0 (TS-07)`);
 
 const eslint = new ESLint(eslintOptions);
 let checkedFiles = 0;
@@ -152,9 +164,9 @@ for (const scope of scopes) {
       ignored = await eslint.isPathIgnored(file);
     } catch (error) {
       if (/could not find config file/i.test(error.message)) {
-        fail(`no ESLint configuration under ${root}; checked 0`);
+        fail(`no ESLint configuration under ${root}; checked 0 (TS-07)`);
       }
-      fail(`${relative(root, file)}: ${error.message}; checked 0`);
+      fail(`${relative(root, file)}: ${error.message}; checked 0 (TS-07)`);
     }
     if (ignored) continue;
 
@@ -163,9 +175,9 @@ for (const scope of scopes) {
       config = await eslint.calculateConfigForFile(file);
     } catch (error) {
       if (/could not find config file/i.test(error.message)) {
-        fail(`no ESLint configuration under ${root}; checked 0`);
+        fail(`no ESLint configuration under ${root}; checked 0 (TS-07)`);
       }
-      fail(`${relative(root, file)}: ${error.message}; checked 0`);
+      fail(`${relative(root, file)}: ${error.message}; checked 0 (TS-07)`);
     }
 
     const parserOptions = config?.languageOptions?.parserOptions ?? {};
@@ -182,7 +194,7 @@ for (const scope of scopes) {
 }
 
 if (checkedFiles === 0) {
-  fail(`no lintable TypeScript file under ${root}; checked 0`);
+  fail(`no lintable TypeScript file under ${root}; checked 0 (TS-07)`);
 }
 
 console.log(
