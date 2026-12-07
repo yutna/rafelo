@@ -530,6 +530,33 @@ expectFinding(
   checkEnvelopeTable(mutate(ct01Fixture, "object or `null`", "object or `null` (array)")),
   /gives pagination type "object or null \(array\)", expected "object or null"/,
 );
+expectFinding(
+  "CT-01 missing pagination page row",
+  checkEnvelopeTable(
+    mutate(ct01Fixture, "| `pagination` | object or `null` | The page's pagination. |\n", ""),
+  ),
+  /missing page key pagination/,
+);
+expectFinding(
+  "CT-01 duplicate page row",
+  checkEnvelopeTable(
+    mutate(
+      ct01Fixture,
+      "| `data` | object | The page's content. |",
+      "| `data` | object | The page's content. |\n| `data` | object | The page's content. |",
+    ),
+  ),
+  /names data 2 times/,
+);
+expectNone(
+  "CT-01 decorated page-key cell",
+  checkEnvelopeTable(mutate(ct01Fixture, "| `data` | object |", "| **`data`** | object |")),
+);
+expectFinding(
+  "CT-01 malformed page-key cell",
+  checkEnvelopeTable(mutate(ct01Fixture, "| `data` | object |", "| `data` page | object |")),
+  /malformed key cell `data` page/,
+);
 expect(
   "errors value term follows a string record value",
   recordValueTerms({ type: "object", additionalProperties: { type: "string" } }).join(",") ===
