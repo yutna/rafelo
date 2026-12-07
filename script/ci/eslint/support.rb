@@ -25,15 +25,19 @@ module Rafelo
       File.join(root, "node_modules", ".bin", "eslint")
     end
 
+    # The one reader for both callers. A failed or non-JSON answer aborts with
+    # the rule ID and a count of 0, so the caller never parses the output and
+    # an ignored path cannot surface as a JSON::ParserError stack trace
+    # (#1163, TS-07).
     def print_config(root, path)
       output, stderr, status = Open3.capture3(binary(root), "--print-config", path, chdir: root)
       unless status.success?
-        abort "eslint_canary: eslint --print-config failed for #{path}: #{stderr.strip}"
+        abort "eslint print-config failed for #{path}: #{stderr.strip}; checked 0 (TS-07)"
       end
 
       JSON.parse(output)
     rescue JSON::ParserError
-      abort "eslint_canary: eslint --print-config returned invalid JSON for #{path}"
+      abort "eslint print-config returned invalid JSON for #{path}; checked 0 (TS-07)"
     end
 
     def active_rule_names(root, path)

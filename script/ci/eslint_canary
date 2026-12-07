@@ -140,14 +140,7 @@ end
 
 print_config.each do |test|
   checks += 1
-  output, error, status = Open3.capture3(eslint, "--print-config", test[:path], chdir: root)
-  unless status.success?
-    failures += 1
-    warn "eslint_canary: print-config failed for #{test[:path]}: #{error.lines.last}"
-    next
-  end
-
-  config = JSON.parse(output)
+  config = Rafelo::ESLint.print_config(root, test[:path])
   problems = []
   imports = test[:imports] || {}
   Array(imports[:names]).each { |name| problems << "missing import path #{name}" unless import_named?(config, name) }
