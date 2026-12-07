@@ -88,6 +88,8 @@ const IMPORTS = {
           "echarts",
           "echarts/*",
           "@tanstack/react-table",
+          "@tanstack/table-core",
+          "@tanstack/table-core/*",
         ],
         message: "Use the @design_system/ component, wrapper, or formatter (FE-07, FE-08, FE-20).",
       },
