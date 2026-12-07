@@ -6,7 +6,7 @@
 // is resolved through ESLint's own configuration loader, in byte order, so a
 // path-scoped override or an ignored prefix cannot hide one. A file or scope
 // the check cannot resolve fails closed; it is never left out silently.
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, opendirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 import { ESLint } from "eslint";
@@ -57,8 +57,25 @@ if (!configPath && !CONFIG_NAMES.some((name) => existsSync(join(root, name)))) {
   fail(`no ESLint configuration under ${root}; checked 0`);
 }
 
+// `opendir` promises no order; Node's `readdirSync` happens to sort through
+// libuv, which made the explicit sort unprovable. Reading through the raw
+// handle and sorting here keeps the order the guard's contract, and the
+// canary's unsorted fixture fails when this sort is removed (#1164, TS-07).
+function readEntries(directory) {
+  const handle = opendirSync(directory);
+  const entries = [];
+  try {
+    for (let entry = handle.readSync(); entry !== null; entry = handle.readSync()) {
+      entries.push(entry);
+    }
+  } finally {
+    handle.closeSync();
+  }
+  return entries;
+}
+
 function sortedEntries(directory) {
-  return readdirSync(directory, { withFileTypes: true }).sort((left, right) =>
+  return readEntries(directory).sort((left, right) =>
     left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
   );
 }
