@@ -1697,3 +1697,19 @@ fallback for an object not bound to `useForm`. New canaries: five form cases
 `customer.location` field); `eslint_canary` 238 → 244.
 
 **Spec feedback.** None. Related IDs: FE-18, ARCH-10, TS-07.
+
+## 2026-12-08 — FE-11 punctuation in feature JSX — #1493
+
+**What happened.** `react/jsx-no-literals` allows only `·`, so a feature that
+puts `—`, `:`, `,` or `→` in a JSX text node is reported even though the text
+is punctuation, not translatable copy.
+
+**Decision.** The round-4 order says no wider `allowedStrings`. Punctuation
+that is not copy goes in a JSX expression (`{" — "}`) and `allowedStrings`
+stays exactly `["·"]`, the separator the design system renders between two
+ids. `eslint_canary` pins that set on every feature path and rejects
+`noStrings: true`; a punctuation text node still fails and the expression form
+passes.
+
+**Spec feedback.** None; 09's FE-11 row already says the options are verified
+when adopting. Related IDs: FE-11, TS-07.
