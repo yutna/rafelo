@@ -1532,3 +1532,33 @@ legal bare helper for each name; the audit probe still reports seven selector
 calls and leaves the safe role/test-id/navigation chains clean.
 
 **Spec feedback.** None. Related IDs: TS-04, TS-07.
+
+## 2026-12-07 — v0.73.0 gate — #2016, #2017, #2018
+
+**What happened.** The gate audit of the #1161 redesign found two S1s in
+`script/ci/apply_check`. The guard walked Crass's parse tree for `:at_rule`
+nodes, but Crass stops building nodes inside an at-rule block: `@media`,
+`@layer`, `@supports`, `@container`, `@scope` and native nested rules keep
+their content as `:at_keyword` tokens, so an ordinary
+`@media { .card { @apply … } }` passed with `findings=0`. The redesign also
+treated an unterminated `/*` as a comment to EOF, which reverted #1194:
+Tailwind 4 keeps the rest of the file live and applies the later `@apply`.
+The same redesign had flipped five canary expectations to bless those misses.
+
+**Root cause.** The redesign switched to Crass's AST but kept Crass's CSS 2.1
+grammar model. Crass 1.0.9 predates native nesting and reports nested rules as
+`:error` nodes; treating the AST as "every at-rule is a node" hid the loss.
+The canary had no nesting case, and its comment cases were rewritten to match
+the parser instead of Tailwind's behaviour.
+
+**What changed.** `script/ci/apply_check` now parses with PostCSS, whose AST
+keeps at-rules at every depth, and walks `walkAtRules`; comments, strings and
+`url()` stay non-at-rules (#2016). CSS input preprocessing maps CRLF, CR and
+FF to newlines, the at-rule-name escapes PostCSS does not resolve are decoded
+before parsing (#2018), and an unterminated comment opener is neutralized and
+the file parsed again, matching Tailwind (#2017). `crass` leaves the Gemfile;
+`postcss` is the direct dev dependency (WF-06). The canary is 30 cases:
+restored findings=1 for the five flipped cases, a media block, a layer block,
+a nested rule, an escaped at-rule name, and a non-git root.
+
+**Spec feedback.** None. Related IDs: FE-06, TS-07, WF-06.

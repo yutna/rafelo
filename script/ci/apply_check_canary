@@ -78,9 +78,21 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "init", "-q")
   cases += 1
   output, status = run(script, dir)
-  unless status.exitstatus == 1 && output.include?("no CSS files found") && output.include?("checked 0")
+  unless status&.exitstatus == 1 && output.include?("no CSS files found") && output.include?("checked 0")
     failures += 1
-    warn "apply_check_canary: empty root: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: empty root: #{status&.exitstatus}: #{output}"
+  end
+end
+
+# A root whose git ls-files fails is a failed check with a count of zero
+# (TS-07); the guard must not pass by listing nothing (#2021).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  cases += 1
+  output, status = run(script, dir)
+  unless status&.exitstatus == 1 && output.include?("git ls-files failed") &&
+         output.include?("checked 0")
+    failures += 1
+    warn "apply_check_canary: non-git root: #{status&.exitstatus}: #{output}"
   end
 end
 
@@ -94,9 +106,9 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.success? && output.include?("checked 2 CSS files; findings=0")
+  unless status&.success? && output.include?("checked 2 CSS files; findings=0")
     failures += 1
-    warn "apply_check_canary: legal @apply: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: legal @apply: #{status&.exitstatus}: #{output}"
   end
 end
 
@@ -108,12 +120,12 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.exitstatus == 1 && output.include?("app/frontend/styles/application.css:3") &&
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:3") &&
          !output.include?("app/frontend/styles/application.css:2:") &&
          output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
-    warn "apply_check_canary: comment and at-rule: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: comment and at-rule: #{status&.exitstatus}: #{output}"
   end
 end
 
@@ -125,9 +137,9 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.success? && output.include?("checked 1 CSS files; findings=0")
+  unless status&.success? && output.include?("checked 1 CSS files; findings=0")
     failures += 1
-    warn "apply_check_canary: comment only: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: comment only: #{status&.exitstatus}: #{output}"
   end
 end
 
@@ -141,11 +153,11 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
-    warn "apply_check_canary: url and at-rule: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: url and at-rule: #{status&.exitstatus}: #{output}"
   end
 end
 
@@ -158,11 +170,11 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
-    warn "apply_check_canary: quoted url and at-rule: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: quoted url and at-rule: #{status&.exitstatus}: #{output}"
   end
 end
 
@@ -175,11 +187,11 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
-    warn "apply_check_canary: escaped url and at-rule: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: escaped url and at-rule: #{status&.exitstatus}: #{output}"
   end
 end
 
@@ -196,16 +208,17 @@ end
     cases += 1
     output, status = run(script, dir)
     expected = "app/frontend/styles/application.css:#{line}"
-    unless status.exitstatus == 1 && output.include?(expected) &&
+    unless status&.exitstatus == 1 && output.include?(expected) &&
            output.include?("checked 1 CSS files; findings=1")
       failures += 1
-      warn "apply_check_canary: #{name}: #{status.exitstatus}: #{output}"
+      warn "apply_check_canary: #{name}: #{status&.exitstatus}: #{output}"
     end
   end
 end
 
-# A form feed does not continue the name into url(); it is an invalid escape,
-# `rl(` is a non-url function, and the `/*` starts a comment to EOF. No at-rule.
+# CSS Syntax 3.3 preprocesses a form feed to a newline, so `u\` + FF is a line
+# continuation and the name is url(; the `/*` is data and the later @apply is
+# an at-rule (#2018).
 Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "init", "-q")
   FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
@@ -214,9 +227,11 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.success? && output.include?("checked 1 CSS files; findings=0")
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:3") &&
+         !output.include?("app/frontend/styles/application.css:1:") &&
+         output.include?("checked 1 CSS files; findings=1")
     failures += 1
-    warn "apply_check_canary: escaped form feed: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: escaped form feed: #{status&.exitstatus}: #{output}"
   end
 end
 
@@ -229,11 +244,11 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
-    warn "apply_check_canary: uppercase url and at-rule: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: uppercase url and at-rule: #{status&.exitstatus}: #{output}"
   end
 end
 
@@ -247,16 +262,17 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
-    warn "apply_check_canary: uppercase at-rule: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: uppercase at-rule: #{status&.exitstatus}: #{output}"
   end
 end
 
-# `/*` starts a comment even inside a non-url function; an unclosed comment
-# runs to EOF, so the later @apply is not an at-rule.
+# A `/*` that never closes is not a comment to Tailwind 4: the rest of the
+# file stays live and the later @apply applies. Crass/PostCSS consume to EOF,
+# so the guard must recover and still report it (#2017).
 Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "init", "-q")
   FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
@@ -265,9 +281,11 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.success? && output.include?("checked 1 CSS files; findings=0")
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+         !output.include?("app/frontend/styles/application.css:1:") &&
+         output.include?("checked 1 CSS files; findings=1")
     failures += 1
-    warn "apply_check_canary: myurl unclosed comment: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: myurl unclosed comment: #{status&.exitstatus}: #{output}"
   end
 end
 
@@ -280,14 +298,15 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.success? && output.include?("checked 1 CSS files; findings=0")
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+         output.include?("checked 1 CSS files; findings=1")
     failures += 1
-    warn "apply_check_canary: top-level unclosed comment: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: top-level unclosed comment: #{status&.exitstatus}: #{output}"
   end
 end
 
 # `/*/` opens a comment whose own `*/` overlaps the opener; it never closes,
-# so the rest is a comment, not an at-rule.
+# so the rest stays live and the @apply is an at-rule.
 Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "init", "-q")
   FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
@@ -296,9 +315,10 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.success? && output.include?("checked 1 CSS files; findings=0")
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+         output.include?("checked 1 CSS files; findings=1")
     failures += 1
-    warn "apply_check_canary: overlapping comment close: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: overlapping comment close: #{status&.exitstatus}: #{output}"
   end
 end
 
@@ -311,9 +331,82 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.success? && output.include?("checked 1 CSS files; findings=0")
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+         output.include?("checked 1 CSS files; findings=1")
     failures += 1
-    warn "apply_check_canary: top-level overlapping close: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: top-level overlapping close: #{status&.exitstatus}: #{output}"
+  end
+end
+
+# @apply is an at-rule at any depth: inside @media, @layer, and a nested rule
+# (#2016). Tailwind compiles all three.
+[ [ "at-rule block", "@media (min-width: 640px) {\n  .y { @apply flex; }\n}\n", 2 ],
+  [ "layer block", "@layer components {\n  .y { @apply flex; }\n}\n", 2 ],
+  [ "nested rule", ".card {\n  & .title { @apply flex; }\n}\n", 2 ] ].each do |name, css, line|
+  Dir.mktmpdir("rafelo-apply-") do |dir|
+    git(dir, "init", "-q")
+    FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+    File.write(File.join(dir, "app", "frontend", "styles", "application.css"), css)
+    git(dir, "add", "-A")
+    cases += 1
+    output, status = run(script, dir)
+    unless status&.exitstatus == 1 &&
+           output.include?("app/frontend/styles/application.css:#{line}:") &&
+           output.include?("checked 1 CSS files; findings=1")
+      failures += 1
+      warn "apply_check_canary: #{name}: #{status&.exitstatus}: #{output}"
+    end
+  end
+end
+
+# An at-rule name may carry CSS escapes: `@\61 pply` is `@apply` (#2018).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.write(File.join(dir, "app", "frontend", "styles", "application.css"),
+             ".x { color: red; }\n.y { @\\61 pply flex; }\n")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+         !output.include?("app/frontend/styles/application.css:1:") &&
+         output.include?("checked 1 CSS files; findings=1")
+    failures += 1
+    warn "apply_check_canary: escaped at-rule name: #{status&.exitstatus}: #{output}"
+  end
+end
+
+# A stylesheet with a non-UTF-8 byte is read with replacement characters and
+# still checked; it must not crash the guard (#2019).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.binwrite(File.join(dir, "app", "frontend", "styles", "application.css"),
+                ".x { font-family: \"Caf\xE9\"; }\n.y { @apply flex; }\n")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+         output.include?("checked 1 CSS files; findings=1")
+    failures += 1
+    warn "apply_check_canary: non-UTF-8 stylesheet: #{status&.exitstatus}: #{output}"
+  end
+end
+
+# A non-ASCII path is listed unquoted by `git ls-files -z`, so the file is
+# read and reported, not counted and skipped (#2020).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.write(File.join(dir, "app", "frontend", "styles", "naïve.css"),
+             ".y { @apply flex; }\n")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/naïve.css:1") &&
+         output.include?("checked 1 CSS files; findings=1")
+    failures += 1
+    warn "apply_check_canary: non-ASCII path: #{status&.exitstatus}: #{output}"
   end
 end
 
@@ -326,11 +419,11 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
-    warn "apply_check_canary: string then at-rule: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: string then at-rule: #{status&.exitstatus}: #{output}"
   end
 end
 
@@ -344,9 +437,9 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.success? && output.include?("checked 1 CSS files; findings=0")
+  unless status&.success? && output.include?("checked 1 CSS files; findings=0")
     failures += 1
-    warn "apply_check_canary: string @apply is content: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: string @apply is content: #{status&.exitstatus}: #{output}"
   end
 end
 
@@ -359,11 +452,11 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
-    warn "apply_check_canary: at-rule beside a string: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: at-rule beside a string: #{status&.exitstatus}: #{output}"
   end
 end
 
@@ -376,11 +469,11 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "add", "-A")
   cases += 1
   output, status = run(script, dir)
-  unless status.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
-    warn "apply_check_canary: CRLF url and at-rule: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: CRLF url and at-rule: #{status&.exitstatus}: #{output}"
   end
 end
 
@@ -400,7 +493,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
     warn "apply_check_canary: long identifier timed out"
   elsif !status.success? || !output.include?("checked 1 CSS files; findings=0")
     failures += 1
-    warn "apply_check_canary: long identifier: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: long identifier: #{status&.exitstatus}: #{output}"
   end
 end
 
@@ -420,7 +513,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
     warn "apply_check_canary: line continuations timed out"
   elsif !status.success? || !output.include?("checked 1 CSS files; findings=0")
     failures += 1
-    warn "apply_check_canary: line continuations: #{status.exitstatus}: #{output}"
+    warn "apply_check_canary: line continuations: #{status&.exitstatus}: #{output}"
   end
 end
 
