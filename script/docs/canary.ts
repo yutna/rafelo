@@ -577,6 +577,11 @@ expectFinding(
   /missing app\.signInHref/,
 );
 expectFinding(
+  "CT-01 table missing app.homeHref",
+  checkEnvelopeTable(mutate(ct01Fixture, "`homeHref`", "the home page")),
+  /missing app\.homeHref/,
+);
+expectFinding(
   "CT-01 table missing a top-level shared key",
   checkEnvelopeTable(mutate(ct01Fixture, "| `trace` |", "| `traceX` |")),
   /missing shared key trace/,
