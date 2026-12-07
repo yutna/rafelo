@@ -75,7 +75,9 @@ const skipNeedsIssue = {
 //  - any other template or concatenation whose leading text is URL-shaped (an
 //    app path, a scheme followed by "//", or mailto/tel/sms/geo/urn/data/
 //    javascript/blob), which is the form 05_frontend.md names. Prose such as
-//    `app:${name}` or `docs:canary: ${name}` is not a URL.
+//    `app:${name}` or `docs:canary: ${name}` is not a URL. A RegExp source
+//    and a JSX child expression render text, so they are not URL contexts
+//    (#1526).
 //
 // The static boundary, recorded in lessons-learned: a fixed URL held in a
 // variable and read later (`const d = "/orders"; fetch(d)`), a URL assembled by
@@ -239,6 +241,36 @@ const attributeValue = (attribute) => {
   return null;
 };
 
+// A RegExp source is text, not a URL, even when it starts with "/" (#1526).
+// Only the first argument is the source; a nested expression in another call
+// stays in the bare check.
+const inRegExpSource = (node) => {
+  let child = node;
+  for (let current = node.parent; current; child = current, current = current.parent) {
+    const call =
+      current.type === "CallExpression" || current.type === "NewExpression";
+    if (call && calleeName(current.callee) === "RegExp" && current.arguments[0] === child) {
+      return true;
+    }
+  }
+  return false;
+};
+
+// A JSX child expression renders text; it does not navigate (#1526). An
+// attribute value stays in the bare check, because a component URL prop such
+// as Inertia's `to` is not in the attribute allow-list.
+const inJsxText = (node) => {
+  for (let current = node.parent; current; current = current.parent) {
+    if (
+      current.type === "JSXExpressionContainer" &&
+      (current.parent?.type === "JSXElement" || current.parent?.type === "JSXFragment")
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
 // True when the node sits inside a fetch argument, a `new URL` argument, or a
 // URL attribute value: the argument checks report it there, once.
 const inUrlContext = (node) => {
@@ -310,11 +342,13 @@ const noBuiltUrl = {
       },
       TemplateLiteral(node) {
         if (inUrlContext(node) || isLeftOfConcat(node)) return;
+        if (inRegExpSource(node) || inJsxText(node)) return;
         checkArgument(context, node, { bare: true });
       },
       BinaryExpression(node) {
         if (node.operator !== "+") return;
         if (inUrlContext(node) || isLeftOfConcat(node)) return;
+        if (inRegExpSource(node) || inJsxText(node)) return;
         checkArgument(context, node, { bare: true });
       },
     };

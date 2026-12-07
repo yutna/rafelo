@@ -1562,3 +1562,25 @@ restored findings=1 for the five flipped cases, a media block, a layer block,
 a nested rule, an escaped at-rule name, and a non-git root.
 
 **Spec feedback.** None. Related IDs: FE-06, TS-07, WF-06.
+
+## 2026-12-07 — v0.75.0 — #1526
+
+**What happened.** `rafelo/no-built-url` reported every slash-leading
+template or concatenation outside a URL argument, so `new RegExp(`/${term}/i`)`
+(a regex source) and a JSX child such as `{"/" + total}` (display text) failed
+lint even though neither builds a URL.
+
+**Root cause.** The bare template/concatenation check evaluated the leading
+text only. FE-18 states the form as "starts with an app path", which a regex
+source and a display string also do; the guard needs the expression's context
+to tell text from a URL.
+
+**What changed.** The bare check skips a RegExp source (the first argument of
+`RegExp(...)`/`new RegExp(...)`) and a JSX child expression; a JSX attribute
+value stays checked, because a component URL prop such as Inertia's `to` is
+not in the attribute allow-list. The spec canaries `` `/${locale}/sign_in` ``
+and `"/invoices/" + id` keep reporting, and `eslint_canary` grows to 190 cases
+with a regex-source and a display-text legal case.
+
+**Spec feedback.** #2062 asks FE-18 to state the URL-context reading. Related
+IDs: FE-18, ARCH-10, TS-07.
