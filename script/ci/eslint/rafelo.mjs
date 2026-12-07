@@ -66,12 +66,16 @@ const skipNeedsIssue = {
 // cast, a concatenation of static parts, the leading quasi of a template, and
 // the alternatives of a conditional or logical expression. The rule reports
 //
-//  - a fetch argument, a `new URL` first argument, or a JSX href/src/action
-//    whose static value is an app path ("/...") or an absolute/scheme URL,
+//  - a fetch argument, a `new URL` first argument, a JSX URL attribute, a
+//    router/history/location navigation target, or a `location.href`
+//    assignment whose static value is an app path ("/...") or an absolute
+//    URL (any scheme: http, https, mailto, tel, data, javascript, ...),
 //    except the exact bare /core/client_errors fetch;
 //  - a `new URL` base with an absolute origin (a scheme or "//");
-//  - any other template or concatenation whose leading text is a fixed URL,
-//    which is the form 05_frontend.md names.
+//  - any other template or concatenation whose leading text is URL-shaped (an
+//    app path, a scheme followed by "//", or mailto/tel/sms/geo/urn/data/
+//    javascript/blob), which is the form 05_frontend.md names. Prose such as
+//    `app:${name}` or `docs:canary: ${name}` is not a URL.
 //
 // The static boundary, recorded in lessons-learned: a fixed URL held in a
 // variable and read later (`const d = "/orders"; fetch(d)`), a URL assembled by
@@ -80,9 +84,25 @@ const URL_MESSAGE = "Do not build URLs in TypeScript; use the href Rails sends i
 const BASE_MESSAGE =
   "Do not give new URL an absolute base; use a same-origin path or a module URL (ARCH-10).";
 const KERNEL_ERROR_PATH = "/core/client_errors";
-const FIXED_URL = /^(?:\/|(?:https?|data|javascript|blob):)/i;
+const FIXED_URL = /^(?:\/|[a-z][a-z0-9+.-]*:)/i;
+// A bare template or concatenation is reported only when its leading text is
+// URL-shaped: an app path, a hierarchical scheme, or a known non-hierarchical
+// scheme. Without this split, `docs:canary: ${name}` reads as a `docs:` URL.
+const LEADING_URL = /^(?:\/|[a-z][a-z0-9+.-]*:\/\/)/i;
+const LEADING_SCHEME = /^(?:mailto|tel|sms|geo|urn|data|javascript|blob):/i;
 const EXTERNAL_ORIGIN = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
-const URL_ATTRIBUTES = new Set(["href", "src", "action", "formAction", "poster"]);
+const URL_ATTRIBUTES = new Set(["href", "src", "srcSet", "action", "formAction", "poster"]);
+// The ordinary navigation calls: Inertia's router, history, and location.
+// `history.pushState`/`replaceState` take the URL as the third argument.
+const NAVIGATION_OBJECTS = new Set(["router", "location", "history"]);
+const NAVIGATION_METHODS = new Set([
+  "visit",
+  "push",
+  "replace",
+  "assign",
+  "pushState",
+  "replaceState",
+]);
 const WRAPPERS = new Set([
   "TSAsExpression",
   "TSSatisfiesExpression",
@@ -171,18 +191,41 @@ const calleeName = (callee) => {
   return memberName(callee);
 };
 
+const receiverName = (node) => {
+  if (!node) return null;
+  if (node.type === "Identifier") return node.name;
+  return memberName(node);
+};
+
+// The argument index a navigation call takes its URL in, or null. `router`
+// is Inertia's shared router; location and history are the browser objects,
+// with or without a `window.` prefix.
+const navigationArgument = (callee) => {
+  if (!callee || callee.type !== "MemberExpression") return null;
+  if (!NAVIGATION_OBJECTS.has(receiverName(callee.object))) return null;
+  const method = memberName(callee);
+  if (!NAVIGATION_METHODS.has(method)) return null;
+  return method === "pushState" || method === "replaceState" ? 2 : 0;
+};
+
+const isLocationHref = (node) =>
+  node?.type === "MemberExpression" &&
+  receiverName(node.object) === "location" &&
+  memberName(node) === "href";
+
 const isFixedUrl = (candidate) => FIXED_URL.test(candidate.text);
 
 // An app path or an absolute URL in a fetch argument, a `new URL` first
 // argument, or a JSX URL attribute. The kernel's own error endpoint is the one
 // fixed URL browser code may name.
-const checkArgument = (context, node, { allowKernel = false } = {}) => {
+const checkArgument = (context, node, { allowKernel = false, bare = false } = {}) => {
   if (!node) return;
-  const fixed = evaluate(node).some(
-    (candidate) =>
-      isFixedUrl(candidate) &&
-      !(allowKernel && !candidate.open && candidate.text === KERNEL_ERROR_PATH),
-  );
+  const fixed = evaluate(node).some((candidate) => {
+    const matches = bare
+      ? LEADING_URL.test(candidate.text) || LEADING_SCHEME.test(candidate.text)
+      : isFixedUrl(candidate);
+    return matches && !(allowKernel && !candidate.open && candidate.text === KERNEL_ERROR_PATH);
+  });
   if (fixed) context.report({ node, messageId: "built" });
 };
 
@@ -199,10 +242,22 @@ const attributeValue = (attribute) => {
 // True when the node sits inside a fetch argument, a `new URL` argument, or a
 // URL attribute value: the argument checks report it there, once.
 const inUrlContext = (node) => {
-  for (let current = node.parent; current; current = current.parent) {
+  let child = node;
+  for (let current = node.parent; current; child = current, current = current.parent) {
     if (current.type === "CallExpression" && calleeName(current.callee) === "fetch") return true;
     if (current.type === "NewExpression" && calleeName(current.callee) === "URL") return true;
     if (current.type === "JSXAttribute") return isUrlAttribute(current);
+    if (current.type === "CallExpression") {
+      const index = navigationArgument(current.callee);
+      if (index !== null && current.arguments[index] === child) return true;
+    }
+    if (
+      current.type === "AssignmentExpression" &&
+      isLocationHref(current.left) &&
+      current.right === child
+    ) {
+      return true;
+    }
   }
   return false;
 };
@@ -234,6 +289,13 @@ const noBuiltUrl = {
         if (calleeName(node.callee) === "fetch") {
           checkArgument(context, node.arguments[0], { allowKernel: true });
         }
+        const index = navigationArgument(node.callee);
+        if (index !== null) checkArgument(context, node.arguments[index]);
+      },
+      AssignmentExpression(node) {
+        if (node.operator === "=" && isLocationHref(node.left)) {
+          checkArgument(context, node.right);
+        }
       },
       NewExpression(node) {
         if (calleeName(node.callee) !== "URL") return;
@@ -248,12 +310,12 @@ const noBuiltUrl = {
       },
       TemplateLiteral(node) {
         if (inUrlContext(node) || isLeftOfConcat(node)) return;
-        checkArgument(context, node);
+        checkArgument(context, node, { bare: true });
       },
       BinaryExpression(node) {
         if (node.operator !== "+") return;
         if (inUrlContext(node) || isLeftOfConcat(node)) return;
-        checkArgument(context, node);
+        checkArgument(context, node, { bare: true });
       },
     };
   },
