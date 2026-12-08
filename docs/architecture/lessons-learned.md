@@ -1790,16 +1790,17 @@ string. Every recursive branch carries its own path copy, so the cycle guard
 does not mistake a second reference for a cycle. The Cache API exemption is a
 receiver predicate over the global `caches`, `caches.open(...)`
 (awaited, then-called, or assigned) and `Cache`/`CacheStorage` annotations,
-so a custom object named `cache` or with a `cache` property still reports. The
-String sets are the full prototype sets, including `toLocaleString` on the
-result path and `.map`/`.flatMap` function-expression callbacks. The canaries
-add one case per class: exported and inherited types, class instances, string
-arrays, cache property/opened/promised receivers, the locale result, the
-duplicate binding, the map function callback, a bad `string | number` union, a
-custom cache member, a custom cache name, and a map result passed to a fetch
-sink. `eslint_canary` 272 → 286; the ten legal cases fail on the old rule, and
-`.some` in the union check, a name-only cache receiver, or the old
-`inUrlContext` suppression each fail a bad case.
+so a custom object named `cache`, a shadowed `Cache` type or `caches`
+variable, or a custom `cache` property still reports. The String sets are the
+full prototype sets, including `toLocaleString` on the result path and
+`.map`/`.flatMap` function-expression callbacks. The canaries add one case per
+class: exported and inherited types, class instances, string arrays, cache
+property/opened/promised receivers, the locale result, the duplicate binding,
+the map function callback, a bad `string | number` union, a custom cache
+member, a custom cache name, shadowed cache receivers, and a map result passed
+to a fetch sink. `eslint_canary` 272 → 287; the ten legal cases fail on the
+old rule, and `.some` in the union check, a name-only cache receiver, or the
+old `inUrlContext` suppression each fail a bad case.
 
 **Spec feedback.** None; FE-18's sentence is the source. Related IDs: FE-18,
 ARCH-10, TS-07. Fixes #2129 (the `.map` function callback) in the same class.

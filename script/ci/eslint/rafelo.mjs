@@ -552,11 +552,17 @@ const unwrapValue = (node) => {
   return current;
 };
 
-const isCacheType = (annotation) => {
+const isCacheType = (annotation, context) => {
   const type = annotation?.type === "TSTypeAnnotation" ? annotation.typeAnnotation : annotation;
   if (!type) return false;
-  if (type.type === "TSTypeReference") return CACHE_TYPES.has(typeNameOf(type.typeName));
-  if (type.type === "TSUnionType") return type.types.every(isCacheType);
+  if (type.type === "TSTypeReference") {
+    const name = typeNameOf(type.typeName);
+    // A same-file type named Cache/CacheStorage shadows the DOM one.
+    return CACHE_TYPES.has(name) && !typeDeclaration(name, context);
+  }
+  if (type.type === "TSUnionType") {
+    return type.types.every((member) => isCacheType(member, context));
+  }
   return false;
 };
 
@@ -587,13 +593,15 @@ const isCacheStorageExpression = (node, context, seen = new Set()) => {
   const current = unwrapValue(node);
   if (!current) return false;
   if (current.type === "Identifier") {
-    if (current.name === CACHE_STORAGE_GLOBAL) return true;
+    // The DOM global is the only `caches` that is a CacheStorage by itself; a
+    // declared `caches` resolves like any other binding.
+    if (current.name === CACHE_STORAGE_GLOBAL && !importDef(current, context)) return true;
     const def = importDef(current, context);
     if (!def) return false;
     const next = extendPath(seen, def);
     if (!next) return false;
     const annotation = def.name?.typeAnnotation ?? def.node?.id?.typeAnnotation;
-    if (isCacheType(annotation)) return true;
+    if (isCacheType(annotation, context)) return true;
     if (def.type === "Parameter" && parameterIsOpenedCache(def, context, next)) return true;
     if (def.type === "Variable" && def.node?.init) {
       return (
@@ -605,7 +613,7 @@ const isCacheStorageExpression = (node, context, seen = new Set()) => {
   }
   if (current.type === "MemberExpression") {
     if (!CACHE_PROPERTIES.has(memberName(current))) return false;
-    return isCacheType(typeOfNode(current, context, new Set(seen)));
+    return isCacheType(typeOfNode(current, context, new Set(seen)), context);
   }
   return false;
 };
