@@ -11,7 +11,9 @@ RSpec.describe Rafelo::Core::ViewerTokenProvider do
       access_expires_at: 5.minutes.from_now,
       grants: [ "billing:invoice:read" ]
     )
-    budget = Rafelo::Core::CallBudget.new(api: 3, deadline: Rafelo::Core::RequestDeadline.new(-1))
+    budget = Rafelo::Core::CallBudget.new(
+      api: 3, refresh_limits: { api: 3 }, deadline: Rafelo::Core::RequestDeadline.new(-1)
+    )
     allow(Rafelo::Core::UpstreamClient).to receive(:for)
 
     expect do
@@ -29,7 +31,9 @@ RSpec.describe Rafelo::Core::ViewerTokenProvider do
       access_expires_at: 5.minutes.from_now,
       grants: [ "billing:invoice:read" ]
     )
-    budget = Rafelo::Core::CallBudget.new(api: 3, deadline: Rafelo::Core::RequestDeadline.new(30))
+    budget = Rafelo::Core::CallBudget.new(
+      api: 3, refresh_limits: { api: 3 }, deadline: Rafelo::Core::RequestDeadline.new(30)
+    )
     stub_upstream(:post, "/auth/refresh", fixture: "auth/refresh.json", base_url: "http://localhost:4000")
     old = stub_request(:get, "http://upstream.test/invoices")
       .with(headers: { "Authorization" => "Bearer old-access" })

@@ -1804,3 +1804,39 @@ old `inUrlContext` suppression each fail a bad case.
 
 **Spec feedback.** None; FE-18's sentence is the source. Related IDs: FE-18,
 ARCH-10, TS-07. Fixes #2129 (the `.map` function callback) in the same class.
+
+## 2026-12-08 — CallBudget's one construction path — #1363
+
+**What happened.** `CallBudget` drew findings in two gates in a row
+(#444/#445/#447 and #1350/#1354/#1355). The v0.51.0 compatibility fix left two
+residuals: the restored `deadline=` accepted `nil`, so a later `consume!`
+raised `NoMethodError` from the clock arithmetic, and `CallBudget.default`
+pre-filled a deadline, so the v0.50.0 `budget.deadline ||=` silently kept the
+default instead of the caller's deadline. #1351 was the overdue removal of
+that compatibility writer.
+
+**Root cause.** Three construction shapes (positional, legacy keyword, and the
+`default`/`job` factories) each carried their own deadline and limits rules.
+A fix to one shape left the others, and a refresh with no configured limit
+borrowed the page limit.
+
+**What changed.** One `CallBudget::Limits` value object validates both shapes
+and both counters: string and symbol keys normalize to one form, every limit
+is a positive integer, an unknown upstream raises against the declared
+upstreams (a missing map is a configuration error, not "unknown keyword"),
+and refresh no longer falls back to the page limit. One deadline rule:
+`default(deadline:)`, `job(deadline:)` and the positional form require a
+deadline; only the v0.23.0 keyword form (`CallBudget.new(api: 3)`) gets a
+fresh request deadline until #455's support window is decided. The
+`deadline=` writer is removed (#1351).
+
+**Migration note.** A v0.50.0 app-owned controller that did
+`budget = CallBudget.default; budget.deadline ||= request_deadline` replaces
+those two lines with `CallBudget.default(deadline: request_deadline)`. A
+budget that refreshes must pass `refresh_limits:` explicitly, or use
+`CallBudget.default`/`job`, which take both counters from
+`config/budgets.yml`.
+
+**Spec feedback.** None; BE-16's text is the source. Related IDs: BE-16,
+ARCH-05. Fixes #1351.
+

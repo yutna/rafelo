@@ -53,6 +53,12 @@ RSpec.describe Rafelo::Core::Budgets do
       )
     end
 
+    before do
+      api = Rails.application.config.x.upstreams.fetch(:api)
+      allow(Rails.application.config.x).to receive(:upstreams)
+        .and_return(api: api, reports: api)
+    end
+
     it "gives each upstream its configured page limit instead of 0" do
       5.times { budget.consume!(:reports) }
       expect { budget.consume!(:reports) }
