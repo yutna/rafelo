@@ -1852,3 +1852,22 @@ mapping and every limit to be a positive `Integer`, with the file, key, and
 upstream in the message. `CallBudget::Limits` keeps the constructor check;
 the boot check fails first and names `config/budgets.yml`. Specs cover `0`,
 `-1`, `"3"`, and a section that is not a mapping. Related IDs: BE-16.
+
+## 2026-12-08 — a malformed downloads mapping before database.yml — #1450
+
+**What happened.** `config/database.yml` read
+`core.dig("downloads", "max_concurrent")` itself, so `downloads: "two"` raised
+a raw `TypeError` from the ERB (or `.to_i` computed `0`) before
+`Rafelo::Core::Downloads` could name the file.
+
+**What changed.** `config/database.yml` requires the engine's reader and calls
+`Rafelo::Core::Downloads.max_concurrent(core)`, so the boot path raises the
+same "config/core.yml downloads must be a mapping with max_concurrent" (or
+"must be a positive integer") message. `spec/config/database_config_spec.rb`
+evaluates the ERB with a scalar and with a malformed value.
+
+**Migration note.** An adopter whose app-owned `config/database.yml` still
+holds the raw `dig` replaces those lines with the `require` of
+`engines/core/lib/rafelo/core/downloads` and
+`Rafelo::Core::Downloads.max_concurrent(core)`, as the template now does.
+Related IDs: BE-08, BE-21.

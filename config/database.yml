@@ -11,10 +11,11 @@
 <% raise "database password is missing from the production credentials" if Rails.env.production? && production_password.blank? %>
 <% raise "migration database password is missing from the production credentials" if Rails.env.production? && migration_password.blank? %>
 <% require "yaml" %>
+<% require Rails.root.join("engines/core/lib/rafelo/core/downloads").to_s %>
 <% core_config = YAML.safe_load(ERB.new(File.read(Rails.root.join("config/core.yml"))).result, aliases: true) %>
 <% core = core_config.fetch(Rails.env, core_config.fetch("default")) %>
 <% executor_size = core.fetch("executor").fetch("size").to_i %>
-<% download_concurrency = (core.dig("downloads", "max_concurrent") || 2).to_i %>
+<% download_concurrency = Rafelo::Core::Downloads.max_concurrent(core) %>
 <% migration_role = ENV.fetch("ACME_DATABASE_ROLE", "runtime") == "migration" %>
 default: &default
   adapter: postgresql
