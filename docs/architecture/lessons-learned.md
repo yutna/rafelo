@@ -1896,3 +1896,17 @@ holds and fails when an object is already active. A shared-factory canary and
 a double-release canary must fail the proof, and the real two-slot pool
 passes. The borrower count is held inside its block until all borrowers are
 active, so the overlap is deterministic. Related IDs: BE-05, BE-21, TS-07.
+
+## 2026-12-08 — the Puma thread proof reads the file it names — #1676
+
+**What happened.** The BE-21 spec matched one exact single-line
+`ENV.fetch("RAILS_MAX_THREADS", 3)` line, so an adopter's standard block form,
+trailing space or CRLF raised "config/puma.rb does not read
+RAILS_MAX_THREADS". The core.yml canary passed an in-memory hash, so it never
+exercised the file loader.
+
+**What changed.** The loader accepts the argument and block forms with any
+spacing or either line ending and has a missing-read canary. The core.yml
+canary writes a temp file and loads it through the same loader. The 02 text
+states what the spec checks instead of claiming `core.yml` never holds a
+literal. Related IDs: BE-21, TS-07.
