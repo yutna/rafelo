@@ -208,6 +208,8 @@ module Rafelo
           path: path[:engine_page], rules: [ "rafelo/no-built-url" ], count: 1 },
         { name: "custom cache member fetch", fixture: "urls/cache_custom_member/bad.ts",
           path: path[:engine_page], rules: [ "rafelo/no-built-url" ], count: 1 },
+        { name: "custom cache name fetch", fixture: "urls/cache_custom_name/bad.ts",
+          path: path[:engine_page], rules: [ "rafelo/no-built-url" ], count: 1 },
         { name: "map result in a fetch sink", fixture: "urls/map_result_url/bad.ts",
           path: path[:engine_page], rules: [ "rafelo/no-built-url" ], count: 2 },
         { name: "SVG xlink:href", fixture: "urls/jsx_xlink_href/bad.tsx",

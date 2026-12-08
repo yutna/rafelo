@@ -353,9 +353,7 @@ const argumentReported = (node, { allowKernel = false, bare = false } = {}) => {
 const isKernelErrorArgument = (node) =>
   Boolean(
     node &&
-      evaluate(node).some(
-        (candidate) => !candidate.open && candidate.text === KERNEL_ERROR_PATH,
-      ),
+    evaluate(node).some((candidate) => !candidate.open && candidate.text === KERNEL_ERROR_PATH),
   );
 
 const checkArgument = (context, node, options) => {
@@ -539,11 +537,12 @@ const extendPath = (seen, key) => {
 };
 
 // The Cache API's `cache.fetch` reads a same-origin asset, not a URL the app
-// builds (#1494). The receiver decides, not the name: the global `cache`/
-// `caches`, a `caches.open(...)` result (awaited, then-called, or assigned),
-// or a class property/variable typed `Cache`/`CacheStorage`. A custom object
-// with a `cache` property stays a URL sink (#2136).
-const CACHE_RECEIVERS = new Set(["cache", "caches"]);
+// builds (#1494). The receiver decides: the `caches` global, a
+// `caches.open(...)` result (awaited, then-called, or assigned), or a
+// `Cache`/`CacheStorage`-typed property or variable. A custom object named
+// `cache` stays a URL sink (#2136).
+const CACHE_STORAGE_GLOBAL = "caches";
+const CACHE_PROPERTIES = new Set(["cache", "caches"]);
 const CACHE_TYPES = new Set(["Cache", "CacheStorage"]);
 const unwrapValue = (node) => {
   let current = node;
@@ -588,7 +587,7 @@ const isCacheStorageExpression = (node, context, seen = new Set()) => {
   const current = unwrapValue(node);
   if (!current) return false;
   if (current.type === "Identifier") {
-    if (CACHE_RECEIVERS.has(current.name)) return true;
+    if (current.name === CACHE_STORAGE_GLOBAL) return true;
     const def = importDef(current, context);
     if (!def) return false;
     const next = extendPath(seen, def);
@@ -605,7 +604,7 @@ const isCacheStorageExpression = (node, context, seen = new Set()) => {
     return false;
   }
   if (current.type === "MemberExpression") {
-    if (!CACHE_RECEIVERS.has(memberName(current))) return false;
+    if (!CACHE_PROPERTIES.has(memberName(current))) return false;
     return isCacheType(typeOfNode(current, context, new Set(seen)));
   }
   return false;

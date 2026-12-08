@@ -1,4 +1,4 @@
-declare const cache: { fetch: (path: string) => Promise<Response> };
+declare const cache: Cache;
 
 export function load(): void {
   void cache.fetch("/index.html");
