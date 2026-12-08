@@ -1740,5 +1740,18 @@ and the old rule makes the six legal cases fail. `eslint_canary` 246 → 258,
 and `05_frontend.md`'s FE-18 sentence states the URL-context reading (owner
 answer in #2062).
 
+**Gate fix (#2128).** The v0.77.0 audit found the predicate still trusted
+method and helper names alone: a custom `api.fetch`, a `cache.match`, a
+`service.replace`, a local function `t`, and an SVG `xlink:href` were read as
+text, so a URL build could merge, and the String result methods (`toString`,
+`charAt`, `repeat`, `at`, `toLocaleLowerCase`, `toLocaleUpperCase`,
+`valueOf`) still reported although FE-18 accepts a result. The class fix
+requires a string receiver for a string method, keeps only the Cache API
+`cache.fetch` as text, resolves the `t` import source, treats `xlink:href` as
+a URL attribute, and completes the String result set; the canaries add one
+bad case per misread form and the result forms, with the URL continuation
+still reporting. `eslint_canary` 258 → 265. A name-based text predicate is a
+guard hole: the receiver, the import and the full result set are the class.
+
 **Spec feedback.** #2062 is closed with the wording. Related IDs: FE-18,
 ARCH-10, TS-07.
