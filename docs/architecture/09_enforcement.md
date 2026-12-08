@@ -181,7 +181,7 @@ must count 1.
 | TS-06 | `script/ci/generator_smoke` on pull requests touching generator templates, core contract helpers, registry code, or routing · nightly | enforced |
 | TS-07 | `script/ci/enforcement_canaries` discovers names from their sources (Rafelo cops from the cops directory, dependency-cruiser rules from `.dependency-cruiser.cjs`, local ESLint rules and restrictions via `eslint --print-config` at real paths, `script/ci/*` steps from `config/ci.rb`) and requires a canary case per discovered name (the canary scripts are wired into `config/ci.rb`; `cops_canary` fails on a discovered cop without a canary, `eslint_canary` fails on a discovered rule without a case, and the graph canaries run depcruise on canary engines) · a canary passes only on the tool's findings exit status (ESLint and RuboCop 1, never 2) and machine-readable output that names the expected rule; a crash, a configuration or parse error, an ignored file, and a run that inspected no file fail it (canaries for each) · canaries run the repository's own configuration at real paths (throwaway engines under `engines/`, removed in an `EXIT` trap), never a copied rule; every graph canary has a legal counterpart that must not be reported · every `script/ci/` check and generator or check script takes `--root DIR`, prints its count, and fails on an empty root (canary per check) | enforced |
 | TS-08 | Playwright smoke with `@axe-core/playwright` | enforced |
-| TS-09 | `parallel_tests` with per-process databases (`TEST_ENV_NUMBER`) · `timeout-minutes` on every CI job that runs steps (`script/ci/workflow_policy`, WF-07) · `boot_seconds` budget measured by `bin/rails runner nil` · bootsnap on | enforced |
+| TS-09 | `parallel_tests` with per-process databases (`TEST_ENV_NUMBER`) · `timeout-minutes` on every CI job that runs steps (`script/ci/workflow_policy`, WF-07) · `boot_seconds` budget measured by `bin/rails runner nil` · bootsnap on · `script/ci/cache_keys`: the CI cache key and restore-key policy in "Lint and build performance" (canaries, TS-07) | enforced |
 | TS-10 | a CI lane runs `:concurrency` specs serially, non-transactional with truncation, without retries · tagging a new concurrency spec, and each spec forcing its race (a barrier, the first thread held inside the critical section by a latch): review | enforced (tagging, forced interleaving: review) |
 | TS-11 | Playwright screenshots of the design_system component catalog, an app page drawn only in development and test with a schema like any page, in the `design_system` Playwright project (Chromium only), on every design_system change · a person approves baseline updates · contrast only through axe's `color-contrast` rule on the catalog page (axe-core 4.14.0 parses `oklch()`); no test keeps its own color table: review | enforced (own color tables: review) |
 
@@ -1176,6 +1176,22 @@ while any placeholder remains, which enforces zero where it matters.
   `tmp/tsc/<engine>`, next to its `.tsbuildinfo`; CI caches `tmp/tsc/`
   between runs, so an unchanged engine is not type-checked again.
 - RuboCop and Packwerk keep their caches between runs.
+- Every `actions/cache` step in a workflow or a composite action has a `path`
+  and keys on a dependency lock at the repository root through `hashFiles()`
+  and on the OS (`runner.os` or `matrix.os`), both inside `${{ }}`
+  expressions, so a cache built for other dependency versions or another OS
+  is never restored. A step that restores (`actions/cache` or
+  `actions/cache/restore`) needs `restore-keys`, and a fallback stays inside
+  the same lock and OS: each restore key carries the key's whole `hashFiles()`
+  call (the same arguments) and its OS dimension, in the key's order, so the
+  restore key is a prefix of the key; literal text may follow them. A restore
+  key that hashes fewer files, or holds the hash and the OS in the other
+  order, can never match the key and fails. An `actions/cache/save` step
+  meets the key rule itself, or its key is exactly
+  `${{ steps.<id>.outputs.cache-primary-key }}` of an earlier restore step,
+  whose key is then checked. An exact-key restore without `restore-keys` is
+  valid GitHub but is rejected here as a deliberate fallback policy
+  (`script/ci/cache_keys`, canaries; TS-07).
 - Running one engine's specs still boots the whole application, so boot time
   has its own budget (`boot_seconds`, measured by `bin/rails runner nil`, with
   bootsnap on).
