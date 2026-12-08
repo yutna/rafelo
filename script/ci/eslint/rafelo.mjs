@@ -78,9 +78,12 @@ const skipNeedsIssue = {
 //  - any other template or concatenation whose leading text is URL-shaped (an
 //    app path, a scheme followed by "//", or mailto/tel/sms/geo/urn/data/
 //    javascript/blob), which is the form 05_frontend.md names. Prose such as
-//    `app:${name}` or `docs:canary: ${name}` is not a URL. A RegExp source
-//    and a JSX child expression render text, so they are not URL contexts
-//    (#1526).
+//    `app:${name}` or `docs:canary: ${name}` is not a URL. A value that is
+//    only ever consumed as text is not a URL either: a RegExp source, a JSX
+//    child, a non-URL attribute of an intrinsic element, a string-method
+//    argument or result, the `t` helper, a `.map` result, or a variable whose
+//    every use is one of those (#1526, #2081; owner reading in #2062). A
+//    variable exported or used in a URL context still reports.
 //
 // The static boundary, recorded in lessons-learned: a fixed URL held in a
 // variable and read later (`const d = "/orders"; fetch(d)`), a URL assembled by
@@ -350,45 +353,186 @@ const attributeValue = (attribute) => {
   return null;
 };
 
-// A RegExp source is text, not a URL, even when it starts with "/" (#1526).
-// Only the first argument, through type wrappers, is the source; a nested
-// call or callback stays in the bare check.
-const inRegExpSource = (node) => {
-  let child = node;
-  let parent = node.parent;
-  while (parent && WRAPPERS.has(parent.type)) {
-    child = parent;
-    parent = parent.parent;
-  }
-  return (
-    parent !== null &&
-    parent !== undefined &&
-    (parent.type === "CallExpression" || parent.type === "NewExpression") &&
-    calleeName(parent.callee) === "RegExp" &&
-    parent.arguments[0] === child
-  );
+// A RegExp source is text, not a URL (#1526). The text classifier below
+// covers it, together with every other use that only renders text (#2081).
+
+// The consumption of a value: "text" when every use renders text, "url" when
+// a URL sink takes it, "other" when it escapes the rule (an export, an
+// unknown call, a property). One classifier follows the value through
+// composition, JSX, string methods, the `t` helper, a `.map` result and a
+// variable binding, so a text use one step away from the expression counts
+// (#2081, owner reading in #2062).
+const TEXT_ARGUMENT_METHODS = new Set([
+  "concat",
+  "endsWith",
+  "includes",
+  "indexOf",
+  "lastIndexOf",
+  "localeCompare",
+  "match",
+  "matchAll",
+  "replace",
+  "replaceAll",
+  "search",
+  "split",
+  "startsWith",
+]);
+const TEXT_RESULT_METHODS = new Set([
+  ...TEXT_ARGUMENT_METHODS,
+  "join",
+  "normalize",
+  "padEnd",
+  "padStart",
+  "slice",
+  "substr",
+  "substring",
+  "toLowerCase",
+  "toUpperCase",
+  "trim",
+  "trimEnd",
+  "trimStart",
+]);
+const TEXT_HELPERS = new Set(["t"]);
+const TEXT_ARRAY_METHODS = new Set(["flatMap", "map"]);
+
+// A lowercase JSX name is an intrinsic element; a component's props stay
+// checked, because a component URL prop is not in the attribute list.
+const isIntrinsicElement = (element) => {
+  const name = element?.name;
+  if (!name) return false;
+  if (name.type === "JSXNamespacedName") return true;
+  return name.type === "JSXIdentifier" && /^[a-z]/.test(name.name);
 };
 
-// A JSX child expression renders text; it does not navigate (#1526). Only the
-// expression's own value counts, through wrappers and a conditional, logical
-// or sequence value: a callback in the child may still build a URL. An
-// attribute value stays in the bare check, because a component URL prop such
-// as Inertia's `to` is not in the attribute allow-list.
-const JSX_TEXT_WRAPPERS = new Set([
-  ...WRAPPERS,
-  "ConditionalExpression",
-  "LogicalExpression",
-  "SequenceExpression",
-]);
-const inJsxText = (node) => {
-  let parent = node.parent;
-  while (parent && JSX_TEXT_WRAPPERS.has(parent.type)) {
-    parent = parent.parent;
+const attributeUse = (attribute) => {
+  if (isUrlAttribute(attribute)) return "url";
+  return isIntrinsicElement(attribute.parent) ? "text" : "other";
+};
+
+// The URL argument of a call or constructor, the way inUrlContext reads it.
+// Only the sinks the rule reports count: a Cache API `cache.fetch` argument
+// is text, not browser fetch (#1494).
+const isUrlArgument = (call, child, context) => {
+  if (call.type === "CallExpression") {
+    if (isBrowserFetch(call.callee)) return call.arguments[0] === child;
+    const index = navigationArgument(call, context);
+    if (index !== null) return call.arguments[index] === child;
+    const xhr = xhrArgument(call);
+    return xhr !== null && call.arguments[xhr] === child;
   }
-  return (
-    parent?.type === "JSXExpressionContainer" &&
-    (parent.parent?.type === "JSXElement" || parent.parent?.type === "JSXFragment")
-  );
+  const name = calleeName(call.callee);
+  if (name === "URL") return call.arguments[0] === child || call.arguments[1] === child;
+  return URL_CONSTRUCTORS.has(name) && call.arguments[0] === child;
+};
+
+const mappedCall = (arrow) => {
+  const call = arrow.parent;
+  if (call?.type !== "CallExpression" || call.arguments[0] !== arrow) return null;
+  return TEXT_ARRAY_METHODS.has(memberName(call.callee)) ? call : null;
+};
+
+// A variable binding is text only when the declaration is not exported and
+// every read use is text; a variable exported or used in a URL sink reports.
+const bindingUse = (declarator, context, seen) => {
+  if (declarator.id.type !== "Identifier") return "other";
+  if (
+    declarator.parent?.parent?.type === "ExportNamedDeclaration" ||
+    declarator.parent?.parent?.type === "ExportDefaultDeclaration"
+  ) {
+    return "other";
+  }
+  if (seen.has(declarator)) return "text";
+  seen.add(declarator);
+  const sourceCode = context.sourceCode ?? context.getSourceCode();
+  const variable = findVariable(sourceCode.getScope(declarator), declarator.id.name);
+  if (!variable) return "other";
+  const reads = variable.references.filter((reference) => reference.isRead());
+  if (reads.length === 0) return "text";
+  return reads.every((reference) => consumption(reference.identifier, context, seen) === "text")
+    ? "text"
+    : "other";
+};
+
+const consumption = (node, context, seen = new Set()) => {
+  let current = node;
+  for (;;) {
+    const parent = current.parent;
+    if (!parent) return "other";
+    if (WRAPPERS.has(parent.type)) {
+      current = parent;
+      continue;
+    }
+    if (
+      parent.type === "SequenceExpression" ||
+      parent.type === "ConditionalExpression" ||
+      parent.type === "LogicalExpression" ||
+      parent.type === "TemplateLiteral" ||
+      (parent.type === "BinaryExpression" && parent.operator === "+")
+    ) {
+      if (parent.type === "SequenceExpression" && parent.expressions.at(-1) !== current) {
+        return "other";
+      }
+      current = parent;
+      continue;
+    }
+    if (parent.type === "JSXExpressionContainer") {
+      const holder = parent.parent;
+      if (holder?.type === "JSXElement" || holder?.type === "JSXFragment") return "text";
+      if (holder?.type === "JSXAttribute") return attributeUse(holder);
+      return "other";
+    }
+    if (parent.type === "ArrowFunctionExpression" && parent.body === current) {
+      const call = mappedCall(parent);
+      if (!call) return "other";
+      current = call;
+      continue;
+    }
+    if (parent.type === "ReturnStatement" && parent.argument === current) {
+      const block = parent.parent;
+      const arrow = block?.parent;
+      if (
+        block?.type !== "BlockStatement" ||
+        arrow?.type !== "ArrowFunctionExpression" ||
+        arrow.body !== block
+      ) {
+        return "other";
+      }
+      const call = mappedCall(arrow);
+      if (!call) return "other";
+      current = call;
+      continue;
+    }
+    if (parent.type === "CallExpression" || parent.type === "NewExpression") {
+      if (isUrlArgument(parent, current, context)) return "url";
+      if (!parent.arguments.includes(current)) return "other";
+      const callee = calleeName(parent.callee);
+      if (callee === "RegExp") return "text";
+      if (parent.type === "CallExpression") {
+        const method = parent.callee.type === "MemberExpression" ? memberName(parent.callee) : null;
+        if (method !== null && TEXT_ARGUMENT_METHODS.has(method)) return "text";
+        if (TEXT_HELPERS.has(callee)) return "text";
+        if (callee === "fetch") return "text"; // cache.fetch, a same-origin asset
+      }
+      return "other";
+    }
+    if (parent.type === "MemberExpression" && parent.object === current) {
+      const method = memberName(parent);
+      if (
+        method !== null &&
+        TEXT_RESULT_METHODS.has(method) &&
+        parent.parent?.type === "CallExpression" &&
+        parent.parent.callee === parent
+      ) {
+        current = parent.parent;
+        continue;
+      }
+      return "other";
+    }
+    if (parent.type === "VariableDeclarator" && parent.init === current) {
+      return bindingUse(parent, context, seen);
+    }
+    return "other";
+  }
 };
 
 // True when the node is the URL argument of a sink, not merely inside the
@@ -473,13 +617,13 @@ const noBuiltUrl = {
       },
       TemplateLiteral(node) {
         if (inUrlContext(node, context) || isLeftOfConcat(node)) return;
-        if (inRegExpSource(node) || inJsxText(node)) return;
+        if (consumption(node, context) === "text") return;
         checkArgument(context, node, { bare: true });
       },
       BinaryExpression(node) {
         if (node.operator !== "+") return;
         if (inUrlContext(node, context) || isLeftOfConcat(node)) return;
-        if (inRegExpSource(node) || inJsxText(node)) return;
+        if (consumption(node, context) === "text") return;
         checkArgument(context, node, { bare: true });
       },
     };
