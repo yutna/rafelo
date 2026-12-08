@@ -72,6 +72,7 @@ CI.run do
   step "Security: npm audit canary", "script/ci/npm_audit_canary"
   step "Security: Brakeman code analysis", "bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error"
   step "Contracts: check", "npm run contracts:check"
+  step "Contracts: canary", "script/ci/contracts_canary"
   step "Contracts: errors", "script/ci/check_cache errors"
   step "Contracts: errors canary", "script/ci/errors_canary"
   step "Contracts: permissions", "npm run permissions:check"
