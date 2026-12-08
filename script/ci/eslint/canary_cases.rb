@@ -198,6 +198,8 @@ module Rafelo
           path: path[:engine_page], rules: [ "rafelo/no-built-url" ], count: 1 },
         { name: "SVG xlink:href", fixture: "urls/jsx_xlink_href/bad.tsx",
           path: path[:engine_page], rules: [ "rafelo/no-built-url" ], count: 1 },
+        { name: "SVG xlinkHref prop", fixture: "urls/jsx_xlink_href_prop/bad.tsx",
+          path: path[:engine_page], rules: [ "rafelo/no-built-url" ], count: 1 },
         { name: "string method result in a fetch sink", fixture: "urls/text_method_result_url/bad.ts",
           path: path[:engine_page], rules: [ "rafelo/no-built-url" ], count: 1 },
         { name: "page resolver fetch URL", fixture: "urls/fetch_page_resolver/bad.tsx",

@@ -1750,7 +1750,7 @@ requires a string receiver for a string method, keeps only the Cache API
 `cache.fetch` as text, resolves the `t` import source, treats `xlink:href` as
 a URL attribute, and completes the String result set; the canaries add one
 bad case per misread form and the result forms, with the URL continuation
-still reporting. `eslint_canary` 258 → 265. A name-based text predicate is a
+still reporting. `eslint_canary` 258 → 266. A name-based text predicate is a
 guard hole: the receiver, the import and the full result set are the class.
 
 **Spec feedback.** #2062 is closed with the wording. Related IDs: FE-18,

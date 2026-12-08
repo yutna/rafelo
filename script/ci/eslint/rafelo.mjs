@@ -99,7 +99,15 @@ const FIXED_URL = /^(?:\/|[a-z][a-z0-9+.-]*:)/i;
 const LEADING_URL = /^(?:\/|[a-z][a-z0-9+.-]*:\/\/)/i;
 const LEADING_SCHEME = /^(?:mailto|tel|sms|geo|urn|data|javascript|blob):/i;
 const EXTERNAL_ORIGIN = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
-const URL_ATTRIBUTES = new Set(["action", "formAction", "href", "poster", "src", "srcSet"]);
+const URL_ATTRIBUTES = new Set([
+  "action",
+  "formAction",
+  "href",
+  "poster",
+  "src",
+  "srcSet",
+  "xlinkHref",
+]);
 // The URL argument of a navigation helper, by receiver. Inertia's router,
 // `window.location`/`document.location` (receiver `location`), `window.history`
 // (receiver `history`) and the browser objects. `history.pushState`/
