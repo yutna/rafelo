@@ -918,21 +918,39 @@ export function tableCells(line: string): string[] {
 
 const CT01_KEY = /^(?:\*\*|__)?`([^`]+)`(?:\*\*|__)?$/;
 
+function isDelimiterRow(cells: string[]): boolean {
+  return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell));
+}
+
+// CT-01/CT-09: a GFM table is a header row, a delimiter row, and data rows.
+// Every row form is legal: a leading or trailing border is optional, and a
+// data row may be borderless. The header names the columns, so it is never a
+// key row even when its first cell is backticked. The table ends at a blank
+// line; `tableCells` owns the escaping rules.
 function ct01Rows(
   text: string,
 ): { rows: { key: string; type: string; purpose: string }[]; malformed: string[] } | undefined {
   const heading = text.indexOf("### CT-01");
   if (heading < 0) return undefined;
 
+  const lines = text.slice(heading).split("\n");
+  let header = -1;
+  for (let index = 0; index < lines.length - 1; index += 1) {
+    const cells = tableCells(lines[index]);
+    if (cells.length < 3) continue;
+    const delimiter = tableCells(lines[index + 1]);
+    if (delimiter.length === cells.length && isDelimiterRow(delimiter)) {
+      header = index;
+      break;
+    }
+  }
+  if (header < 0) return undefined;
+
   const rows: { key: string; type: string; purpose: string }[] = [];
   const malformed: string[] = [];
-  let inTable = false;
-  for (const line of text.slice(heading).split("\n")) {
-    const borderlessRow = inTable && line.trim() !== "" && tableCells(line).length >= 3;
-    if (!line.trimStart().startsWith("|") && !borderlessRow) {
-      if (inTable) break;
-      continue;
-    }
+  for (let index = header + 2; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (line.trim() === "") break;
     const cells = tableCells(line);
     if (cells.length < 3) continue;
     const key = cells[0].match(CT01_KEY);
@@ -942,10 +960,9 @@ function ct01Rows(
       if (cells[0].includes("`")) malformed.push(cells[0]);
       continue;
     }
-    inTable = true;
     rows.push({ key: key[1], type: cells[1] ?? "", purpose: cells.slice(2).join(" | ") });
   }
-  return inTable ? { rows, malformed } : undefined;
+  return { rows, malformed };
 }
 
 function schemaType(node: unknown): string {
@@ -978,7 +995,10 @@ function normalizeType(value: string): string {
     .toLowerCase();
 }
 
-export function checkEnvelopeTable(text: string): Finding[] {
+export function checkEnvelopeTable(
+  text: string,
+  schema: Record<string, Record<string, unknown>> = sharedSchemaProperties(),
+): Finding[] {
   const parsed = ct01Rows(text);
   if (!parsed) {
     return [
@@ -998,7 +1018,6 @@ export function checkEnvelopeTable(text: string): Finding[] {
     });
   }
 
-  const schema = sharedSchemaProperties();
   const tableKeys = new Set(rows.map((row) => row.key));
   const shared = new Set([...tableKeys].filter((key) => !PAGE_KEYS.has(key)));
   const expected = new Set(Object.keys(schema));
