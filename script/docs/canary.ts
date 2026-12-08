@@ -561,6 +561,41 @@ expectFinding(
   checkEnvelopeTable(mutate(ct01Fixture, "| --- | --- | --- |\n", "")),
   /the CT-01 envelope table is missing/,
 );
+expectNone(
+  "CT-01 legend table before the envelope table",
+  checkEnvelopeTable(
+    mutate(
+      ct01Fixture,
+      "| Key | Type | Purpose |",
+      "| Name | Meaning | Note |\n| --- | --- | --- |\n| legend | text | note |\n\n| Key | Type | Purpose |",
+    ),
+  ),
+);
+expectNone(
+  "CT-01 paragraph and second table after the table",
+  checkEnvelopeTable(
+    mutate(
+      ct01Fixture,
+      "| `errors` | object | Shared: field key to a message. |\n",
+      "| `errors` | object | Shared: field key to a message. |\nA paragraph after the table.\n| Key | Type | Purpose |\n| --- | --- | --- |\n| `data` | object | duplicate |\n",
+    ),
+  ),
+);
+expectNone(
+  "CT-01 second table after a blank line",
+  checkEnvelopeTable(
+    mutate(
+      ct01Fixture,
+      "| `errors` | object | Shared: field key to a message. |\n",
+      "| `errors` | object | Shared: field key to a message. |\n\n| Key | Type | Purpose |\n| --- | --- | --- |\n| `data` | object | duplicate |\n",
+    ),
+  ),
+);
+expectFinding(
+  "CT-01 header and delimiter with different cell counts",
+  checkEnvelopeTable(mutate(ct01Fixture, "| --- | --- | --- |", "| --- | --- |")),
+  /the CT-01 envelope table is missing/,
+);
 const minimalCt01 = `### CT-01 — The page envelope
 
 | Key | Type | Purpose |
