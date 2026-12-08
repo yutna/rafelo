@@ -3,11 +3,11 @@
 module Rafelo
   module Core
     # One bounded pool of persistent connections per named upstream for the
-    # process (BE-05, BE-21). A call borrows one Faraday connection for the
-    # whole request, so its Net::HTTP::Persistent socket is reused across
-    # requests and never used by two threads at once. The pool hands back the
-    # connection just returned first, so one client's sequential calls reuse
-    # one socket.
+    # process (BE-05, BE-21). A call borrows one Faraday connection for that
+    # call and returns it afterwards, so its Net::HTTP::Persistent socket is
+    # reused across calls and never used by two threads at once; a download
+    # holds one for the stream. The pool hands back the connection just
+    # returned first, so one client's sequential calls reuse one socket.
     #
     # `UpstreamClient` supplies the factory, so only that class names Faraday
     # (ARCH-01).
