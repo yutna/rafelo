@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# CT-02/TS-07: contracts:check must fail when an id or *Id property is not a
+# string on the wire. Each case runs the generator's real entry point on a
+# temporary root; the legal root generates and checks clean, the bad root
+# changes the id to a number and must fail with the rule's own message.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+tsx="$root/node_modules/.bin/tsx"
+if [ ! -x "$tsx" ]; then
+  echo "contracts_canary: tsx is not installed at $tsx" >&2
+  exit 1
+fi
+
+work="$(mktemp -d "$root/tmp/contracts_canary.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+cases=0
+
+fail() {
+  echo "contracts_canary: $1" >&2
+  exit 1
+}
+
+write_page() {
+  local dir="$1" id_type="$2"
+  mkdir -p "$dir/app/frontend/pages/canary"
+  cat > "$dir/app/frontend/pages/canary/canary.schema.ts" <<TS
+import { definePage } from "@core/contracts/page_props.schema";
+import { z } from "zod";
+
+export const pageSchema = definePage({
+  data: z.object({ id: $id_type }),
+  query: z.object({}),
+  can: [] as const,
+  paginated: false,
+});
+TS
+}
+
+run_generate() {
+  (cd "$root" && "$tsx" --tsconfig tsconfig.tooling.json script/contracts/generate.mts --root "$1" 2>&1)
+}
+
+run_check() {
+  (cd "$root" && "$tsx" --tsconfig tsconfig.tooling.json script/contracts/generate.mts --check --root "$1" 2>&1)
+}
+
+# 1. A string id generates and checks clean.
+good="$work/good"
+write_page "$good" "z.string()"
+if ! output="$(run_generate "$good")"; then
+  printf '%s\n' "$output" >&2
+  fail "the legal root did not generate"
+fi
+if ! output="$(run_check "$good")"; then
+  printf '%s\n' "$output" >&2
+  fail "the legal root failed"
+fi
+cases=$((cases + 1))
+
+# 2. A numeric id fails with the rule's own message, before any output check.
+bad="$work/bad"
+cp -R "$good" "$bad"
+write_page "$bad" "z.int()"
+if output="$(run_check "$bad")"; then
+  fail "a numeric id passed"
+fi
+if ! printf '%s\n' "$output" | grep -qF "must be a string"; then
+  printf '%s\n' "$output" >&2
+  fail "a numeric id failed for another reason (wanted: must be a string)"
+fi
+cases=$((cases + 1))
+
+echo "contracts_canary: checked ${cases} case(s)"
