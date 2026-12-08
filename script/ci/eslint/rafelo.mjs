@@ -99,7 +99,15 @@ const FIXED_URL = /^(?:\/|[a-z][a-z0-9+.-]*:)/i;
 const LEADING_URL = /^(?:\/|[a-z][a-z0-9+.-]*:\/\/)/i;
 const LEADING_SCHEME = /^(?:mailto|tel|sms|geo|urn|data|javascript|blob):/i;
 const EXTERNAL_ORIGIN = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
-const URL_ATTRIBUTES = new Set(["action", "formAction", "href", "poster", "src", "srcSet"]);
+const URL_ATTRIBUTES = new Set([
+  "action",
+  "formAction",
+  "href",
+  "poster",
+  "src",
+  "srcSet",
+  "xlinkHref",
+]);
 // The URL argument of a navigation helper, by receiver. Inertia's router,
 // `window.location`/`document.location` (receiver `location`), `window.history`
 // (receiver `history`) and the browser objects. `history.pushState`/
@@ -336,6 +344,9 @@ const checkArgument = (context, node, { allowKernel = false, bare = false } = {}
 };
 
 const isUrlAttribute = (attribute) => {
+  if (attribute.name.type === "JSXNamespacedName") {
+    return attribute.name.namespace.name === "xlink" && attribute.name.name.name === "href";
+  }
   if (attribute.name.type !== "JSXIdentifier") return false;
   if (URL_ATTRIBUTES.has(attribute.name.name)) return true;
   return (
@@ -371,28 +382,42 @@ const TEXT_ARGUMENT_METHODS = new Set([
   "localeCompare",
   "match",
   "matchAll",
+  "padEnd",
+  "padStart",
   "replace",
   "replaceAll",
   "search",
   "split",
   "startsWith",
 ]);
-const TEXT_RESULT_METHODS = new Set([
-  ...TEXT_ARGUMENT_METHODS,
+// Methods that return a string (Array#join included), so their call result is
+// a string value for a later string-method use.
+const STRING_RESULT_METHODS = new Set([
+  "at",
+  "charAt",
+  "concat",
   "join",
   "normalize",
   "padEnd",
   "padStart",
+  "repeat",
+  "replace",
+  "replaceAll",
   "slice",
   "substr",
   "substring",
+  "toLocaleLowerCase",
+  "toLocaleUpperCase",
   "toLowerCase",
+  "toString",
   "toUpperCase",
+  "toWellFormed",
   "trim",
   "trimEnd",
   "trimStart",
+  "valueOf",
 ]);
-const TEXT_HELPERS = new Set(["t"]);
+const TEXT_RESULT_METHODS = new Set([...TEXT_ARGUMENT_METHODS, ...STRING_RESULT_METHODS]);
 const TEXT_ARRAY_METHODS = new Set(["flatMap", "map"]);
 
 // A lowercase JSX name is an intrinsic element; a component's props stay
@@ -409,12 +434,97 @@ const attributeUse = (attribute) => {
   return isIntrinsicElement(attribute.parent) ? "text" : "other";
 };
 
+// The Cache API's `cache.fetch` reads a same-origin asset, not a URL the app
+// builds (#1494). Only a cache receiver gets that reading; a custom client's
+// `api.fetch` is a URL sink (the receiver, not the name, decides).
+const CACHE_RECEIVERS = new Set(["cache", "caches"]);
+const isCacheFetch = (callee) =>
+  callee?.type === "MemberExpression" &&
+  memberName(callee) === "fetch" &&
+  CACHE_RECEIVERS.has(rootName(callee.object));
+
+// The `t` helper is the one imported from an i18n module; a local function
+// named `t` is an ordinary call (#2128).
+const I18N_SOURCE = /(?:^|\/)i18n$/;
+const isI18nImport = (identifier, context) => {
+  if (identifier?.type !== "Identifier") return false;
+  const sourceCode = context.sourceCode ?? context.getSourceCode();
+  const variable = findVariable(sourceCode.getScope(identifier), identifier.name);
+  const def = variable?.defs?.[0];
+  if (def?.type !== "ImportBinding") return false;
+  const source = def.parent?.source?.value;
+  return typeof source === "string" && I18N_SOURCE.test(source);
+};
+
+const isStringType = (annotation) => annotation?.typeAnnotation?.type === "TSStringKeyword";
+
+const declaredString = (def) => {
+  const annotation = def.name?.typeAnnotation ?? def.node?.id?.typeAnnotation;
+  return isStringType(annotation);
+};
+
+// A receiver is a string only when the AST shows it: a literal, a template or
+// concatenation, a string-typed parameter or variable, a string-returning
+// method call, or an i18n `t` result. A method name alone does not make the
+// receiver a string, so `cache.match` and a custom `service.replace` stay
+// checked (#2128).
+const isStringExpression = (node, context) => {
+  if (!node) return false;
+  switch (node.type) {
+    case "Literal":
+      return typeof node.value === "string";
+    case "TemplateLiteral":
+      return true;
+    case "BinaryExpression":
+      return (
+        node.operator === "+" &&
+        (isStringExpression(node.left, context) || isStringExpression(node.right, context))
+      );
+    case "ConditionalExpression":
+      return (
+        isStringExpression(node.consequent, context) && isStringExpression(node.alternate, context)
+      );
+    case "LogicalExpression":
+      return isStringExpression(node.left, context) && isStringExpression(node.right, context);
+    case "SequenceExpression":
+      return isStringExpression(node.expressions.at(-1), context);
+    case "Identifier": {
+      const sourceCode = context.sourceCode ?? context.getSourceCode();
+      const variable = findVariable(sourceCode.getScope(node), node.name);
+      const def = variable?.defs?.[0];
+      if (!def) return false;
+      if (def.type === "Parameter" || def.type === "Variable") {
+        if (declaredString(def)) return true;
+        if (def.type === "Variable" && def.node?.init) {
+          return isStringExpression(def.node.init, context);
+        }
+      }
+      return false;
+    }
+    case "CallExpression": {
+      if (node.callee.type === "Identifier" && node.callee.name === "String") return true;
+      if (isI18nImport(node.callee, context)) return true;
+      if (node.callee.type === "MemberExpression") {
+        const method = memberName(node.callee);
+        return method !== null && STRING_RESULT_METHODS.has(method);
+      }
+      return false;
+    }
+    default:
+      return WRAPPERS.has(node.type) ? isStringExpression(node.expression, context) : false;
+  }
+};
+
 // The URL argument of a call or constructor, the way inUrlContext reads it.
 // Only the sinks the rule reports count: a Cache API `cache.fetch` argument
-// is text, not browser fetch (#1494).
+// is text, not browser fetch (#1494); any other `.fetch` is a URL sink
+// (#2128).
 const isUrlArgument = (call, child, context) => {
   if (call.type === "CallExpression") {
     if (isBrowserFetch(call.callee)) return call.arguments[0] === child;
+    if (memberName(call.callee) === "fetch" && !isCacheFetch(call.callee)) {
+      return call.arguments[0] === child;
+    }
     const index = navigationArgument(call, context);
     if (index !== null) return call.arguments[index] === child;
     const xhr = xhrArgument(call);
@@ -509,9 +619,15 @@ const consumption = (node, context, seen = new Set()) => {
       if (callee === "RegExp") return "text";
       if (parent.type === "CallExpression") {
         const method = parent.callee.type === "MemberExpression" ? memberName(parent.callee) : null;
-        if (method !== null && TEXT_ARGUMENT_METHODS.has(method)) return "text";
-        if (TEXT_HELPERS.has(callee)) return "text";
-        if (callee === "fetch") return "text"; // cache.fetch, a same-origin asset
+        if (
+          method !== null &&
+          TEXT_ARGUMENT_METHODS.has(method) &&
+          isStringExpression(parent.callee.object, context)
+        ) {
+          return "text";
+        }
+        if (isI18nImport(parent.callee, context)) return "text";
+        if (isCacheFetch(parent.callee)) return "text"; // cache.fetch, a same-origin asset
       }
       return "other";
     }
@@ -520,6 +636,7 @@ const consumption = (node, context, seen = new Set()) => {
       if (
         method !== null &&
         TEXT_RESULT_METHODS.has(method) &&
+        isStringExpression(current, context) &&
         parent.parent?.type === "CallExpression" &&
         parent.parent.callee === parent
       ) {
