@@ -1884,3 +1884,15 @@ example derives each kind's count and capacity from the deploy, queue, and
 runtime values: Puma threads, `WEB_CONCURRENCY`, worker threads and processes,
 and the queue hosts. The pool canary reads the primary pool under the
 profile's own environment. Related IDs: BE-21, TS-02.
+
+## 2026-12-08 — the pool's exclusive borrow proof — #1675
+
+**What happened.** The concurrency spec recorded only the number of active
+borrowers, so a factory that returned one connection for two slots, or a
+double release that put one connection in the pool twice, passed.
+
+**What changed.** The proof records the connection object each active borrower
+holds and fails when an object is already active. A shared-factory canary and
+a double-release canary must fail the proof, and the real two-slot pool
+passes. The borrower count is held inside its block until all borrowers are
+active, so the overlap is deterministic. Related IDs: BE-05, BE-21, TS-07.
