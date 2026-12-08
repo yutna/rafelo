@@ -336,7 +336,7 @@ try {
   );
 
   const staleVersion = new RegExp(
-    `pinned pack skill is version 0\\.16\\.0, expected ${PACK_VERSION.replace(/\./g, "\\.")}`,
+    `pinned pack skill is version 0\\.16\\.0, expected ${PACK_VERSION}`,
   );
   skill("oo-stale", packSkill("oo-stale", "object-oriented-design-skills", "0.16.0"));
   expectFinding(
