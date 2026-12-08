@@ -246,6 +246,9 @@ RSpec.describe Rafelo::Core::UpstreamClient do
 
   it "keeps a 401 + resend under one page slot and no refresh slot" do
     refreshing = UpstreamRefreshingTokenProvider.new
+    api = Rails.application.config.x.upstreams.fetch(:api)
+    allow(Rails.application.config.x).to receive(:upstreams)
+      .and_return(api: api, invoices: api)
     budget = Rafelo::Core::CallBudget.new(
       { invoices: 1 }, deadline: Rafelo::Core::RequestDeadline.new(30)
     )

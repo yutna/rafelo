@@ -3,7 +3,9 @@ require "rails_helper"
 RSpec.describe Rafelo::Core::AuthGateway do
   let(:gateway) do
     described_class.new(
-      budget: Rafelo::Core::CallBudget.new(api: 3, deadline: Rafelo::Core::RequestDeadline.new(30)),
+      budget: Rafelo::Core::CallBudget.new(
+        api: 3, refresh_limits: { api: 3 }, deadline: Rafelo::Core::RequestDeadline.new(30)
+      ),
       request_id: "request-1",
       trace_id: "trace-1"
     )
@@ -28,7 +30,9 @@ RSpec.describe Rafelo::Core::AuthGateway do
   end
 
   it "passes the budget deadline to the refresh client" do
-    budget = Rafelo::Core::CallBudget.new(api: 3, deadline: Rafelo::Core::RequestDeadline.new(30))
+    budget = Rafelo::Core::CallBudget.new(
+      api: 3, refresh_limits: { api: 3 }, deadline: Rafelo::Core::RequestDeadline.new(30)
+    )
     deadline_gateway = described_class.new(budget: budget, request_id: "request-1", trace_id: "trace-1")
     stub_request(:post, "http://localhost:4000/auth/refresh")
       .to_return(status: 200, body: "not-json")

@@ -7,21 +7,67 @@ module Rafelo
       # the page counter; a mid-action refresh has its own.
       KINDS = %i[page auth refresh].freeze
 
-      attr_reader :deadline
+      # The one validated limits value (#1363): page (and auth) calls and
+      # refresh calls, each a positive integer per declared upstream. Both
+      # construction shapes and the default/job factories build this object,
+      # so a typo, a string key, a non-positive limit, or a refresh that
+      # silently borrows the page limit fails here instead of at the upstream.
+      class Limits
+        def initialize(page:, refresh:, declared:)
+          @page = symbolize(page, "page")
+          @refresh = symbolize(refresh, "refresh")
+          validate_names!(declared)
+          validate_values!(@page, "page")
+          validate_values!(@refresh, "refresh")
+          freeze
+        end
 
-      # Deprecated: a v0.50.0 app-owned controller copied from the kernel's
-      # `BaseController#gateway` assigned the deadline after `CallBudget.default`.
-      # Kept for one release per ARCH-05; the release after v0.51.0 removes it
-      # (#1351).
-      def deadline=(value)
-        @deadline = value
+        def fetch(name, kind)
+          limits = kind == :refresh ? @refresh : @page
+          limits.fetch(name) do
+            label = kind == :refresh ? "refresh" : "call"
+            raise ArgumentError, "no #{label} budget for upstream #{name}"
+          end
+        end
+
+        private
+
+        def symbolize(limits, label)
+          mapping = limits.nil? ? {} : limits
+          unless mapping.is_a?(Hash)
+            raise ArgumentError,
+                  "call budget #{label} limits must be a mapping, got #{mapping.inspect}"
+          end
+
+          mapping.each_with_object({}) { |(key, value), result| result[key.to_s.to_sym] = value }
+        end
+
+        def validate_names!(declared)
+          unknown = (@page.keys + @refresh.keys).uniq - declared
+          return if unknown.empty?
+
+          raise ArgumentError,
+                "unknown call budget upstream #{unknown.map(&:inspect).join(", ")}; " \
+                "declared upstreams: #{declared.map(&:inspect).join(", ")}"
+        end
+
+        def validate_values!(limits, label)
+          limits.each do |name, value|
+            next if value.is_a?(Integer) && value.positive?
+
+            raise ArgumentError,
+                  "call budget #{label} limit for #{name} must be a positive integer, " \
+                  "got #{value.inspect}"
+          end
+          limits.freeze
+        end
       end
 
-      def self.default(deadline: nil)
+      attr_reader :deadline
+
+      def self.default(deadline:)
         budgets = Rails.application.config.x.budgets
-        new(budgets.upstream_calls,
-            deadline: deadline || RequestDeadline.new(Rails.application.config.x.requests.upstream_deadline_seconds),
-            refresh_limits: budgets.refresh_calls)
+        new(budgets.upstream_calls, deadline: deadline, refresh_limits: budgets.refresh_calls)
       end
 
       def self.job(deadline:)
@@ -29,32 +75,43 @@ module Rafelo
         new(budgets.job_calls, deadline: deadline, refresh_limits: budgets.refresh_calls)
       end
 
-      # A budget always carries a deadline. The positional form requires one.
-      # The legacy forms the kernel shipped before v0.51.0 — the v0.23.0
-      # `CallBudget.new(api: 3)` and `CallBudget.default` without a deadline —
-      # get a fresh request deadline, so an adopter that updates without
-      # touching that file keeps working (#455, #1350).
-      def initialize(limits = {}, deadline: nil, refresh_limits: nil, **limit_keywords)
-        limit_keywords = declared_keywords(limit_keywords)
-        if deadline.nil? && limit_keywords.empty?
-          raise ArgumentError, "missing keyword: :deadline"
+      # The declared upstream names the limits are checked against. A missing
+      # map is a configuration error, never an "unknown keyword" for a valid
+      # name (#1355).
+      def self.declared_upstreams
+        upstreams = Rails.application.config.x.upstreams
+        if upstreams.nil?
+          raise ArgumentError,
+                "config/upstreams.yml is not loaded; cannot validate call budget names"
         end
 
-        @limits = limits.merge(limit_keywords).transform_keys(&:to_sym)
-        @refresh_limits = (refresh_limits || @limits).transform_keys(&:to_sym)
+        Array(upstreams.keys).map(&:to_sym)
+      end
+
+      # One construction rule for the v0.23.0 keyword form, the positional
+      # form, and the default/job factories. The positional form and the
+      # factories require a deadline; only the legacy keyword form
+      # (`CallBudget.new(api: 3)`, #455) gets a fresh request deadline. A
+      # caller-supplied deadline is the one the budget keeps; there is no
+      # writer (#1351).
+      def initialize(page_limits = nil, deadline: nil, refresh_limits: nil, **limit_keywords)
+        legacy = page_limits.nil? && limit_keywords.any?
+        page = merge_limits(page_limits, limit_keywords)
+        @limits = Limits.new(page: page, refresh: refresh_limits,
+                             declared: self.class.declared_upstreams)
+        @deadline = deadline_for(deadline, legacy: legacy)
         @counts = Hash.new(0)
         @refresh_counts = Hash.new(0)
         @mutex = Mutex.new
-        @deadline = deadline ||
-                    RequestDeadline.new(Rails.application.config.x.requests.upstream_deadline_seconds)
       end
 
       def consume!(upstream, kind: :page)
         enforce_deadline!
         name = upstream.to_sym
-        limit = limit_for(name, kind)
-        counts = counts_for(kind)
+        normalized = normalize_kind(kind)
+        counts = counts_for(normalized)
         @mutex.synchronize do
+          limit = @limits.fetch(name, normalized)
           raise ApplicationError.new("request.throttled") if counts[name] >= limit
 
           counts[name] += 1
@@ -62,7 +119,7 @@ module Rafelo
       end
 
       def count(upstream, kind: :page)
-        counts = counts_for(kind)
+        counts = counts_for(normalize_kind(kind))
         @mutex.synchronize { counts[upstream.to_sym] }
       end
 
@@ -80,38 +137,39 @@ module Rafelo
 
       private
 
+      def merge_limits(page_limits, keywords)
+        return keywords if page_limits.nil?
+
+        unless page_limits.is_a?(Hash)
+          raise ArgumentError,
+                "call budget page limits must be a mapping, got #{page_limits.inspect}"
+        end
+
+        page_limits.merge(keywords)
+      end
+
+      # A budget always carries a usable deadline. The legacy keyword form gets
+      # a fresh request deadline; every other shape must supply one.
+      def deadline_for(value, legacy:)
+        return value if value.is_a?(Numeric) || value.respond_to?(:remaining)
+
+        if value.nil?
+          return RequestDeadline.new(Rails.application.config.x.requests.upstream_deadline_seconds) if legacy
+
+          raise ArgumentError, "missing keyword: :deadline"
+        end
+
+        raise ArgumentError,
+              "call budget deadline must be a RequestDeadline or a monotonic time, " \
+              "got #{value.inspect}"
+      end
+
       def enforce_deadline!
         raise ApplicationError.new("upstream.timeout") if expired?
       end
 
-      # A keyword that names no declared upstream is a typo; before #497 it
-      # became a silent limit. The keyword form itself stays for the v0.23.0
-      # app-owned controller's `CallBudget.new(api: 3)` (see the deadline note
-      # above).
-      def declared_keywords(keywords)
-        return keywords if keywords.empty?
-
-        declared = Array(Rails.application.config.x.upstreams&.keys)
-        unknown = keywords.keys - declared
-        return keywords if unknown.empty?
-
-        raise ArgumentError,
-              "unknown call budget keyword #{unknown.map(&:inspect).join(", ")}; " \
-              "named upstreams: #{declared.map(&:inspect).join(", ")}"
-      end
-
       def counts_for(kind)
-        name = normalize_kind(kind)
-        name == :refresh ? @refresh_counts : @counts
-      end
-
-      def limit_for(name, kind)
-        case normalize_kind(kind)
-        when :refresh
-          @refresh_limits.fetch(name) { raise ArgumentError, "no refresh budget for upstream #{name}" }
-        else
-          @limits.fetch(name) { raise ArgumentError, "no call budget for upstream #{name}" }
-        end
+        kind == :refresh ? @refresh_counts : @counts
       end
 
       def normalize_kind(kind)
