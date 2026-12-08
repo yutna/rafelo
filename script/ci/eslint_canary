@@ -176,6 +176,13 @@ print_config.each do |test|
   when :on then problems << "react/jsx-no-literals is off" unless severity(config, "react/jsx-no-literals") == 2
   when :off then problems << "react/jsx-no-literals is on" if severity(config, "react/jsx-no-literals") == 2
   end
+  if test.key?(:jsx_allowed_strings)
+    literal = options(config, "react/jsx-no-literals").dig(0) || {}
+    actual = literal["allowedStrings"]
+    if actual != test[:jsx_allowed_strings] || literal["noStrings"] == true
+      problems << "react/jsx-no-literals allows #{actual.inspect} (noStrings: #{literal["noStrings"].inspect})"
+    end
+  end
   if test[:skip_rule] == :on && severity(config, "rafelo/skip-needs-issue") != 2
     problems << "rafelo/skip-needs-issue is off"
   end

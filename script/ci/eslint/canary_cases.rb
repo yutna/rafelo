@@ -278,6 +278,8 @@ module Rafelo
           rules: [ "react/jsx-no-literals" ] },
         { name: "literal public JSX copy", fixture: "jsx_literals/bad.tsx", path: path[:public_component],
           rules: [ "react/jsx-no-literals" ] },
+        { name: "punctuation JSX literal", fixture: "jsx_literals/punctuation_bad.tsx",
+          path: path[:engine_page], rules: [ "react/jsx-no-literals" ], count: 1 },
         { name: "dangerous HTML", fixture: "danger/bad.tsx", path: path[:engine_page],
           rules: [ "react/no-danger" ] },
         { name: "filename case", fixture: "filename/bad.tsx",
@@ -373,6 +375,8 @@ module Rafelo
           path: path[:engine_page] },
         { name: "translated public JSX copy", fixture: "jsx_literals/legal.tsx",
           path: path[:public_component] },
+        { name: "punctuation JSX expression", fixture: "jsx_literals/punctuation_legal.tsx",
+          path: path[:engine_page] },
         { name: "literal test fixture", fixture: "jsx_literals/test_legal.tsx",
           path: path[:unit_test] },
         { name: "module asset new URL", fixture: "urls/new_url_asset/legal.tsx",
@@ -447,7 +451,8 @@ module Rafelo
                                "superClass.property.name" ] },
           url_rule: :on,
           forbid_elements: :on,
-          jsx_no_literals: :on
+          jsx_no_literals: :on,
+          jsx_allowed_strings: [ "·" ]
         },
         {
           path: path[:design_system],
@@ -473,12 +478,14 @@ module Rafelo
           path: path[:layout],
           imports: { names: [ "react" ], absent_names: [ "@inertiajs/react" ] },
           url_rule: :on,
-          jsx_no_literals: :on
+          jsx_no_literals: :on,
+          jsx_allowed_strings: [ "·" ]
         },
         {
           path: path[:public_component],
           url_rule: :on,
-          jsx_no_literals: :on
+          jsx_no_literals: :on,
+          jsx_allowed_strings: [ "·" ]
         },
         {
           path: path[:page_resolver],
@@ -545,7 +552,8 @@ module Rafelo
           syntax: { include: [ "ExportDefaultDeclaration" ] },
           url_rule: :on,
           forbid_elements: :on,
-          jsx_no_literals: :on
+          jsx_no_literals: :on,
+          jsx_allowed_strings: [ "·" ]
         },
         {
           path: path[:dummy_schema],
