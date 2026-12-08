@@ -58,8 +58,10 @@ this project's written conventions win.
 When a new upstream release is ready, replace the vendored directories with the
 same packs and update the version and commit above. Also set `PACK_VERSION` in
 `script/docs/lib.ts` to the new tag: `docs:check` exempts only skills whose
-front matter names that version of the pack, and reports every other `oo-*`
-skill as unlisted.
+front matter names that version of the pack, reports every other `oo-*` skill
+as unlisted, and reports a vendored pack skill whose front matter names
+another version even when that skill is listed, so a partial snapshot update
+fails.
 
 ```sh
 TMP=$(mktemp -d)
