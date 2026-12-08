@@ -1871,3 +1871,16 @@ holds the raw `dig` replaces those lines with the `require` of
 `engines/core/lib/rafelo/core/downloads` and
 `Rafelo::Core::Downloads.max_concurrent(core)`, as the template now does.
 Related IDs: BE-08, BE-21.
+
+## 2026-12-08 — connection totals from the configured values — #1451
+
+**What happened.** `spec/core/connections_spec.rb` hardcoded the pool totals
+(`2 * 12 + 2 + 5 + 2 + 2` and its multi-host form) and the canary message
+"primary pool is 12". An adopter who changed the download cap or the executor
+size got correct production arithmetic and a red kernel spec.
+
+**What changed.** The total example sums the report's process kinds, and a new
+example derives each kind's count and capacity from the deploy, queue, and
+runtime values: Puma threads, `WEB_CONCURRENCY`, worker threads and processes,
+and the queue hosts. The pool canary reads the primary pool under the
+profile's own environment. Related IDs: BE-21, TS-02.

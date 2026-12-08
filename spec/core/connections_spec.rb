@@ -62,6 +62,24 @@ RSpec.describe "Connection arithmetic" do
     end
   end
 
+  def host_count(role)
+    role = role.fetch("hosts") if role.is_a?(Hash)
+    Array(role).length
+  end
+
+  def queue_hosts(profile)
+    deploy = deploy_for(profile)
+    env = deploy.fetch("env").fetch("clear")
+    hosts = 0
+    hosts += host_count(deploy.dig("servers", "web")) if env.key?("SOLID_QUEUE_IN_PUMA")
+    hosts += host_count(deploy.dig("servers", "job"))
+    hosts
+  end
+
+  def queue_config
+    load_yaml("config/queue.yml").fetch("production")
+  end
+
   def arithmetic(profile, deploy: nil, budgets: nil, runtime: nil)
     deploy ||= deploy_for(profile)
     profile_env = deploy.fetch("env").fetch("clear")
@@ -114,24 +132,44 @@ RSpec.describe "Connection arithmetic" do
     expect(database_pools.fetch("migration")).to eq(expected)
   end
 
-  it "sums every process kind and connection role in the single-host profile" do
-    report = arithmetic("single-host").check!
+  it "sums every process kind from its configured capacity" do
+    PROFILES.each_key do |profile|
+      report = arithmetic(profile).check!
 
-    expect(report.process_kinds.map(&:name)).to contain_exactly(
-      "puma", "solid_queue_supervisor", "solid_queue_worker", "solid_queue_dispatcher", "solid_queue_scheduler"
-    )
-    expect(report.total).to eq(2 * 12 + 2 + 5 + 2 + 2)
-    expect(report.database.keys).to contain_exactly("primary", "migration")
+      expect(report.process_kinds.map(&:name)).to contain_exactly(
+        "puma", "solid_queue_supervisor", "solid_queue_worker", "solid_queue_dispatcher", "solid_queue_scheduler"
+      )
+      expect(report.total).to eq(report.process_kinds.sum { |kind| kind.count * kind.capacity })
+      expect(report.database.keys).to contain_exactly("primary", "migration")
+    end
   end
 
-  it "sums every process kind and connection role in the multi-host profile" do
-    report = arithmetic("multi-host").check!
+  it "sizes each process kind from the deploy and runtime values" do
+    PROFILES.each_key do |profile|
+      report = arithmetic(profile).check!
+      env = deploy_for(profile).fetch("env").fetch("clear")
+      kinds = report.process_kinds.to_h { |kind| [ kind.name, kind ] }
 
-    expect(report.process_kinds.map(&:name)).to contain_exactly(
-      "puma", "solid_queue_supervisor", "solid_queue_worker", "solid_queue_dispatcher", "solid_queue_scheduler"
-    )
-    expect(report.total).to eq(2 * 2 * 12 + 2 + 5 + 2 + 2)
-    expect(report.database.keys).to contain_exactly("primary", "migration")
+      expect(kinds.fetch("puma").count)
+        .to eq(host_count(deploy_for(profile).dig("servers", "web")) * Integer(env.fetch("WEB_CONCURRENCY")))
+      expect(kinds.fetch("puma").capacity).to eq(
+        Integer(env.fetch("RAILS_MAX_THREADS")) + report.executor_size + report.download_cap +
+          ConnectionArithmetic::POLLING_CONNECTIONS
+      )
+
+      workers = queue_config.fetch("workers")
+      expect(report.process_kinds.select { |kind| kind.name == "solid_queue_worker" }.map(&:capacity))
+        .to eq(workers.map { |worker| Integer(worker.fetch("threads", 3)) + ConnectionArithmetic::QUEUE_OVERHEAD })
+      expect(kinds.fetch("solid_queue_worker").count).to eq(
+        workers.sum { |worker| Integer(worker.fetch("processes", 1)) } * queue_hosts(profile)
+      )
+      expect(kinds.fetch("solid_queue_supervisor").count).to eq(queue_hosts(profile))
+      expect(kinds.fetch("solid_queue_supervisor").capacity).to eq(ConnectionArithmetic::SUPERVISOR_CONNECTIONS)
+      expect(kinds.fetch("solid_queue_dispatcher").count).to eq(queue_hosts(profile))
+      expect(kinds.fetch("solid_queue_dispatcher").capacity).to eq(ConnectionArithmetic::DISPATCHER_CONNECTIONS)
+      expect(kinds.fetch("solid_queue_scheduler").count).to eq(queue_hosts(profile))
+      expect(kinds.fetch("solid_queue_scheduler").capacity).to eq(ConnectionArithmetic::SCHEDULER_CONNECTIONS)
+    end
   end
 
   it "keeps the proxy, request, upstream, and refresh timeouts in order for both profiles" do
@@ -162,8 +200,11 @@ RSpec.describe "Connection arithmetic" do
 
   it "fails the pool canary in each profile when the executor grows past the pool" do
     PROFILES.each_key do |profile|
+      deploy = deploy_for(profile)
+      pool = with_env(deploy.fetch("env").fetch("clear")) { database_pools.fetch("primary") }
+
       expect { arithmetic(profile, runtime: runtime.merge(executor_size: 20)).check! }
-        .to raise_error(/BE-21: #{profile}: puma can hold .* but the primary pool is 12/)
+        .to raise_error(/BE-21: #{profile}: puma can hold .* but the primary pool is #{pool}/)
     end
   end
 
