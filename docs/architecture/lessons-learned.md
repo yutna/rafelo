@@ -1753,5 +1753,17 @@ bad case per misread form and the result forms, with the URL continuation
 still reporting. `eslint_canary` 258 → 266. A name-based text predicate is a
 guard hole: the receiver, the import and the full result set are the class.
 
+**Round-2 residuals (#2134).** The round-2 audit of #2133 found the receiver
+fix still missed a direct custom `api.fetch` argument, typed member/`this`/
+union receivers, the namespace `i18n.t`, and (as an S3) crashed on a cyclic
+initializer; a call result was still classified by method name alone. The
+class fix makes `inUrlContext` use the same sink table as the visitor,
+resolves same-file type literals/interfaces/class properties and `this`,
+accepts `string | undefined`/`null`, carries a `seen` set, accepts only the
+named `t` import or the namespace `i18n.t`, and requires a string receiver
+for a string-result call (except `join`/`toString`/`toLocaleString`).
+`eslint_canary` 266 → 272; the six new cases fail on the #2133 rule (the
+cyclic one crashes it) and the old rule still misses three.
+
 **Spec feedback.** #2062 is closed with the wording. Related IDs: FE-18,
 ARCH-10, TS-07.

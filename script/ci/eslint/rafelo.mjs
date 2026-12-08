@@ -443,32 +443,152 @@ const isCacheFetch = (callee) =>
   memberName(callee) === "fetch" &&
   CACHE_RECEIVERS.has(rootName(callee.object));
 
-// The `t` helper is the one imported from an i18n module; a local function
-// named `t` is an ordinary call (#2128).
+// The `t` helper is the one named `t` imported from an i18n module (or the
+// namespace `i18n.t`); another i18n export and a local function named `t` are
+// ordinary calls (#2128, #2134).
 const I18N_SOURCE = /(?:^|\/)i18n$/;
-const isI18nImport = (identifier, context) => {
-  if (identifier?.type !== "Identifier") return false;
+const importDef = (identifier, context) => {
+  if (identifier?.type !== "Identifier") return null;
   const sourceCode = context.sourceCode ?? context.getSourceCode();
   const variable = findVariable(sourceCode.getScope(identifier), identifier.name);
-  const def = variable?.defs?.[0];
-  if (def?.type !== "ImportBinding") return false;
-  const source = def.parent?.source?.value;
-  return typeof source === "string" && I18N_SOURCE.test(source);
+  return variable?.defs?.[0] ?? null;
 };
+const isI18nSource = (source) => typeof source === "string" && I18N_SOURCE.test(source);
+const isI18nImport = (identifier, context) => {
+  const def = importDef(identifier, context);
+  if (def?.type !== "ImportBinding" || def.node?.type !== "ImportSpecifier") return false;
+  if (def.node.imported?.name !== "t") return false;
+  return isI18nSource(def.parent?.source?.value);
+};
+const isI18nNamespace = (identifier, context) => {
+  const def = importDef(identifier, context);
+  if (def?.type !== "ImportBinding" || def.node?.type !== "ImportNamespaceSpecifier") {
+    return false;
+  }
+  return isI18nSource(def.parent?.source?.value);
+};
+const isI18nHelper = (callee, context) =>
+  isI18nImport(callee, context) ||
+  (callee?.type === "MemberExpression" &&
+    memberName(callee) === "t" &&
+    isI18nNamespace(callee.object, context));
 
-const isStringType = (annotation) => annotation?.typeAnnotation?.type === "TSStringKeyword";
+const isStringType = (annotation) => {
+  const type = annotation?.typeAnnotation;
+  if (!type) return false;
+  if (type.type === "TSStringKeyword") return true;
+  if (type.type === "TSLiteralType") return typeof type.literal?.value === "string";
+  if (type.type === "TSUnionType") {
+    return type.types.every(
+      (member) =>
+        member.type === "TSStringKeyword" ||
+        (member.type === "TSLiteralType" && typeof member.literal?.value === "string") ||
+        member.type === "TSUndefinedKeyword" ||
+        member.type === "TSNullKeyword",
+    );
+  }
+  return false;
+};
 
 const declaredString = (def) => {
   const annotation = def.name?.typeAnnotation ?? def.node?.id?.typeAnnotation;
   return isStringType(annotation);
 };
 
+const typeDeclaration = (name, context) => {
+  if (!name) return null;
+  const sourceCode = context.sourceCode ?? context.getSourceCode();
+  for (const statement of sourceCode.ast.body) {
+    if (statement.type === "TSInterfaceDeclaration" && statement.id.name === name) {
+      return statement.body;
+    }
+    if (statement.type === "TSTypeAliasDeclaration" && statement.id.name === name) {
+      return statement.typeAnnotation;
+    }
+  }
+  return null;
+};
+
+const memberTypeOf = (type, name, context, seen) => {
+  if (!type || !name) return null;
+  if (type.type === "TSTypeReference") {
+    const typeName = type.typeName?.name;
+    if (!typeName || seen.has(typeName)) return null;
+    seen.add(typeName);
+    return memberTypeOf(typeDeclaration(typeName, context), name, context, seen);
+  }
+  if (type.type === "TSTypeLiteral") {
+    const member = type.members.find(
+      (entry) =>
+        entry.type === "TSPropertySignature" &&
+        (entry.key?.name === name || entry.key?.value === name),
+    );
+    return member?.typeAnnotation ?? null;
+  }
+  if (type.type === "TSInterfaceBody") {
+    const member = type.body.find(
+      (entry) =>
+        entry.type === "TSPropertySignature" &&
+        (entry.key?.name === name || entry.key?.value === name),
+    );
+    return member?.typeAnnotation ?? null;
+  }
+  if (type.type === "ClassDeclaration" || type.type === "ClassExpression") {
+    const member = type.body.body.find(
+      (entry) =>
+        (entry.type === "PropertyDefinition" || entry.type === "ClassProperty") &&
+        (entry.key?.name === name || entry.key?.value === name),
+    );
+    return member?.typeAnnotation ?? member?.value ?? null;
+  }
+  if (type.type === "ObjectExpression") {
+    const member = type.properties.find(
+      (entry) =>
+        entry.type === "Property" && (entry.key?.name === name || entry.key?.value === name),
+    );
+    return member?.value ?? null;
+  }
+  return null;
+};
+
+// The static type of an expression's receiver when the AST shows it: a
+// parameter/variable annotation, a same-file interface/type alias, a class
+// property, `this`, or an object literal. An unresolvable member stays
+// unknown (and reports), so a custom client's member call is not text.
+const typeOfNode = (node, context, seen) => {
+  if (!node) return null;
+  if (node.type === "Identifier") {
+    const def = importDef(node, context);
+    if (!def || seen.has(def)) return null;
+    seen.add(def);
+    const annotation = def.name?.typeAnnotation ?? def.node?.id?.typeAnnotation;
+    if (annotation?.typeAnnotation) return annotation.typeAnnotation;
+    if (def.type === "Variable" && def.node?.init) return def.node.init;
+    return null;
+  }
+  if (node.type === "MemberExpression") {
+    if (seen.has(node)) return null;
+    seen.add(node);
+    return memberTypeOf(typeOfNode(node.object, context, seen), memberName(node), context, seen);
+  }
+  if (node.type === "ThisExpression") {
+    let current = node.parent;
+    while (current && current.type !== "ClassDeclaration" && current.type !== "ClassExpression") {
+      current = current.parent;
+    }
+    return current ?? null;
+  }
+  if (WRAPPERS.has(node.type)) return typeOfNode(node.expression, context, seen);
+  return null;
+};
+
 // A receiver is a string only when the AST shows it: a literal, a template or
-// concatenation, a string-typed parameter or variable, a string-returning
+// concatenation, a string-typed parameter or variable (including
+// `string | undefined`/`null`), a typed member or `this`, a string-returning
 // method call, or an i18n `t` result. A method name alone does not make the
-// receiver a string, so `cache.match` and a custom `service.replace` stay
-// checked (#2128).
-const isStringExpression = (node, context) => {
+// receiver a string, so `cache.match`, a custom `service.replace` and a
+// custom call-result chain stay checked (#2128, #2134).
+const isStringExpression = (node, context, seen = new Set()) => {
   if (!node) return false;
   switch (node.type) {
     case "Literal":
@@ -478,40 +598,57 @@ const isStringExpression = (node, context) => {
     case "BinaryExpression":
       return (
         node.operator === "+" &&
-        (isStringExpression(node.left, context) || isStringExpression(node.right, context))
+        (isStringExpression(node.left, context, seen) ||
+          isStringExpression(node.right, context, seen))
       );
     case "ConditionalExpression":
       return (
-        isStringExpression(node.consequent, context) && isStringExpression(node.alternate, context)
+        isStringExpression(node.consequent, context, seen) &&
+        isStringExpression(node.alternate, context, seen)
       );
     case "LogicalExpression":
-      return isStringExpression(node.left, context) && isStringExpression(node.right, context);
+      return (
+        isStringExpression(node.left, context, seen) &&
+        isStringExpression(node.right, context, seen)
+      );
     case "SequenceExpression":
-      return isStringExpression(node.expressions.at(-1), context);
+      return isStringExpression(node.expressions.at(-1), context, seen);
     case "Identifier": {
-      const sourceCode = context.sourceCode ?? context.getSourceCode();
-      const variable = findVariable(sourceCode.getScope(node), node.name);
-      const def = variable?.defs?.[0];
-      if (!def) return false;
+      const def = importDef(node, context);
+      if (!def || seen.has(def)) return false;
+      seen.add(def);
       if (def.type === "Parameter" || def.type === "Variable") {
         if (declaredString(def)) return true;
         if (def.type === "Variable" && def.node?.init) {
-          return isStringExpression(def.node.init, context);
+          return isStringExpression(def.node.init, context, seen);
         }
       }
       return false;
     }
+    case "MemberExpression": {
+      const type = typeOfNode(node, context, seen);
+      if (!type) return false;
+      if (type.type === "TSTypeAnnotation") return isStringType(type);
+      return isStringExpression(type, context, seen);
+    }
     case "CallExpression": {
       if (node.callee.type === "Identifier" && node.callee.name === "String") return true;
-      if (isI18nImport(node.callee, context)) return true;
+      if (isI18nHelper(node.callee, context)) return true;
       if (node.callee.type === "MemberExpression") {
         const method = memberName(node.callee);
-        return method !== null && STRING_RESULT_METHODS.has(method);
+        if (method === null) return false;
+        // A string-returning result needs a string receiver, except the
+        // forms that return a string for any value.
+        if (method === "join" || method === "toString" || method === "toLocaleString") {
+          return true;
+        }
+        if (!STRING_RESULT_METHODS.has(method)) return false;
+        return isStringExpression(node.callee.object, context, seen);
       }
       return false;
     }
     default:
-      return WRAPPERS.has(node.type) ? isStringExpression(node.expression, context) : false;
+      return WRAPPERS.has(node.type) ? isStringExpression(node.expression, context, seen) : false;
   }
 };
 
@@ -626,7 +763,7 @@ const consumption = (node, context, seen = new Set()) => {
         ) {
           return "text";
         }
-        if (isI18nImport(parent.callee, context)) return "text";
+        if (isI18nHelper(parent.callee, context)) return "text";
         if (isCacheFetch(parent.callee)) return "text"; // cache.fetch, a same-origin asset
       }
       return "other";
@@ -657,10 +794,8 @@ const consumption = (node, context, seen = new Set()) => {
 const inUrlContext = (node, context) => {
   let child = node;
   for (let current = node.parent; current; child = current, current = current.parent) {
-    if (current.type === "CallExpression") {
-      const isFetch = calleeName(current.callee) === "fetch";
-      const index = isFetch ? 0 : (navigationArgument(current, context) ?? xhrArgument(current));
-      if (index !== null && current.arguments[index] === child) return true;
+    if (current.type === "CallExpression" && isUrlArgument(current, child, context)) {
+      return true;
     }
     if (current.type === "NewExpression") {
       const name = calleeName(current.callee);
@@ -708,6 +843,13 @@ const noBuiltUrl = {
       CallExpression(node) {
         if (isBrowserFetch(node.callee)) {
           checkArgument(context, node.arguments[0], { allowKernel: true });
+        }
+        if (
+          memberName(node.callee) === "fetch" &&
+          !isBrowserFetch(node.callee) &&
+          !isCacheFetch(node.callee)
+        ) {
+          checkArgument(context, node.arguments[0]);
         }
         const index = navigationArgument(node, context);
         if (index !== null) checkArgument(context, node.arguments[index]);
