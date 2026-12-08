@@ -894,7 +894,12 @@ closed:
 - Every URL that comes from data passes `isSafeUrl` from
   `@design_system/safe_url`, which accepts only `https:`, `http:`, and
   app-relative paths, so `javascript:` and `data:` links never reach an
-  `href` or `src`. An app-relative path starts with exactly one `/` and holds
+  `href` or `src`. `mailto:` and `tel:` are outside that list too: a contact
+  address or phone number renders as text, never as a link, and
+  `rafelo/no-built-url` reports a `mailto:` or `tel:` value in a URL context
+  (a JSX `href`, a `new URL` base, or a concatenation used as a URL; text uses
+  stay legal). Adding a scheme relaxes both guards and needs an ADR. An
+  app-relative path starts with exactly one `/` and holds
   no backslash, ASCII control character, or surrounding whitespace: the URL
   parser resolves `//evil.test/x`, `/\evil.test/x`, and `/<tab>/evil.test/x`
   to another origin. `appPathSchema` applies the same predicate: the one copy
