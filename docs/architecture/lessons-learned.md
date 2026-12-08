@@ -1840,3 +1840,15 @@ budget that refreshes must pass `refresh_limits:` explicitly, or use
 **Spec feedback.** None; BE-16's text is the source. Related IDs: BE-16,
 ARCH-05. Fixes #1351.
 
+
+## 2026-12-08 — budgets.yml values at boot — #1361
+
+**What happened.** `Budgets#validate!` checked presence only. A limit of `0`
+or `-1` booted and then throttled every call; `"3"` booted and raised a
+comparison error at the first request instead of naming the file.
+
+**What changed.** `validate!` now requires each of the three sections to be a
+mapping and every limit to be a positive `Integer`, with the file, key, and
+upstream in the message. `CallBudget::Limits` keeps the constructor check;
+the boot check fails first and names `config/budgets.yml`. Specs cover `0`,
+`-1`, `"3"`, and a section that is not a mapping. Related IDs: BE-16.

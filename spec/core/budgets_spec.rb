@@ -43,6 +43,37 @@ RSpec.describe Rafelo::Core::Budgets do
       expect { Rails.application.config.x.budgets.validate!(%i[api not_an_upstream]) }
         .to raise_error(RuntimeError, /missing upstream_calls_per_request for not_an_upstream/)
     end
+
+    it "refuses a zero page limit with the file, key, and upstream named" do
+      fixture["defaults"]["upstream_calls_per_request"]["api"] = 0
+
+      expect { budgets.validate!(%i[api reports]) }
+        .to raise_error(RuntimeError,
+                        %r{config/budgets\.yml upstream_calls_per_request\.api must be a positive integer, got 0})
+    end
+
+    it "refuses a negative refresh limit with the file, key, and upstream named" do
+      fixture["defaults"]["refresh_calls_per_request"]["api"] = -1
+
+      expect { budgets.validate!(%i[api reports]) }
+        .to raise_error(RuntimeError,
+                        %r{config/budgets\.yml refresh_calls_per_request\.api must be a positive integer, got -1})
+    end
+
+    it "refuses a string job limit with the file, key, and upstream named" do
+      fixture["jobs"]["upstream_calls_per_request"]["api"] = "3"
+
+      expect { budgets.validate!(%i[api reports]) }
+        .to raise_error(RuntimeError,
+                        %r{config/budgets\.yml jobs\.upstream_calls_per_request\.api must be a positive integer, got "3"})
+    end
+
+    it "refuses a section that is not a mapping" do
+      fixture["defaults"]["upstream_calls_per_request"] = 3
+
+      expect { budgets.validate!(%i[api reports]) }
+        .to raise_error(RuntimeError, /upstream_calls_per_request must be a mapping/)
+    end
   end
 
   describe "the two-upstream fixture" do
