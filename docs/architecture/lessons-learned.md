@@ -1931,3 +1931,20 @@ spacing or either line ending and has a missing-read canary. The core.yml
 canary writes a temp file and loads it through the same loader. The 02 text
 states what the spec checks instead of claiming `core.yml` never holds a
 literal. Related IDs: BE-21, TS-07.
+
+## 2026-12-08 — the Puma proof parses the file — #2150
+
+**What happened.** The gate #2146 audit found #1676's fix was not end-to-end:
+the suite still asserted the exact argument-form string, and the loader's
+unanchored regex read a commented-out line, so a file with
+`# threads_count = ENV.fetch("RAILS_MAX_THREADS", 3)` beside an active
+`threads_count = 9` was read as 3 while Puma ran 9 threads.
+
+**What changed.** The loader parses `config/puma.rb` with Prism and reads the
+last assignment to `threads_count`; only the two standard `ENV.fetch` forms
+are accepted (argument or block, any spacing, either line ending), and a
+comment, a literal or an unknown call raises the named BE-21 error. The
+exact-string example becomes an evaluated-value check per deploy profile, and
+a new canary proves a commented-out `ENV.fetch` cannot stand in for the real
+assignment. Related IDs: BE-21, TS-07.
+

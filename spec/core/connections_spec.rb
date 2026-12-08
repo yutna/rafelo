@@ -1,5 +1,6 @@
 require "rails_helper"
 require "erb"
+require "prism"
 require "tmpdir"
 require "yaml"
 
@@ -17,20 +18,40 @@ RSpec.describe "Connection arithmetic" do
     load_yaml(PROFILES.fetch(profile))
   end
 
-  # config/puma.rb is Ruby DSL, not ERB; read the call that sets the thread
-  # count and apply the same environment the config files read (BE-21, #1657).
-  # Both forms Puma's own configs use are accepted, with any spacing and either
-  # line ending, because an adopter's file is not ours to reformat.
-  PUMA_THREAD_FORMS = [
-    /ENV\.fetch\(\s*["']RAILS_MAX_THREADS["']\s*,\s*(\d+)\s*\)/,
-    /ENV\.fetch\(\s*["']RAILS_MAX_THREADS["']\s*\)\s*\{\s*(\d+)\s*\}/
-  ].freeze
-
+  # config/puma.rb is Ruby DSL, not ERB; parse it with Ruby's own parser and
+  # read the assignment that sets the thread count, then apply the same
+  # environment the config files read (BE-21, #1657, #2150). Both forms Puma's
+  # own configs use are accepted, with any spacing and either line ending,
+  # because an adopter's file is not ours to reformat; a comment or a literal
+  # cannot stand in for the ENV.fetch.
   def puma_threads(source = File.read(Rails.root.join("config/puma.rb")))
-    default = source[PUMA_THREAD_FORMS[0], 1] || source[PUMA_THREAD_FORMS[1], 1]
+    default = puma_thread_default(source)
     raise "config/puma.rb does not read RAILS_MAX_THREADS" unless default
 
     ENV.fetch("RAILS_MAX_THREADS", default).to_i
+  end
+
+  def puma_thread_default(source)
+    assignments = []
+    walk = lambda do |node|
+      if node.is_a?(Prism::LocalVariableWriteNode) && node.name == :threads_count
+        assignments << node
+      end
+      node.compact_child_nodes.each { |child| walk.call(child) }
+    end
+    walk.call(Prism.parse(source).value)
+
+    value = assignments.last&.value
+    return unless value.is_a?(Prism::CallNode) && value.name == :fetch
+
+    receiver = value.receiver
+    return unless receiver.is_a?(Prism::ConstantReadNode) && receiver.name == :ENV
+
+    arguments = value.arguments&.arguments || []
+    return unless arguments[0].is_a?(Prism::StringNode) && arguments[0].unescaped == "RAILS_MAX_THREADS"
+
+    candidate = arguments[1] || value.block&.body&.body&.last
+    candidate.value if candidate.is_a?(Prism::IntegerNode)
   end
 
   def assert_puma_threads!(core, puma_threads:)
@@ -106,13 +127,12 @@ RSpec.describe "Connection arithmetic" do
   end
 
   it "reads Puma threads from the same environment variable config/puma.rb uses" do
-    puma = File.read(Rails.root.join("config/puma.rb"))
-
-    expect(puma).to include('threads_count = ENV.fetch("RAILS_MAX_THREADS", 3)')
     PROFILES.each_key do |profile|
-      deploy = deploy_for(profile)
-      expect(arithmetic(profile).puma_threads)
-        .to eq(Integer(deploy.fetch("env").fetch("clear").fetch("RAILS_MAX_THREADS")))
+      env = deploy_for(profile).fetch("env").fetch("clear")
+
+      with_env(env) do
+        expect(puma_threads).to eq(Integer(env.fetch("RAILS_MAX_THREADS")))
+      end
     end
   end
 
@@ -127,6 +147,13 @@ RSpec.describe "Connection arithmetic" do
 
   it "fails the puma-thread loader canary when config/puma.rb reads no thread count" do
     expect { puma_threads("threads_count = 5\n") }
+      .to raise_error(/config\/puma\.rb does not read RAILS_MAX_THREADS/)
+  end
+
+  it "fails the puma-thread loader canary when only a comment holds the ENV.fetch" do
+    source = %(# threads_count = ENV.fetch("RAILS_MAX_THREADS", 3)\nthreads_count = 9\n)
+
+    expect { puma_threads(source) }
       .to raise_error(/config\/puma\.rb does not read RAILS_MAX_THREADS/)
   end
 
