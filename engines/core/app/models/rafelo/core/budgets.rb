@@ -37,10 +37,21 @@ module Rafelo
           "refresh_calls_per_request" => refresh_calls,
           "jobs.upstream_calls_per_request" => job_calls
         }.each do |key, limits|
-          missing = names - limits.keys
-          next if missing.empty?
+          unless limits.is_a?(Hash)
+            raise "config/budgets.yml #{key} must be a mapping of upstream names to positive integers"
+          end
 
-          raise "config/budgets.yml is missing #{key} for #{missing.join(", ")}"
+          missing = names - limits.keys
+          unless missing.empty?
+            raise "config/budgets.yml is missing #{key} for #{missing.join(", ")}"
+          end
+
+          limits.each do |name, value|
+            next if value.is_a?(Integer) && value.positive?
+
+            raise "config/budgets.yml #{key}.#{name} must be a positive integer, " \
+                  "got #{value.inspect}"
+          end
         end
       end
 
