@@ -1,5 +1,6 @@
 require "rails_helper"
 require "erb"
+require "tmpdir"
 require "yaml"
 
 RSpec.describe "Connection arithmetic" do
@@ -16,11 +17,17 @@ RSpec.describe "Connection arithmetic" do
     load_yaml(PROFILES.fetch(profile))
   end
 
-  # config/puma.rb is Ruby DSL, not ERB; read the one line that sets the thread
+  # config/puma.rb is Ruby DSL, not ERB; read the call that sets the thread
   # count and apply the same environment the config files read (BE-21, #1657).
-  def puma_threads
-    source = File.read(Rails.root.join("config/puma.rb"))
-    default = source[/^threads_count = ENV\.fetch\("RAILS_MAX_THREADS", (\d+)\)$/, 1]
+  # Both forms Puma's own configs use are accepted, with any spacing and either
+  # line ending, because an adopter's file is not ours to reformat.
+  PUMA_THREAD_FORMS = [
+    /ENV\.fetch\(\s*["']RAILS_MAX_THREADS["']\s*,\s*(\d+)\s*\)/,
+    /ENV\.fetch\(\s*["']RAILS_MAX_THREADS["']\s*\)\s*\{\s*(\d+)\s*\}/
+  ].freeze
+
+  def puma_threads(source = File.read(Rails.root.join("config/puma.rb")))
+    default = source[PUMA_THREAD_FORMS[0], 1] || source[PUMA_THREAD_FORMS[1], 1]
     raise "config/puma.rb does not read RAILS_MAX_THREADS" unless default
 
     ENV.fetch("RAILS_MAX_THREADS", default).to_i
@@ -44,7 +51,7 @@ RSpec.describe "Connection arithmetic" do
 
   def with_env(values)
     saved = values.keys.to_h { |key| [ key, ENV[key] ] }
-    values.each { |key, value| ENV[key] = value.to_s }
+    values.each { |key, value| value.nil? ? ENV.delete(key) : ENV[key] = value.to_s }
     yield
   ensure
     saved.each { |key, value| value.nil? ? ENV.delete(key) : ENV[key] = value }
@@ -109,17 +116,37 @@ RSpec.describe "Connection arithmetic" do
     end
   end
 
+  it "reads the Puma thread count from the standard forms, spacing, and line endings" do
+    with_env("RAILS_MAX_THREADS" => nil) do
+      expect(puma_threads('threads_count = ENV.fetch("RAILS_MAX_THREADS", 3)')).to eq(3)
+      expect(puma_threads("threads_count = ENV.fetch(\"RAILS_MAX_THREADS\", 3)  \r\n")).to eq(3)
+      expect(puma_threads(%(threads_count = ENV.fetch('RAILS_MAX_THREADS', 7)))).to eq(7)
+      expect(puma_threads('threads_count = ENV.fetch("RAILS_MAX_THREADS") { 5 }')).to eq(5)
+    end
+  end
+
+  it "fails the puma-thread loader canary when config/puma.rb reads no thread count" do
+    expect { puma_threads("threads_count = 5\n") }
+      .to raise_error(/config\/puma\.rb does not read RAILS_MAX_THREADS/)
+  end
+
   it "keeps core.yml puma_threads equal to Puma's thread count" do
     core = load_yaml("config/core.yml").fetch(Rails.env)
 
     expect { assert_puma_threads!(core, puma_threads: puma_threads) }.not_to raise_error
   end
 
-  it "fails the puma-thread canary when core.yml holds a different literal" do
-    core = load_yaml("config/core.yml").fetch(Rails.env).merge("puma_threads" => puma_threads + 1)
+  it "fails the puma-thread canary when a core.yml file holds a different literal" do
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "core.yml")
+      config = load_yaml("config/core.yml")
+      config.fetch(Rails.env)["puma_threads"] = puma_threads + 1
+      File.write(path, config.to_yaml)
 
-    expect { assert_puma_threads!(core, puma_threads: puma_threads) }
-      .to raise_error(/BE-21: config\/core\.yml puma_threads is .*but Puma uses/)
+      core = load_yaml(path).fetch(Rails.env)
+      expect { assert_puma_threads!(core, puma_threads: puma_threads) }
+        .to raise_error(/BE-21: config\/core\.yml puma_threads is .*but Puma uses/)
+    end
   end
 
   it "derives the pool from the typed executor and download sizes" do

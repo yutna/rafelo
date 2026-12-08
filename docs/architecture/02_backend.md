@@ -1109,9 +1109,11 @@ database roles (OPS-08), `config/queue.yml`, `config/upstreams.yml`,
 `sessions.refresh_timeout_seconds` (SEC-03), the download cap (BE-18), and
 `config/budgets.yml` → `connections:`). The Puma thread count has one source,
 `RAILS_MAX_THREADS`: `config/puma.rb`, `config/database.yml`, and
-`config/core.yml` → `puma_threads` all read it, `core.yml` never holds a
-literal for it, and the config spec fails when `puma_threads` and Puma's
-thread count differ:
+`config/core.yml` → `puma_threads` all read it. The config spec computes
+Puma's thread count from `config/puma.rb` (both the `ENV.fetch` argument and
+block forms, with any spacing or line ending) and fails when the evaluated
+`puma_threads` differs; `core.yml` reads the variable through ERB so the two
+cannot drift:
 
 ```text
 per Puma process   pool ≥ Puma threads + executor.size + download cap (+ 1 per polling thread, if used)
