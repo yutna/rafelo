@@ -213,7 +213,7 @@ export function topicFiles(root: string): string[] {
 // still reported and validated. Bump PACK_VERSION with the snapshot
 // (docs/opencode.md).
 const PACK_NAME = "object-oriented-design-skills";
-const PACK_VERSION = "0.17.1";
+export const PACK_VERSION = "0.17.1";
 
 function isPinnedPackSkill(root: string, path: string): boolean {
   const text = readFileSync(resolve(root, path), "utf8");
@@ -268,8 +268,8 @@ export function aiFiles(
     if (files.has(path)) continue;
 
     findings.push({
-      file: "config/docs.yml",
-      message: `skill is not listed in ai_instruction_files: ${path}`,
+      file: path,
+      message: "skill is not listed in ai_instruction_files",
     });
   }
   for (const path of selected) {
