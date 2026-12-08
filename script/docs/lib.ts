@@ -215,20 +215,19 @@ export function topicFiles(root: string): string[] {
 const PACK_NAME = "object-oriented-design-skills";
 export const PACK_VERSION = "0.17.1";
 
-function isPinnedPackSkill(root: string, path: string): boolean {
+function packSkillMetadata(root: string, path: string): Record<string, unknown> | undefined {
   const text = readFileSync(resolve(root, path), "utf8");
   const frontMatter = text.match(/^---\n([\s\S]*?)\n---\n/);
-  if (!frontMatter) return false;
+  if (!frontMatter) return undefined;
 
   let data: unknown;
   try {
     data = parseYaml(frontMatter[1]);
   } catch {
-    return false;
+    return undefined;
   }
 
-  const metadata = (data as { metadata?: Record<string, unknown> } | null)?.metadata;
-  return metadata?.pack === PACK_NAME && metadata?.version === PACK_VERSION;
+  return (data as { metadata?: Record<string, unknown> } | null)?.metadata;
 }
 
 export function aiFiles(
@@ -264,7 +263,15 @@ export function aiFiles(
   for (const path of globSync(".opencode/skills/*/SKILL.md", { cwd: root })
     .map((path) => path.split("\\").join("/"))
     .sort()) {
-    if (isPinnedPackSkill(root, path)) continue;
+    const metadata = packSkillMetadata(root, path);
+    if (metadata?.pack === PACK_NAME && metadata.version !== PACK_VERSION) {
+      findings.push({
+        file: path,
+        message: `pinned pack skill is version ${String(metadata.version)}, expected ${PACK_VERSION}`,
+      });
+      continue;
+    }
+    if (metadata?.pack === PACK_NAME && metadata.version === PACK_VERSION) continue;
     if (files.has(path)) continue;
 
     findings.push({

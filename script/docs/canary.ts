@@ -335,11 +335,26 @@ try {
     /skill is not listed in ai_instruction_files/,
   );
 
+  const staleVersion = new RegExp(
+    `pinned pack skill is version 0\\.16\\.0, expected ${PACK_VERSION}`,
+  );
   skill("oo-stale", packSkill("oo-stale", "object-oriented-design-skills", "0.16.0"));
   expectFinding(
     "unlisted stale pack skill",
     at(aiFiles(aiRoot, config).findings, ".opencode/skills/oo-stale/SKILL.md"),
-    /skill is not listed in ai_instruction_files/,
+    staleVersion,
+  );
+
+  skill("oo-stale-listed", packSkill("oo-stale-listed", "object-oriented-design-skills", "0.16.0"));
+  expectFinding(
+    "listed stale pack skill",
+    at(
+      aiFiles(aiRoot, {
+        ai_instruction_files: [".opencode/skills/oo-stale-listed/SKILL.md"],
+      }).findings,
+      ".opencode/skills/oo-stale-listed/SKILL.md",
+    ),
+    staleVersion,
   );
   for (const directory of [
     "unlisted",
@@ -350,6 +365,7 @@ try {
     "oo-custom",
     "oo-other",
     "oo-stale",
+    "oo-stale-listed",
   ]) {
     rmSync(join(aiRoot, ".opencode", "skills", directory), { recursive: true, force: true });
   }
