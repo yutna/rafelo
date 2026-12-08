@@ -87,7 +87,7 @@ function readCatalog(path: string, namespace: string) {
     fail(`${relative(root, path)} must hold exactly the ${locale} top-level key`);
   }
   const localeData = raw[locale] as Record<string, unknown>;
-  if (namespace !== "app" && Object.keys(localeData).some((key) => key !== namespace)) {
+  if (Object.keys(localeData).some((key) => key !== namespace)) {
     fail(`${relative(root, path)} may only hold the ${namespace} namespace`);
   }
   const data = namespace === "app" ? localeData.app : localeData[namespace];

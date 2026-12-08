@@ -111,7 +111,19 @@ fr:
 YAML
 expect_failure "a wrong file key" "$wrong" "must hold exactly the en top-level key"
 
-# 4. A duplicate key in one YAML mapping, found through the node tree.
+# 4. A root file that holds another namespace beside app.
+namespace="$work/namespace"
+write_legal "$namespace"
+cat > "$namespace/config/locales/en.yml" <<'YAML'
+en:
+  app:
+    greeting: Hello
+  billing:
+    greeting: Hello
+YAML
+expect_failure "a root namespace other than app" "$namespace" "may only hold the app namespace"
+
+# 5. A duplicate key in one YAML mapping, found through the node tree.
 duplicate="$work/duplicate"
 write_legal "$duplicate"
 cat > "$duplicate/config/locales/en.yml" <<'YAML'
@@ -122,7 +134,7 @@ en:
 YAML
 expect_failure "a duplicate key" "$duplicate" "Map keys must be unique"
 
-# 5. A blank value.
+# 6. A blank value.
 blank="$work/blank"
 write_legal "$blank"
 cat > "$blank/config/locales/en.yml" <<'YAML'
@@ -132,7 +144,7 @@ en:
 YAML
 expect_failure "a blank value" "$blank" "app.greeting is blank"
 
-# 6. A nil value.
+# 7. A nil value.
 nil="$work/nil"
 write_legal "$nil"
 cat > "$nil/config/locales/en.yml" <<'YAML'
