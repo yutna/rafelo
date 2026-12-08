@@ -16,14 +16,14 @@ RSpec.describe Rafelo::Core::Budgets do
       fixture["defaults"]["upstream_calls_per_request"].delete("reports")
 
       expect { budgets.validate!(%i[api reports]) }
-        .to raise_error(RuntimeError, /missing upstream_calls_per_request for reports/)
+        .to raise_error(RuntimeError, /missing defaults\.upstream_calls_per_request for reports/)
     end
 
     it "refuses an upstream with no refresh budget" do
       fixture["defaults"]["refresh_calls_per_request"].delete("reports")
 
       expect { budgets.validate!(%i[api reports]) }
-        .to raise_error(RuntimeError, /missing refresh_calls_per_request for reports/)
+        .to raise_error(RuntimeError, /missing defaults\.refresh_calls_per_request for reports/)
     end
 
     it "refuses an upstream with no job budget" do
@@ -41,7 +41,7 @@ RSpec.describe Rafelo::Core::Budgets do
 
     it "refuses an upstream the boot config does not declare" do
       expect { Rails.application.config.x.budgets.validate!(%i[api not_an_upstream]) }
-        .to raise_error(RuntimeError, /missing upstream_calls_per_request for not_an_upstream/)
+        .to raise_error(RuntimeError, /missing defaults\.upstream_calls_per_request for not_an_upstream/)
     end
 
     it "refuses a zero page limit with the file, key, and upstream named" do
@@ -49,7 +49,7 @@ RSpec.describe Rafelo::Core::Budgets do
 
       expect { budgets.validate!(%i[api reports]) }
         .to raise_error(RuntimeError,
-                        %r{config/budgets\.yml upstream_calls_per_request\.api must be a positive integer, got 0})
+                        %r{config/budgets\.yml defaults\.upstream_calls_per_request: call budget page limit for api must be a positive integer, got 0})
     end
 
     it "refuses a negative refresh limit with the file, key, and upstream named" do
@@ -57,7 +57,7 @@ RSpec.describe Rafelo::Core::Budgets do
 
       expect { budgets.validate!(%i[api reports]) }
         .to raise_error(RuntimeError,
-                        %r{config/budgets\.yml refresh_calls_per_request\.api must be a positive integer, got -1})
+                        %r{config/budgets\.yml defaults\.refresh_calls_per_request: call budget refresh limit for api must be a positive integer, got -1})
     end
 
     it "refuses a string job limit with the file, key, and upstream named" do
@@ -65,7 +65,7 @@ RSpec.describe Rafelo::Core::Budgets do
 
       expect { budgets.validate!(%i[api reports]) }
         .to raise_error(RuntimeError,
-                        %r{config/budgets\.yml jobs\.upstream_calls_per_request\.api must be a positive integer, got "3"})
+                        %r{config/budgets\.yml jobs\.upstream_calls_per_request: call budget page limit for api must be a positive integer, got "3"})
     end
 
     it "refuses a section that is not a mapping" do
@@ -73,6 +73,44 @@ RSpec.describe Rafelo::Core::Budgets do
 
       expect { budgets.validate!(%i[api reports]) }
         .to raise_error(RuntimeError, /upstream_calls_per_request must be a mapping/)
+    end
+
+    it "refuses a container that is not a mapping before reading it" do
+      fixture["defaults"] = 3
+
+      expect { budgets.validate!(%i[api reports]) }
+        .to raise_error(RuntimeError, /config\/budgets\.yml defaults must be a mapping/)
+    end
+
+    it "refuses a jobs container that is not a mapping before reading it" do
+      fixture["jobs"] = []
+
+      expect { budgets.validate!(%i[api reports]) }
+        .to raise_error(RuntimeError, /config\/budgets\.yml jobs must be a mapping/)
+    end
+
+    it "refuses an extra page upstream instead of 500ing on the first request" do
+      fixture["defaults"]["upstream_calls_per_request"]["archive"] = 5
+
+      expect { budgets.validate!(%i[api reports]) }
+        .to raise_error(RuntimeError,
+                        %r{config/budgets\.yml defaults\.upstream_calls_per_request: unknown call budget upstream :archive})
+    end
+
+    it "refuses an extra refresh upstream instead of 500ing on the first refresh" do
+      fixture["defaults"]["refresh_calls_per_request"]["archive"] = 4
+
+      expect { budgets.validate!(%i[api reports]) }
+        .to raise_error(RuntimeError,
+                        %r{config/budgets\.yml defaults\.refresh_calls_per_request: unknown call budget upstream :archive})
+    end
+
+    it "refuses an extra job upstream instead of 500ing on the first job" do
+      fixture["jobs"]["upstream_calls_per_request"]["archive"] = 7
+
+      expect { budgets.validate!(%i[api reports]) }
+        .to raise_error(RuntimeError,
+                        %r{config/budgets\.yml jobs\.upstream_calls_per_request: unknown call budget upstream :archive})
     end
   end
 

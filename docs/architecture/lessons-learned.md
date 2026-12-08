@@ -1853,6 +1853,27 @@ upstream in the message. `CallBudget::Limits` keeps the constructor check;
 the boot check fails first and names `config/budgets.yml`. Specs cover `0`,
 `-1`, `"3"`, and a section that is not a mapping. Related IDs: BE-16.
 
+## 2026-12-08 — one budget validator at boot and on the request path — #2151
+
+**What happened.** The gate #2146 audit found the two validators had drifted:
+`Budgets#validate!` checked only missing names and values, while
+`CallBudget::Limits` also rejected an unknown name. An adopter who removed an
+upstream from `config/upstreams.yml` but left its budget entry booted green
+and then 500ed every request; a non-mapping `defaults`/`jobs` container raised
+`NoMethodError` instead of naming the file.
+
+**What changed.** `Budgets#validate!` validates the `defaults` and `jobs`
+containers, requires every declared upstream in each section, and then builds
+`CallBudget::Limits` per section, translating its `ArgumentError` into a
+`config/budgets.yml <section>: ...` message. The boot check and the request
+path now use one validator, so an extra key (`archive`), a missing key, a
+non-mapping section and a non-positive value all fail at boot with the file
+and section named. `budgets.rb` requires `call_budget.rb` because the engine's
+initializer runs before that model autoloads. Specs cover an extra key in
+each of the three sections, both non-mapping containers, and the value forms.
+Related IDs: BE-16, BE-08.
+
+
 ## 2026-12-08 — a malformed downloads mapping before database.yml — #1450
 
 **What happened.** `config/database.yml` read
