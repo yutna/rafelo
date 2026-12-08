@@ -1713,3 +1713,32 @@ passes.
 
 **Spec feedback.** None; 09's FE-11 row already says the options are verified
 when adopting. Related IDs: FE-11, TS-07.
+
+## 2026-12-08 — v0.77.0 — #2081
+
+**What happened.** `rafelo/no-built-url` reported a slash-leading template or
+concatenation in display contexts one step away from the two #1526
+exemptions: a variable rendered as JSX text, an argument of `t(...)`, a
+non-URL attribute of an intrinsic element, a `.map` callback and a string
+method argument all failed lint even though they render text.
+
+**Root cause.** The bare check decided from the expression's own leading text
+and two neighbouring parent node types; it never followed the value to where
+it is consumed. The spec said "starts with an app path" without saying which
+uses are URL contexts, so #2062 asked, and the owner chose URL contexts.
+
+**What changed.** One consumption classifier follows the value out of the
+expression: through wrappers and composition, into a JSX child, a non-URL
+attribute of an intrinsic element, a string-method argument or result, the
+`t` helper, a `.map`/`.flatMap` result, or a variable binding. A binding is
+text only when it is not exported and every read use is text; an exported
+binding, an export specifier, or a URL sink keeps the report. The feature
+canaries grow by six legal cases and six bad cases (exported declaration,
+re-export, three sink variables, a component URL prop); reducing the
+classifier to "every variable is text" makes ten URL cases stop reporting,
+and the old rule makes the six legal cases fail. `eslint_canary` 246 → 258,
+and `05_frontend.md`'s FE-18 sentence states the URL-context reading (owner
+answer in #2062).
+
+**Spec feedback.** #2062 is closed with the wording. Related IDs: FE-18,
+ARCH-10, TS-07.

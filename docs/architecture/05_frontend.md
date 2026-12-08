@@ -916,7 +916,11 @@ closed:
   frontend code outside the page resolver and tests, a fetch argument, a
   `new URL` first argument, or a JSX URL attribute whose static value is an
   app path or an absolute URL, a `new URL` base with an absolute origin, and
-  any other template or concatenation that starts with an app path (the
+  any other template or concatenation that starts with an app path, unless
+  every use of its value renders text: a JSX child, a non-URL attribute of an
+  intrinsic element, an argument or result of a string method, an argument of
+  the `t` helper, a `.map` result, or a variable whose every use is one of
+  these; a variable exported or used in a URL context still reports (the
   local rule `rafelo/no-built-url` in `script/ci/eslint/rafelo.mjs`). The
   canaries are its fixture classes, among them `` `/${app.locale}/sign_in` ``
   and `"/invoices/" + id`.
