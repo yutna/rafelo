@@ -15,3 +15,7 @@ export function cleanRow(row: Row, value: string | undefined): string {
   const second = value?.replace("/orders/" + 1, "");
   return first + second;
 }
+
+export function cleanNullable(value: string | null): string {
+  return value?.replace("/orders/" + 1, "") ?? "";
+}

@@ -78,12 +78,18 @@ const skipNeedsIssue = {
 //  - any other template or concatenation whose leading text is URL-shaped (an
 //    app path, a scheme followed by "//", or mailto/tel/sms/geo/urn/data/
 //    javascript/blob), which is the form 05_frontend.md names. Prose such as
-//    `app:${name}` or `docs:canary: ${name}` is not a URL. A value that is
-//    only ever consumed as text is not a URL either: a RegExp source, a JSX
-//    child, a non-URL attribute of an intrinsic element, a string-method
-//    argument or result, the `t` helper, a `.map` result, or a variable whose
-//    every use is one of those (#1526, #2081; owner reading in #2062). A
-//    variable exported or used in a URL context still reports.
+//    `app:${name}` or `docs:canary: ${name}` is not a URL.
+//
+// FE-18 names the one reason a URL-shaped value is legal: every use of it
+// renders text, in one of six forms. `consumption` below is that model: a JSX
+// child, a non-URL attribute of an intrinsic element, an argument or result of
+// a String method, an argument of the `t` helper, a `.map`/`.flatMap` result,
+// or a variable binding whose every read use is one of these. The receiver and
+// type source is explicit: the parser's scope plus the same-file interfaces,
+// type aliases and classes (export wrappers and interface `extends` included);
+// a value the resolver cannot see reports, so an imported type fails closed.
+// A variable exported or used in a URL context still reports, and every URL
+// sink stays reported (#2136, #2129; owner reading in #2062).
 //
 // The static boundary, recorded in lessons-learned: a fixed URL held in a
 // variable and read later (`const d = "/orders"; fetch(d)`), a URL assembled by
@@ -332,15 +338,26 @@ const isFixedUrl = (candidate) => FIXED_URL.test(candidate.text);
 // An app path or an absolute URL in a fetch argument, a `new URL` first
 // argument, or a JSX URL attribute. The kernel's own error endpoint is the one
 // fixed URL browser code may name.
-const checkArgument = (context, node, { allowKernel = false, bare = false } = {}) => {
-  if (!node) return;
-  const fixed = evaluate(node).some((candidate) => {
+const argumentReported = (node, { allowKernel = false, bare = false } = {}) => {
+  if (!node) return false;
+  return evaluate(node).some((candidate) => {
     const matches = bare
       ? LEADING_URL.test(candidate.text) || LEADING_SCHEME.test(candidate.text)
       : isFixedUrl(candidate);
     return matches && !(allowKernel && !candidate.open && candidate.text === KERNEL_ERROR_PATH);
   });
-  if (fixed) context.report({ node, messageId: "built" });
+};
+
+// The kernel's own error endpoint is the one fixed URL browser code may name;
+// a static template form of it is in a URL context but not a finding.
+const isKernelErrorArgument = (node) =>
+  Boolean(
+    node &&
+    evaluate(node).some((candidate) => !candidate.open && candidate.text === KERNEL_ERROR_PATH),
+  );
+
+const checkArgument = (context, node, options) => {
+  if (argumentReported(node, options)) context.report({ node, messageId: "built" });
 };
 
 const isUrlAttribute = (attribute) => {
@@ -367,45 +384,49 @@ const attributeValue = (attribute) => {
 // A RegExp source is text, not a URL (#1526). The text classifier below
 // covers it, together with every other use that only renders text (#2081).
 
-// The consumption of a value: "text" when every use renders text, "url" when
-// a URL sink takes it, "other" when it escapes the rule (an export, an
-// unknown call, a property). One classifier follows the value through
-// composition, JSX, string methods, the `t` helper, a `.map` result and a
-// variable binding, so a text use one step away from the expression counts
-// (#2081, owner reading in #2062).
-const TEXT_ARGUMENT_METHODS = new Set([
+// FE-18's String-method text use comes from the language, not a hand-picked
+// subset: every String prototype method takes text arguments, and the listed
+// ones return a string. `join`, `toLocaleString` and `toString` return a string
+// for any receiver; the rest need a string receiver, resolved below.
+const STRING_ARGUMENT_METHODS = new Set([
+  "anchor",
+  "at",
+  "big",
+  "blink",
+  "bold",
+  "charAt",
+  "charCodeAt",
+  "codePointAt",
   "concat",
   "endsWith",
+  "fixed",
+  "fontcolor",
+  "fontsize",
   "includes",
   "indexOf",
+  "isWellFormed",
+  "italics",
   "lastIndexOf",
+  "link",
   "localeCompare",
   "match",
   "matchAll",
-  "padEnd",
-  "padStart",
-  "replace",
-  "replaceAll",
-  "search",
-  "split",
-  "startsWith",
-]);
-// Methods that return a string (Array#join included), so their call result is
-// a string value for a later string-method use.
-const STRING_RESULT_METHODS = new Set([
-  "at",
-  "charAt",
-  "concat",
-  "join",
   "normalize",
   "padEnd",
   "padStart",
   "repeat",
   "replace",
   "replaceAll",
+  "search",
   "slice",
+  "small",
+  "split",
+  "startsWith",
+  "strike",
+  "sub",
   "substr",
   "substring",
+  "sup",
   "toLocaleLowerCase",
   "toLocaleUpperCase",
   "toLowerCase",
@@ -417,7 +438,49 @@ const STRING_RESULT_METHODS = new Set([
   "trimStart",
   "valueOf",
 ]);
-const TEXT_RESULT_METHODS = new Set([...TEXT_ARGUMENT_METHODS, ...STRING_RESULT_METHODS]);
+const STRING_RESULT_METHODS = new Set([
+  "anchor",
+  "at",
+  "big",
+  "blink",
+  "bold",
+  "charAt",
+  "concat",
+  "fixed",
+  "fontcolor",
+  "fontsize",
+  "italics",
+  "link",
+  "normalize",
+  "padEnd",
+  "padStart",
+  "repeat",
+  "replace",
+  "replaceAll",
+  "slice",
+  "small",
+  "strike",
+  "sub",
+  "substr",
+  "substring",
+  "sup",
+  "toLocaleLowerCase",
+  "toLocaleUpperCase",
+  "toLowerCase",
+  "toString",
+  "toUpperCase",
+  "toWellFormed",
+  "trim",
+  "trimEnd",
+  "trimStart",
+  "valueOf",
+]);
+const STRING_RESULT_ANY_RECEIVER = new Set(["join", "toLocaleString", "toString"]);
+const TEXT_RESULT_METHODS = new Set([
+  ...STRING_ARGUMENT_METHODS,
+  ...STRING_RESULT_METHODS,
+  ...STRING_RESULT_ANY_RECEIVER,
+]);
 const TEXT_ARRAY_METHODS = new Set(["flatMap", "map"]);
 
 // A lowercase JSX name is an intrinsic element; a component's props stay
@@ -433,15 +496,6 @@ const attributeUse = (attribute) => {
   if (isUrlAttribute(attribute)) return "url";
   return isIntrinsicElement(attribute.parent) ? "text" : "other";
 };
-
-// The Cache API's `cache.fetch` reads a same-origin asset, not a URL the app
-// builds (#1494). Only a cache receiver gets that reading; a custom client's
-// `api.fetch` is a URL sink (the receiver, not the name, decides).
-const CACHE_RECEIVERS = new Set(["cache", "caches"]);
-const isCacheFetch = (callee) =>
-  callee?.type === "MemberExpression" &&
-  memberName(callee) === "fetch" &&
-  CACHE_RECEIVERS.has(rootName(callee.object));
 
 // The `t` helper is the one named `t` imported from an i18n module (or the
 // namespace `i18n.t`); another i18n export and a local function named `t` are
@@ -473,103 +527,274 @@ const isI18nHelper = (callee, context) =>
     memberName(callee) === "t" &&
     isI18nNamespace(callee.object, context));
 
-const isStringType = (annotation) => {
-  const type = annotation?.typeAnnotation;
+// A recursion path, not a global visited set: two sibling references to the
+// same binding or type are not a cycle (#2136).
+const extendPath = (seen, key) => {
+  if (seen.has(key)) return null;
+  const next = new Set(seen);
+  next.add(key);
+  return next;
+};
+
+// The Cache API's `cache.fetch` reads a same-origin asset, not a URL the app
+// builds (#1494). The receiver decides: the `caches` global, a
+// `caches.open(...)` result (awaited, then-called, or assigned), or a
+// `Cache`/`CacheStorage`-typed property or variable. A custom object named
+// `cache` stays a URL sink (#2136).
+const CACHE_STORAGE_GLOBAL = "caches";
+const CACHE_PROPERTIES = new Set(["cache", "caches"]);
+const CACHE_TYPES = new Set(["Cache", "CacheStorage"]);
+const unwrapValue = (node) => {
+  let current = node;
+  while (current && (WRAPPERS.has(current.type) || current.type === "AwaitExpression")) {
+    current = current.type === "AwaitExpression" ? current.argument : current.expression;
+  }
+  return current;
+};
+
+const isCacheType = (annotation, context) => {
+  const type = annotation?.type === "TSTypeAnnotation" ? annotation.typeAnnotation : annotation;
   if (!type) return false;
-  if (type.type === "TSStringKeyword") return true;
-  if (type.type === "TSLiteralType") return typeof type.literal?.value === "string";
+  if (type.type === "TSTypeReference") {
+    const name = typeNameOf(type.typeName);
+    // A same-file type named Cache/CacheStorage shadows the DOM one.
+    return CACHE_TYPES.has(name) && !typeDeclaration(name, context);
+  }
   if (type.type === "TSUnionType") {
-    return type.types.every(
-      (member) =>
-        member.type === "TSStringKeyword" ||
-        (member.type === "TSLiteralType" && typeof member.literal?.value === "string") ||
-        member.type === "TSUndefinedKeyword" ||
-        member.type === "TSNullKeyword",
-    );
+    return type.types.every((member) => isCacheType(member, context));
   }
   return false;
 };
 
-const declaredString = (def) => {
-  const annotation = def.name?.typeAnnotation ?? def.node?.id?.typeAnnotation;
-  return isStringType(annotation);
+// `caches.open(...).then((cache) => cache.fetch(...))`: the parameter is the
+// opened Cache, resolved through the callback and the call chain.
+const parameterIsOpenedCache = (def, context, seen) => {
+  const fn = def.name?.parent;
+  if (!fn || (fn.type !== "ArrowFunctionExpression" && fn.type !== "FunctionExpression")) {
+    return false;
+  }
+  if (fn.params?.[0] !== def.name) return false;
+  const call = fn.parent;
+  if (call?.type !== "CallExpression" || call.arguments[0] !== fn) return false;
+  if (memberName(call.callee) !== "then") return false;
+  return isCachesOpenCall(call.callee.object, context, seen);
+};
+
+const isCachesOpenCall = (node, context, seen) => {
+  const call = unwrapValue(node);
+  return (
+    call?.type === "CallExpression" &&
+    memberName(call.callee) === "open" &&
+    isCacheStorageExpression(call.callee.object, context, seen)
+  );
+};
+
+const isCacheStorageExpression = (node, context, seen = new Set()) => {
+  const current = unwrapValue(node);
+  if (!current) return false;
+  if (current.type === "Identifier") {
+    // The DOM global is the only `caches` that is a CacheStorage by itself; a
+    // declared `caches` resolves like any other binding.
+    if (current.name === CACHE_STORAGE_GLOBAL && !importDef(current, context)) return true;
+    const def = importDef(current, context);
+    if (!def) return false;
+    const next = extendPath(seen, def);
+    if (!next) return false;
+    const annotation = def.name?.typeAnnotation ?? def.node?.id?.typeAnnotation;
+    if (isCacheType(annotation, context)) return true;
+    if (def.type === "Parameter" && parameterIsOpenedCache(def, context, next)) return true;
+    if (def.type === "Variable" && def.node?.init) {
+      return (
+        isCachesOpenCall(def.node.init, context, next) ||
+        isCacheStorageExpression(def.node.init, context, next)
+      );
+    }
+    return false;
+  }
+  if (current.type === "MemberExpression") {
+    if (!CACHE_PROPERTIES.has(memberName(current))) return false;
+    return isCacheType(typeOfNode(current, context, new Set(seen)), context);
+  }
+  return false;
+};
+
+const isCacheFetch = (callee, context) =>
+  callee?.type === "MemberExpression" &&
+  memberName(callee) === "fetch" &&
+  isCacheStorageExpression(callee.object, context);
+
+// The same-file type source: top-level interfaces, type aliases and classes,
+// with export wrappers unwrapped. A type the index cannot see is unknown and
+// reports, so an imported type fails closed.
+const declarationIndex = new WeakMap();
+
+const typeNameOf = (node) => {
+  if (node?.type === "Identifier") return node.name;
+  if (node?.type === "TSQualifiedName") return typeNameOf(node.right);
+  if (node?.type === "TSExpressionWithTypeArguments" || node?.type === "TSInterfaceHeritage") {
+    return typeNameOf(node.expression);
+  }
+  return null;
 };
 
 const typeDeclaration = (name, context) => {
   if (!name) return null;
   const sourceCode = context.sourceCode ?? context.getSourceCode();
-  for (const statement of sourceCode.ast.body) {
-    if (statement.type === "TSInterfaceDeclaration" && statement.id.name === name) {
-      return statement.body;
+  let index = declarationIndex.get(sourceCode);
+  if (!index) {
+    index = new Map();
+    for (const statement of sourceCode.ast.body) {
+      const declaration =
+        (statement.type === "ExportNamedDeclaration" ||
+          statement.type === "ExportDefaultDeclaration") &&
+        statement.declaration
+          ? statement.declaration
+          : statement;
+      if (declaration?.type === "TSInterfaceDeclaration" && declaration.id?.name) {
+        index.set(declaration.id.name, declaration);
+      } else if (declaration?.type === "TSTypeAliasDeclaration" && declaration.id?.name) {
+        index.set(declaration.id.name, declaration.typeAnnotation);
+      } else if (declaration?.type === "ClassDeclaration" && declaration.id?.name) {
+        index.set(declaration.id.name, declaration);
+      }
     }
-    if (statement.type === "TSTypeAliasDeclaration" && statement.id.name === name) {
-      return statement.typeAnnotation;
-    }
+    declarationIndex.set(sourceCode, index);
+  }
+  return index.get(name) ?? null;
+};
+
+const isStringType = (annotation) => {
+  const type = annotation?.type === "TSTypeAnnotation" ? annotation.typeAnnotation : annotation;
+  if (!type) return false;
+  switch (type.type) {
+    case "TSStringKeyword":
+      return true;
+    case "TSLiteralType":
+      return typeof type.literal?.value === "string";
+    case "TSUnionType":
+      return type.types.every(
+        (member) =>
+          isStringType(member) ||
+          member.type === "TSUndefinedKeyword" ||
+          member.type === "TSNullKeyword",
+      );
+    case "TSParenthesizedType":
+      return isStringType(type.typeAnnotation);
+    default:
+      return false;
+  }
+};
+
+const propertyMember = (members, name) =>
+  members.find(
+    (entry) =>
+      entry.type === "TSPropertySignature" &&
+      (entry.key?.name === name || entry.key?.value === name),
+  );
+
+// An interface's own properties plus the members of every `extends` parent.
+const interfaceMember = (declaration, name, context, seen) => {
+  const next = extendPath(seen, declaration);
+  if (!next) return null;
+  const own = propertyMember(declaration.body?.body ?? [], name);
+  if (own) return own.typeAnnotation ?? null;
+  for (const heritage of declaration.extends ?? []) {
+    const parent = typeDeclaration(typeNameOf(heritage), context);
+    if (!parent) continue;
+    const found = memberTypeOf(parent, name, context, next);
+    if (found) return found;
   }
   return null;
 };
 
-const memberTypeOf = (type, name, context, seen) => {
+const memberTypeOf = (type, name, context, seen = new Set()) => {
   if (!type || !name) return null;
-  if (type.type === "TSTypeReference") {
-    const typeName = type.typeName?.name;
-    if (!typeName || seen.has(typeName)) return null;
-    seen.add(typeName);
-    return memberTypeOf(typeDeclaration(typeName, context), name, context, seen);
+  switch (type.type) {
+    case "TSTypeAnnotation":
+      return memberTypeOf(type.typeAnnotation, name, context, seen);
+    case "TSTypeReference": {
+      const typeName = typeNameOf(type.typeName);
+      const next = extendPath(seen, typeName);
+      if (!next) return null;
+      return memberTypeOf(typeDeclaration(typeName, context), name, context, next);
+    }
+    case "TSInterfaceDeclaration":
+      return interfaceMember(type, name, context, seen);
+    case "TSTypeAliasDeclaration":
+      return memberTypeOf(type.typeAnnotation, name, context, seen);
+    case "TSTypeLiteral": {
+      const member = propertyMember(type.members ?? [], name);
+      return member?.typeAnnotation ?? null;
+    }
+    case "TSInterfaceBody": {
+      const member = propertyMember(type.body ?? [], name);
+      return member?.typeAnnotation ?? null;
+    }
+    case "TSIntersectionType": {
+      for (const part of type.types) {
+        const found = memberTypeOf(part, name, context, new Set(seen));
+        if (found) return found;
+      }
+      return null;
+    }
+    case "TSUnionType": {
+      const types = [];
+      for (const part of type.types) {
+        const found = memberTypeOf(part, name, context, new Set(seen));
+        if (!found) return null;
+        types.push(found.type === "TSTypeAnnotation" ? found.typeAnnotation : found);
+      }
+      return types.length > 0 ? { type: "TSUnionType", types } : null;
+    }
+    case "TSTypeOperator":
+      return memberTypeOf(type.typeAnnotation, name, context, seen);
+    case "ClassDeclaration":
+    case "ClassExpression": {
+      const member = type.body.body.find(
+        (entry) =>
+          (entry.type === "PropertyDefinition" || entry.type === "ClassProperty") &&
+          (entry.key?.name === name || entry.key?.value === name),
+      );
+      return member?.typeAnnotation ?? member?.value ?? null;
+    }
+    case "ObjectExpression": {
+      const member = type.properties.find(
+        (entry) =>
+          entry.type === "Property" && (entry.key?.name === name || entry.key?.value === name),
+      );
+      return member?.value ?? null;
+    }
+    case "NewExpression":
+      return memberTypeOf(typeDeclaration(calleeName(type.callee), context), name, context, seen);
+    default:
+      return null;
   }
-  if (type.type === "TSTypeLiteral") {
-    const member = type.members.find(
-      (entry) =>
-        entry.type === "TSPropertySignature" &&
-        (entry.key?.name === name || entry.key?.value === name),
-    );
-    return member?.typeAnnotation ?? null;
-  }
-  if (type.type === "TSInterfaceBody") {
-    const member = type.body.find(
-      (entry) =>
-        entry.type === "TSPropertySignature" &&
-        (entry.key?.name === name || entry.key?.value === name),
-    );
-    return member?.typeAnnotation ?? null;
-  }
-  if (type.type === "ClassDeclaration" || type.type === "ClassExpression") {
-    const member = type.body.body.find(
-      (entry) =>
-        (entry.type === "PropertyDefinition" || entry.type === "ClassProperty") &&
-        (entry.key?.name === name || entry.key?.value === name),
-    );
-    return member?.typeAnnotation ?? member?.value ?? null;
-  }
-  if (type.type === "ObjectExpression") {
-    const member = type.properties.find(
-      (entry) =>
-        entry.type === "Property" && (entry.key?.name === name || entry.key?.value === name),
-    );
-    return member?.value ?? null;
-  }
-  return null;
 };
 
 // The static type of an expression's receiver when the AST shows it: a
-// parameter/variable annotation, a same-file interface/type alias, a class
-// property, `this`, or an object literal. An unresolvable member stays
+// parameter/variable annotation, a same-file interface/type alias/class,
+// `this`, an object literal, or a `new` instance. An unresolvable member stays
 // unknown (and reports), so a custom client's member call is not text.
-const typeOfNode = (node, context, seen) => {
+const typeOfNode = (node, context, seen = new Set()) => {
   if (!node) return null;
   if (node.type === "Identifier") {
     const def = importDef(node, context);
-    if (!def || seen.has(def)) return null;
-    seen.add(def);
+    if (!def) return null;
+    const next = extendPath(seen, def);
+    if (!next) return null;
     const annotation = def.name?.typeAnnotation ?? def.node?.id?.typeAnnotation;
     if (annotation?.typeAnnotation) return annotation.typeAnnotation;
-    if (def.type === "Variable" && def.node?.init) return def.node.init;
+    if (def.type === "Variable" && def.node?.init) {
+      return def.node.init.type === "ObjectExpression"
+        ? def.node.init
+        : typeOfNode(def.node.init, context, next);
+    }
     return null;
   }
   if (node.type === "MemberExpression") {
-    if (seen.has(node)) return null;
-    seen.add(node);
-    return memberTypeOf(typeOfNode(node.object, context, seen), memberName(node), context, seen);
+    const next = extendPath(seen, node);
+    if (!next) return null;
+    return memberTypeOf(typeOfNode(node.object, context, next), memberName(node), context, next);
   }
   if (node.type === "ThisExpression") {
     let current = node.parent;
@@ -578,8 +803,58 @@ const typeOfNode = (node, context, seen) => {
     }
     return current ?? null;
   }
+  if (node.type === "NewExpression") {
+    return typeDeclaration(calleeName(node.callee), context);
+  }
+  if (node.type === "AwaitExpression") return typeOfNode(node.argument, context, seen);
   if (WRAPPERS.has(node.type)) return typeOfNode(node.expression, context, seen);
   return null;
+};
+
+// A string array's `at()` result is a string (or undefined); the typed array
+// is what tells the rule it is a string use, not the method name (#2136).
+const isStringArrayType = (annotation) => {
+  const type = annotation?.type === "TSTypeAnnotation" ? annotation.typeAnnotation : annotation;
+  if (!type) return false;
+  if (type.type === "TSArrayType") return isStringType(type.elementType);
+  if (type.type === "TSTypeOperator") return isStringArrayType(type.typeAnnotation);
+  if (type.type === "TSTypeReference") {
+    const name = typeNameOf(type.typeName);
+    if (name !== "Array" && name !== "ReadonlyArray") return false;
+    const arguments_ = type.typeArguments ?? type.typeParameters;
+    return isStringType(arguments_?.params?.[0]);
+  }
+  if (type.type === "TSUnionType") return type.types.every(isStringArrayType);
+  return false;
+};
+
+const isStringArrayExpression = (node, context, seen = new Set()) => {
+  if (!node) return false;
+  if (node.type === "Identifier") {
+    const def = importDef(node, context);
+    if (!def) return false;
+    const next = extendPath(seen, def);
+    if (!next) return false;
+    const annotation = def.name?.typeAnnotation ?? def.node?.id?.typeAnnotation;
+    if (annotation) return isStringArrayType(annotation);
+    if (def.type === "Variable" && def.node?.init) {
+      return isStringArrayExpression(def.node.init, context, next);
+    }
+    return false;
+  }
+  if (node.type === "ArrayExpression") {
+    return node.elements.every(
+      (element) => element && isStringExpression(element, context, new Set(seen)),
+    );
+  }
+  if (node.type === "CallExpression") {
+    if (memberName(node.callee) === "split") {
+      return isStringExpression(node.callee.object, context, new Set(seen));
+    }
+    return false;
+  }
+  if (WRAPPERS.has(node.type)) return isStringArrayExpression(node.expression, context, seen);
+  return false;
 };
 
 // A receiver is a string only when the AST shows it: a literal, a template or
@@ -587,7 +862,8 @@ const typeOfNode = (node, context, seen) => {
 // `string | undefined`/`null`), a typed member or `this`, a string-returning
 // method call, or an i18n `t` result. A method name alone does not make the
 // receiver a string, so `cache.match`, a custom `service.replace` and a
-// custom call-result chain stay checked (#2128, #2134).
+// custom call-result chain stay checked (#2128, #2134). Each branch gets its
+// own path copy, so two sibling references are not a cycle (#2136).
 const isStringExpression = (node, context, seen = new Set()) => {
   if (!node) return false;
   switch (node.type) {
@@ -598,38 +874,38 @@ const isStringExpression = (node, context, seen = new Set()) => {
     case "BinaryExpression":
       return (
         node.operator === "+" &&
-        (isStringExpression(node.left, context, seen) ||
-          isStringExpression(node.right, context, seen))
+        (isStringExpression(node.left, context, new Set(seen)) ||
+          isStringExpression(node.right, context, new Set(seen)))
       );
     case "ConditionalExpression":
       return (
-        isStringExpression(node.consequent, context, seen) &&
-        isStringExpression(node.alternate, context, seen)
+        isStringExpression(node.consequent, context, new Set(seen)) &&
+        isStringExpression(node.alternate, context, new Set(seen))
       );
     case "LogicalExpression":
       return (
-        isStringExpression(node.left, context, seen) &&
-        isStringExpression(node.right, context, seen)
+        isStringExpression(node.left, context, new Set(seen)) &&
+        isStringExpression(node.right, context, new Set(seen))
       );
     case "SequenceExpression":
       return isStringExpression(node.expressions.at(-1), context, seen);
     case "Identifier": {
       const def = importDef(node, context);
-      if (!def || seen.has(def)) return false;
-      seen.add(def);
-      if (def.type === "Parameter" || def.type === "Variable") {
-        if (declaredString(def)) return true;
-        if (def.type === "Variable" && def.node?.init) {
-          return isStringExpression(def.node.init, context, seen);
-        }
+      if (!def) return false;
+      const next = extendPath(seen, def);
+      if (!next) return false;
+      const annotation = def.name?.typeAnnotation ?? def.node?.id?.typeAnnotation;
+      if (annotation) return isStringType(annotation);
+      if (def.type === "Variable" && def.node?.init) {
+        return isStringExpression(def.node.init, context, next);
       }
       return false;
     }
     case "MemberExpression": {
-      const type = typeOfNode(node, context, seen);
+      const type = typeOfNode(node, context, new Set(seen));
       if (!type) return false;
       if (type.type === "TSTypeAnnotation") return isStringType(type);
-      return isStringExpression(type, context, seen);
+      return isStringExpression(type, context, new Set(seen));
     }
     case "CallExpression": {
       if (node.callee.type === "Identifier" && node.callee.name === "String") return true;
@@ -639,11 +915,13 @@ const isStringExpression = (node, context, seen = new Set()) => {
         if (method === null) return false;
         // A string-returning result needs a string receiver, except the
         // forms that return a string for any value.
-        if (method === "join" || method === "toString" || method === "toLocaleString") {
+        if (STRING_RESULT_ANY_RECEIVER.has(method)) return true;
+        const receiver = node.callee.object;
+        if (method === "at" && isStringArrayExpression(receiver, context, new Set(seen))) {
           return true;
         }
         if (!STRING_RESULT_METHODS.has(method)) return false;
-        return isStringExpression(node.callee.object, context, seen);
+        return isStringExpression(receiver, context, new Set(seen));
       }
       return false;
     }
@@ -659,7 +937,7 @@ const isStringExpression = (node, context, seen = new Set()) => {
 const isUrlArgument = (call, child, context) => {
   if (call.type === "CallExpression") {
     if (isBrowserFetch(call.callee)) return call.arguments[0] === child;
-    if (memberName(call.callee) === "fetch" && !isCacheFetch(call.callee)) {
+    if (memberName(call.callee) === "fetch" && !isCacheFetch(call.callee, context)) {
       return call.arguments[0] === child;
     }
     const index = navigationArgument(call, context);
@@ -672,9 +950,14 @@ const isUrlArgument = (call, child, context) => {
   return URL_CONSTRUCTORS.has(name) && call.arguments[0] === child;
 };
 
-const mappedCall = (arrow) => {
-  const call = arrow.parent;
-  if (call?.type !== "CallExpression" || call.arguments[0] !== arrow) return null;
+const isFunctionNode = (node) =>
+  node?.type === "ArrowFunctionExpression" || node?.type === "FunctionExpression";
+
+// A `.map`/`.flatMap` callback: an arrow or a function expression, inline as
+// the first argument (#2136, #2129).
+const mappedCall = (fn) => {
+  const call = fn?.parent;
+  if (call?.type !== "CallExpression" || call.arguments[0] !== fn) return null;
   return TEXT_ARRAY_METHODS.has(memberName(call.callee)) ? call : null;
 };
 
@@ -689,17 +972,26 @@ const bindingUse = (declarator, context, seen) => {
     return "other";
   }
   if (seen.has(declarator)) return "text";
-  seen.add(declarator);
+  const next = new Set(seen);
+  next.add(declarator);
   const sourceCode = context.sourceCode ?? context.getSourceCode();
   const variable = findVariable(sourceCode.getScope(declarator), declarator.id.name);
   if (!variable) return "other";
   const reads = variable.references.filter((reference) => reference.isRead());
   if (reads.length === 0) return "text";
-  return reads.every((reference) => consumption(reference.identifier, context, seen) === "text")
+  return reads.every(
+    (reference) => consumption(reference.identifier, context, new Set(next)) === "text",
+  )
     ? "text"
     : "other";
 };
 
+// The consumption of a value: "text" when every use renders text, "url" when
+// a URL sink takes it, "other" when it escapes the rule (an export, an
+// unknown call, a property). One classifier follows the value through
+// composition, JSX, String methods, the `t` helper, a `.map` result and a
+// variable binding, so a text use one step away from the expression counts
+// (#2081, owner reading in #2062; the receiver source is #2136).
 const consumption = (node, context, seen = new Set()) => {
   let current = node;
   for (;;) {
@@ -736,15 +1028,11 @@ const consumption = (node, context, seen = new Set()) => {
     }
     if (parent.type === "ReturnStatement" && parent.argument === current) {
       const block = parent.parent;
-      const arrow = block?.parent;
-      if (
-        block?.type !== "BlockStatement" ||
-        arrow?.type !== "ArrowFunctionExpression" ||
-        arrow.body !== block
-      ) {
+      const fn = block?.parent;
+      if (block?.type !== "BlockStatement" || !isFunctionNode(fn) || fn.body !== block) {
         return "other";
       }
-      const call = mappedCall(arrow);
+      const call = mappedCall(fn);
       if (!call) return "other";
       current = call;
       continue;
@@ -758,13 +1046,13 @@ const consumption = (node, context, seen = new Set()) => {
         const method = parent.callee.type === "MemberExpression" ? memberName(parent.callee) : null;
         if (
           method !== null &&
-          TEXT_ARGUMENT_METHODS.has(method) &&
+          STRING_ARGUMENT_METHODS.has(method) &&
           isStringExpression(parent.callee.object, context)
         ) {
           return "text";
         }
         if (isI18nHelper(parent.callee, context)) return "text";
-        if (isCacheFetch(parent.callee)) return "text"; // cache.fetch, a same-origin asset
+        if (isCacheFetch(parent.callee, context)) return "text"; // cache.fetch, a same-origin asset
       }
       return "other";
     }
@@ -773,7 +1061,9 @@ const consumption = (node, context, seen = new Set()) => {
       if (
         method !== null &&
         TEXT_RESULT_METHODS.has(method) &&
-        isStringExpression(current, context) &&
+        (STRING_RESULT_ANY_RECEIVER.has(method) ||
+          isStringExpression(current, context, new Set(seen)) ||
+          (method === "at" && isStringArrayExpression(current, context, new Set(seen)))) &&
         parent.parent?.type === "CallExpression" &&
         parent.parent.callee === parent
       ) {
@@ -795,23 +1085,28 @@ const inUrlContext = (node, context) => {
   let child = node;
   for (let current = node.parent; current; child = current, current = current.parent) {
     if (current.type === "CallExpression" && isUrlArgument(current, child, context)) {
-      return true;
+      if (isBrowserFetch(current.callee) && isKernelErrorArgument(child)) return true;
+      return argumentReported(child, { allowKernel: isBrowserFetch(current.callee) });
     }
     if (current.type === "NewExpression") {
       const name = calleeName(current.callee);
       if (name === "URL" && (current.arguments[0] === child || current.arguments[1] === child)) {
-        return true;
+        return argumentReported(child);
       }
-      if (URL_CONSTRUCTORS.has(name) && current.arguments[0] === child) return true;
+      if (URL_CONSTRUCTORS.has(name) && current.arguments[0] === child) {
+        return argumentReported(child);
+      }
     }
-    if (current.type === "JSXAttribute") return isUrlAttribute(current);
+    if (current.type === "JSXAttribute") {
+      return isUrlAttribute(current) && argumentReported(attributeValue(current));
+    }
     if (
       current.type === "AssignmentExpression" &&
       current.operator === "=" &&
       locationTarget(current.left) &&
       current.right === child
     ) {
-      return true;
+      return argumentReported(child);
     }
   }
   return false;
@@ -847,7 +1142,7 @@ const noBuiltUrl = {
         if (
           memberName(node.callee) === "fetch" &&
           !isBrowserFetch(node.callee) &&
-          !isCacheFetch(node.callee)
+          !isCacheFetch(node.callee, context)
         ) {
           checkArgument(context, node.arguments[0]);
         }
