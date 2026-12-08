@@ -537,6 +537,54 @@ expectNone(
     ),
   ),
 );
+expectNone(
+  "CT-01 borderless first data row",
+  checkEnvelopeTable(
+    mutate(
+      ct01Fixture,
+      "| `data` | object | The page's content. |",
+      "`data` | object | The page's content. |",
+    ),
+  ),
+);
+const borderlessCt01 = ct01Fixture
+  .split("\n")
+  .map((line) => line.replace(/^\|\s*/, "").replace(/\s*\|$/, ""))
+  .join("\n");
+expectNone("CT-01 table with no row borders", checkEnvelopeTable(borderlessCt01));
+expectNone(
+  "CT-01 backticked header row",
+  checkEnvelopeTable(mutate(ct01Fixture, "| Key | Type | Purpose |", "| `Key` | Type | Purpose |")),
+);
+expectFinding(
+  "CT-01 table without a delimiter row",
+  checkEnvelopeTable(mutate(ct01Fixture, "| --- | --- | --- |\n", "")),
+  /the CT-01 envelope table is missing/,
+);
+const minimalCt01 = `### CT-01 — The page envelope
+
+| Key | Type | Purpose |
+| --- | --- | --- |
+| \`data\` | object | The page's content. |
+| \`meta\` | object | Non-content details. |
+| \`query\` | object | The normalized query. |
+| \`pagination\` | object or \`null\` | The page's pagination. |
+| \`can\` | object | Capabilities. |
+| \`errors\` | object | Shared: field key to a string. |
+`;
+expectFinding(
+  "CT-01 errors row follows the schema value at the call site",
+  checkEnvelopeTable(minimalCt01, {
+    errors: { type: "object", additionalProperties: { type: "object" } },
+  }),
+  /does not name the errors value message/,
+);
+expectNone(
+  "CT-01 errors row follows a string record value at the call site",
+  checkEnvelopeTable(minimalCt01, {
+    errors: { type: "object", additionalProperties: { type: "string" } },
+  }),
+);
 expectFinding(
   "CT-01 type cell with a contradictory parenthetical",
   checkEnvelopeTable(mutate(ct01Fixture, "| `app` | object |", "| `app` | object (array) |")),
