@@ -15,6 +15,7 @@ import {
   heldBackRows,
   heldBackTable,
   PACK_CONFLICTS,
+  PACK_VERSION,
   recordValueTerms,
   rewriteGenerated,
   rewriteHeldBack,
@@ -53,6 +54,9 @@ function expect(name: string, condition: boolean): void {
     console.error(`docs:canary: ${name}: expected true`);
   }
 }
+
+const at = (findings: Finding[], file: string): Finding[] =>
+  findings.filter((finding) => finding.file === file);
 
 // A mutation case that no longer changes the fixture would pass vacuously;
 // fail loudly instead so a fixture reword cannot silently stop testing it.
@@ -304,8 +308,12 @@ try {
     rmSync(join(aiRoot, ".opencode", "skills", directory), { recursive: true, force: true });
   }
 
-  const packSkill = (directory: string, version = "0.17.1") =>
-    `---\nname: ${directory}\ndescription: Use when checking a skill.\nmetadata:\n  version: ${version}\n  pack: object-oriented-design-skills\n---\n\n# Pack\n`;
+  const packSkill = (
+    directory: string,
+    pack = "object-oriented-design-skills",
+    version = PACK_VERSION,
+  ) =>
+    `---\nname: ${directory}\ndescription: Use when checking a skill.\nmetadata:\n  version: ${version}\n  pack: ${pack}\n---\n\n# Pack\n`;
 
   skill("oo-pack", packSkill("oo-pack"));
   expectNone("unlisted pinned pack skill", aiFiles(aiRoot, config).findings);
@@ -316,14 +324,21 @@ try {
   );
   expectFinding(
     "unlisted oo- project skill",
-    aiFiles(aiRoot, config).findings,
+    at(aiFiles(aiRoot, config).findings, ".opencode/skills/oo-custom/SKILL.md"),
     /skill is not listed in ai_instruction_files/,
   );
 
-  skill("oo-stale", packSkill("oo-stale", "0.16.0"));
+  skill("oo-other", packSkill("oo-other", "other-pack"));
+  expectFinding(
+    "unlisted other-pack skill",
+    at(aiFiles(aiRoot, config).findings, ".opencode/skills/oo-other/SKILL.md"),
+    /skill is not listed in ai_instruction_files/,
+  );
+
+  skill("oo-stale", packSkill("oo-stale", "object-oriented-design-skills", "0.16.0"));
   expectFinding(
     "unlisted stale pack skill",
-    aiFiles(aiRoot, config).findings,
+    at(aiFiles(aiRoot, config).findings, ".opencode/skills/oo-stale/SKILL.md"),
     /skill is not listed in ai_instruction_files/,
   );
   for (const directory of [
@@ -333,6 +348,7 @@ try {
     "nofront",
     "oo-pack",
     "oo-custom",
+    "oo-other",
     "oo-stale",
   ]) {
     rmSync(join(aiRoot, ".opencode", "skills", directory), { recursive: true, force: true });
