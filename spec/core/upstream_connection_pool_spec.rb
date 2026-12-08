@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "rails_helper"
+require "set"
 
 RSpec.describe Rafelo::Core::UpstreamConnectionPool do
   def config(max_concurrent_calls: 8, base_url: "http://pool.test")
@@ -68,30 +69,62 @@ RSpec.describe Rafelo::Core::UpstreamConnectionPool do
     expect(histogram[:buckets][Float::INFINITY]).to eq(1)
   end
 
-  it "never lends one connection to two threads at once" do
-    pool = described_class.new(size: 2) { Object.new }
+  # Borrow from the pool with every borrower held inside its block until all
+  # are active; a connection object held by two active borrowers fails the
+  # proof. The borrower count must fit the pool's slots.
+  def concurrent_borrows(pool, count)
     start = Queue.new
+    entered = Queue.new
+    release = Queue.new
     lock = Mutex.new
-    active = 0
-    peak = 0
+    active = Set.new
+    overlaps = []
 
-    threads = 10.times.map do
+    threads = count.times.map do
       Thread.new do
         start.pop
-        pool.with(deadline: Rafelo::Core::RequestDeadline.new(5)) do
-          lock.synchronize do
-            active += 1
-            peak = [ peak, active ].max
-          end
-          sleep 0.02
-          lock.synchronize { active -= 1 }
+        pool.with(deadline: Rafelo::Core::RequestDeadline.new(5)) do |connection|
+          object_id = connection.object_id
+          lock.synchronize { overlaps << object_id unless active.add?(object_id) }
+          entered << true
+          release.pop
+          lock.synchronize { active.delete(object_id) }
         end
       end
     end
-    10.times { start << true }
-    threads.each(&:join)
 
-    expect(peak).to eq(2)
+    count.times { start << true }
+    count.times { entered.pop }
+    count.times { release << true }
+    threads.each(&:value)
+
+    return if overlaps.empty?
+
+    raise "one connection lent to two borrowers: #{overlaps.uniq.inspect}"
+  end
+
+  it "never lends one connection to two threads at once" do
+    pool = described_class.new(size: 2) { Object.new }
+
+    expect { concurrent_borrows(pool, 2) }.not_to raise_error
+  end
+
+  it "fails the proof when the factory returns one connection for every slot" do
+    shared = Object.new
+    pool = described_class.new(size: 2) { shared }
+
+    expect { concurrent_borrows(pool, 2) }
+      .to raise_error(/one connection lent to two borrowers/)
+  end
+
+  it "fails the proof after a double release" do
+    pool = described_class.new(size: 1) { Object.new }
+    connection = pool.send(:borrow, Rafelo::Core::RequestDeadline.new(5)).first
+    pool.send(:release, connection)
+    pool.send(:release, connection)
+
+    expect { concurrent_borrows(pool, 2) }
+      .to raise_error(/one connection lent to two borrowers/)
   end
 
   it "times out when no connection is free before the deadline" do
