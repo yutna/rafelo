@@ -922,11 +922,18 @@ function isDelimiterRow(cells: string[]): boolean {
   return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell));
 }
 
+function isEnvelopeHeader(cells: string[]): boolean {
+  const [key, type, purpose] = cells.map((cell) => cell.replace(/[*_`]/g, "").trim().toLowerCase());
+  return key === "key" && type === "type" && purpose === "purpose";
+}
+
 // CT-01/CT-09: a GFM table is a header row, a delimiter row, and data rows.
 // Every row form is legal: a leading or trailing border is optional, and a
-// data row may be borderless. The header names the columns, so it is never a
-// key row even when its first cell is backticked. The table ends at a blank
-// line; `tableCells` owns the escaping rules.
+// data row may be borderless. The envelope table is the one whose header is
+// `Key | Type | Purpose`, so a legend or example table before it is skipped;
+// the header is never a key row even when its first cell is backticked. The
+// table ends at a blank line or another block-level line; `tableCells` owns
+// the escaping rules.
 function ct01Rows(
   text: string,
 ): { rows: { key: string; type: string; purpose: string }[]; malformed: string[] } | undefined {
@@ -939,7 +946,7 @@ function ct01Rows(
     const cells = tableCells(lines[index]);
     if (cells.length < 3) continue;
     const delimiter = tableCells(lines[index + 1]);
-    if (delimiter.length === cells.length && isDelimiterRow(delimiter)) {
+    if (isEnvelopeHeader(cells) && delimiter.length === cells.length && isDelimiterRow(delimiter)) {
       header = index;
       break;
     }
@@ -952,7 +959,7 @@ function ct01Rows(
     const line = lines[index];
     if (line.trim() === "") break;
     const cells = tableCells(line);
-    if (cells.length < 3) continue;
+    if (cells.length < 3) break;
     const key = cells[0].match(CT01_KEY);
     if (!key) {
       // A decorated or partial key cell is not silently skipped: a table that
