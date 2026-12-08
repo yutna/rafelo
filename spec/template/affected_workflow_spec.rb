@@ -95,6 +95,8 @@ RSpec.describe "affected selection in CI" do
 
         e2e = jobs.fetch("e2e").fetch("steps").map { |step| step["run"].to_s }.join("\n")
         expect(e2e).to include("--project design_system")
+        expect(e2e).to include('[ "$AFFECTED_APP" = "true" ] && [ -z "$AFFECTED_ENGINES" ]; then')
+        expect(e2e).to include("args=(--project app)")
         expect(Rails.root.join("engines/design_system/e2e/catalog.spec.ts")).to exist
 
         frontend_tests = jobs.fetch("test").fetch("steps").find do |step|
@@ -107,6 +109,11 @@ RSpec.describe "affected selection in CI" do
         fe21 = frontend[/^### FE-21.*?(?=^## |\z)/m]
         expect(fe21.gsub(/\s+/, " ")).to include("module Playwright suites stay unrun")
         expect(fe21.gsub(/\s+/, " ")).to include("its visual regression suite included")
+        expect(fe21.gsub(/\s+/, " ")).to include(
+          "a non-narrow run selects the module (the API file changes, the module does, " \
+          "or a global input does)"
+        )
+        expect(fe21.gsub(/\s+/, " ")).not_to match(/selects the module \([^)]*\bthe app\b/)
         expect(fe21.gsub(/\s+/, " ")).not_to include("Playwright suites included")
 
         enforcement = File.read(Rails.root.join("docs/architecture/09_enforcement.md"))
@@ -121,10 +128,14 @@ RSpec.describe "affected selection in CI" do
         hardening = File.read(Rails.root.join("docs/architecture/12_hardening.md"))
         gap = hardening.lines.find { |line| line.start_with?("| 90 |") }
         expect(gap).to include("leaves module Playwright suites unrun")
+        expect(gap.gsub(/\s+/, " ")).not_to include("gate runs Playwright")
+        expect(gap.gsub(/\s+/, " ")).not_to match(/\bthe app\b/)
 
         traceability = File.read(Rails.root.join("docs/development/traceability.md"))
         trace_row = traceability.lines.find { |line| line.start_with?("| FE-21 ") }
         expect(trace_row).to include("module Playwright is unrun")
+        expect(trace_row.gsub(/\s+/, " ")).not_to include("gate runs Playwright")
+        expect(trace_row.gsub(/\s+/, " ")).not_to match(/\bthe app\b/)
       end
 
       it "rebuilds the production image for either lockfile" do
