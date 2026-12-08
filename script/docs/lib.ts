@@ -5,6 +5,8 @@ import { resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
+import { PACK_SKILLS } from "./pack_skills";
+
 export const RULE_PREFIXES = [
   "ARCH",
   "BE",
@@ -208,10 +210,11 @@ export function topicFiles(root: string): string[] {
 
 // The pinned copy of the object-oriented design skills pack is the one
 // exemption from config/docs.yml: it is third-party advice that cites no rule
-// IDs (14_working_with_ai.md). Identify it by the pack metadata in its own
-// front matter, never by an `oo-` prefix, so a project skill named `oo-*` is
-// still reported and validated. Bump PACK_VERSION with the snapshot
-// (docs/opencode.md).
+// IDs (14_working_with_ai.md). Identify it by the committed path manifest in
+// `pack_skills.ts` and the pack metadata in its own front matter, never by an
+// `oo-` prefix or metadata alone, so a project skill that copies the metadata
+// is still reported and validated. Bump PACK_VERSION and PACK_SKILLS with the
+// snapshot (docs/opencode.md).
 const PACK_NAME = "object-oriented-design-skills";
 export const PACK_VERSION = "0.17.1";
 
@@ -271,7 +274,13 @@ export function aiFiles(
       });
       continue;
     }
-    if (metadata?.pack === PACK_NAME && metadata.version === PACK_VERSION) continue;
+    if (
+      PACK_SKILLS.has(path) &&
+      metadata?.pack === PACK_NAME &&
+      metadata.version === PACK_VERSION
+    ) {
+      continue;
+    }
     if (files.has(path)) continue;
 
     findings.push({

@@ -57,11 +57,11 @@ this project's written conventions win.
 
 When a new upstream release is ready, replace the vendored directories with the
 same packs and update the version and commit above. Also set `PACK_VERSION` in
-`script/docs/lib.ts` to the new tag: `docs:check` exempts only skills whose
-front matter names that version of the pack, reports every other `oo-*` skill
-as unlisted, and reports a vendored pack skill whose front matter names
-another version even when that skill is listed, so a partial snapshot update
-fails.
+`script/docs/lib.ts` to the new tag: `docs:check` exempts only the paths in
+`script/docs/pack_skills.ts` whose front matter names that version of the
+pack, reports every other skill, not only every other `oo-*` skill, as
+unlisted, and reports a vendored pack skill whose front matter names another
+version even when that skill is listed, so a partial snapshot update fails.
 
 ```sh
 TMP=$(mktemp -d)
@@ -83,6 +83,8 @@ Then update:
 
 - the version and commit in this file
 - the version and commit in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)
+- the path manifest in `script/docs/pack_skills.ts`: one path per vendored
+  skill, matching the snapshot's `.opencode/skills/oo-*/SKILL.md` files
 
 ## Validation
 

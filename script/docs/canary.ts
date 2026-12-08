@@ -23,6 +23,7 @@ import {
   type Definition,
   type Finding,
 } from "./lib";
+import { PACK_SKILLS } from "./pack_skills";
 
 let cases = 0;
 let failures = 0;
@@ -315,7 +316,9 @@ try {
   ) =>
     `---\nname: ${directory}\ndescription: Use when checking a skill.\nmetadata:\n  version: ${version}\n  pack: ${pack}\n---\n\n# Pack\n`;
 
-  skill("oo-pack", packSkill("oo-pack"));
+  const [pinnedPath] = PACK_SKILLS;
+  const pinnedDirectory = pinnedPath.split("/")[2];
+  skill(pinnedDirectory, packSkill(pinnedDirectory));
   expectNone("unlisted pinned pack skill", aiFiles(aiRoot, config).findings);
 
   skill(
@@ -325,6 +328,13 @@ try {
   expectFinding(
     "unlisted oo- project skill",
     at(aiFiles(aiRoot, config).findings, ".opencode/skills/oo-custom/SKILL.md"),
+    /skill is not listed in ai_instruction_files/,
+  );
+
+  skill("oo-copy", packSkill("oo-copy"));
+  expectFinding(
+    "unlisted copied pack metadata skill",
+    at(aiFiles(aiRoot, config).findings, ".opencode/skills/oo-copy/SKILL.md"),
     /skill is not listed in ai_instruction_files/,
   );
 
@@ -361,8 +371,9 @@ try {
     "bad",
     "nodesc",
     "nofront",
-    "oo-pack",
+    pinnedDirectory,
     "oo-custom",
+    "oo-copy",
     "oo-other",
     "oo-stale",
     "oo-stale-listed",
