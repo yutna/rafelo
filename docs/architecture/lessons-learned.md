@@ -1795,10 +1795,11 @@ the full prototype sets, including `toLocaleString` on the result path and
 `.map`/`.flatMap` function-expression callbacks. The canaries add one case per
 class: exported and inherited types, class instances, string arrays, cache
 property/opened/promised receivers, the locale result, the duplicate binding,
-the map function callback, a bad `string | number` union and a custom cache
-member. `eslint_canary` 272 → 284; the ten legal cases fail on the old rule,
-and `.some` in the union check or a name-only cache member fails the two bad
-cases.
+the map function callback, a bad `string | number` union, a custom cache
+member, and a map result passed to a fetch sink. `eslint_canary` 272 → 285;
+the ten legal cases fail on the old rule, and `.some` in the union check, a
+name-only cache member, or the old `inUrlContext` suppression each fail a bad
+case.
 
 **Spec feedback.** None; FE-18's sentence is the source. Related IDs: FE-18,
 ARCH-10, TS-07. Fixes #2129 (the `.map` function callback) in the same class.

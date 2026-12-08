@@ -338,15 +338,28 @@ const isFixedUrl = (candidate) => FIXED_URL.test(candidate.text);
 // An app path or an absolute URL in a fetch argument, a `new URL` first
 // argument, or a JSX URL attribute. The kernel's own error endpoint is the one
 // fixed URL browser code may name.
-const checkArgument = (context, node, { allowKernel = false, bare = false } = {}) => {
-  if (!node) return;
-  const fixed = evaluate(node).some((candidate) => {
+const argumentReported = (node, { allowKernel = false, bare = false } = {}) => {
+  if (!node) return false;
+  return evaluate(node).some((candidate) => {
     const matches = bare
       ? LEADING_URL.test(candidate.text) || LEADING_SCHEME.test(candidate.text)
       : isFixedUrl(candidate);
     return matches && !(allowKernel && !candidate.open && candidate.text === KERNEL_ERROR_PATH);
   });
-  if (fixed) context.report({ node, messageId: "built" });
+};
+
+// The kernel's own error endpoint is the one fixed URL browser code may name;
+// a static template form of it is in a URL context but not a finding.
+const isKernelErrorArgument = (node) =>
+  Boolean(
+    node &&
+      evaluate(node).some(
+        (candidate) => !candidate.open && candidate.text === KERNEL_ERROR_PATH,
+      ),
+  );
+
+const checkArgument = (context, node, options) => {
+  if (argumentReported(node, options)) context.report({ node, messageId: "built" });
 };
 
 const isUrlAttribute = (attribute) => {
@@ -373,12 +386,6 @@ const attributeValue = (attribute) => {
 // A RegExp source is text, not a URL (#1526). The text classifier below
 // covers it, together with every other use that only renders text (#2081).
 
-// The consumption of a value: "text" when every use renders text, "url" when
-// a URL sink takes it, "other" when it escapes the rule (an export, an
-// unknown call, a property). One classifier follows the value through
-// composition, JSX, string methods, the `t` helper, a `.map` result and a
-// variable binding, so a text use one step away from the expression counts
-// (#2081, owner reading in #2062).
 // FE-18's String-method text use comes from the language, not a hand-picked
 // subset: every String prototype method takes text arguments, and the listed
 // ones return a string. `join`, `toLocaleString` and `toString` return a string
@@ -471,7 +478,6 @@ const STRING_RESULT_METHODS = new Set([
   "valueOf",
 ]);
 const STRING_RESULT_ANY_RECEIVER = new Set(["join", "toLocaleString", "toString"]);
-const TEXT_ARGUMENT_METHODS = STRING_ARGUMENT_METHODS;
 const TEXT_RESULT_METHODS = new Set([
   ...STRING_ARGUMENT_METHODS,
   ...STRING_RESULT_METHODS,
@@ -973,6 +979,12 @@ const bindingUse = (declarator, context, seen) => {
     : "other";
 };
 
+// The consumption of a value: "text" when every use renders text, "url" when
+// a URL sink takes it, "other" when it escapes the rule (an export, an
+// unknown call, a property). One classifier follows the value through
+// composition, JSX, String methods, the `t` helper, a `.map` result and a
+// variable binding, so a text use one step away from the expression counts
+// (#2081, owner reading in #2062; the receiver source is #2136).
 const consumption = (node, context, seen = new Set()) => {
   let current = node;
   for (;;) {
@@ -1027,7 +1039,7 @@ const consumption = (node, context, seen = new Set()) => {
         const method = parent.callee.type === "MemberExpression" ? memberName(parent.callee) : null;
         if (
           method !== null &&
-          TEXT_ARGUMENT_METHODS.has(method) &&
+          STRING_ARGUMENT_METHODS.has(method) &&
           isStringExpression(parent.callee.object, context)
         ) {
           return "text";
@@ -1066,23 +1078,28 @@ const inUrlContext = (node, context) => {
   let child = node;
   for (let current = node.parent; current; child = current, current = current.parent) {
     if (current.type === "CallExpression" && isUrlArgument(current, child, context)) {
-      return true;
+      if (isBrowserFetch(current.callee) && isKernelErrorArgument(child)) return true;
+      return argumentReported(child, { allowKernel: isBrowserFetch(current.callee) });
     }
     if (current.type === "NewExpression") {
       const name = calleeName(current.callee);
       if (name === "URL" && (current.arguments[0] === child || current.arguments[1] === child)) {
-        return true;
+        return argumentReported(child);
       }
-      if (URL_CONSTRUCTORS.has(name) && current.arguments[0] === child) return true;
+      if (URL_CONSTRUCTORS.has(name) && current.arguments[0] === child) {
+        return argumentReported(child);
+      }
     }
-    if (current.type === "JSXAttribute") return isUrlAttribute(current);
+    if (current.type === "JSXAttribute") {
+      return isUrlAttribute(current) && argumentReported(attributeValue(current));
+    }
     if (
       current.type === "AssignmentExpression" &&
       current.operator === "=" &&
       locationTarget(current.left) &&
       current.right === child
     ) {
-      return true;
+      return argumentReported(child);
     }
   }
   return false;
