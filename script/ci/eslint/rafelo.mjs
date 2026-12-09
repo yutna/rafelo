@@ -4,6 +4,8 @@
 // sample through both checks.
 import { readFileSync } from "node:fs";
 
+import ts from "typescript";
+
 const SKIP_FORMS = JSON.parse(
   readFileSync(new URL("../skip_forms.json", import.meta.url), "utf8"),
 ).forms.map((form) => new RegExp(form.source, form.flags ?? ""));
@@ -85,11 +87,14 @@ const skipNeedsIssue = {
 // child, a non-URL attribute of an intrinsic element, an argument or result of
 // a String method, an argument of the `t` helper, a `.map`/`.flatMap` result,
 // or a variable binding whose every read use is one of these. The receiver and
-// type source is explicit: the parser's scope plus the same-file interfaces,
-// type aliases and classes (export wrappers and interface `extends` included);
-// a value the resolver cannot see reports, so an imported type fails closed.
-// A variable exported or used in a URL context still reports, and every URL
-// sink stays reported (#2136, #2129; owner reading in #2062).
+// type source is the project's TypeScript checker (the parser's projectService
+// program), so imported types, nullable members and inferred callback
+// parameters resolve; the same-file index below is the fallback when a file
+// has no program, and a value it cannot see reports (#2149, #2136, #2129;
+// owner reading in #2062). The Cache API exemption is the DOM's own `Cache`
+// type only: an app's imported, global or shadowed type of that name stays a
+// URL sink. A variable exported or used in a URL context still reports, and
+// every URL sink stays reported.
 //
 // The static boundary, recorded in lessons-learned: a fixed URL held in a
 // variable and read later (`const d = "/orders"; fetch(d)`), a URL assembled by
@@ -536,6 +541,71 @@ const extendPath = (seen, key) => {
   return next;
 };
 
+// The project's TypeScript program is the one type source (#2149): the rule
+// asks the checker the configured projectService already built instead of
+// re-deriving types from the AST. A file outside a project has no program,
+// and then the AST forms below are the only source (fail closed: unknown is
+// not text and is not a DOM Cache).
+const parserServices = (context) => context.sourceCode?.parserServices ?? context.parserServices;
+
+const typeAt = (node, context) => {
+  const services = parserServices(context);
+  const map = services?.esTreeNodeToTSNodeMap;
+  if (!services?.program || !map) return null;
+  const tsNode = map.get(node);
+  return tsNode ? services.program.getTypeChecker().getTypeAtLocation(tsNode) : null;
+};
+
+const typeFromTypeNode = (node, context) => {
+  const services = parserServices(context);
+  const map = services?.esTreeNodeToTSNodeMap;
+  if (!services?.program || !map) return null;
+  const tsNode = map.get(node);
+  return tsNode ? services.program.getTypeChecker().getTypeFromTypeNode(tsNode) : null;
+};
+
+const ABSENT_FLAGS = ts.TypeFlags.Undefined | ts.TypeFlags.Null | ts.TypeFlags.Void;
+
+// A string, a string literal or a template, including `string | undefined`;
+// `any`, `unknown` and a union with any other member do not count.
+const isStringTypeAt = (node, context) => {
+  const type = typeAt(node, context);
+  if (!type) return false;
+  const parts = type.isUnion?.() ? type.types : [type];
+  const present = parts.filter((part) => !(part.flags & ABSENT_FLAGS));
+  return present.length > 0 && present.every((part) => part.flags & ts.TypeFlags.StringLike);
+};
+
+// `string[]`/`readonly string[]` (and a tuple of strings): the element type
+// the checker gives the array is a string.
+const isStringArrayAt = (node, context) => {
+  const type = typeAt(node, context);
+  if (!type) return false;
+  const parts = type.isUnion?.() ? type.types : [type];
+  return parts.every((part) => {
+    const element = part.getNumberIndexType?.();
+    return Boolean(element) && Boolean(element.flags & ts.TypeFlags.StringLike);
+  });
+};
+
+// The DOM's own Cache/CacheStorage: every declaration of the type comes from
+// TypeScript's DOM lib. An app's imported, global or shadowed `Cache` is not
+// the DOM one and stays a URL sink (FE-18, #2149).
+const DOM_DECLARATION = /lib\.[^/\\]*dom[^/\\]*\.d\.ts$/;
+
+const isDomType = (type) => {
+  if (!type) return false;
+  const symbol = type.aliasSymbol ?? type.getSymbol();
+  const declarations = symbol?.declarations ?? [];
+  return (
+    declarations.length > 0 &&
+    declarations.every((declaration) => DOM_DECLARATION.test(declaration.getSourceFile().fileName))
+  );
+};
+
+const isDomCacheType = (typeNode, context) => isDomType(typeFromTypeNode(typeNode, context));
+const isDomCacheTypeAt = (node, context) => isDomType(typeAt(node, context));
+
 // The Cache API's `cache.fetch` reads a same-origin asset, not a URL the app
 // builds (#1494). The receiver decides: the `caches` global, a
 // `caches.open(...)` result (awaited, then-called, or assigned), or a
@@ -557,8 +627,7 @@ const isCacheType = (annotation, context) => {
   if (!type) return false;
   if (type.type === "TSTypeReference") {
     const name = typeNameOf(type.typeName);
-    // A same-file type named Cache/CacheStorage shadows the DOM one.
-    return CACHE_TYPES.has(name) && !typeDeclaration(name, context);
+    return CACHE_TYPES.has(name) && isDomCacheType(type, context);
   }
   if (type.type === "TSUnionType") {
     return type.types.every((member) => isCacheType(member, context));
@@ -594,8 +663,11 @@ const isCacheStorageExpression = (node, context, seen = new Set()) => {
   if (!current) return false;
   if (current.type === "Identifier") {
     // The DOM global is the only `caches` that is a CacheStorage by itself; a
-    // declared `caches` resolves like any other binding.
-    if (current.name === CACHE_STORAGE_GLOBAL && !importDef(current, context)) return true;
+    // declared `caches` resolves like any other binding, and the type must be
+    // the DOM's CacheStorage, not an app's type of the same name (#2149).
+    if (current.name === CACHE_STORAGE_GLOBAL && !importDef(current, context)) {
+      return isDomCacheTypeAt(current, context);
+    }
     const def = importDef(current, context);
     if (!def) return false;
     const next = extendPath(seen, def);
@@ -623,9 +695,9 @@ const isCacheFetch = (callee, context) =>
   memberName(callee) === "fetch" &&
   isCacheStorageExpression(callee.object, context);
 
-// The same-file type source: top-level interfaces, type aliases and classes,
-// with export wrappers unwrapped. A type the index cannot see is unknown and
-// reports, so an imported type fails closed.
+// The same-file type source, the fallback when a file has no TypeScript
+// program: top-level interfaces, type aliases and classes, with export
+// wrappers unwrapped. A type the index cannot see is unknown and reports.
 const declarationIndex = new WeakMap();
 
 const typeNameOf = (node) => {
@@ -830,6 +902,7 @@ const isStringArrayType = (annotation) => {
 
 const isStringArrayExpression = (node, context, seen = new Set()) => {
   if (!node) return false;
+  if (isStringArrayAt(node, context)) return true;
   if (node.type === "Identifier") {
     const def = importDef(node, context);
     if (!def) return false;
@@ -866,6 +939,7 @@ const isStringArrayExpression = (node, context, seen = new Set()) => {
 // own path copy, so two sibling references are not a cycle (#2136).
 const isStringExpression = (node, context, seen = new Set()) => {
   if (!node) return false;
+  if (isStringTypeAt(node, context)) return true;
   switch (node.type) {
     case "Literal":
       return typeof node.value === "string";
@@ -951,14 +1025,39 @@ const isUrlArgument = (call, child, context) => {
 };
 
 const isFunctionNode = (node) =>
-  node?.type === "ArrowFunctionExpression" || node?.type === "FunctionExpression";
+  node?.type === "ArrowFunctionExpression" ||
+  node?.type === "FunctionExpression" ||
+  node?.type === "FunctionDeclaration";
 
-// A `.map`/`.flatMap` callback: an arrow or a function expression, inline as
-// the first argument (#2136, #2129).
-const mappedCall = (fn) => {
-  const call = fn?.parent;
-  if (call?.type !== "CallExpression" || call.arguments[0] !== fn) return null;
-  return TEXT_ARRAY_METHODS.has(memberName(call.callee)) ? call : null;
+// A `.map`/`.flatMap` callback: an arrow or function expression inline as the
+// first argument, or a named function whose every read reference is the first
+// argument of one (#2136, #2129, #2149). The second form is what lets a named
+// `render` callback keep its text use, the same as an inline one.
+const mappedCall = (fn, context) => {
+  const inline = fn?.parent;
+  if (inline?.type === "CallExpression" && inline.arguments[0] === fn) {
+    return TEXT_ARRAY_METHODS.has(memberName(inline.callee)) ? inline : null;
+  }
+
+  let name = null;
+  if (fn?.type === "FunctionDeclaration") name = fn.id?.name ?? null;
+  if (fn?.parent?.type === "VariableDeclarator" && fn.parent.init === fn) {
+    name = fn.parent.id?.type === "Identifier" ? fn.parent.id.name : null;
+  }
+  if (!name) return null;
+
+  const sourceCode = context.sourceCode ?? context.getSourceCode();
+  const variable = findVariable(sourceCode.getScope(fn), name);
+  const references = variable?.references.filter((reference) => reference.isRead()) ?? [];
+  if (references.length === 0) return null;
+  for (const reference of references) {
+    const parent = reference.identifier.parent;
+    if (parent?.type !== "CallExpression" || parent.arguments[0] !== reference.identifier) {
+      return null;
+    }
+    if (!TEXT_ARRAY_METHODS.has(memberName(parent.callee))) return null;
+  }
+  return references[0].identifier.parent;
 };
 
 // A variable binding is text only when the declaration is not exported and
@@ -1021,7 +1120,7 @@ const consumption = (node, context, seen = new Set()) => {
       return "other";
     }
     if (parent.type === "ArrowFunctionExpression" && parent.body === current) {
-      const call = mappedCall(parent);
+      const call = mappedCall(parent, context);
       if (!call) return "other";
       current = call;
       continue;
@@ -1032,7 +1131,7 @@ const consumption = (node, context, seen = new Set()) => {
       if (block?.type !== "BlockStatement" || !isFunctionNode(fn) || fn.body !== block) {
         return "other";
       }
-      const call = mappedCall(fn);
+      const call = mappedCall(fn, context);
       if (!call) return "other";
       current = call;
       continue;
