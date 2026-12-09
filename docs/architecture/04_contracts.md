@@ -115,12 +115,17 @@ set in the same file.
   Calendar dates are `YYYY-MM-DD`. Both are always Gregorian on the wire; the
   UI decides how to display them (FE-14, FE-20).
 - Identifiers are strings on the wire (`z.string()`), whatever type the
-  upstream uses; props objects convert them with `to_s`. Every integer is
+  upstream uses; props objects convert them with `to_s`. A reference that may
+  be absent (a `*Id` property such as `managerId`) is
+  `z.string().nullable()`, because an absent value is `null` (the first
+  bullet); an object's own `id` is never null. Every integer is
   `z.int()` (or `z.number().int()`), which Zod 4 exports with the safe-integer
   bounds ±(2^53 − 1), so the request spec rejects a value the browser would
   round. A quantity that can exceed that bound travels as a decimal string.
-  `npm run contracts:check` fails when an `id` or `*Id` property is not a
-  string (canary, TS-07).
+  `npm run contracts:check` fails when an `id` property is anything but a
+  string, or a `*Id` property is anything but a string or a nullable string
+  (canaries: a nullable `*Id` passes; a numeric `id`, a nullable `id`, a
+  numeric `*Id`, and a nullable numeric `*Id` fail; TS-07).
 - Money is an object `{ minor, currency, exponent }` (core's `moneySchema`):
   integer minor units, an ISO 4217 code, and the currency's ISO 4217 exponent,
   which Rails fills from one table in core (`Rafelo::Core::Money.wire`). The
