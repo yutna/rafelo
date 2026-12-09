@@ -1859,6 +1859,33 @@ used in a map, and an exported `const` arrow used in a map; all three report
 0 on the pre-fix rule. `eslint_canary` 292 → 295; the traceability rows move
 287 → 295.
 
+## 2026-12-09 — the consumption walk is a cycle-safe fixpoint — #2167
+
+**What happened.** The gate #2146 round-3 audit found the every-use proof added
+in #2165 had no cycle guard: a private recursive `.map` helper with a text map
+above its declaration and a self-map inside its return sent `consumption` into
+itself until V8 threw `RangeError: Maximum call stack size exceeded`; ESLint
+exited 2 and the lint lane failed on valid, FE-18-compliant code. The pre-fix
+rule passed the same file. The component had now drawn findings in three
+consecutive fix rounds, so the loop rule applied.
+
+**Root cause.** Cycle protection was per caller (`bindingUse` threads a `seen`
+set; `namedCallbackIsText` accepted one but never extended it). Every new
+caller had to remember the guard, and the latest one did not.
+
+**What changed.** One cycle-safe classifier: `consumption` marks a node
+in-progress, answers `"other"` when the same node is reached again before its
+result is known (fail closed), and memoizes the result once known. The walk is
+a fixpoint by construction, so a recursive binding, type or map helper
+terminates without threading a visited set; `consumptionWalk` keeps the
+branches. A legal canary with the recursive tree helper aborts the whole
+canary run on the pre-fix rule (the batch reports `batch lint failed`) and
+passes now. `eslint_canary` 295 → 296; the traceability rows move to 296.
+
+**Spec feedback.** None; FE-18's every-use rule and TS-07's "a crash fails the
+canary" are the source. Related IDs: FE-18, ARCH-10, TS-07.
+
+
 **Spec feedback.** None; FE-18's "every use" and export clauses are the
 source. Related IDs: FE-18, ARCH-10, TS-07.
 

@@ -444,6 +444,8 @@ module Rafelo
           path: path[:engine_page] },
         { name: "named map callback", fixture: "urls/named_map/legal.tsx",
           path: path[:engine_page] },
+        { name: "recursive map callback", fixture: "urls/recursive_map/legal.tsx",
+          path: path[:engine_page] },
         { name: "exported interface receiver", fixture: "urls/string_receiver_exported/legal.ts",
           path: path[:core_domain] },
         { name: "inherited interface receiver", fixture: "urls/string_receiver_inherited/legal.ts",

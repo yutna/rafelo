@@ -1102,7 +1102,27 @@ const bindingUse = (declarator, context, seen) => {
 // composition, JSX, String methods, the `t` helper, a `.map` result and a
 // variable binding, so a text use one step away from the expression counts
 // (#2081, owner reading in #2062; the receiver source is #2136).
+//
+// The walk is cycle-safe by construction (#2167): a node reached again while
+// its own consumption is still being decided answers "other" (fail closed),
+// so a recursive binding or a recursive `.map` helper reaches a fixpoint
+// instead of overflowing the stack. Callers no longer have to thread a
+// visited set to stay safe.
+const consumptionResults = new WeakMap();
+
 const consumption = (node, context, seen = new Set()) => {
+  if (!node) return "other";
+  const known = consumptionResults.get(node);
+  if (known === "in-progress") return "other";
+  if (typeof known === "string") return known;
+
+  consumptionResults.set(node, "in-progress");
+  const result = consumptionWalk(node, context, seen);
+  consumptionResults.set(node, result);
+  return result;
+};
+
+const consumptionWalk = (node, context, seen = new Set()) => {
   let current = node;
   for (;;) {
     const parent = current.parent;
