@@ -1113,8 +1113,10 @@ database roles (OPS-08), `config/queue.yml`, `config/upstreams.yml`,
 Puma's thread count from `config/puma.rb` (both the `ENV.fetch` argument and
 block forms, with any spacing or line ending; parsed with Ruby's parser, so a
 comment or a literal cannot stand in for the `ENV.fetch`) and fails when the
-evaluated `puma_threads` differs; `core.yml` reads the variable through ERB so
-the two cannot drift:
+evaluated `puma_threads` differs; the ordinary Ruby spellings of the same
+value are read too: parentheses, `Integer(...)` or `.to_i`, an `||=`/`&&=`
+write, and the direct `threads` DSL call. `core.yml` reads the variable
+through ERB so the two cannot drift:
 
 ```text
 per Puma process   pool ≥ Puma threads + executor.size + download cap (+ 1 per polling thread, if used)
