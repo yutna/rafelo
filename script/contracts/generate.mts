@@ -56,16 +56,48 @@ function outputPath(source: string): string {
   fail(`unexpected page schema path ${source}`);
 }
 
+function isStringIdType(property: Record<string, unknown>): boolean {
+  return property.type === "string";
+}
+
+// CT-02: a *Id reference may be absent, and an absent value is `null`, so a
+// nullable string is valid. Zod emits `type: ["string", "null"]`; an anyOf or
+// oneOf with exactly the string and null members is the other accepted shape.
+function isNullableStringIdType(property: Record<string, unknown>): boolean {
+  if (isStringIdType(property)) return true;
+
+  const type = property.type;
+  if (Array.isArray(type)) {
+    return type.length === 2 && type.includes("string") && type.includes("null");
+  }
+
+  for (const key of ["anyOf", "oneOf"]) {
+    const members = property[key];
+    if (!Array.isArray(members) || members.length !== 2) continue;
+
+    const types = members.map((member) =>
+      member && typeof member === "object" ? (member as Record<string, unknown>).type : undefined,
+    );
+    if (types.includes("string") && types.includes("null")) return true;
+  }
+
+  return false;
+}
+
 function checkStringIds(value: unknown, path: string) {
   if (!value || typeof value !== "object") return;
   const node = value as Record<string, unknown>;
-  const properties = node.properties as Record<string, Record<string, unknown>> | undefined;
+  const properties = node.properties as Record<string, unknown> | undefined;
   if (properties) {
-    for (const [key, property] of Object.entries(properties)) {
-      if ((key === "id" || key.endsWith("Id")) && property.type !== "string") {
+    for (const [key, raw] of Object.entries(properties)) {
+      const property = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+      if (key === "id" && !isStringIdType(property)) {
         fail(`${path}.${key} must be a string`);
       }
-      checkStringIds(property, `${path}.${key}`);
+      if (key.endsWith("Id") && !isNullableStringIdType(property)) {
+        fail(`${path}.${key} must be a string`);
+      }
+      checkStringIds(raw, `${path}.${key}`);
     }
   }
   for (const key of ["items", "anyOf", "oneOf", "allOf", "additionalProperties"]) {
