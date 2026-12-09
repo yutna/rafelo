@@ -21,6 +21,10 @@ RSpec.describe Rafelo::Core::Urls do
   end
 
   it "rewrites the default locale segment in every locale href" do
+    # The kernel spec ships to adopters; stub the app-owned locale list so the
+    # rewrite rule is what is tested, not the app's configuration.
+    allow(Rafelo::Core::Locales).to receive(:available).and_return(%w[en th])
+
     expect(urls.locale_hrefs("/th/orders/1")).to eq(
       [ { locale: "en", href: "/en/orders/1" }, { locale: "th", href: "/th/orders/1" } ],
     )
@@ -29,6 +33,7 @@ RSpec.describe Rafelo::Core::Urls do
 
   it "rewrites a configured locale segment instead of the default shape" do
     allow(Rafelo::Core::Locales).to receive(:segment_pattern).and_return("[a-z]{2}-[A-Z]{2}")
+    allow(Rafelo::Core::Locales).to receive(:available).and_return(%w[en th])
 
     expect(urls.locale_hrefs("/en-US/orders/1")).to eq(
       [ { locale: "en", href: "/en/orders/1" }, { locale: "th", href: "/th/orders/1" } ],
