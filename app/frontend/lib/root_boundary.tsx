@@ -37,7 +37,8 @@ export function RootBoundary({
 }) {
   const [visited, setVisited] = useUiState<{ page: BoundaryPage | null }>({ page: null });
 
-  // The root boundary wraps Inertia's App, so it cannot call usePage(). Follow
+  // The root boundary wraps Inertia's App, so it cannot read the live page
+  // through the hook the layouts use. Follow
   // completed visits instead: the last-resort home link, reset key and trace
   // must belong to the page the viewer is on now, not the first one (FE-15,
   // FE-18). Only plain values are stored, never the page's props (FE-04).
