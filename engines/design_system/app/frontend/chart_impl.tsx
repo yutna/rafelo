@@ -73,7 +73,8 @@ export default function ChartImpl({
               instance.resize();
             });
       observer?.observe(ref.current);
-    } catch {
+    } catch (error) {
+      if (import.meta.env.DEV) console.error(error);
       failureTimer = setTimeout(() => {
         failureTimer = null;
         if (attemptRef.current === attempt) setFailed(true);
@@ -106,7 +107,8 @@ export default function ChartImpl({
         }),
         { notMerge: true },
       );
-    } catch {
+    } catch (error) {
+      if (import.meta.env.DEV) console.error(error);
       failureTimer = setTimeout(() => {
         failureTimer = null;
         if (attemptRef.current === attempt) setFailed(true);
