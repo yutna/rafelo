@@ -113,20 +113,37 @@ RSpec.describe Rafelo::Core::DownloadController do
     expect(breaker.color).to eq(:green)
   end
 
-  it "stops the producer and raises DownloadStalled when the upstream sends no first byte" do
-    deadline = Rafelo::Core::RequestDeadline.new(0.2)
+  it "leaves a half-open circuit unchanged when the upstream sends no first byte" do
+    started = Queue.new
+    release = Queue.new
+    # The controller deadline expires only after the producer is inside the
+    # call: the fake connection signals `started` before it blocks, so the
+    # stall itself never waits on the wall clock (TS-01).
+    deadline = Class.new do
+      def initialize(started) = @started = started
+
+      def remaining
+        @started.pop(timeout: 2)
+        0.0
+      end
+    end.new(started)
     controller = build_controller(deadline)
     token = Struct.new(:token, :service?).new("secret", false)
     client = Rafelo::Core::UpstreamClient.new(
-      name: :silent_upstream_download, config: upstream_config, token_provider: token, deadline: deadline
+      name: :silent_upstream_download, config: upstream_config, token_provider: token,
+      deadline: Class.new do
+        def remaining = 5.0
+        def expired? = false
+      end.new
     )
-    started = Queue.new
     connection = Object.new
-    connection.define_singleton_method(:run_request) do |_method, _path, _body, _headers, &block|
+    connection.define_singleton_method(:run_request) do |_method, path, _body, _headers, &block|
+      raise Rafelo::Core::ApplicationError.new("upstream.unavailable") if path == "fail"
+
       request = Struct.new(:options).new(Struct.new(:timeout, :open_timeout, :write_timeout, :on_data).new)
       block.call(request)
       started << true
-      sleep
+      release.pop
     end
     pool = Object.new
     pool.define_singleton_method(:with) { |deadline:, &block| block.call(connection) }
@@ -134,12 +151,28 @@ RSpec.describe Rafelo::Core::DownloadController do
     source = ->(&block) { client.stream(:get, "silent") { |chunk| block.call(chunk) } }
     breaker = client.instance_variable_get(:@breaker)
 
+    Rafelo::Core::Metrics.reset!
+    expect do
+      client.stream(:get, "fail") { }
+    end.to raise_error(Rafelo::Core::ApplicationError) { |error| expect(error.code).to eq("upstream.unavailable") }
+    sleep 1.1
+    expect(breaker.color).to eq(:yellow)
+
     expect do
       controller.send(:send_download, filename: "report.txt", source: source)
     end.to raise_error(Rafelo::Core::DownloadStalled)
 
-    expect(started.pop(timeout: 1)).to eq(true)
-    expect(breaker.color).to eq(:green)
+    # A recorded success would close the probe and a failure would reopen it;
+    # both would change the colour (BE-05, BE-18).
+    expect(breaker.color).to eq(:yellow)
+    snapshot = Rafelo::Core::Metrics.snapshot
+    expect(snapshot.upstream_calls[{ upstream: "silent_upstream_download" }]).to eq(2)
+    expect(snapshot.counters[
+      [ "rafelo_upstream_errors_total", { upstream: "silent_upstream_download", code: "upstream.unavailable" } ]
+    ]).to eq(1)
+    expect(snapshot.counters).not_to include(
+      [ "rafelo_upstream_errors_total", { upstream: "silent_upstream_download", code: "upstream.timeout" } ]
+    )
   end
 
   it "ends a source with no chunks as a zero-byte success" do
