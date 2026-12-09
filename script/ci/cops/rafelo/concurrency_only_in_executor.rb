@@ -50,16 +50,19 @@ module RuboCop
         end
 
         def allowed_file?
-          path = processed_source.file_path
           return true if spec_file?
 
-          expanded = File.expand_path(path)
-          ALLOWED_FILES.any? { |file| expanded.end_with?("/#{file}") }
+          expanded = File.expand_path(processed_source.file_path)
+          ALLOWED_FILES.any? { |file| expanded == File.expand_path(file) }
         end
 
+        # Root specs and engine specs only: a runtime file under app/models/spec
+        # is not a spec (TS-10, BE-16).
         def spec_file?
-          path = processed_source.file_path
-          path.include?("/spec/") || path.include?("/engines/") && path.include?("/spec/")
+          root = File.expand_path(Dir.pwd)
+          path = File.expand_path(processed_source.file_path)
+          path.start_with?("#{File.join(root, "spec")}/") ||
+            path.match?(%r{\A#{Regexp.escape(File.join(root, "engines"))}/[^/]+/spec/})
         end
       end
     end

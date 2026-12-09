@@ -4,6 +4,8 @@
 require "fileutils"
 require "json"
 require "open3"
+require "rubocop"
+require_relative "cops/rafelo/concurrency_only_in_executor"
 
 ROOT = File.expand_path(Dir.pwd)
 COPS = %w[
@@ -167,39 +169,22 @@ unless concurrency_lookalike_status.exitstatus == 1 && concurrency_lookalike.inc
   warn concurrency_lookalike
   exit 1
 end
-concurrency_executor, concurrency_executor_status = stdin_run(
-  "Rafelo/ConcurrencyOnlyInExecutor", "engines/core/app/models/rafelo/core/executor.rb",
-  "Concurrent::FixedThreadPool.new(1)\nMutex.new\nThread.new { }\n"
-)
-unless concurrency_executor_status.exitstatus.zero?
-  warn "cops_canary: ConcurrencyOnlyInExecutor flagged the executor"
-  warn concurrency_executor
+RuboCop::Cop::Rafelo::ConcurrencyOnlyInExecutor::ALLOWED_FILES.each do |path|
+  output, status = stdin_run("Rafelo/ConcurrencyOnlyInExecutor", path, "Mutex.new\n")
+  next if status.exitstatus.zero?
+
+  warn "cops_canary: ConcurrencyOnlyInExecutor flagged allowed path #{path}"
+  warn output
   exit 1
 end
-concurrency_kernel, concurrency_kernel_status = stdin_run(
-  "Rafelo/ConcurrencyOnlyInExecutor", "engines/core/app/models/rafelo/core/bulkhead.rb",
-  "Mutex.new\nConditionVariable.new\n"
+concurrency_nested, concurrency_nested_status = stdin_run(
+  "Rafelo/ConcurrencyOnlyInExecutor",
+  "tmp/concurrency_canary/engines/core/app/models/rafelo/core/executor.rb",
+  "Mutex.new\n"
 )
-unless concurrency_kernel_status.exitstatus.zero?
-  warn "cops_canary: ConcurrencyOnlyInExecutor flagged the kernel's bounded primitive"
-  warn concurrency_kernel
-  exit 1
-end
-concurrency_download, concurrency_download_status = stdin_run(
-  "Rafelo/ConcurrencyOnlyInExecutor", "engines/core/app/controllers/rafelo/core/download_controller.rb",
-  "Thread.new { }\nSizedQueue.new(8)\n"
-)
-unless concurrency_download_status.exitstatus.zero?
-  warn "cops_canary: ConcurrencyOnlyInExecutor flagged the download controller"
-  warn concurrency_download
-  exit 1
-end
-concurrency_e2e, concurrency_e2e_status = stdin_run(
-  "Rafelo/ConcurrencyOnlyInExecutor", "script/ci/e2e_upstream.ru", "Mutex.new\n"
-)
-unless concurrency_e2e_status.exitstatus.zero?
-  warn "cops_canary: ConcurrencyOnlyInExecutor flagged the e2e fixture upstream"
-  warn concurrency_e2e
+unless concurrency_nested_status.exitstatus == 1 && concurrency_nested.include?("Rafelo/ConcurrencyOnlyInExecutor")
+  warn "cops_canary: ConcurrencyOnlyInExecutor allowed a nested copy of an allowed path"
+  warn concurrency_nested
   exit 1
 end
 concurrency_spec, concurrency_spec_status = stdin_run(
@@ -209,6 +194,24 @@ concurrency_spec, concurrency_spec_status = stdin_run(
 unless concurrency_spec_status.exitstatus.zero?
   warn "cops_canary: ConcurrencyOnlyInExecutor flagged a spec"
   warn concurrency_spec
+  exit 1
+end
+concurrency_engine_spec, concurrency_engine_spec_status = stdin_run(
+  "Rafelo/ConcurrencyOnlyInExecutor", "engines/example_orders/spec/concurrency_canary_spec.rb",
+  "Thread.new { }\nMutex.new\n"
+)
+unless concurrency_engine_spec_status.exitstatus.zero?
+  warn "cops_canary: ConcurrencyOnlyInExecutor flagged an engine spec"
+  warn concurrency_engine_spec
+  exit 1
+end
+concurrency_app_spec, concurrency_app_spec_status = stdin_run(
+  "Rafelo/ConcurrencyOnlyInExecutor", "app/models/spec/concurrency_canary.rb",
+  "Mutex.new\n"
+)
+unless concurrency_app_spec_status.exitstatus == 1 && concurrency_app_spec.include?("Rafelo/ConcurrencyOnlyInExecutor")
+  warn "cops_canary: ConcurrencyOnlyInExecutor treated a runtime file under /spec/ as a spec"
+  warn concurrency_app_spec
   exit 1
 end
 
