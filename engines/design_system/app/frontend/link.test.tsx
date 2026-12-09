@@ -47,6 +47,19 @@ describe("Link", () => {
     expect(link).not.toHaveAttribute("data-inertia");
   });
 
+  it("renders a contact URL as a plain anchor", () => {
+    render(
+      <Link testId="contact.link" href="mailto:support@example.test">
+        Contact
+      </Link>,
+    );
+
+    const link = screen.getByTestId("contact.link");
+    expect(link.tagName).toBe("A");
+    expect(link).toHaveAttribute("href", "mailto:support@example.test");
+    expect(link).not.toHaveAttribute("data-inertia");
+  });
+
   it("does not render an unsafe URL as a link", () => {
     render(
       <Link testId="unsafe.link" href={"javascript:alert(1)"}>

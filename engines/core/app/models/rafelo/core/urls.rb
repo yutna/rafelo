@@ -30,6 +30,30 @@ module Rafelo
         path
       end
 
+      # FE-18: a contact link is a server-built prop like every other URL.
+      # The address and subject are percent-encoded; the phone keeps only its
+      # leading plus and digits.
+      def mailto(address, subject: nil)
+        address = address.to_s
+        raise ArgumentError, "a contact address is required" if address.strip.empty?
+
+        href = "mailto:#{ERB::Util.url_encode(address)}"
+        href += "?subject=#{ERB::Util.url_encode(subject)}" if subject.present?
+        @built << href
+        href
+      end
+
+      def tel(number)
+        digits = number.to_s.gsub(/[^0-9+]/, "")
+        unless digits.match?(/\A\+?[0-9]+\z/)
+          raise ArgumentError, "a phone number with digits is required"
+        end
+
+        href = "tel:#{digits}"
+        @built << href
+        href
+      end
+
       # ARCH-06: the same helper surface Url#route calls. A registered module
       # the app did not mount has no helper, so navigation drops it instead of
       # raising. The answer is cached for this request, so building navigation
