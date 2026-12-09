@@ -35,6 +35,27 @@ RSpec.describe "Write action flow", type: :request do
     expect(page_body(response)["flash"]).to be_nil
   end
 
+  it "processes a stale write and forces a full reload on the redirect" do
+    version = Rafelo::Core::AssetVersion.call
+
+    post "/en/dummy/widgets",
+      params: { name: "ada", token: form_token(cookie) },
+      headers: { "Cookie" => cookie, "X-Inertia" => "true", "X-Inertia-Version" => version }
+
+    expect(response).to have_http_status(:see_other)
+    expect(Rafelo::Core::AuditEvent.where(event: "write").last.outcome).to eq("success")
+
+    # A deploy lands between the POST and the redirect's GET.
+    allow(Rafelo::Core::AssetVersion).to receive(:call).and_return("next-release-digest")
+
+    get response.location,
+      headers: { "Cookie" => cookie, "X-Inertia" => "true", "X-Inertia-Version" => version }
+
+    expect(response).to have_http_status(:conflict)
+    expect(response.headers["X-Inertia-Location"]).to eq("http://www.example.com/en/dummy/widgets")
+    expect(response.headers["X-Inertia-Version"]).to eq("next-release-digest")
+  end
+
   it "redirects with translated shape errors" do
     post "/en/dummy/widgets", params: { name: "" }, headers: { "Cookie" => cookie }
 
