@@ -2005,3 +2005,22 @@ exact-string example becomes an evaluated-value check per deploy profile, and
 a new canary proves a commented-out `ENV.fetch` cannot stand in for the real
 assignment. Related IDs: BE-21, TS-07.
 
+## 2026-12-09 — the Puma proof reads the ordinary Ruby spellings — #2162
+
+**What happened.** The gate #2146 round-2 audit found #2150's Prism loader
+rejected spellings the old regex accepted:
+`ENV.fetch("RAILS_MAX_THREADS", 3).to_i` (the same `.to_i` the repo's own
+`config/database.yml` uses), a parenthesized value, `||=`/`&&=`, and the
+direct `threads ENV.fetch(...)` DSL call. A valid config failed `bin/check`
+with "does not read RAILS_MAX_THREADS", which was false.
+
+**What changed.** The loader unwraps `Prism::ParenthesesNode`, `Integer(...)`
+and `.to_i`, reads `||=`/`&&=` writes to `threads_count`, and uses the
+`threads` DSL call's first argument when there is no assignment. The value
+must still be the `ENV.fetch("RAILS_MAX_THREADS", n)` argument or block form;
+a literal, a comment, an arithmetic expression or another env var fails
+closed, and the error now names the expected form. Each accepted spelling has
+a canary, plus one for `ENV.fetch(...) + 1`. The 02 text lists them. Related
+IDs: BE-21, TS-07.
+
+
