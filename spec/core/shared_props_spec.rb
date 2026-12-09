@@ -18,11 +18,6 @@ RSpec.describe Rafelo::Core::SharedProps do
   let(:props) { described_class.new(context: context, request_path: "/th") }
 
   it "builds auth, app, nav and errors" do
-    # The kernel spec ships to adopters; stub the app-owned locale config so
-    # the shared-prop shape is what is tested, not the app's configuration.
-    allow(Rafelo::Core::Locales).to receive(:available).and_return(%w[en th])
-    allow(Rafelo::Core::Locales).to receive(:segment_pattern).and_return("[a-z]{2}")
-
     expect(props.to_h).to eq(
       auth: { viewer: nil },
       app: {
@@ -39,7 +34,11 @@ RSpec.describe Rafelo::Core::SharedProps do
   end
 
   it "follows an extra configured locale in the shared props" do
-    allow(Rafelo::Core::Locales).to receive(:available).and_return(%w[en th ja])
+    allow(Rafelo::Core::Locales).to receive(:configuration).and_return(
+      "available" => %w[en th ja],
+      "default" => "en",
+      "segment_pattern" => "[a-z]{2}",
+    )
 
     expect(props.to_h[:app][:locales]).to eq(%w[en th ja])
     expect(props.to_h[:app][:localeHrefs]).to eq(
