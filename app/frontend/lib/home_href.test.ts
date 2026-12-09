@@ -35,6 +35,21 @@ describe("localeHomeHref", () => {
     expect(localeHomeHref({ app: shared.app, nav: "broken", trace: null })).toBe("/th");
   });
 
+  it("keeps the locale home when a sibling app field is malformed", () => {
+    const app = {
+      ...shared.app,
+      localeHrefs: [{ locale: "en", href: "https://evil.test" }],
+      signInHref: "javascript:alert(1)",
+    };
+
+    expect(localeHomeHref({ app })).toBe("/th");
+  });
+
+  it("falls back to / when homeHref itself is malformed", () => {
+    expect(localeHomeHref({ app: { ...shared.app, homeHref: "https://evil.test" } })).toBe("/");
+    expect(localeHomeHref({ app: { ...shared.app, homeHref: undefined } })).toBe("/");
+  });
+
   it("falls back to / when the props are not shared props", () => {
     expect(localeHomeHref({})).toBe("/");
     expect(localeHomeHref(undefined)).toBe("/");
