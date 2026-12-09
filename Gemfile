@@ -41,7 +41,7 @@ gem "kamal", "2.12.0", require: false
 gem "thruster", "0.1.27", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-gem "image_processing", "2.2.2"
+gem "image_processing", "2.3.1"
 # image_processing 2.x does not depend on a backend; the image ships libvips.
 # Load it only when a variant uses vips, so a host without libvips can still boot.
 gem "ruby-vips", "2.3.0", require: false
