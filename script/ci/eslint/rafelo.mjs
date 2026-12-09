@@ -1029,35 +1029,46 @@ const isFunctionNode = (node) =>
   node?.type === "FunctionExpression" ||
   node?.type === "FunctionDeclaration";
 
-// A `.map`/`.flatMap` callback: an arrow or function expression inline as the
-// first argument, or a named function whose every read reference is the first
-// argument of one (#2136, #2129, #2149). The second form is what lets a named
-// `render` callback keep its text use, the same as an inline one.
-const mappedCall = (fn, context) => {
-  const inline = fn?.parent;
-  if (inline?.type === "CallExpression" && inline.arguments[0] === fn) {
-    return TEXT_ARRAY_METHODS.has(memberName(inline.callee)) ? inline : null;
-  }
+// A `.map`/`.flatMap` callback inline as the first argument (#2136, #2129).
+const inlineMappedCall = (fn) => {
+  const call = fn?.parent;
+  if (call?.type !== "CallExpression" || call.arguments[0] !== fn) return null;
+  return TEXT_ARRAY_METHODS.has(memberName(call.callee)) ? call : null;
+};
 
-  let name = null;
-  if (fn?.type === "FunctionDeclaration") name = fn.id?.name ?? null;
-  if (fn?.parent?.type === "VariableDeclarator" && fn.parent.init === fn) {
-    name = fn.parent.id?.type === "Identifier" ? fn.parent.id.name : null;
+// FE-18: "a variable exported ... still reports". A function is a value too,
+// so an exported declaration or binding never counts as text.
+const isExported = (node) =>
+  node?.parent?.type === "ExportNamedDeclaration" ||
+  node?.parent?.type === "ExportDefaultDeclaration";
+
+// A named `.map`/`.flatMap` callback is text only when every read reference of
+// the function is the first argument of one, and every such call renders text
+// — the same every-use proof `bindingUse` gives a variable (#2149, #2161).
+// One text map beside one URL map, or an exported helper, stays "other".
+const namedCallbackIsText = (fn, context, seen) => {
+  let declaration = null;
+  if (fn?.type === "FunctionDeclaration") {
+    declaration = fn;
+  } else if (fn?.parent?.type === "VariableDeclarator" && fn.parent.init === fn) {
+    declaration = fn.parent;
   }
-  if (!name) return null;
+  if (!declaration) return false;
+  if (isExported(declaration) || isExported(declaration.parent)) return false;
+
+  const id = declaration.id;
+  if (id?.type !== "Identifier") return false;
 
   const sourceCode = context.sourceCode ?? context.getSourceCode();
-  const variable = findVariable(sourceCode.getScope(fn), name);
+  const variable = findVariable(sourceCode.getScope(fn), id.name);
   const references = variable?.references.filter((reference) => reference.isRead()) ?? [];
-  if (references.length === 0) return null;
-  for (const reference of references) {
-    const parent = reference.identifier.parent;
-    if (parent?.type !== "CallExpression" || parent.arguments[0] !== reference.identifier) {
-      return null;
-    }
-    if (!TEXT_ARRAY_METHODS.has(memberName(parent.callee))) return null;
-  }
-  return references[0].identifier.parent;
+  if (references.length === 0) return false;
+  return references.every((reference) => {
+    const call = reference.identifier.parent;
+    if (call?.type !== "CallExpression" || call.arguments[0] !== reference.identifier) return false;
+    if (!TEXT_ARRAY_METHODS.has(memberName(call.callee))) return false;
+    return consumption(call, context, new Set(seen)) === "text";
+  });
 };
 
 // A variable binding is text only when the declaration is not exported and
@@ -1120,10 +1131,12 @@ const consumption = (node, context, seen = new Set()) => {
       return "other";
     }
     if (parent.type === "ArrowFunctionExpression" && parent.body === current) {
-      const call = mappedCall(parent, context);
-      if (!call) return "other";
-      current = call;
-      continue;
+      const call = inlineMappedCall(parent);
+      if (call) {
+        current = call;
+        continue;
+      }
+      return namedCallbackIsText(parent, context, seen) ? "text" : "other";
     }
     if (parent.type === "ReturnStatement" && parent.argument === current) {
       const block = parent.parent;
@@ -1131,10 +1144,12 @@ const consumption = (node, context, seen = new Set()) => {
       if (block?.type !== "BlockStatement" || !isFunctionNode(fn) || fn.body !== block) {
         return "other";
       }
-      const call = mappedCall(fn, context);
-      if (!call) return "other";
-      current = call;
-      continue;
+      const call = inlineMappedCall(fn);
+      if (call) {
+        current = call;
+        continue;
+      }
+      return namedCallbackIsText(fn, context, seen) ? "text" : "other";
     }
     if (parent.type === "CallExpression" || parent.type === "NewExpression") {
       if (isUrlArgument(parent, current, context)) return "url";
