@@ -28,6 +28,25 @@ test("catalog has no serious axe violations", async ({ page }) => {
   ).toEqual([]);
 });
 
+test("catalog chart reads every theme token from the real stylesheet", async ({ page }) => {
+  await page.goto("/en/component_catalog");
+  const chart = page.getByTestId("catalog-chart");
+  await expect(chart).toBeVisible();
+
+  const values = await chart.evaluate((element) =>
+    [
+      "--color-primary",
+      "--color-primary-hover",
+      "--color-danger",
+      "--color-success",
+      "--color-muted-foreground",
+      "--color-surface",
+    ].map((token) => getComputedStyle(element).getPropertyValue(token).trim()),
+  );
+
+  for (const value of values) expect(value).not.toBe("");
+});
+
 test("catalog screenshot matches its committed baseline", async ({ page }) => {
   await page.goto("/en/component_catalog");
   await expect(page.getByTestId("catalog-button")).toBeVisible();
