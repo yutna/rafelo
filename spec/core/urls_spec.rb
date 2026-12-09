@@ -20,6 +20,25 @@ RSpec.describe Rafelo::Core::Urls do
     expect(urls.built).to eq([ "/th/billing/invoices/new?id=7" ])
   end
 
+  it "builds and records a mailto link with an encoded address and subject" do
+    expect(urls.mailto("support@example.test", subject: "Hi there"))
+      .to eq("mailto:support%40example.test?subject=Hi%20there")
+    expect(urls.built).to eq([ "mailto:support%40example.test?subject=Hi%20there" ])
+
+    expect(urls.mailto("support@example.test")).to eq("mailto:support%40example.test")
+    expect(urls.built.last).to eq("mailto:support%40example.test")
+  end
+
+  it "builds and records a tel link with only a leading plus and digits" do
+    expect(urls.tel("+66 (81) 234-5678")).to eq("tel:+66812345678")
+    expect(urls.built).to eq([ "tel:+66812345678" ])
+  end
+
+  it "refuses an empty contact target" do
+    expect { urls.mailto("  ") }.to raise_error(ArgumentError, /address/)
+    expect { urls.tel("( )") }.to raise_error(ArgumentError, /phone/)
+  end
+
   it "raises on an unknown engine or route name" do
     expect { urls.route(:billing, :missing) }.to raise_error(ArgumentError, /billing\.missing/)
     expect { urls.route(:missing, :new_invoice) }.to raise_error(ArgumentError, /missing\.new_invoice/)

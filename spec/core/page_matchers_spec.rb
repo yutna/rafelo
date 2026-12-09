@@ -66,6 +66,15 @@ RSpec.describe "Page matchers", type: :request do
       expect(fake_response(page, { "rafelo.urls_built" => [ "/en" ] })).not_to have_resolvable_hrefs("home/index")
     end
 
+    it "resolves a contact link only when Urls built it" do
+      urls = Rafelo::Core::Urls.new(locale: :en)
+      page["props"]["data"]["href"] = urls.mailto("support@example.test")
+      urls.app_path("/en")
+
+      expect(fake_response(page, { "rafelo.urls_built" => urls.built })).to have_resolvable_hrefs("home/index")
+      expect(fake_response(page, { "rafelo.urls_built" => [ "/en" ] })).not_to have_resolvable_hrefs("home/index")
+    end
+
     it "fails without a built-URL capture" do
       expect(fake_response(page)).not_to have_resolvable_hrefs("home/index")
     end

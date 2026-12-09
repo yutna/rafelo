@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+// FE-18: http(s) and the two contact schemes. Every other scheme stays unsafe.
+const SAFE_PROTOCOLS = new Set(["https:", "http:", "mailto:", "tel:"]);
+
 export function isSafeUrl(value: unknown): value is string {
   if (typeof value !== "string" || value.length === 0) return false;
   if (value !== value.trim()) return false;
@@ -9,7 +12,7 @@ export function isSafeUrl(value: unknown): value is string {
 
   try {
     const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
+    return SAFE_PROTOCOLS.has(url.protocol);
   } catch {
     return false;
   }
