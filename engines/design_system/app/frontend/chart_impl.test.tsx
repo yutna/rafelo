@@ -269,4 +269,27 @@ describe("ChartImpl", () => {
       { notMerge: true },
     );
   });
+
+  it("keeps the missing theme token message in the development error", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const computedStyle = vi
+      .spyOn(globalThis, "getComputedStyle")
+      .mockReturnValue({ getPropertyValue: () => "" } as unknown as CSSStyleDeclaration);
+
+    try {
+      renderChart();
+
+      await waitFor(() => {
+        expect(
+          consoleError.mock.calls.some(
+            ([value]) =>
+              value instanceof Error && value.message.includes("Missing chart theme token"),
+          ),
+        ).toBe(true);
+      });
+    } finally {
+      computedStyle.mockRestore();
+      consoleError.mockRestore();
+    }
+  });
 });
