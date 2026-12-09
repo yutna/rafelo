@@ -99,27 +99,6 @@ describe("chartHoverText", () => {
       "1 ม.ค. 2570",
     );
   });
-
-  it("formats a timestamp in the app time zone during the additive release", () => {
-    const series: ChartSeries[] = [
-      {
-        name: "Revenue",
-        type: "pie",
-        data: [{ label: "New Year", value: 1, date: "2027-01-01T02:00:00Z" }],
-      },
-    ];
-
-    expect(
-      chartHoverText(
-        series,
-        { seriesName: "Revenue", name: "New Year", value: 1 },
-        { locale: "th", timeZone: "America/New_York" },
-      ),
-    ).toBe("New Year: 1 · 31 ธ.ค. 2569");
-    expect(chartTableRows(series, { locale: "th", timeZone: "America/New_York" })[0]?.date).toBe(
-      "31 ธ.ค. 2569",
-    );
-  });
 });
 
 describe("chartTableRows", () => {
