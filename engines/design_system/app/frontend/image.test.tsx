@@ -6,10 +6,13 @@ import { Image } from "./image";
 describe("Image", () => {
   it("renders an http(s) or app-relative source", () => {
     const remote = render(<Image src="https://cdn.example.test/a.png" alt="A" />);
-    expect(remote.container.querySelector("img")).toHaveAttribute("src", "https://cdn.example.test/a.png");
+    expect(remote.container.firstElementChild).toHaveAttribute(
+      "src",
+      "https://cdn.example.test/a.png",
+    );
 
     const local = render(<Image src="/images/a.png" alt="A" />);
-    expect(local.container.querySelector("img")).toHaveAttribute("src", "/images/a.png");
+    expect(local.container.firstElementChild).toHaveAttribute("src", "/images/a.png");
   });
 
   it("rejects contact and unsafe sources", () => {
@@ -21,7 +24,7 @@ describe("Image", () => {
       "//evil.test/a.png",
     ]) {
       const { container } = render(<Image src={src} alt="A" />);
-      expect(container.querySelector("img")).toBeNull();
+      expect(container).toBeEmptyDOMElement();
     }
   });
 });

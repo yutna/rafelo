@@ -69,6 +69,7 @@ RSpec.describe "Page matchers", type: :request do
     it "resolves a contact link only when Urls built it" do
       urls = Rafelo::Core::Urls.new(locale: :en)
       page["props"]["data"]["href"] = urls.mailto("support@example.test")
+      urls.app_path("/en")
 
       expect(fake_response(page, { "rafelo.urls_built" => urls.built })).to have_resolvable_hrefs("home/index")
       expect(fake_response(page, { "rafelo.urls_built" => [ "/en" ] })).not_to have_resolvable_hrefs("home/index")
