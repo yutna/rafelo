@@ -1836,6 +1836,32 @@ positives, one false negative).
 **Spec feedback.** None; FE-18's text is the source. Related IDs: FE-18,
 ARCH-10, TS-07.
 
+## 2026-12-09 — a named map callback needs every use to be text — #2161
+
+**What happened.** The gate #2146 round-2 audit found the named-callback
+exemption added in #2149 followed only the first read reference of the
+function and ignored the export clause. One helper used in a text map and in a
+map whose result reached an `href` was exempt when the text map came first and
+reported when it came second; an exported helper used in a map was exempt.
+
+**Root cause.** Two places decided the same question with different strength:
+`mappedCall` pre-approved the function on "every reference is a `.map` first
+argument", then `consumption` followed one call's result. FE-18 asks every use
+to render text.
+
+**What changed.** One proof, as `bindingUse` gives a variable: a named callback
+is text only when every read reference is the first argument of a `.map`/
+`.flatMap` call **and** `consumption` of every such call is `"text"`. An
+exported function declaration or exported `const` is `"other"`. Inline
+callbacks keep the single-call continuation. Three bad canaries pin the
+classes: a text map followed by a URL map, an exported function declaration
+used in a map, and an exported `const` arrow used in a map; all three report
+0 on the pre-fix rule. `eslint_canary` 292 → 295; the traceability rows move
+287 → 295.
+
+**Spec feedback.** None; FE-18's "every use" and export clauses are the
+source. Related IDs: FE-18, ARCH-10, TS-07.
+
 ## 2026-12-08 — CallBudget's one construction path — #1363
 
 **What happened.** `CallBudget` drew findings in two gates in a row
