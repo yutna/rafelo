@@ -29,6 +29,7 @@ export default function ChartImpl({
   const [failed, setFailed] = useState(false);
   const failedRef = useRef(false);
   const [attempt, setAttempt] = useState(0);
+  const attemptRef = useRef(attempt);
   const [showTable, setShowTable] = useState(false);
   const [hover, setHover] = useState("");
   const empty = series.length === 0 || series.every((entry) => entry.data.length === 0);
@@ -36,6 +37,10 @@ export default function ChartImpl({
   useEffect(() => {
     failedRef.current = failed;
   }, [failed]);
+
+  useEffect(() => {
+    attemptRef.current = attempt;
+  }, [attempt]);
 
   // FE-12: a new series is a retry. A failure belongs to the data that caused
   // it, not to the component for the rest of its life.
@@ -49,28 +54,38 @@ export default function ChartImpl({
 
   useEffect(() => {
     if (!ref.current) return;
+    let failureTimer: ReturnType<typeof setTimeout> | null = null;
+    let chart: ReturnType<typeof echarts.init> | null = null;
+    let observer: ResizeObserver | null = null;
+
     try {
-      const chart = echarts.init(ref.current, chartTheme(getComputedStyle(ref.current)));
-      chartRef.current = chart;
-      chart.on("mouseover", (params) => {
+      const instance = echarts.init(ref.current, chartTheme(getComputedStyle(ref.current)));
+      chart = instance;
+      chartRef.current = instance;
+      instance.on("mouseover", (params) => {
         setHover(chartHoverText(contextRef.current.series, params, contextRef.current));
       });
-      chart.on("mouseout", () => setHover(""));
-      const observer =
+      instance.on("mouseout", () => setHover(""));
+      observer =
         typeof ResizeObserver === "undefined"
           ? null
           : new ResizeObserver(() => {
-              chart.resize();
+              instance.resize();
             });
       observer?.observe(ref.current);
-      return () => {
-        observer?.disconnect();
-        chart.dispose();
-        chartRef.current = null;
-      };
     } catch {
-      setTimeout(() => setFailed(true), 0);
+      failureTimer = setTimeout(() => {
+        failureTimer = null;
+        if (attemptRef.current === attempt) setFailed(true);
+      }, 0);
     }
+
+    return () => {
+      if (failureTimer) clearTimeout(failureTimer);
+      observer?.disconnect();
+      chart?.dispose();
+      chartRef.current = null;
+    };
   }, [attempt]);
 
   useEffect(() => {
@@ -80,6 +95,7 @@ export default function ChartImpl({
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart || empty) return;
+    let failureTimer: ReturnType<typeof setTimeout> | null = null;
 
     try {
       chart.setOption(
@@ -91,8 +107,15 @@ export default function ChartImpl({
         { notMerge: true },
       );
     } catch {
-      setTimeout(() => setFailed(true), 0);
+      failureTimer = setTimeout(() => {
+        failureTimer = null;
+        if (attemptRef.current === attempt) setFailed(true);
+      }, 0);
     }
+
+    return () => {
+      if (failureTimer) clearTimeout(failureTimer);
+    };
   }, [ariaLabel, attempt, description, empty, locale, series, timeZone]);
 
   const rows = chartTableRows(series, { locale, timeZone });

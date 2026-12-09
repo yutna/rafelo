@@ -191,6 +191,34 @@ describe("ChartImpl", () => {
     expect(echarts.instance.setOption).toHaveBeenCalled();
   });
 
+  it("keeps a chart that retries successfully before the failure timer fires", async () => {
+    echarts.instance.setOption.mockClear();
+    echarts.instance.setOption.mockImplementationOnce(() => {
+      throw new Error("boom");
+    });
+    const { rerender } = renderChart();
+
+    rerender(
+      <ChartImpl
+        testId="orders.chart"
+        ariaLabel="Orders by status"
+        option={{ series: [{ ...series[0]!, data: [{ label: "Paid", value: 900 }] }] }}
+        locale="en"
+        timeZone="UTC"
+        labels={labels}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(echarts.instance.setOption).toHaveBeenCalledTimes(2);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(screen.queryByTestId("orders.chart.error")).not.toBeInTheDocument();
+  });
+
   it("offers the data as a table with formatted values", async () => {
     renderChart();
 
