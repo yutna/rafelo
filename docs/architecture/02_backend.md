@@ -1111,9 +1111,10 @@ database roles (OPS-08), `config/queue.yml`, `config/upstreams.yml`,
 `RAILS_MAX_THREADS`: `config/puma.rb`, `config/database.yml`, and
 `config/core.yml` → `puma_threads` all read it. The config spec computes
 Puma's thread count from `config/puma.rb` (both the `ENV.fetch` argument and
-block forms, with any spacing or line ending) and fails when the evaluated
-`puma_threads` differs; `core.yml` reads the variable through ERB so the two
-cannot drift:
+block forms, with any spacing or line ending; parsed with Ruby's parser, so a
+comment or a literal cannot stand in for the `ENV.fetch`) and fails when the
+evaluated `puma_threads` differs; `core.yml` reads the variable through ERB so
+the two cannot drift:
 
 ```text
 per Puma process   pool ≥ Puma threads + executor.size + download cap (+ 1 per polling thread, if used)
