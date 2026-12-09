@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # CT-02/TS-07: contracts:check must fail when an id or *Id property is not a
 # string on the wire. Each case runs the generator's real entry point on a
-# temporary root; the legal root generates and checks clean, the bad root
-# changes the id to a number and must fail with the rule's own message.
+# temporary root; the legal root generates and checks clean, and every bad root
+# changes the id or *Id and must fail with the rule's own message. A *Id may be
+# a nullable string (an absent reference is null); an id may not.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -22,14 +23,14 @@ fail() {
 }
 
 write_page() {
-  local dir="$1" id_type="$2"
+  local dir="$1" id_type="$2" manager_id_type="$3"
   mkdir -p "$dir/app/frontend/pages/canary"
   cat > "$dir/app/frontend/pages/canary/canary.schema.ts" <<TS
 import { definePage } from "@core/contracts/page_props.schema";
 import { z } from "zod";
 
 export const pageSchema = definePage({
-  data: z.object({ id: $id_type }),
+  data: z.object({ id: $id_type, managerId: $manager_id_type }),
   query: z.object({}),
   can: [] as const,
   paginated: false,
@@ -45,9 +46,24 @@ run_check() {
   (cd "$root" && "$tsx" --tsconfig tsconfig.tooling.json script/contracts/generate.mts --check --root "$1" 2>&1)
 }
 
-# 1. A string id generates and checks clean.
+check_bad() {
+  local name="$1" id_type="$2" manager_id_type="$3"
+  local bad="$work/bad-${name// /-}"
+  cp -R "$good" "$bad"
+  write_page "$bad" "$id_type" "$manager_id_type"
+  if output="$(run_check "$bad")"; then
+    fail "a $name passed"
+  fi
+  if ! printf '%s\n' "$output" | grep -qF "must be a string"; then
+    printf '%s\n' "$output" >&2
+    fail "$name failed for another reason (wanted: must be a string)"
+  fi
+  cases=$((cases + 1))
+}
+
+# 1. A string id and a nullable string *Id generate and check clean.
 good="$work/good"
-write_page "$good" "z.string()"
+write_page "$good" "z.string()" "z.string().nullable()"
 if ! output="$(run_generate "$good")"; then
   printf '%s\n' "$output" >&2
   fail "the legal root did not generate"
@@ -58,17 +74,11 @@ if ! output="$(run_check "$good")"; then
 fi
 cases=$((cases + 1))
 
-# 2. A numeric id fails with the rule's own message, before any output check.
-bad="$work/bad"
-cp -R "$good" "$bad"
-write_page "$bad" "z.int()"
-if output="$(run_check "$bad")"; then
-  fail "a numeric id passed"
-fi
-if ! printf '%s\n' "$output" | grep -qF "must be a string"; then
-  printf '%s\n' "$output" >&2
-  fail "a numeric id failed for another reason (wanted: must be a string)"
-fi
-cases=$((cases + 1))
+# 2. The four bad shapes fail with the rule's own message, before any output
+# check.
+check_bad "numeric id" "z.int()" "z.string().nullable()"
+check_bad "nullable id" "z.string().nullable()" "z.string().nullable()"
+check_bad "numeric *Id" "z.string()" "z.int()"
+check_bad "nullable numeric *Id" "z.string()" "z.int().nullable()"
 
 echo "contracts_canary: checked ${cases} case(s)"
