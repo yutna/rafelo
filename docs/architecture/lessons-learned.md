@@ -1805,6 +1805,37 @@ old `inUrlContext` suppression each fail a bad case.
 **Spec feedback.** None; FE-18's sentence is the source. Related IDs: FE-18,
 ARCH-10, TS-07. Fixes #2129 (the `.map` function callback) in the same class.
 
+## 2026-12-08 — no-built-url's type source is the TypeScript checker — #2149
+
+**What happened.** The gate #2146 audit found the #2136 redesign still resolved
+types from the same file only: a legal text use reported when the receiver came
+from an imported type, a `Row | undefined` optional chain, an inferred `.map`
+callback parameter or a named `.map` callback, and an app's imported, global or
+shadowed `Cache` type was exempted as the DOM Cache, so a built URL in its
+`fetch` merged. The component had drawn findings in two gates in a row, so the
+loop rule applied again.
+
+**Root cause.** The text-use and Cache models asked the AST for types. FE-18's
+six forms are about the type a value has, and the project already builds that
+type in the TypeScript program the ESLint parser configures.
+
+**What changed.** One type oracle over the parser's `projectService` program:
+`isStringExpression`/`isStringArrayExpression` ask the checker (string,
+`string | undefined`, string arrays, imported and inferred types), and the
+same-file index stays only as the fallback for a file without a program. A
+`.map`/`.flatMap` callback counts whether inline or named, when every read
+reference of the function is the first argument of one. The Cache exemption is
+now provable: `Cache`/`CacheStorage`/`caches` are exempt only when every
+declaration of the resolved type comes from TypeScript's DOM lib; an imported,
+global-merged or shadowed type of the same name reports. Canaries add one per
+class: imported type text use, `Row | undefined`, inferred map callback, named
+map callback (four legal cases) and a global-merged `Cache` fetch (one bad
+case). `eslint_canary` 287 → 292; all five fail on the old rule (four false
+positives, one false negative).
+
+**Spec feedback.** None; FE-18's text is the source. Related IDs: FE-18,
+ARCH-10, TS-07.
+
 ## 2026-12-08 — CallBudget's one construction path — #1363
 
 **What happened.** `CallBudget` drew findings in two gates in a row
