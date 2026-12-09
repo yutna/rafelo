@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const reporter = vi.hoisted(() => vi.fn());
@@ -11,9 +11,49 @@ function Broken(): never {
   throw new Error("boom");
 }
 
+let shouldThrow = true;
+
+function Switchable() {
+  if (shouldThrow) {
+    throw new Error("boom");
+  }
+  return <p data-testid="recovered">Recovered</p>;
+}
+
+function navigate(url: string, homeHref: string, type = "visit") {
+  act(() => {
+    document.dispatchEvent(
+      new CustomEvent("inertia:navigate", {
+        detail: {
+          type,
+          page: {
+            url,
+            props: {
+              trace: { requestId: "request-2", traceId: "trace-2" },
+              app: {
+                name: "Rafelo",
+                locale: "th",
+                locales: ["en", "th"],
+                localeHrefs: [
+                  { locale: "en", href: "/en/orders" },
+                  { locale: "th", href: "/th/orders" },
+                ],
+                homeHref,
+                signInHref: "/th/sign_in",
+                timeZone: "Asia/Bangkok",
+              },
+            },
+          },
+        },
+      }),
+    );
+  });
+}
+
 describe("RootBoundary", () => {
   afterEach(() => {
     reporter.mockClear();
+    shouldThrow = true;
     vi.restoreAllMocks();
   });
 
@@ -54,6 +94,44 @@ describe("RootBoundary", () => {
         <p data-testid="recovered">Recovered</p>
       </RootBoundary>,
     );
+
+    expect(screen.getByTestId("recovered")).toBeVisible();
+    expect(screen.queryByTestId("app.root_error")).not.toBeInTheDocument();
+  });
+
+  it("follows a client visit for the home link and trace", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    render(
+      <RootBoundary
+        pageUrl="/en/orders"
+        trace={{ requestId: "request-1", traceId: "trace-1" }}
+        homeHref="/en"
+      >
+        <Broken />
+      </RootBoundary>,
+    );
+    expect(screen.getByTestId("app.root_error.home")).toHaveAttribute("href", "/en");
+
+    navigate("/th/orders", "/th");
+
+    const alert = screen.getByTestId("app.root_error");
+    expect(screen.getByTestId("app.root_error.home")).toHaveAttribute("href", "/th");
+    expect(alert).toHaveTextContent("request-2");
+  });
+
+  it("resets the boundary when a client visit changes the URL", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    render(
+      <RootBoundary pageUrl="/en/orders" homeHref="/en">
+        <Switchable />
+      </RootBoundary>,
+    );
+    expect(screen.getByTestId("app.root_error")).toBeVisible();
+
+    shouldThrow = false;
+    navigate("/th/orders", "/th");
 
     expect(screen.getByTestId("recovered")).toBeVisible();
     expect(screen.queryByTestId("app.root_error")).not.toBeInTheDocument();
