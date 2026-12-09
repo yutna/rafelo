@@ -39,5 +39,12 @@ RSpec.describe Rafelo::Core::Urls do
     expect(urls.mounted?(:missing)).to be(false)
     expect(urls.mounted?(:missing)).to be(false)
     expect(calls).to eq(billing: 1, missing: 1)
+
+    # A per-class or global cache would answer the next request from the
+    # first one; a new instance must ask the router again (ARCH-06).
+    next_request = described_class.new(locale: :th, router: tracked)
+    expect(next_request.mounted?(:billing)).to be(true)
+    expect(next_request.mounted?(:missing)).to be(false)
+    expect(calls).to eq(billing: 2, missing: 2)
   end
 end
