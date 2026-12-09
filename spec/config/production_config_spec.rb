@@ -18,6 +18,7 @@ RSpec.describe "Production configuration" do
     "DB_MIGRATION_PASSWORD" => "sentinel-env-migration-password",
     "AWS_ACCESS_KEY_ID" => "sentinel-env-access-key",
     "AWS_SECRET_ACCESS_KEY" => "sentinel-env-secret-key",
+    "ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY" => "sentinel-env-primary-key",
     "ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY" => "sentinel-env-deterministic-key",
     "ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT" => "sentinel-env-key-derivation-salt",
     "SECRET_KEY_BASE" => "sentinel-env-secret-key-base"
@@ -195,7 +196,7 @@ RSpec.describe "Production configuration" do
       "AWS_BUCKET" => "acme-production"
     )
 
-    %w[encryption_deterministic_key encryption_key_derivation_salt amazon_secret_access_key].each do |key|
+    %w[encryption_primary_key encryption_deterministic_key encryption_key_derivation_salt amazon_secret_access_key].each do |key|
       expect(config[key]).to be_present
       expect(config[key]).not_to start_with("sentinel-env-")
     end
