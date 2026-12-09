@@ -31,14 +31,14 @@ describe("chartPointSchema", () => {
     );
   });
 
-  it("accepts an ISO timestamp with an offset during the additive release", () => {
+  it("rejects an ISO timestamp with an offset now that only a date is allowed", () => {
     expect(
       chartPointSchema.safeParse({ label: "Jan", value: 1, date: "2027-01-01T00:00:00Z" }).success,
-    ).toBe(true);
+    ).toBe(false);
     expect(
       chartPointSchema.safeParse({ label: "Jan", value: 1, date: "2027-01-01T07:00:00+07:00" })
         .success,
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("rejects a timestamp without an offset, which CT-02 does not allow", () => {
