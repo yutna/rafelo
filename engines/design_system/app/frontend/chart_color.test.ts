@@ -48,7 +48,9 @@ describe("chart colors", () => {
   });
 
   it("falls back to the known token hex when a computed value is empty", () => {
-    const theme = chartTheme({ getPropertyValue: () => "" }, { strict: false });
+    // The public default is non-throwing; only the chart passes strict in
+    // development, so an adopter's helper test keeps the fallback.
+    const theme = chartTheme({ getPropertyValue: () => "" });
 
     expect(theme.color[0]).toBe("#4f39f6");
   });

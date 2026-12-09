@@ -59,7 +59,10 @@ export default function ChartImpl({
     let observer: ResizeObserver | null = null;
 
     try {
-      const instance = echarts.init(ref.current, chartTheme(getComputedStyle(ref.current)));
+      const instance = echarts.init(
+        ref.current,
+        chartTheme(getComputedStyle(ref.current), { strict: import.meta.env.DEV }),
+      );
       chart = instance;
       chartRef.current = instance;
       instance.on("mouseover", (params) => {

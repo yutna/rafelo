@@ -81,7 +81,7 @@ function tokenValue(styles: StyleSource, token: string, strict: boolean): string
 
 export function chartTheme(
   styles: StyleSource,
-  { strict = import.meta.env.DEV }: ChartThemeOptions = {},
+  { strict = false }: ChartThemeOptions = {},
 ): ChartTheme {
   return {
     color: THEME_TOKENS.map((token) => toSrgbHex(tokenValue(styles, token, strict))),
