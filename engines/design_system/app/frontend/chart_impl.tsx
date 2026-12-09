@@ -13,6 +13,19 @@ echarts.use([PieChart, AriaComponent, CanvasRenderer]);
 
 const TableToggle = lazy(() => import("./button").then((module) => ({ default: module.Button })));
 
+// FE-16: the toggle's Button chunk loads beside the chart; a skeleton keeps
+// its place, and a failed chunk leaves the chart and table reachable instead
+// of replacing the page through the outer boundary.
+function ToggleSkeleton({ testId }: { testId: string }) {
+  return (
+    <div
+      data-testid={`${testId}.loading`}
+      aria-hidden="true"
+      className="mt-2 h-10 w-32 animate-pulse rounded-card bg-slate-100"
+    />
+  );
+}
+
 export default function ChartImpl({
   testId,
   ariaLabel,
@@ -145,7 +158,7 @@ export default function ChartImpl({
       ) : null}
       {empty ? null : (
         <>
-          <Suspense fallback={null}>
+          <Suspense fallback={<ToggleSkeleton testId={`${testId}.table.toggle`} />}>
             <TableToggle
               testId={`${testId}.table.toggle`}
               variant="secondary"
