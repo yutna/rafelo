@@ -195,7 +195,26 @@ RSpec.describe Rafelo::Core::DownloadController do
     expect(consumer.value).to eq([ :error, error ])
   end
 
+  # A real SizedQueue#push(obj, timeout:) returns nil when the wait expires.
+  # The elapsed floor proves the example reached that wait instead of giving up
+  # on the first full-queue ThreadError (BE-18, TS-01).
   it "gives up when the queue stays full for the whole wait" do
+    deadline = fake_deadline(0.1)
+    controller = build_controller(deadline)
+    queue = SizedQueue.new(1)
+    queue.push(:first)
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+    result = controller.send(:deliver_error, queue, deadline, RuntimeError.new("boom"))
+
+    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+    expect(result).to be_nil
+    expect(queue.size).to eq(1)
+    expect(queue.pop).to eq(:first)
+    expect(elapsed).to be >= 0.05
+  end
+
+  it "swallows a ThreadError when the queue keeps refusing the handoff" do
     controller = build_controller(fake_deadline)
     queue = double("queue")
     allow(queue).to receive(:push).and_raise(ThreadError)
