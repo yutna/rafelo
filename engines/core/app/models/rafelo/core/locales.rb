@@ -27,19 +27,29 @@ module Rafelo
         available.include?(value.to_s)
       end
 
-      def locale_segment?(value)
-        value.to_s.match?(/\A#{segment_pattern}\z/)
+      # The configured pattern is a regexp, not an atom: group it before
+      # anchoring, so a top-level alternation cannot bind the anchors to one
+      # alternative (ARCH-07: the whole segment matches the pattern).
+      def segment_matcher
+        Regexp.new("\\A(?:#{segment_pattern})\\z")
       end
 
+      def locale_segment?(value)
+        value.to_s.match?(segment_matcher)
+      end
+
+      # Rails rejects anchor characters in routing requirements, so the
+      # middleware's locale_segment? (the anchored segment_matcher) is the
+      # whole-segment gate; the constraint only has to accept the segment.
       def route_constraint
-        Regexp.new(segment_pattern)
+        Regexp.new("(?:#{segment_pattern})")
       end
 
       # The configured locale segment at the start of a path, used to rewrite
       # a path to another locale (Urls#locale_hrefs). Anchored to the first
       # segment only, so everything after it stays as it was.
       def segment_regexp
-        Regexp.new("\\A/#{segment_pattern}(?=/|\\z)")
+        Regexp.new("\\A/(?:#{segment_pattern})(?=/|\\z)")
       end
     end
   end
