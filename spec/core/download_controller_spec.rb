@@ -192,6 +192,10 @@ RSpec.describe Rafelo::Core::DownloadController do
 
     controller.send(:deliver_error, queue, fake_deadline, error)
 
+    # Bound the join first: a regression that stops the handoff leaves the
+    # consumer blocked in its second pop, and an unbounded value call would
+    # hang the suite instead of failing here (BE-18, TS-01).
+    expect(consumer.join(2)).to be_truthy
     expect(consumer.value).to eq([ :error, error ])
   end
 
