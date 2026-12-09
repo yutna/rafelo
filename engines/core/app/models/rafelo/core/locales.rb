@@ -34,6 +34,13 @@ module Rafelo
       def route_constraint
         Regexp.new(segment_pattern)
       end
+
+      # The configured locale segment at the start of a path, used to rewrite
+      # a path to another locale (Urls#locale_hrefs). Anchored to the first
+      # segment only, so everything after it stays as it was.
+      def segment_regexp
+        Regexp.new("\\A/#{segment_pattern}(?=/|\\z)")
+      end
     end
   end
 end

@@ -13,8 +13,9 @@ module Rafelo
       end
 
       def locale_hrefs(request_path)
+        pattern = Locales.segment_regexp
         Locales.available.map do |locale|
-          href = request_path.sub(%r{\A/[a-z]{2}(?=/|\z)}, "/#{locale}")
+          href = request_path.sub(pattern, "/#{locale}")
           href = "/#{locale}" if href == request_path && request_path == "/"
           @built << href
           { locale: locale, href: href }

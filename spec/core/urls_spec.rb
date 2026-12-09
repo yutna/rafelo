@@ -20,6 +20,21 @@ RSpec.describe Rafelo::Core::Urls do
     expect(urls.built).to eq([ "/th/billing/invoices/new?id=7" ])
   end
 
+  it "rewrites the default locale segment in every locale href" do
+    expect(urls.locale_hrefs("/th/orders/1")).to eq(
+      [ { locale: "en", href: "/en/orders/1" }, { locale: "th", href: "/th/orders/1" } ],
+    )
+    expect(urls.built).to eq([ "/en/orders/1", "/th/orders/1" ])
+  end
+
+  it "rewrites a configured locale segment instead of the default shape" do
+    allow(Rafelo::Core::Locales).to receive(:segment_pattern).and_return("[a-z]{2}-[A-Z]{2}")
+
+    expect(urls.locale_hrefs("/en-US/orders/1")).to eq(
+      [ { locale: "en", href: "/en/orders/1" }, { locale: "th", href: "/th/orders/1" } ],
+    )
+  end
+
   it "builds and records a mailto link with an encoded address and subject" do
     expect(urls.mailto("support@example.test", subject: "Hi there"))
       .to eq("mailto:support%40example.test?subject=Hi%20there")
