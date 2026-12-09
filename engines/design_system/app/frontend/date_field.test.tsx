@@ -17,18 +17,22 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   await i18next.changeLanguage("en");
 });
 
-// The empty field opens on the current month; walk to the fixture's month
-// through the calendar's own buttons so the test does not depend on today.
+// The empty field opens on the current month (clamped to the fixture's
+// window); walk to the fixture's month through the calendar's own buttons so
+// the test does not depend on today. The walk is bounded by the calendar's min
+// and max, which disable the previous/next buttons at the window's edges,
+// never by a fixed click count.
 async function showCalendarMonth(testId: string, target: string): Promise<void> {
-  for (let step = 0; step < 24 && !screen.queryByTestId(target); step += 1) {
+  while (!screen.queryByTestId(target)) {
     const button = screen.getByTestId(`${testId}.calendar.previous`) as HTMLButtonElement;
     if (button.disabled) break;
     await userEvent.click(button);
   }
-  for (let step = 0; step < 24 && !screen.queryByTestId(target); step += 1) {
+  while (!screen.queryByTestId(target)) {
     const button = screen.getByTestId(`${testId}.calendar.next`) as HTMLButtonElement;
     if (button.disabled) break;
     await userEvent.click(button);
@@ -363,6 +367,32 @@ describe("DateField", () => {
     await userEvent.click(screen.getByTestId("date.calendar"));
     await showCalendarMonth("date", "date.calendar.2026-11-12");
     await userEvent.click(screen.getByTestId("date.calendar.2026-11-12"));
+
+    expect(onChange).toHaveBeenLastCalledWith("2026-11-12");
+  });
+
+  it("walks more than two years of months through the calendar's own bounds", async () => {
+    const onChange = vi.fn();
+    // A far-future "today" with a max more than 24 months after the target:
+    // the walk must reach 2026-11-12 through the disabled edges, not a fixed
+    // click count (this window is 2026-01-01..2028-12-31).
+    vi.setSystemTime(new Date("2030-06-15T12:00:00Z"));
+    render(
+      <I18nProvider locale="en" timeZone="UTC">
+        <DateField
+          testId="future"
+          label="Date"
+          value=""
+          min="2026-01-01"
+          max="2028-12-31"
+          onChange={onChange}
+        />
+      </I18nProvider>,
+    );
+
+    await userEvent.click(screen.getByTestId("future.calendar"));
+    await showCalendarMonth("future", "future.calendar.2026-11-12");
+    await userEvent.click(screen.getByTestId("future.calendar.2026-11-12"));
 
     expect(onChange).toHaveBeenLastCalledWith("2026-11-12");
   });
