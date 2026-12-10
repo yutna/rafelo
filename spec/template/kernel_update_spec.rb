@@ -338,6 +338,7 @@ RSpec.describe "bin/kernel_update" do
   it "stops a generator that does not finish" do
     Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
       write_app(app_root, version: "0.2.0", files: {
+        "mise.toml" => File.read(Rails.root.join("mise.toml")),
         "package.json" => JSON.generate(
           "scripts" => { "docs:generate" => "node -e 'setTimeout(() => {}, 60000)'" }
         )
