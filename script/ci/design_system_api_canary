@@ -5,23 +5,27 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 button="$root/engines/design_system/app/frontend/button.tsx"
 declarations="$root/engines/design_system/api.d.ts"
 icon_types="$root/engines/design_system/app/frontend/icon.types.ts"
+icon_component="$root/engines/design_system/app/frontend/icon.tsx"
 icon_names="$root/engines/design_system/config/icon_names.json"
 button_backup="$(mktemp)"
 declarations_backup="$(mktemp)"
 icon_types_backup="$(mktemp)"
+icon_component_backup="$(mktemp)"
 icon_names_backup="$(mktemp)"
 cp "$button" "$button_backup"
 cp "$declarations" "$declarations_backup"
 cp "$icon_types" "$icon_types_backup"
+cp "$icon_component" "$icon_component_backup"
 cp "$icon_names" "$icon_names_backup"
 restore() {
   cp "$button_backup" "$button"
   cp "$declarations_backup" "$declarations"
   cp "$icon_types_backup" "$icon_types"
+  cp "$icon_component_backup" "$icon_component"
   cp "$icon_names_backup" "$icon_names"
 }
 cleanup() {
-  rm -f "$button_backup" "$declarations_backup" "$icon_types_backup" "$icon_names_backup"
+  rm -f "$button_backup" "$declarations_backup" "$icon_types_backup" "$icon_component_backup" "$icon_names_backup"
 }
 trap 'restore; cleanup' EXIT
 
@@ -70,11 +74,32 @@ if ! printf '%s\n' "$output" | grep -q 'icon_names.json is stale'; then
 fi
 
 restore
-trap - EXIT
-cleanup
-if ! (cd "$root" && npm run api:check >/dev/null 2>&1); then
-  echo "design_system_api_canary: the restored API check failed after the icon case" >&2
+
+# FE-17/#2259: the map comes from the IconName union, not a text scan of the
+# component: a new quoted member appears in the map, and an unrelated object
+# key does not.
+sed -i 's/"folder"/"folder" | "user-plus"/' "$icon_types"
+sed -i 's/  folder: Folder,/  folder: Folder,\n  "user-plus": Folder,/' "$icon_component"
+printf '\nconst OTHER = {\n  star: 1,\n};\n' >> "$icon_component"
+if ! (cd "$root" && npm run api:generate >/dev/null 2>&1); then
+  echo "design_system_api_canary: generate failed on a quoted icon" >&2
+  exit 1
+fi
+if ! grep -q '"user-plus"' "$icon_names"; then
+  echo "design_system_api_canary: the icon map did not follow the union" >&2
+  exit 1
+fi
+if grep -q '"star"' "$icon_names"; then
+  echo "design_system_api_canary: an unrelated component key became an icon" >&2
   exit 1
 fi
 
-echo "design_system_api_canary: checked 4 cases"
+restore
+trap - EXIT
+cleanup
+if ! (cd "$root" && npm run api:check >/dev/null 2>&1); then
+  echo "design_system_api_canary: the restored API check failed after the union case" >&2
+  exit 1
+fi
+
+echo "design_system_api_canary: checked 5 cases"
