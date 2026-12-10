@@ -545,6 +545,20 @@ E7 S2 Plural permission keys; the drift catalog lives in engines/core (every
        Fill each milestone to 7 issues, as the round-4 order says. Close each
        issue by a merged pull request, or as not planned with the reason in a
        comment. Release each milestone with its gate (section 5).
+  - Sense review (owner decision 2026-12-10). Next to the two steps, the
+    Claude spec-owner session reviews everything built so far for what does
+    not make sense:
+    - rules that contradict each other, or that the code contradicts;
+    - mechanisms that no longer serve a rule;
+    - complexity that no rule asks for;
+    - names, messages, or docs that mislead.
+
+    It files each one as an issue with a failure scenario (who is misled or
+    slowed, and how). Each joins the plan and counts. Every round-5 gate
+    audit adds the same check to its fixed checklist. A spec change that one
+    of these needs follows section 11 point 2: a reading that tightens or
+    defines is the spec-owner session's to make, and one that loosens waits
+    for the owner.
   - The count. Every round-5 gate issue carries this line:
     `New findings from the spec or this repository's code: <n>`. The number
     counts every finding admitted in any round of that gate (S1, S2 and S3)
