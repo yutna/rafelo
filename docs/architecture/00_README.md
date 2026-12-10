@@ -413,8 +413,9 @@ included.
 - `bin/kernel_update <version>` produces a three-way merge of your copy, the
   base version, and the new version, and leaves conflicts for you to resolve.
   By default it updates core, the generators, `script/ci/`, `bin/check`,
-  `bin/kernel_update`, `spec/fixtures/hostile_urls.json` (FE-18), and the
-  guard configurations; design_system only
+  `bin/kernel_update`, `spec/fixtures/hostile_urls.json` (FE-18),
+  `spec/fixtures/budgets`, `spec/fixtures/migrations`, and the guard
+  configurations; design_system only
   folder by folder on request (`--include design_system/<folder>`), because
   you restyle it. The generated tsconfigs come from your own
   `aliases:generate` and `graph:generate` scripts, which the pass runs
