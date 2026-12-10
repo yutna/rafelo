@@ -101,7 +101,7 @@ end
 # Writes gh/tmux stubs and a report log with a NUL byte, then runs report.sh
 # and returns [exitstatus, comment path, state dir]. The gh stub captures the
 # comment body; every other call returns empty output.
-def run_report(scenario)
+def run_report(scenario, tmux_running: false, args: [])
   FileUtils.mkdir_p(File.join(scenario, "bin"))
   state = File.join(scenario, "state")
   FileUtils.mkdir_p(state)
@@ -115,7 +115,7 @@ def run_report(scenario)
     exit 0
   BASH
   File.chmod(0o755, File.join(scenario, "bin", "gh"))
-  File.write(File.join(scenario, "bin", "tmux"), "#!/usr/bin/env bash\nexit 1\n")
+  File.write(File.join(scenario, "bin", "tmux"), "#!/usr/bin/env bash\nexit #{tmux_running ? 0 : 1}\n")
   File.chmod(0o755, File.join(scenario, "bin", "tmux"))
   File.binwrite(
     File.join(state, "supervisor.log"),
@@ -132,7 +132,8 @@ def run_report(scenario)
       "COMMENT_FILE" => comment,
       "PATH" => "#{scenario}/bin:#{ENV.fetch("PATH", "")}"
     },
-    REPORT_SH
+    REPORT_SH,
+    *args
   )
   [ status.exitstatus, comment, state ]
 end
@@ -368,6 +369,45 @@ if File.file?(SUPERVISOR_SH)
     cases += 2
     failures = note(failures, "report.sh did not report the latest start after a NUL byte: #{body.inspect}") unless body.include?("**Last run:** 2026-12-04T02:00:00Z run start")
     failures = note(failures, "report.sh did not report the latest end after a NUL byte: #{body.inspect}") unless body.include?("**Last end:** 2026-12-04T02:05:00Z run end 0")
+
+    # report.sh posts only when a person should look (owner decision
+    # 2026-12-10). The tmux session was down in the run above, which is an
+    # alert; the same alert is not posted twice, a cleared alert posts one
+    # "resumed" comment, a healthy supervisor posts nothing, and --always
+    # posts the full report anyway.
+    cases += 1
+    failures = note(failures, "report.sh did not head a tmux-down post as an alert: #{body.inspect}") unless body.start_with?("## Supervisor alert")
+    FileUtils.rm_f(comment)
+    exitstatus, comment, state = run_report(scenario)
+    cases += 2
+    failures = note(failures, "report repeat run exited #{exitstatus}, expected 0") if exitstatus != 0
+    failures = note(failures, "report.sh posted the same alert twice") if File.file?(comment)
+    exitstatus, comment, state = run_report(scenario, tmux_running: true)
+    body = File.file?(comment) ? File.read(comment) : ""
+    cases += 3
+    failures = note(failures, "report resumed run exited #{exitstatus}, expected 0") if exitstatus != 0
+    failures = note(failures, "report.sh did not post a resumed comment when the alert cleared: #{body.inspect}") unless body.start_with?("## Supervisor resumed")
+    failures = note(failures, "report.sh kept report.alert after the alert cleared") if File.file?(File.join(state, "report.alert"))
+    FileUtils.rm_f(comment)
+    exitstatus, comment, = run_report(scenario, tmux_running: true)
+    cases += 2
+    failures = note(failures, "report healthy run exited #{exitstatus}, expected 0") if exitstatus != 0
+    failures = note(failures, "report.sh posted while the supervisor was healthy") if File.file?(comment)
+    exitstatus, comment, = run_report(scenario, tmux_running: true, args: [ "--always" ])
+    body = File.file?(comment) ? File.read(comment) : ""
+    cases += 2
+    failures = note(failures, "report --always run exited #{exitstatus}, expected 0") if exitstatus != 0
+    failures = note(failures, "report.sh --always did not post the full report: #{body.inspect}") unless body.start_with?("## Supervisor report") && body.include?("**Last run:**")
+
+    # A no-progress pause writes only NEEDS_OWNER; report.sh is its trace.
+    scenario = File.join(root, "report-needs-owner")
+    FileUtils.mkdir_p(File.join(scenario, "state"))
+    File.write(File.join(scenario, "state", "NEEDS_OWNER"), "no progress in 3 runs\n")
+    exitstatus, comment, = run_report(scenario, tmux_running: true)
+    body = File.file?(comment) ? File.read(comment) : ""
+    cases += 2
+    failures = note(failures, "report needs-owner run exited #{exitstatus}, expected 0") if exitstatus != 0
+    failures = note(failures, "report.sh did not post a no-progress pause: #{body.inspect}") unless body.start_with?("## Supervisor alert") && body.include?("NEEDS_OWNER=no progress in 3 runs")
   end
 
   # A temporary state must not remove the default supervisor's cron entries.

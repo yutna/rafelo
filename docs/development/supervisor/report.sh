@@ -43,6 +43,35 @@ if [ -n "$start_epoch" ] && { [ -z "$end_epoch" ] || [ "$start_epoch" -gt "$end_
   flags="$flags; STUCK=run started more than 7h ago"
 fi
 
+# Post only when a person should look (owner decision 2026-12-10): a pause, a
+# stop, DONE, a stuck run, or no live tmux session. A pause for "no progress"
+# or an infrastructure failure writes only NEEDS_OWNER on this machine, so this
+# post is its only trace on GitHub. The same alert is posted once; when it
+# clears, one "resumed" comment follows. --always posts the full report even
+# when nothing is wrong (a manual status check).
+always=0
+[ "${1:-}" = "--always" ] && always=1
+alert_file="$state/report.alert"
+signature=""
+if [ "$flags" = "none" ] && [ "$tmux_state" = "running" ]; then
+  if [ "$always" = "0" ]; then
+    if [ -f "$alert_file" ]; then
+      cleared="$(tr '\n' ' ' < "$alert_file" | sed 's/ *$//')"
+      printf '## Supervisor resumed — %s\n\nThe alert has cleared (%s). tmux is running and no flag is set.\n' "$now" "$cleared" \
+        | timeout 30 gh issue comment "$issue" -R "$repo" --body-file - >/dev/null || exit 1
+      rm -f "$alert_file"
+    fi
+    exit 0
+  fi
+else
+  signature="tmux $tmux_state; flags: $flags"
+  if [ "$always" = "0" ] && [ "$(cat "$alert_file" 2>/dev/null)" = "$signature" ]; then
+    exit 0
+  fi
+fi
+heading="Supervisor report"
+[ -n "$signature" ] && heading="Supervisor alert"
+
 branch="$(git branch --show-current 2>/dev/null || echo unknown)"
 head="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 dirty="$(git status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
@@ -77,7 +106,7 @@ merged="$(timeout 30 gh pr list -R "$repo" --state merged --limit 30 --json numb
 [ -z "$merged" ] && merged="none detected"
 
 body="$(cat <<MD
-## Supervisor report — $now
+## $heading — $now
 
 **Supervisor:** tmux $tmux_state; flags: $flags
 **Last run:** ${last_start:-unknown}
@@ -109,3 +138,6 @@ MD
 
 printf '%s\n' "$body" | timeout 30 gh issue comment "$issue" -R "$repo" --body-file - >/dev/null || exit 1
 printf '%s\n' "$now" > "$state/report.last"
+if [ -n "$signature" ]; then
+  printf '%s\n' "$signature" > "$alert_file"
+fi

@@ -1,7 +1,7 @@
 # Autonomous supervisor
 
 Install once with `./install.sh`. It adds three crontab entries (every five
-minutes, at reboot, and the hourly report) that keep a `rafelo-supervisor` tmux
+minutes, at reboot, and the hourly alert check) that keep a `rafelo-supervisor` tmux
 session alive. The session runs `opencode run` with `prompt.md` (the owner's
 continue prompt), one fresh session per run, and repeats until the final audit
 passes.
@@ -17,7 +17,7 @@ A non-default `SUPERVISOR_STATE` (a test) gets its own hashed tmux session and
 title and only removes its own cron lines. `stop.sh` and `install.sh` never
 remove the default supervisor's entries when they run against a temporary
 state. The report cron also runs `ensure.sh`, so a lost five-minute entry is
-recovered on the next hourly report.
+recovered on the next hourly alert check.
 
 To pause, run `./stop.sh`; it stops the session and removes the supervisor's
 cron entries. Resume by removing `STOP` and `STOPPED` from the state directory
@@ -45,13 +45,19 @@ reboots):
 - `NEEDS_OWNER` — pauses the loop; contains an issue marker, `no progress`, or an
   `infrastructure:` reason
 - `supervisor.log` — every run, exit code and progress check
-- `report.last` — the last hourly report time
+- `report.last` — the time of the last full report
+- `report.alert` — the alert last posted, until it clears
 
-`report.sh` posts the hourly status to #611: the current branch and dirty
-count, open PRs and their checks, merged PRs since the last report, the lowest
-open version milestone's open issues, open high-priority and blocked issues,
-the latest release and main CI, and a `STUCK` flag when a run has been active
-for more than seven hours.
+`report.sh` runs every hour but posts to #611 only when a person should look
+(owner decision 2026-12-10): a `NEEDS_OWNER`, `STOP`, `STOPPED` or `DONE`
+flag, a `STUCK` run (active for more than seven hours), or no live tmux
+session. A "no progress" or `infrastructure:` pause writes only `NEEDS_OWNER`
+on this machine, so the alert is its only trace on GitHub. The same alert is
+posted once (`report.alert` holds it); when it clears, one "resumed" comment
+follows. `report.sh --always` posts the full report at any time: the current
+branch and dirty count, open PRs and their checks, merged PRs since the last
+report, the lowest open version milestone's open issues, open high-priority
+and blocked issues, and the latest release and main CI.
 
 The final audit independently verifies milestones 24–45 and 47–67 (46 was
 never created) and releases v0.23.0–v0.64.0, the absence of gate issues, the
