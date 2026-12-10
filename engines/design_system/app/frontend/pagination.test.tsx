@@ -1,19 +1,15 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import i18next from "i18next";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { i18nName } from "./internal/test_i18n";
-import en from "./locales/en.json";
+import { catalogText, i18nName } from "./internal/test_i18n";
 import { Pagination } from "./pagination";
 
-beforeAll(async () => {
-  await i18next.init({
-    lng: "en",
-    resources: { en: { design_system: en } },
-    interpolation: { escapeValue: false },
-  });
-});
+function pageStatus(page: number, pages: number): string {
+  return catalogText("en", "pagination.page_of")
+    .replace("{{page}}", String(page))
+    .replace("{{pages}}", String(pages));
+}
 
 describe("Pagination", () => {
   it("renders the label and the offset status from the first render", () => {
@@ -32,7 +28,7 @@ describe("Pagination", () => {
     );
 
     expect(screen.getByRole("navigation", { name: i18nName("pagination.label") })).toBeVisible();
-    expect(screen.getByTestId("orders.pagination.status")).toHaveTextContent("Page 2 of 5");
+    expect(screen.getByTestId("orders.pagination.status")).toHaveTextContent(pageStatus(2, 5));
   });
 
   it("changes page and keeps focus at a boundary", async () => {
@@ -65,7 +61,7 @@ describe("Pagination", () => {
         onPageChange={onPageChange}
       />,
     );
-    expect(screen.getByTestId("orders.pagination.status")).toHaveTextContent("Page 3 of 5");
+    expect(screen.getByTestId("orders.pagination.status")).toHaveTextContent(pageStatus(3, 5));
 
     rerender(
       <Pagination

@@ -5,13 +5,10 @@ import { createContext, useContext, useMemo } from "react";
 import { I18nProvider as AriaI18nProvider } from "react-aria-components";
 
 import { calendarFor } from "./formatters";
-import en from "./locales/en.json";
-import th from "./locales/th.json";
+import { catalogs } from "./internal/catalogs.generated";
 
-type Catalog = typeof en;
+type Catalog = Record<string, unknown>;
 type Translate = (key: string, options?: Record<string, unknown>) => string;
-
-const CATALOGS: Record<string, Catalog> = { en, th };
 
 type LocaleContextValue = {
   locale: string;
@@ -38,8 +35,8 @@ function interpolate(template: string, options?: Record<string, unknown>): strin
 }
 
 // An initialized app bundle may carry a locale the design system does not ship
-// (for example an adopter's `fr`); prefer it, then fall back to the bundled
-// en/th catalogs so a widget test without the app bootstrap still gets the
+// (for example an adopter's `fr`); prefer it, then fall back to the generated
+// catalog map so a widget test without the app bootstrap still gets the
 // provider's language (CT-08, FE-11, FE-14).
 function fromI18next(
   locale: string,
@@ -59,13 +56,16 @@ function fromI18next(
 
 function translator(locale: string): Translate {
   const language = locale.split("-")[0];
-  const catalog = CATALOGS[language] ?? en;
 
   return (key, options) => {
     const translated = fromI18next(locale, key, options);
     if (translated !== undefined) return translated;
 
-    const template = lookup(catalog, key) ?? lookup(en, key) ?? key;
+    // The generated map holds one entry per configured locale; a regional
+    // locale reads its base language's catalog, and a locale the app has not
+    // configured shows the key instead of another language's copy (CT-08).
+    const catalog = catalogs[locale] ?? catalogs[language];
+    const template = (catalog && lookup(catalog, key)) ?? key;
     return interpolate(template, options);
   };
 }

@@ -154,4 +154,82 @@ en:
 YAML
 expect_failure "a nil value" "$nil" "app.greeting is blank or unsupported"
 
+run_generate() {
+  (cd "$root" && "$tsx" --tsconfig tsconfig.tooling.json script/contracts/i18n.mts --root "$1" 2>&1)
+}
+
+write_two_locales() {
+  local dir="$1"
+  mkdir -p "$dir/config/locales" "$dir/app/frontend/locales" \
+    "$dir/engines/core/config/locales" "$dir/engines/core/app/frontend/locales" \
+    "$dir/engines/core/app/frontend/contracts" \
+    "$dir/engines/design_system/config/locales" "$dir/engines/design_system/app/frontend/locales"
+  cat > "$dir/config/locales.yml" <<'YAML'
+available:
+  - en
+  - th
+default: en
+YAML
+  for locale in en th; do
+    cat > "$dir/config/locales/$locale.yml" <<YAML
+$locale:
+  app:
+    greeting: ${locale} greeting
+YAML
+    cat > "$dir/engines/core/config/locales/$locale.yml" <<YAML
+$locale:
+  core:
+    hello: ${locale} core
+YAML
+    cat > "$dir/engines/design_system/config/locales/$locale.yml" <<YAML
+$locale:
+  design_system:
+    chart:
+      empty: ${locale} empty
+YAML
+  done
+}
+
+# 8. Generating from a configured list writes every locale and the design
+# system's catalog map, and the result passes the check.
+generated="$work/generated"
+write_two_locales "$generated"
+if ! output="$(run_generate "$generated")"; then
+  printf '%s\n' "$output" >&2
+  fail "generating a two-locale tree failed"
+fi
+cases=$((cases + 1))
+for file in app/frontend/locales/en.json app/frontend/locales/th.json \
+  engines/core/app/frontend/locales/en.json engines/core/app/frontend/locales/th.json \
+  engines/design_system/app/frontend/locales/en.json \
+  engines/design_system/app/frontend/locales/th.json \
+  engines/design_system/app/frontend/internal/catalogs.generated.ts; do
+  test -f "$generated/$file" || fail "generation did not write $file"
+done
+expect_success "the generated two-locale tree" "$generated"
+
+# 9. Dropping a locale deletes its generated JSON everywhere and rewrites the
+# catalog map, so no static import of the dropped locale survives.
+dropped="$work/dropped"
+write_two_locales "$dropped"
+run_generate "$dropped" >/dev/null || fail "generating the two-locale tree failed"
+cat > "$dropped/config/locales.yml" <<'YAML'
+available:
+  - en
+default: en
+YAML
+if ! output="$(run_generate "$dropped")"; then
+  printf '%s\n' "$output" >&2
+  fail "generating after a dropped locale failed"
+fi
+cases=$((cases + 1))
+for stale in app/frontend/locales/th.json engines/core/app/frontend/locales/th.json \
+  engines/design_system/app/frontend/locales/th.json; do
+  test ! -e "$dropped/$stale" || fail "the dropped locale's $stale was not deleted"
+done
+map="$dropped/engines/design_system/app/frontend/internal/catalogs.generated.ts"
+grep -q '@design_system/locales/th.json' "$map" && fail "the catalog map still imports the dropped locale"
+grep -q 'en: catalog0' "$map" || fail "the catalog map lost the remaining locale"
+expect_success "the tree after the dropped locale" "$dropped"
+
 echo "i18n_canary: checked ${cases} case(s)"
