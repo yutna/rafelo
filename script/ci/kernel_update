@@ -146,6 +146,48 @@ module KernelUpdate
 
   class Error < StandardError; end
 
+  # The app tree is not trusted: the updater writes only through paths whose
+  # existing components are real entries below the root it opened. A managed
+  # path with a symlink component is refused before anything reads or writes
+  # through it, so a tree someone else supplied cannot redirect a write
+  # outside the checkout (#1590, SEC-13). A symlink is refused even when it
+  # points inside the tree: the updater never creates one at a managed path.
+  class AppTree
+    def initialize(root)
+      @root = File.realpath(root)
+    end
+
+    def path(relative)
+      relative = relative.to_s
+      parts = relative.split("/")
+      if relative.empty? || relative.start_with?("/") ||
+          parts.any? { |part| part.empty? || part == "." || part == ".." || part.include?("\0") }
+        raise Error, "refusing the managed path #{relative.inspect}: it leaves the app root"
+      end
+
+      current = @root
+      parts.each_with_index do |part, index|
+        current = File.join(current, part)
+        stat = begin
+          File.lstat(current)
+        rescue Errno::ENOENT
+          break
+        end
+        name = current.delete_prefix("#{@root}/")
+        if stat.symlink?
+          raise Error,
+            "refusing the managed path #{relative}: #{name} is a symlink; " \
+            "replace it with a real file or directory and run the update again"
+        end
+        if index < parts.length - 1 && !stat.directory?
+          raise Error, "refusing the managed path #{relative}: #{name} is not a directory"
+        end
+      end
+
+      File.join(@root, relative)
+    end
+  end
+
   class Release
     attr_reader :root, :version
 
@@ -304,6 +346,7 @@ module KernelUpdate
       @slug = slug
       @app_owned = app_owned
       @migrate_generated = migrate_generated
+      @tree = AppTree.new(root)
       @results = []
     end
 
@@ -339,8 +382,8 @@ module KernelUpdate
       return unless @app_owned
 
       { "renovate.json5" => "renovate.json" }.each do |old_name, new_name|
-        old_path = File.join(@root, old_name)
-        new_path = File.join(@root, new_name)
+        old_path = @tree.path(old_name)
+        new_path = @tree.path(new_name)
         next unless File.file?(old_path) && !File.exist?(new_path)
 
         FileUtils.mv(old_path, new_path)
@@ -353,10 +396,11 @@ module KernelUpdate
     # an unchanged generated props object is migrated in place; a customized
     # one is left for the adopter to review.
     def migrate_generated_props
-      Dir[File.join(@root, "engines", "*", "app", "props", "**", "*.rb")].sort.each do |path|
-        relative = path.delete_prefix("#{@root}/")
+      Dir[File.join(@root, "engines", "*", "app", "props", "**", "*.rb")].sort.each do |found|
+        relative = found.delete_prefix("#{@root}/")
         next if KernelUpdate.untouched?(relative)
 
+        path = @tree.path(relative)
         body = File.read(path)
         next unless generated_props?(body, relative)
 
@@ -366,10 +410,11 @@ module KernelUpdate
     end
 
     def migrate_generated_controllers
-      Dir[File.join(@root, "engines", "*", "app", "controllers", "**", "*_controller.rb")].sort.each do |path|
-        relative = path.delete_prefix("#{@root}/")
+      Dir[File.join(@root, "engines", "*", "app", "controllers", "**", "*_controller.rb")].sort.each do |found|
+        relative = found.delete_prefix("#{@root}/")
         next if KernelUpdate.untouched?(relative)
 
+        path = @tree.path(relative)
         body = File.read(path)
         next unless generated_controller?(body, relative)
         next unless body.include?("def create") && !body.match?(/^\s*throttle /)
@@ -647,7 +692,7 @@ module KernelUpdate
     end
 
     def merge(relative)
-      local_path = File.join(@root, relative)
+      local_path = @tree.path(relative)
       local = File.file?(local_path) ? File.binread(local_path) : nil
       base = rendered(@base, relative)
       target = rendered(@target, relative)
@@ -680,8 +725,9 @@ module KernelUpdate
       end
 
       if binary?(local) || binary?(base) || binary?(target)
-        FileUtils.mkdir_p(File.dirname(local_path))
-        File.write("#{local_path}.conflict", "resolve this binary conflict by hand\n")
+        conflict_path = @tree.path("#{relative}.conflict")
+        FileUtils.mkdir_p(File.dirname(conflict_path))
+        File.write(conflict_path, "resolve this binary conflict by hand\n")
         results << Result.new(relative: relative, status: "conflict", conflict: true)
         return
       end
@@ -1009,13 +1055,13 @@ module KernelUpdate
   end
 
   def write_journal(root, record)
-    path = journal_path(root)
+    path = AppTree.new(root).path(JOURNAL)
     FileUtils.mkdir_p(File.dirname(path))
     File.write(path, JSON.pretty_generate(record) + "\n")
   end
 
   def remove_journal(root)
-    FileUtils.rm_f(journal_path(root))
+    FileUtils.rm_f(AppTree.new(root).path(JOURNAL))
   end
 
   def journal_record(version, base, options)
@@ -1357,7 +1403,7 @@ module KernelUpdate
     end
 
     def write_version(root, version)
-      File.write(File.join(root, "KERNEL_VERSION"), "#{version}\n")
+      File.write(KernelUpdate::AppTree.new(root).path("KERNEL_VERSION"), "#{version}\n")
     end
   end
 end
