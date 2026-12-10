@@ -2075,3 +2075,19 @@ target is refused by name. A version-equal `--continue` with no record still
 regenerates the tables (the #1067 recovery) and claims no merge. The specs
 cover the interrupted, conflicted, docs-failed, and retried cases and
 parameterise the three refused flags. Related IDs: GEN-07.
+
+## 2026-12-10 — the update regenerates the design-system API — #2249
+
+**What happened.** The N-1 adoption update went red after #1710: the update
+carries `spec/core/modules_spec.rb`, which reads
+`engines/design_system/config/icon_names.json`, but no update step wrote that
+file, so the updated app failed the spec with `ENOENT`. The job was skipped on
+#1710's own pull request because it runs only when the updater or a payload
+path changes, and it first ran on the #1581 pull request.
+
+**What changed.** Every completed pass (a clean merge, `--continue`, and a
+version-equal run) now also runs the app's own `npm run api:generate`, the
+same way it already ran `docs:generate`; a missing script is skipped with a
+named reason, a failure leaves the pass record for `--continue`. The GEN-07
+text names both generators, and two specs cover the generated icon map and the
+failure path. Related IDs: FE-17, FE-21, GEN-07.

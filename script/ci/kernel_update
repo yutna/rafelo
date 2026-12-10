@@ -865,6 +865,31 @@ module KernelUpdate
     raise Error, "cannot read package.json: #{error.message}"
   end
 
+  # The design-system declarations and the icon map are generated from the
+  # source the update carries; a stale or missing pair fails api:check and the
+  # kernel spec that reads the map (FE-17, FE-21, GEN-07). The skip names its
+  # reason so a later api:check failure is traceable.
+  def regenerate_api(root, version)
+    package_path = File.join(root, "package.json")
+    unless File.file?(package_path)
+      return puts("kernel_update: skipped the design-system API: package.json is missing")
+    end
+
+    scripts = JSON.parse(File.read(package_path)).fetch("scripts", {})
+    unless scripts.is_a?(Hash) && scripts["api:generate"].is_a?(String)
+      return puts("kernel_update: skipped the design-system API: package.json has no api:generate script")
+    end
+
+    output, status = Open3.capture2e("npm", "run", "--silent", "api:generate", chdir: root)
+    return puts("kernel_update: regenerated the design-system API") if status.success?
+
+    raise Error, "api:generate failed; fix the toolchain and run bin/kernel_update #{version} --continue:\n#{output.strip}"
+  rescue Errno::ENOENT
+    raise Error, "npm is required to regenerate the design-system API"
+  rescue JSON::ParserError => error
+    raise Error, "cannot read package.json: #{error.message}"
+  end
+
   def conflict_markers?(root)
     ignored = %w[.git node_modules tmp public/vite public/vite-dev public/vite-test test-results]
     Dir.glob(File.join(root, "**", "*"), File::FNM_DOTMATCH).select { |path| File.file?(path) }.any? do |file|
@@ -984,6 +1009,7 @@ module KernelUpdate
         # that finished the merge without regenerating the tables (an N-1
         # updater, #1067); the regeneration is idempotent, so run it.
         KernelUpdate.regenerate_docs(root, @version)
+        KernelUpdate.regenerate_api(root, @version)
         return report_current(current)
       end
 
@@ -1026,6 +1052,7 @@ module KernelUpdate
       # --continue finishes this pass instead of a fresh one starting over it.
       KernelUpdate.write_journal(root, record.merge("phase" => "merged"))
       KernelUpdate.regenerate_docs(root, @version)
+      KernelUpdate.regenerate_api(root, @version)
       write_version(root, @version)
       KernelUpdate.remove_journal(root)
       puts "kernel_update: updated KERNEL_VERSION to #{@version}"
@@ -1118,6 +1145,7 @@ module KernelUpdate
           end
 
           KernelUpdate.regenerate_docs(root, @version)
+          KernelUpdate.regenerate_api(root, @version)
           puts "kernel_update: KERNEL_VERSION is already #{@version}"
           return
         end
@@ -1151,6 +1179,7 @@ module KernelUpdate
       end
 
       KernelUpdate.regenerate_docs(root, @version)
+      KernelUpdate.regenerate_api(root, @version)
       write_version(root, @version)
       KernelUpdate.remove_journal(root)
       conflicts = Array(journal["conflicts"])

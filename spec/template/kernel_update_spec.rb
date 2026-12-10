@@ -198,6 +198,58 @@ RSpec.describe "bin/kernel_update" do
     end
   end
 
+  # #2249: a kernel-carried spec reads the generated icon map, so a pass that
+  # leaves it missing or stale is not complete.
+  it "regenerates the design-system API after a clean update" do
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: { "engines/core/app/models/core_file.rb" => "base\n" })
+          write_release(target_root, version: "0.2.0", files: { "engines/core/app/models/core_file.rb" => "target\n" })
+          files = api_generator_files("node script/contracts/api.js")
+            .merge("engines/core/app/models/core_file.rb" => "base\n")
+          write_app(app_root, version: "0.1.0", files: files)
+
+          out, err, status = run_update("0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root)
+
+          expect(status).to be_success, err
+          expect(out).to include("regenerated the design-system API")
+          expect(File.read(File.join(app_root, "engines/design_system/config/icon_names.json")))
+            .to eq("{\"names\":[\"alert\"]}\n")
+          expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+        end
+      end
+    end
+  end
+
+  it "leaves the pass for --continue when the design-system API generator fails" do
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: { "engines/core/app/models/core_file.rb" => "base\n" })
+          write_release(target_root, version: "0.2.0", files: { "engines/core/app/models/core_file.rb" => "target\n" })
+          files = api_generator_files("node script/contracts/fail.js")
+            .merge("script/contracts/fail.js" => "process.exit(1)\n", "engines/core/app/models/core_file.rb" => "base\n")
+          write_app(app_root, version: "0.1.0", files: files)
+
+          _out, err, status = run_update("0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root)
+
+          expect(status.exitstatus).to eq(2)
+          expect(err).to include("api:generate failed", "--continue")
+          expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.1.0\n")
+
+          File.write(File.join(app_root, "package.json"), JSON.generate("scripts" => { "api:generate" => "node script/contracts/api.js" }))
+          out, err, status = run_update("0.2.0", "--root", app_root, "--continue")
+
+          expect(status).to be_success, err
+          expect(out).to include("regenerated the design-system API", "finished the update to 0.2.0")
+          expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+          expect(File.exist?(File.join(app_root, "tmp/kernel_update.json"))).to be(false)
+        end
+      end
+    end
+  end
+
   def docs_generator_files(script)
     {
       "mise.toml" => File.read(Rails.root.join("mise.toml")),
@@ -206,6 +258,17 @@ RSpec.describe "bin/kernel_update" do
         const fs = require("node:fs");
         fs.mkdirSync("docs/architecture", { recursive: true });
         fs.writeFileSync("docs/architecture/00_README.md", "generated\\n");
+      JS
+    }
+  end
+
+  def api_generator_files(script)
+    {
+      "package.json" => JSON.generate("scripts" => { "api:generate" => script }),
+      "script/contracts/api.js" => <<~JS
+        const fs = require("node:fs");
+        fs.mkdirSync("engines/design_system/config", { recursive: true });
+        fs.writeFileSync("engines/design_system/config/icon_names.json", "{\\"names\\":[\\"alert\\"]}\\n");
       JS
     }
   end
