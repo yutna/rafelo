@@ -61,6 +61,9 @@ the last push and scheduled CI runs, the trials record against later AI or
 generator changes (including every `engines/*/AGENTS.md`), `VERSION` and its
 formats fixture against the latest release, no open version milestone, no
 open round-4 plan issue (numbered below #1787, except `blocked` ones and
-#611; this contains the round-3 plan below #1098), a clean
+#611; this contains the round-3 plan below #1098), the round-5 bar (#2266: at
+most 5 open issues outside `dependencies`, #614 and #611, all in Backlog,
+and the two most recent closed gate issues each counting 0 new findings from
+the spec or this repository's code), a clean
 tree on `main`, `bin/ci`, and the DONE marker before the supervisor removes its
 cron entries and exits. A premature DONE is deleted and the loop continues.

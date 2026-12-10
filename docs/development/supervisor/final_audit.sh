@@ -44,6 +44,24 @@ unblocked="$(timeout 60 gh issue list -R "$repository" --state open --limit 1000
 leftover="$(printf '%s\n' "$unblocked" | awk '/^[0-9]+$/ && $1 < 1787 && $1 != 611' | tr '\n' ' ')"
 test -z "${leftover// /}" || fail "round-4 plan issues that are not blocked remain: $leftover"
 
+# Round 5 (protocol section 9, #2266): at most 5 plan issues stay open, not
+# counting `dependencies` issues, each in Backlog; only #614 and #611 are left
+# out, so an issue labelled "blocked" in round 5 counts. The two most recent
+# gates count 0 new findings from the spec or this repository's code.
+round5_open="$(timeout 60 gh issue list -R "$repository" --state open --limit 1000 --json number,labels,milestone \
+  --jq '.[] | select(.number != 611 and .number != 614) | select((.labels | map(.name) | index("dependencies")) | not) | "\(.number) \(.milestone.title // "none")"')" || fail "could not list the round-5 plan issues"
+round5_count="$(printf '%s\n' "$round5_open" | awk 'NF' | wc -l | tr -d ' ')"
+test "$round5_count" -le 5 || fail "more than 5 round-5 plan issues remain open ($round5_count)"
+outside_backlog="$(printf '%s\n' "$round5_open" | awk 'NF && $2 != "Backlog" { printf "#%s ", $1 }')"
+test -z "$outside_backlog" || fail "round-5 plan issues left open outside Backlog: $outside_backlog"
+gates="$(timeout 30 gh issue list -R "$repository" --state closed --limit 2 --search 'audit: feature gate in:title sort:created-desc' --json number --jq '.[].number')" || fail "could not list the gate issues"
+test "$(printf '%s\n' "$gates" | awk 'NF' | wc -l | tr -d ' ')" = "2" || fail "fewer than two closed gate issues"
+for gate in $gates; do
+  body="$(timeout 30 gh issue view "$gate" -R "$repository" --json body --jq .body)" || fail "could not read gate #$gate"
+  count="$(printf '%s\n' "$body" | sed -n "s/^.*New findings from the spec or this repository's code: \([0-9][0-9]*\).*$/\1/p" | tail -n 1)"
+  test "$count" = "0" || fail "gate #$gate counts ${count:-no line for the} new findings from the spec or this repository's code"
+done
+
 open_gates="$(timeout 30 gh issue list -R "$repository" --state open --limit 100 --search 'audit: feature gate in:title' --json number --jq length)"
 test "$open_gates" = "0" || fail "an audit gate issue is still open"
 approved_high="$(ruby -ryaml -rdate -e '
