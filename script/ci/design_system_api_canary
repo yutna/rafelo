@@ -4,16 +4,24 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 button="$root/engines/design_system/app/frontend/button.tsx"
 declarations="$root/engines/design_system/api.d.ts"
+icon_types="$root/engines/design_system/app/frontend/icon.types.ts"
+icon_names="$root/engines/design_system/config/icon_names.json"
 button_backup="$(mktemp)"
 declarations_backup="$(mktemp)"
+icon_types_backup="$(mktemp)"
+icon_names_backup="$(mktemp)"
 cp "$button" "$button_backup"
 cp "$declarations" "$declarations_backup"
+cp "$icon_types" "$icon_types_backup"
+cp "$icon_names" "$icon_names_backup"
 restore() {
   cp "$button_backup" "$button"
   cp "$declarations_backup" "$declarations"
+  cp "$icon_types_backup" "$icon_types"
+  cp "$icon_names_backup" "$icon_names"
 }
 cleanup() {
-  rm -f "$button_backup" "$declarations_backup"
+  rm -f "$button_backup" "$declarations_backup" "$icon_types_backup" "$icon_names_backup"
 }
 trap 'restore; cleanup' EXIT
 
@@ -43,11 +51,30 @@ if ! printf '%s\n' "$output" | grep -q 'error TS'; then
 fi
 
 restore
-trap - EXIT
-cleanup
 if ! (cd "$root" && npm run api:check >/dev/null 2>&1); then
   echo "design_system_api_canary: the restored API check failed after the compile case" >&2
   exit 1
 fi
 
-echo "design_system_api_canary: checked 3 cases"
+# FE-17: the icon map is generated and checked; a map that no longer matches
+# the TypeScript union fails the check.
+printf '{"names":["folder","receipt"]}\n' > "$icon_names"
+if output="$(cd "$root" && npm run api:check 2>&1)"; then
+  echo "design_system_api_canary: a stale icon map passed" >&2
+  exit 1
+fi
+if ! printf '%s\n' "$output" | grep -q 'icon_names.json is stale'; then
+  echo "design_system_api_canary: a stale icon map failed for another reason" >&2
+  printf '%s\n' "$output" >&2
+  exit 1
+fi
+
+restore
+trap - EXIT
+cleanup
+if ! (cd "$root" && npm run api:check >/dev/null 2>&1); then
+  echo "design_system_api_canary: the restored API check failed after the icon case" >&2
+  exit 1
+fi
+
+echo "design_system_api_canary: checked 4 cases"
