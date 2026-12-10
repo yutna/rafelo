@@ -454,6 +454,9 @@ which carry focus styles, accessibility wiring, and test ids.
   `init` once per mount and then `setOption(option, { notMerge: true })` on
   every change: the default merge keeps series and components the new option
   no longer names, and disposing on every change loses state and flickers.
+  After a failure, a new series is a retry: the wrapper calls `init` again for
+  it, because a failure belongs to the data that caused it. It never re-inits
+  on any other change.
 - The chart theme reads the semantic color tokens from CSS variables, so charts
   match the UI. Two facts make that work. Chart tokens are declared with
   `@theme static` (or `@theme inline static`): under plain `@theme inline`,
