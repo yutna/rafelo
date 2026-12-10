@@ -2,6 +2,7 @@ import type { ErrorInfo, ReactNode } from "react";
 
 import { Component } from "react";
 
+import { Button } from "./button";
 import { isSafeUrl } from "./safe_url";
 
 type Props = {
@@ -68,14 +69,15 @@ export class ErrorBoundary extends Component<Props, State> {
               {this.props.requestId} · {this.props.traceId}
             </p>
           ) : null}
-          <button
+          <Button
+            testId={`${this.props.testId}.retry`}
             type="button"
-            data-testid={`${this.props.testId}.retry`}
-            onClick={() => this.setState({ failed: false })}
-            className="mt-4 rounded-card bg-muted px-4 py-2"
+            variant="secondary"
+            className="mt-4"
+            onPress={() => this.setState({ failed: false })}
           >
             {this.props.retryLabel}
-          </button>
+          </Button>
           {isSafeUrl(this.props.homeHref) ? (
             <a
               href={this.props.homeHref}

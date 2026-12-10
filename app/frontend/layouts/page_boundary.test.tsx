@@ -69,6 +69,7 @@ describe("PageBoundary", () => {
     expect(error).toHaveTextContent("request-1");
     expect(screen.getByTestId("page.error.title").tagName).toBe("H1");
     expect(screen.getByTestId("page.error.retry")).toBeVisible();
+    expect(screen.getByTestId("page.error.retry")).toHaveClass("focus-visible:outline-2");
     expect(screen.getByTestId("page.error.home")).toHaveAttribute("href", "/en");
     expect(screen.getByTestId("page.error.title")).toHaveFocus();
     expect(reporter).toHaveBeenCalledTimes(1);
