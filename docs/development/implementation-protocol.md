@@ -551,13 +551,33 @@ E7 S2 Plural permission keys; the drift catalog lives in engines/core (every
     whose failure scenario comes from the spec or from this repository's own
     code.
     - A finding whose cause is a dependency or upstream change carries the
-      `dependencies` label. It is in the plan, but it is not counted.
-    - #614 and #611 are never counted.
+      `dependencies` label. It is in the plan, but it is not counted. The
+      label needs evidence in a comment: the dependency, the version change
+      (the pull request or commit that brought it), and why the failure
+      scenario does not happen on the version before. A finding in our code
+      that a dependency only exposes is not a `dependencies` finding.
+    - #614 and #611 are never counted. Every other issue counts, including
+      one labelled "blocked" during round 5: a person-only decision ends
+      before the round does (section 11 point 3).
+  - Closing without a fix. The count must fall by fixes, not by closures.
+    - A round-5 issue numbered #1252 or later is closed as not planned only
+      when it is obsolete or a duplicate. An obsolete closure needs a
+      `path:line` at a named commit showing that the code, rule, or file is
+      gone or no longer behaves as the issue says. A duplicate closure needs
+      the kept issue and the same component and fix.
+    - Declining to fix a reachable failure scenario is never yours to decide:
+      "acceptable", "too costly", "low value", or "by design" without a
+      quoted rule or 09 text. Follow section 11 point 3 for it instead.
+    - A severity lowered during round 5 follows section 5's admission rule
+      (the failure scenario written in a comment).
+    - The Claude spec-owner session checks each of these closures, labels,
+      and downgrades. It reopens any that lack the evidence, with a comment.
   - Exit bar. Round 5 is complete when all of these hold:
     - the two most recent gates each count 0;
     - at most 5 plan issues stay open, not counting `dependencies` issues;
       each is an S3 without `priority: high`, in Backlog, and no version
-      milestone is open.
+      milestone is open. A "blocked" issue other than #614 counts toward the
+      5.
     Then come the final gate, the trials (the trials rule above, on the
     round-5 release candidate), and `VERSION` and its formats fixture, as the
     round-3 item says, and then DONE. final_audit.sh checks the open-issue
