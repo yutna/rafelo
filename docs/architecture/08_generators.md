@@ -405,12 +405,23 @@ when adopting.
   version-equal run, it runs the app's own `npm run docs:generate`, because the
   generated tables — the CT-01 envelope table in `docs/contracts.md` and the
   WF-06 held-back table in `docs/architecture/00_README.md` — would otherwise
-  fail `docs:check`. A version-equal run only regenerates those tables;
+  fail `docs:check`. It also runs the app's own `npm run api:generate`, so the
+  design-system declarations and the icon map `spec/core` reads match the
+  design-system source the pass carried (FE-17, FE-21); an app without either
+  script is skipped with a named reason. A version-equal run only regenerates
+  those artifacts;
   `--app-owned`, `--include`, and `--migrate-generated` need
   `--base-version <previous>` because `KERNEL_VERSION` no longer records the
   base, and the updater refuses them rather than silently doing nothing.
   `--continue` refuses the same flags; it finishes a merge that stopped with
   conflicts after you resolve them, and you run the second pass separately.
+  The updater records the pass in `tmp/kernel_update.json` before it writes a
+  file and removes the record when the pass completes, so `--continue`
+  refuses a tree it cannot prove a merge ran in (an interrupted pass, or one
+  started by an older updater); the record carries the base version and the
+  requested `--include` folders, so the refusal can name the whole command to
+  repeat. A record left at `merging` means the pass never finished; restore
+  what it wrote, remove the record, and run the merge again.
 - By default it updates core, the generators, `script/ci/`, `bin/check`,
   `bin/kernel_update`, `spec/fixtures/hostile_urls.json` (FE-18), the docs
   toolchain tsconfigs (`tsconfig.base.json`, `tsconfig.tooling.json`), and the

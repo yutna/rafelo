@@ -2051,3 +2051,43 @@ a canary, plus one for `ENV.fetch(...) + 1`. The 02 text lists them. Related
 IDs: BE-21, TS-07.
 
 
+## 2026-12-10 — the updater records its pass — #1581
+
+**What happened.** The `--continue` flow drew five findings: it wrote the
+target version for a tree it could not prove it had merged (#1581), a
+`--base-version` equal to the target made the app-owned pass a no-op (#1611),
+its message claimed a conflict resolution that did not happen (#1615), its
+refusal hint dropped the requested `--include` folders (#1623), and the
+refusal spec covered only one of the three flags (#1624). The loop rule
+therefore applied, and this change redesigns the flow instead of patching the
+messages.
+
+**What changed.** `bin/kernel_update` writes `tmp/kernel_update.json` before
+the first file write, with the target, the base, the requested includes and
+flags, and a phase (`merging`, `conflicted`, or `merged`); it removes the
+record only after the generated docs and `KERNEL_VERSION` are written.
+`--continue` requires a record for the target, refuses a `merging` record,
+checks the conflict markers, then finishes the pass and names the conflicts it
+ended. A second pass refuses to start over a record. `--continue` with a merge
+flag refuses and prints the full command, including every requested
+`--include` folder and the recorded base; a `--base-version` equal to the
+target is refused by name. A version-equal `--continue` with no record still
+regenerates the tables (the #1067 recovery) and claims no merge. The specs
+cover the interrupted, conflicted, docs-failed, and retried cases and
+parameterise the three refused flags. Related IDs: GEN-07.
+
+## 2026-12-10 — the update regenerates the design-system API — #2249
+
+**What happened.** The N-1 adoption update went red after #1710: the update
+carries `spec/core/modules_spec.rb`, which reads
+`engines/design_system/config/icon_names.json`, but no update step wrote that
+file, so the updated app failed the spec with `ENOENT`. The job was skipped on
+#1710's own pull request because it runs only when the updater or a payload
+path changes, and it first ran on the #1581 pull request.
+
+**What changed.** Every completed pass (a clean merge, `--continue`, and a
+version-equal run) now also runs the app's own `npm run api:generate`, the
+same way it already ran `docs:generate`; a missing script is skipped with a
+named reason, a failure leaves the pass record for `--continue`. The GEN-07
+text names both generators, and two specs cover the generated icon map and the
+failure path. Related IDs: FE-17, FE-21, GEN-07.
