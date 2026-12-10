@@ -66,8 +66,7 @@ export default function DataTableImpl<T extends { id: string }>({
                   {header.isPlaceholder ? null : sortable ? (
                     <Button
                       testId={`${testId}.sort.${header.column.id}`}
-                      variant="secondary"
-                      className="inline-flex items-center gap-1 rounded-card bg-transparent px-0 py-0 font-normal text-inherit hover:bg-transparent hover:underline"
+                      variant="ghost"
                       onPress={(event) => header.column.getToggleSortingHandler()?.(event)}
                     >
                       {flexRender(header.column.columnDef.header, header.getContext())}
