@@ -56,13 +56,21 @@ RSpec.describe Rafelo::Core::Urls do
     expect(urls.built).to eq([ "/en/orders/1", "/th/orders/1", "/eng/orders/1" ])
   end
 
-  it "builds and records a mailto link with an encoded address and subject" do
+  it "builds and records a mailto link with the literal separator and encoded parts" do
     expect(urls.mailto("support@example.test", subject: "Hi there"))
-      .to eq("mailto:support%40example.test?subject=Hi%20there")
-    expect(urls.built).to eq([ "mailto:support%40example.test?subject=Hi%20there" ])
+      .to eq("mailto:support@example.test?subject=Hi%20there")
+    expect(urls.built).to eq([ "mailto:support@example.test?subject=Hi%20there" ])
 
-    expect(urls.mailto("support@example.test")).to eq("mailto:support%40example.test")
-    expect(urls.built.last).to eq("mailto:support%40example.test")
+    expect(urls.mailto("support@example.test")).to eq("mailto:support@example.test")
+    expect(urls.built.last).to eq("mailto:support@example.test")
+
+    expect(urls.mailto("a+b@example.test")).to eq("mailto:a%2Bb@example.test")
+  end
+
+  it "refuses a mailto address without a local part and a domain" do
+    expect { urls.mailto("support") }.to raise_error(ArgumentError, /local part and a domain/)
+    expect { urls.mailto("@example.test") }.to raise_error(ArgumentError, /local part and a domain/)
+    expect { urls.mailto("support@") }.to raise_error(ArgumentError, /local part and a domain/)
   end
 
   it "builds and records a tel link with only a leading plus and digits" do
