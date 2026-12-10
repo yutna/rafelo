@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { parseDocument } from "yaml";
 
@@ -163,6 +163,22 @@ for (const catalog of catalogs) {
   write(target, `${JSON.stringify(catalog.data, null, 2)}\n`);
 }
 
+// The design system renders its built-in labels without the app's i18next
+// bootstrap, so the provider imports one map file instead of a locale by name:
+// a configured list that drops a locale rewrites the map (and deletes that
+// locale's JSON below) without leaving a static import behind (CT-08, FE-14).
+const designSystem = groups.get("design_system");
+if (designSystem) {
+  const imports = designSystem.map((catalog, index) => `import catalog${index} from "./${catalog.locale}.json";`);
+  const property = (locale: string) =>
+    /^[A-Za-z_$][\w$]*$/.test(locale) ? locale : JSON.stringify(locale);
+  const entries = designSystem.map((catalog, index) => `  ${property(catalog.locale)}: catalog${index},`);
+  write(
+    join(root, "engines/design_system/app/frontend/locales/catalogs.generated.ts"),
+    `// Generated from config/locales.yml; do not edit.\n${imports.join("\n")}\n\nexport const catalogs: Record<string, Record<string, unknown>> = {\n${entries.join("\n")}\n};\n`,
+  );
+}
+
 const localesFile = join(root, "engines/core/app/frontend/contracts/locales.generated.ts");
 write(
   localesFile,
@@ -180,7 +196,9 @@ const existingEngines = engines.flatMap((engine) => {
     .map((entry) => join(dir, entry.name));
 });
 for (const path of [...existingApps, ...existingEngines]) {
-  if (!generated.has(path)) fail(`${relative(root, path)} has no source catalog`);
+  if (generated.has(path)) continue;
+  if (check) fail(`${relative(root, path)} has no source catalog`);
+  unlinkSync(path);
 }
 
 console.log(

@@ -1,24 +1,13 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import i18next from "i18next";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DateField } from "./date_field";
 import { I18nProvider } from "./i18n_provider";
-import en from "./locales/en.json";
-import th from "./locales/th.json";
+import { catalogText } from "./internal/test_i18n";
 
-beforeAll(async () => {
-  await i18next.init({
-    lng: "en",
-    resources: { en: { design_system: en }, th: { design_system: th } },
-    interpolation: { escapeValue: false },
-  });
-});
-
-afterEach(async () => {
+afterEach(() => {
   vi.useRealTimers();
-  await i18next.changeLanguage("en");
 });
 
 // The empty field opens on the current month (clamped to the fixture's
@@ -454,14 +443,14 @@ describe("DateField", () => {
 
     await userEvent.click(screen.getByTestId("date.calendar"));
     expect(await screen.findByTestId("date.calendar.previous")).toHaveAccessibleName(
-      "Previous month",
+      catalogText("en", "date_field.previous_month"),
     );
-    expect(screen.getByTestId("date.calendar.next")).toHaveAccessibleName("Next month");
+    expect(screen.getByTestId("date.calendar.next")).toHaveAccessibleName(
+      catalogText("en", "date_field.next_month"),
+    );
   });
 
   it("translates the calendar button names", async () => {
-    await i18next.changeLanguage("th");
-
     render(
       <I18nProvider locale="th" timeZone="Asia/Bangkok">
         <DateField
@@ -476,8 +465,12 @@ describe("DateField", () => {
     );
 
     await userEvent.click(screen.getByTestId("date.calendar"));
-    expect(await screen.findByTestId("date.calendar.previous")).toHaveAccessibleName("เดือนก่อนหน้า");
-    expect(screen.getByTestId("date.calendar.next")).toHaveAccessibleName("เดือนถัดไป");
+    expect(await screen.findByTestId("date.calendar.previous")).toHaveAccessibleName(
+      catalogText("th", "date_field.previous_month"),
+    );
+    expect(screen.getByTestId("date.calendar.next")).toHaveAccessibleName(
+      catalogText("th", "date_field.next_month"),
+    );
   });
 
   it("rejects an impossible calendar date", () => {
