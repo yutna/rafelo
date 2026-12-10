@@ -970,16 +970,17 @@ module KernelUpdate
   # and the record names the one command that can finish it.
   def refuse_unfinished!(root)
     journal = read_journal(root)
-    raise Error, unfinished_message(journal) if journal
+    raise Error, unfinished_message(journal, root: root) if journal
   end
 
   # The record is the only proof a pass ran, so every recovery command is
-  # built from it: the target, the base, the include folders, the merge flags
-  # and the local sources the pass used. A command that dropped one of them
-  # would leave those paths at the base while KERNEL_VERSION reached the
-  # target (#2254, F1).
-  def merge_command(version, base, options)
+  # built from it: the target, the base, the include folders, the merge flags,
+  # the local sources and the app root the pass ran in. A command that
+  # dropped one of them would leave those paths at the base while
+  # KERNEL_VERSION reached the target, or run in another tree (#2254, #2275).
+  def merge_command(version, base, options, root: nil)
     parts = [ "bin/kernel_update #{version}" ]
+    parts << "--root #{Shellwords.escape(root)}" if root
     parts << "--base-version #{base}" if base
     parts << "--app-owned" if options[:app_owned]
     parts << "--migrate-generated" if options[:migrate_generated]
@@ -999,15 +1000,15 @@ module KernelUpdate
     }
   end
 
-  def recovery_command(record, overrides = {})
-    merge_command(record["version"], record["base"], recorded_options(record, overrides))
+  def recovery_command(record, overrides = {}, root: nil)
+    merge_command(record["version"], record["base"], recorded_options(record, overrides), root: root)
   end
 
   # The merging message warns before the blanket restore: the updater does not
   # require a clean tree, so `git checkout -- .` also discards unrelated work
   # (#2254, F6).
-  def unfinished_message(journal, overrides = {})
-    command = recovery_command(journal, overrides)
+  def unfinished_message(journal, overrides = {}, root: nil)
+    command = recovery_command(journal, overrides, root: root)
 
     case journal["phase"]
     when "merging"
@@ -1027,16 +1028,25 @@ module KernelUpdate
 
   # A --continue that also asks for a refresh cannot add it to the merge that
   # already ran; name the finish step and the merge pass after it instead of
-  # a command the still-present record refuses (#2254, F1).
-  def continue_flags_message(version, journal, options)
-    return unfinished_message(journal, options) if journal && journal["phase"] == "merging"
+  # a command the still-present record refuses (#2254, F1). The record owns
+  # the target, the sources and the conflicts, so the hint reads them there
+  # (#2277).
+  def continue_flags_message(version, journal, options, root: nil)
+    return unfinished_message(journal, options, root: root) if journal && journal["phase"] == "merging"
 
     if journal
-      command = merge_command(version, journal["base"], options)
-      "the recorded update to #{version} is unfinished; --continue finishes it without a new merge. " \
-        "Run bin/kernel_update #{version} --continue first, then #{command} for the requested refresh"
+      target = journal["version"]
+      command = merge_command(target, journal["base"], recorded_options(journal, options), root: root)
+      detail = if journal["phase"] == "conflicted"
+        conflicts = Array(journal["conflicts"])
+        " after resolving #{conflicts.any? ? conflicts.join(', ') : 'its conflicts'}"
+      else
+        ""
+      end
+      "the recorded update to #{target} is unfinished; run bin/kernel_update #{target} --continue#{detail}, " \
+        "then #{command} for the requested refresh"
     else
-      command = merge_command(version, "<the version you came from>", options)
+      command = merge_command(version, "<the version you came from>", options, root: root)
       "--continue only finishes a merge this tree can prove; run #{command} for the merge pass"
     end
   end
@@ -1192,7 +1202,7 @@ module KernelUpdate
       journal = KernelUpdate.read_journal(root)
 
       if @options[:app_owned] || @options[:includes].any? || @options[:migrate_generated]
-        raise Error, KernelUpdate.continue_flags_message(@version, journal, @options)
+        raise Error, KernelUpdate.continue_flags_message(@version, journal, @options, root: root)
       end
 
       current = current_version(root)
@@ -1224,7 +1234,7 @@ module KernelUpdate
       end
 
       if journal["phase"] == "merging"
-        raise Error, KernelUpdate.unfinished_message(journal)
+        raise Error, KernelUpdate.unfinished_message(journal, root: root)
       end
 
       # A refresh pass starts with KERNEL_VERSION already at the target, so
