@@ -264,6 +264,7 @@ RSpec.describe "bin/kernel_update" do
 
   def api_generator_files(script)
     {
+      "mise.toml" => File.read(Rails.root.join("mise.toml")),
       "package.json" => JSON.generate("scripts" => { "api:generate" => script }),
       "script/contracts/api.js" => <<~JS
         const fs = require("node:fs");
