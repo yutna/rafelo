@@ -3,6 +3,7 @@
 require "fileutils"
 require "json"
 require "open3"
+require "stringio"
 require "tmpdir"
 require "yaml"
 require "rails_helper"
@@ -313,6 +314,41 @@ RSpec.describe "bin/kernel_update" do
           expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.1.0\n")
         end
       end
+    end
+  end
+
+  # #1585: a package.json that parses but is not an object has no scripts; the
+  # updater names it instead of raising NoMethodError/TypeError from a non-Hash.
+  it "names a package.json that is not a JSON object" do
+    [ "not json\n", "[]\n", "null\n" ].each do |body|
+      Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+        write_app(app_root, version: "0.2.0", files: { "package.json" => body })
+
+        _out, err, status = run_update("0.2.0", "--root", app_root)
+
+        expect(status.exitstatus).to eq(2), body.inspect
+        expect(err).to include("cannot read package.json", "--continue")
+      end
+    end
+  end
+
+  # #1585: the app's generator is a local npm script with no deadline of its
+  # own; a hung one would block the update forever. The updater gives it a
+  # ceiling and stops the whole process group.
+  it "stops a generator that does not finish" do
+    Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+      write_app(app_root, version: "0.2.0", files: {
+        "mise.toml" => File.read(Rails.root.join("mise.toml")),
+        "package.json" => JSON.generate(
+          "scripts" => { "docs:generate" => "node -e 'setTimeout(() => {}, 60000)'" }
+        )
+      })
+      stub_const("KernelUpdate::GENERATOR_TIMEOUT_SECONDS", 0.5)
+      stub_const("KernelUpdate::GENERATOR_KILL_GRACE_SECONDS", 2)
+
+      expect do
+        KernelUpdate::CLI.new([ "0.2.0", "--root", app_root ]).run
+      end.to raise_error(KernelUpdate::Error, /docs:generate failed; it did not finish within 0\.5 seconds/)
     end
   end
 
@@ -2007,6 +2043,31 @@ RSpec.describe "bin/kernel_update" do
           expect(File.read(File.join(app_root, "engines/design_system/tables/table.tsx"))).to eq("tables base\n")
         end
       end
+    end
+  end
+
+  # #1585: a corrupt release archive is a named updater error, not a Ruby
+  # backtrace from `system(..., exception: true)`.
+  it "wraps a corrupt release archive in the updater error" do
+    Dir.mktmpdir("rafelo-kernel-workspace-") do |workspace|
+      allow(URI).to receive(:open).and_yield(StringIO.new("not a tar archive\n"))
+
+      expect { KernelUpdate::Release.new(version: "0.2.0", workspace: workspace) }
+        .to raise_error(KernelUpdate::Error, /release v0\.2\.0 could not be unpacked/)
+    end
+  end
+
+  # #1585: the release payload is metadata the updater parses; a broken YAML
+  # file is the same class as a broken archive and gets the same named error.
+  it "wraps an unreadable release payload in the updater error" do
+    Dir.mktmpdir("rafelo-kernel-workspace-") do |workspace|
+      source = File.join(workspace, "source")
+      FileUtils.mkdir_p(File.join(source, "template"))
+      File.write(File.join(source, "VERSION"), "0.2.0\n")
+      File.write(File.join(source, "template", "payload.yml"), "paths: [\n")
+
+      expect { KernelUpdate::Release.new(version: "0.2.0", source: source, workspace: workspace) }
+        .to raise_error(KernelUpdate::Error, /unreadable payload/)
     end
   end
 
