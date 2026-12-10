@@ -61,6 +61,10 @@ describe("money", () => {
     expect(formatMoney(1234567, "KWD", 3, "en")).toBe("1,234.567 KWD");
   });
 
+  it("uses the exponent argument, not the currency's minor unit", () => {
+    expect(formatMoney(1234567, "IQD", 2, "en")).toBe("12,345.67 IQD");
+  });
+
   it("formats the zero- and two-decimal currencies", () => {
     expect(formatMoney(1234, "THB", 2, "en")).toContain("12.34");
     expect(formatMoney(1234, "JPY", 0, "en")).toContain("1,234");
