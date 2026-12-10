@@ -509,6 +509,109 @@ RSpec.describe "bin/kernel_update" do
     end
   end
 
+  # #2254: an interrupted pass recorded the flags it used; the recovery
+  # command must carry every one of them, and the printed command must work.
+  it "recovers an interrupted pass with the flags it recorded" do
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: {
+            "engines/core/app/models/core_file.rb" => "base\n",
+            "config/core.yml" => "base\n",
+            "engines/design_system/app/frontend/button.tsx" => "base button\n"
+          })
+          write_release(target_root, version: "0.2.0", files: {
+            "engines/core/app/models/core_file.rb" => "target\n",
+            "config/core.yml" => "target\n",
+            "engines/design_system/app/frontend/button.tsx" => "target button\n"
+          })
+          write_app(app_root, version: "0.1.0", files: {
+            "engines/core/app/models/core_file.rb" => "base\n",
+            "config/core.yml" => "base\n",
+            "engines/design_system/app/frontend/button.tsx" => "base button\n"
+          })
+          write_update_record(app_root, version: "0.2.0", base: "0.1.0", phase: "merging",
+            includes: [ "design_system/app/frontend" ], app_owned: true,
+            source: target_root, base_source: base_root)
+
+          _out, err, status = run_update("0.2.0", "--root", app_root)
+
+          expect(status.exitstatus).to eq(2)
+          expect(err).to include(
+            "--app-owned", "--include design_system/app/frontend",
+            "--base-version 0.1.0", "--source #{target_root}", "--base-source #{base_root}",
+            "stash or commit"
+          )
+
+          command = err[/then run (bin\/kernel_update .+)$/, 1]
+          expect(command).not_to be_nil
+          FileUtils.rm_f(File.join(app_root, "tmp", "kernel_update.json"))
+          out, err, status = run_update(*command.split(" ").drop(1), "--root", app_root)
+
+          expect(status).to be_success, err
+          expect(File.read(File.join(app_root, "config/core.yml"))).to eq("target\n")
+          expect(File.read(File.join(app_root, "engines/design_system/app/frontend/button.tsx")))
+            .to eq("target button\n")
+          expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+        end
+      end
+    end
+  end
+
+  # #2254: --continue cannot add a refresh to a merge that already ran; the
+  # hint names the finish step first, then a command that works.
+  it "finishes the recorded pass before the requested refresh" do
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: { "config/core.yml" => "base\n" })
+          write_release(target_root, version: "0.2.0", files: { "config/core.yml" => "target\n" })
+          write_app(app_root, version: "0.2.0", files: { "config/core.yml" => "base\n" })
+          write_update_record(app_root, version: "0.2.0", base: "0.1.0", phase: "merged")
+
+          _out, err, status = run_update(
+            "0.2.0", "--root", app_root, "--continue", "--app-owned",
+            "--base-source", base_root, "--source", target_root
+          )
+
+          expect(status.exitstatus).to eq(2)
+          expect(err).to include("bin/kernel_update 0.2.0 --continue first")
+          command = err[/then (bin\/kernel_update .+) for the requested refresh/, 1]
+          expect(command).to include("--base-version 0.1.0", "--app-owned",
+            "--base-source #{base_root}", "--source #{target_root}")
+
+          out, err, status = run_update("0.2.0", "--root", app_root, "--continue")
+          expect(status).to be_success, err
+          expect(out).to include("finished the update to 0.2.0")
+          expect(File.read(File.join(app_root, "config/core.yml"))).to eq("base\n")
+
+          out, err, status = run_update(*command.split(" ").drop(1), "--root", app_root)
+          expect(status).to be_success, err
+          expect(File.read(File.join(app_root, "config/core.yml"))).to eq("target\n")
+          expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+        end
+      end
+    end
+  end
+
+  # #2254/F5: a record whose phase this updater does not know proves nothing.
+  it "refuses an update record with an unknown phase" do
+    Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+      write_app(app_root, version: "0.2.0", files: {})
+      write_update_record(app_root, version: "0.2.0", base: "0.1.0", phase: "bogus")
+
+      _out, err, status = run_update("0.2.0", "--root", app_root, "--continue")
+
+      expect(status.exitstatus).to eq(2)
+      expect(err).to include("unknown phase", "\"bogus\"")
+      expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+
+      _out, err, status = run_update("0.2.0", "--root", app_root)
+      expect(status.exitstatus).to eq(2)
+      expect(err).to include("unknown phase")
+    end
+  end
+
   # #1615: the message names what happened, including the conflict count.
   it "finishes a merge whose generated docs failed and names the recorded pass" do
     Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
@@ -960,16 +1063,19 @@ RSpec.describe "bin/kernel_update" do
     end
   end
 
-  def write_update_record(root, version:, base:, phase:, conflicts: [])
+  def write_update_record(root, version:, base:, phase:, conflicts: [], includes: [], app_owned: false,
+    migrate_generated: false, source: nil, base_source: nil)
     path = File.join(root, "tmp", "kernel_update.json")
     FileUtils.mkdir_p(File.dirname(path))
     File.write(path, JSON.pretty_generate(
       "format" => KernelUpdate::JOURNAL_FORMAT,
       "version" => version,
       "base" => base,
-      "includes" => [],
-      "app_owned" => false,
-      "migrate_generated" => false,
+      "includes" => includes,
+      "app_owned" => app_owned,
+      "migrate_generated" => migrate_generated,
+      "source" => source,
+      "base_source" => base_source,
       "phase" => phase,
       "conflicts" => conflicts
     ))

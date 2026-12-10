@@ -2088,6 +2088,25 @@ path changes, and it first ran on the #1581 pull request.
 **What changed.** Every completed pass (a clean merge, `--continue`, and a
 version-equal run) now also runs the app's own `npm run api:generate`, the
 same way it already ran `docs:generate`; a missing script is skipped with a
-named reason, a failure leaves the pass record for `--continue`. The GEN-07
-text names both generators, and two specs cover the generated icon map and the
-failure path. Related IDs: FE-17, FE-21, GEN-07.
+named reason, a failure of a merge or `--continue` pass leaves the record for
+`--continue`. The GEN-07 text names both generators, and two specs cover the
+generated icon map and the failure path. Related IDs: FE-17, FE-21, GEN-07.
+
+## 2026-12-10 — the update recovery names the whole pass — #2254
+
+**What happened.** The pass record stored the base, the include folders and
+the merge flags, but the recovery message read only the base: an interrupted
+`--app-owned --include design_system/app/frontend` pass was recovered without
+those flags, so those paths stayed at the base while `KERNEL_VERSION` reached
+the target. The `--continue` merge-flag hint named a merge pass that the
+still-present record refused. The gate audit rated the recovery S2, and the
+updater's recovery had drawn findings in two gates in a row, so the loop rule
+applied.
+
+**What changed.** One builder, `merge_command`/`recovery_command`, derives the
+recovery command from the record: target, base, include folders, merge flags
+and the local sources, which the record now also stores. The `merging`
+message prints that command and warns before the blanket restore; the
+`--continue` merge-flag refusal names the finish step first, then the refresh
+pass; an unknown record phase is refused instead of completed. The specs run
+the printed commands end to end. Related IDs: GEN-07, TS-03.

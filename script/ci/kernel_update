@@ -8,6 +8,7 @@ require "open-uri"
 require "open3"
 require "optparse"
 require "set"
+require "shellwords"
 require "tmpdir"
 require "yaml"
 
@@ -134,6 +135,9 @@ module KernelUpdate
   # to commit, and it is removed when the pass completes (#1581, GEN-07).
   JOURNAL = File.join("tmp", "kernel_update.json").freeze
   JOURNAL_FORMAT = "rafelo-kernel-update/1"
+  # A record with any other phase was written by an updater this one does not
+  # understand, or was edited by hand; it proves nothing (#2254, F5).
+  JOURNAL_PHASES = %w[merging conflicted merged].freeze
 
   # The documentation placeholder is assembled so the updater itself never
   # carries a literal placeholder name into an adopted app (GEN-07).
@@ -922,6 +926,16 @@ module KernelUpdate
     unless record.is_a?(Hash) && record["format"] == JOURNAL_FORMAT
       raise Error, "the update record #{JOURNAL} was written by another updater; restore the tree and run the update again"
     end
+    unless JOURNAL_PHASES.include?(record["phase"])
+      raise Error,
+        "the update record #{JOURNAL} has an unknown phase #{record['phase'].inspect}; " \
+        "restore the tree and run the update again"
+    end
+    versions = [ record["version"], record["base"] ]
+    unless versions.all? { |value| value.is_a?(String) && value.match?(/\A\d+\.\d+\.\d+\z/) }
+      raise Error,
+        "the update record #{JOURNAL} has no target and base version; restore the tree and run the update again"
+    end
 
     record
   rescue JSON::ParserError
@@ -946,6 +960,8 @@ module KernelUpdate
       "includes" => options[:includes],
       "app_owned" => options[:app_owned],
       "migrate_generated" => options[:migrate_generated],
+      "source" => options[:source],
+      "base_source" => options[:base_source],
       "phase" => "merging"
     }
   end
@@ -957,18 +973,71 @@ module KernelUpdate
     raise Error, unfinished_message(journal) if journal
   end
 
-  def unfinished_message(journal)
+  # The record is the only proof a pass ran, so every recovery command is
+  # built from it: the target, the base, the include folders, the merge flags
+  # and the local sources the pass used. A command that dropped one of them
+  # would leave those paths at the base while KERNEL_VERSION reached the
+  # target (#2254, F1).
+  def merge_command(version, base, options)
+    parts = [ "bin/kernel_update #{version}" ]
+    parts << "--base-version #{base}" if base
+    parts << "--app-owned" if options[:app_owned]
+    parts << "--migrate-generated" if options[:migrate_generated]
+    Array(options[:includes]).each { |folder| parts << "--include #{folder}" }
+    parts << "--source #{Shellwords.escape(options[:source].to_s)}" if options[:source]
+    parts << "--base-source #{Shellwords.escape(options[:base_source].to_s)}" if options[:base_source]
+    parts.join(" ")
+  end
+
+  def recorded_options(record, overrides = {})
+    {
+      app_owned: record["app_owned"] || overrides[:app_owned],
+      migrate_generated: record["migrate_generated"] || overrides[:migrate_generated],
+      includes: (Array(record["includes"]) + Array(overrides[:includes])).uniq,
+      source: overrides[:source] || record["source"],
+      base_source: overrides[:base_source] || record["base_source"]
+    }
+  end
+
+  def recovery_command(record, overrides = {})
+    merge_command(record["version"], record["base"], recorded_options(record, overrides))
+  end
+
+  # The merging message warns before the blanket restore: the updater does not
+  # require a clean tree, so `git checkout -- .` also discards unrelated work
+  # (#2254, F6).
+  def unfinished_message(journal, overrides = {})
+    command = recovery_command(journal, overrides)
+
     case journal["phase"]
     when "merging"
-      "the update to #{journal['version']} stopped before its merge finished; restore what it wrote " \
-        "(git checkout -- .), remove #{JOURNAL}, then run bin/kernel_update #{journal['version']} " \
-        "--base-version #{journal['base']}"
+      "the update to #{journal['version']} stopped before its merge finished. " \
+        "Restore the files it wrote (stash or commit your other work first if the tree was not clean; " \
+        "git checkout -- . discards every tracked edit), remove #{JOURNAL}, then run #{command}"
     when "merged"
       "the update to #{journal['version']} merged but did not finish; run " \
         "bin/kernel_update #{journal['version']} --continue"
     else
-      "the update to #{journal['version']} is unfinished; resolve any conflicts, then run " \
+      conflicts = Array(journal["conflicts"])
+      detail = conflicts.any? ? " (#{conflicts.join(', ')})" : ""
+      "the update to #{journal['version']} stopped with conflicts#{detail}; resolve them, then run " \
         "bin/kernel_update #{journal['version']} --continue"
+    end
+  end
+
+  # A --continue that also asks for a refresh cannot add it to the merge that
+  # already ran; name the finish step and the merge pass after it instead of
+  # a command the still-present record refuses (#2254, F1).
+  def continue_flags_message(version, journal, options)
+    return unfinished_message(journal, options) if journal && journal["phase"] == "merging"
+
+    if journal
+      command = merge_command(version, journal["base"], options)
+      "the recorded update to #{version} is unfinished; --continue finishes it without a new merge. " \
+        "Run bin/kernel_update #{version} --continue first, then #{command} for the requested refresh"
+    else
+      command = merge_command(version, "<the version you came from>", options)
+      "--continue only finishes a merge this tree can prove; run #{command} for the merge pass"
     end
   end
 
@@ -1123,15 +1192,7 @@ module KernelUpdate
       journal = KernelUpdate.read_journal(root)
 
       if @options[:app_owned] || @options[:includes].any? || @options[:migrate_generated]
-        base = journal && journal["base"]
-        pass = [ "bin/kernel_update #{@version}", "--base-version",
-                 base && base != @version ? base : "<the version you came from>" ]
-        pass << "--app-owned" if @options[:app_owned]
-        pass << "--migrate-generated" if @options[:migrate_generated]
-        @options[:includes].each { |folder| pass << "--include #{folder}" }
-        raise Error,
-          "--continue only finishes a merge after you resolve its conflicts; run " \
-          "#{pass.join(' ')} for the merge pass"
+        raise Error, KernelUpdate.continue_flags_message(@version, journal, @options)
       end
 
       current = current_version(root)
