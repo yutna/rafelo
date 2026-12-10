@@ -11,6 +11,8 @@ const button = tv({
       primary: "bg-primary text-white hover:bg-primary-hover",
       secondary: "bg-muted text-slate-900 hover:bg-slate-200",
       danger: "bg-danger text-white hover:bg-rose-700",
+      ghost:
+        "gap-1 bg-transparent px-0 py-0 font-normal text-inherit hover:bg-transparent hover:underline",
     },
   },
   defaultVariants: { variant: "primary" },
@@ -18,7 +20,7 @@ const button = tv({
 
 type ButtonProps = {
   testId: string;
-  variant?: "primary" | "secondary" | "danger";
+  variant?: "primary" | "secondary" | "danger" | "ghost";
   type?: "button" | "submit" | "reset";
   className?: string;
   onPress?: React.ComponentProps<typeof AriaButton>["onPress"];

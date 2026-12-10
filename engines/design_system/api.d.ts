@@ -4,7 +4,7 @@ declare module "@design_system/button" {
   import { Button as AriaButton } from "react-aria-components";
   type ButtonProps = {
       testId: string;
-      variant?: "primary" | "secondary" | "danger";
+      variant?: "primary" | "secondary" | "danger" | "ghost";
       type?: "button" | "submit" | "reset";
       className?: string;
       onPress?: React.ComponentProps<typeof AriaButton>["onPress"];
