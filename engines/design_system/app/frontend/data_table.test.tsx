@@ -46,6 +46,7 @@ describe("DataTable", () => {
     const table = await screen.findByTestId("orders-table");
 
     expect(screen.getByRole("table", { name: i18nName("data_table.caption") })).toBe(table);
+    expect((table as HTMLTableElement).caption).toHaveTextContent(i18nName("data_table.caption"));
     expect(
       within(table)
         .getAllByTestId(/^orders-table\.sort\./)
@@ -75,23 +76,6 @@ describe("DataTable", () => {
         ).toHaveTextContent(value);
       });
     }
-  });
-
-  it("renders without a caption during the additive rollout", async () => {
-    render(
-      <DataTable
-        testId="orders-table"
-        data={[ada]}
-        columns={columns}
-        emptyLabel="No orders"
-        sort={null}
-        onSortChange={vi.fn()}
-      />,
-    );
-
-    const table = await screen.findByTestId("orders-table");
-    expect(table).toBeVisible();
-    expect(table).not.toHaveAccessibleName();
   });
 
   it("keeps each row test id with its record after a reorder", async () => {
