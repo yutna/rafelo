@@ -75,21 +75,26 @@ fi
 
 restore
 
-# FE-17/#2259: the map comes from the IconName union, not a text scan of the
-# component: a new quoted member appears in the map, and an unrelated object
-# key does not.
-sed -i 's/"folder"/"folder" | "user-plus"/' "$icon_types"
-sed -i 's/  folder: Folder,/  folder: Folder,\n  "user-plus": Folder,/' "$icon_component"
-printf '\nconst OTHER = {\n  star: 1,\n};\n' >> "$icon_component"
+# FE-17/#2259/#2276: the map comes from the IconName union, not a text scan of
+# the component: a new quoted member appears in the map, and an unrelated
+# object key does not. The probes are names the app does not already use, so a
+# legitimate icon (lucide has `star`) is never treated as a probe.
+probe="rafelo_probe_icon"
+while grep -q "\"$probe\"" "$icon_names" "$icon_types" 2>/dev/null; do probe="${probe}_x"; done
+other="rafelo_other_probe"
+while grep -q "\"$other\"" "$icon_names" "$icon_types" 2>/dev/null; do other="${other}_x"; done
+sed -i "s/\"folder\"/\"folder\" | \"$probe\"/" "$icon_types"
+sed -i "s/  folder: Folder,/  folder: Folder,\n  \"$probe\": Folder,/" "$icon_component"
+printf '\nconst OTHER = {\n  %s: 1,\n};\n' "$other" >> "$icon_component"
 if ! (cd "$root" && npm run api:generate >/dev/null 2>&1); then
   echo "design_system_api_canary: generate failed on a quoted icon" >&2
   exit 1
 fi
-if ! grep -q '"user-plus"' "$icon_names"; then
+if ! grep -q "\"$probe\"" "$icon_names"; then
   echo "design_system_api_canary: the icon map did not follow the union" >&2
   exit 1
 fi
-if grep -q '"star"' "$icon_names"; then
+if grep -q "\"$other\"" "$icon_names"; then
   echo "design_system_api_canary: an unrelated component key became an icon" >&2
   exit 1
 fi

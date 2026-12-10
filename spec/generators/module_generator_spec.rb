@@ -42,9 +42,12 @@ RSpec.describe Rafelo::Generators::ModuleGenerator do
   # in the component is not an icon, and a name the map carries is accepted.
   it "validates --icon against the generated map" do
     Dir.mktmpdir do |dir|
+      map = JSON.parse(Rails.root.join("engines/design_system/config/icon_names.json").read).fetch("names")
+      invalid = "rafelo_probe_icon"
+      invalid = "#{invalid}_x" while map.include?(invalid)
       generator = described_class.new(
         [ "billing_probe" ],
-        { icon: "star" },
+        { icon: invalid },
         destination_root: dir
       )
 
