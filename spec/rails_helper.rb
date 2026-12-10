@@ -9,6 +9,12 @@ abort("The Rails environment is running in production mode!") if Rails.env.produ
 # return unless Rails.env.test?
 require 'rspec/rails'
 require 'webmock/rspec'
+require 'prosopite'
+
+# TS-02: every example runs inside a Prosopite scan, so a loop that loads one
+# local row per iteration fails the suite. A spec opts out only with
+# `prosopite: false`; outside spec/enforcement/ that is a skip form (TS-05).
+Prosopite.raise = true
 
 Rafelo::Core::UpstreamClient.transaction_baseline = 1 if Rails.env.test?
 # Add additional requires below this line. Rails is not loaded until this point!
@@ -43,6 +49,14 @@ RSpec.configure do |config|
   config.include FactoryBot::Syntax::Methods
   config.infer_spec_type_from_file_location!
   config.order = :random
+
+  # TS-02: one Prosopite scan per example, with the example's location as the
+  # report context. The canary under spec/enforcement/ opts out and scans its
+  # own block; anywhere else the metadata is a skip form (TS-05).
+  config.before do |example|
+    Prosopite.scan(example.location) unless example.metadata[:prosopite] == false
+  end
+  config.after { Prosopite.finish }
 
   # Rate limiting reads the cache when the controller class loads; clear the
   # counters before every example so a limit is proved for real (TS-01).

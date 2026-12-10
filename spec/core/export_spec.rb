@@ -55,7 +55,9 @@ RSpec.describe Rafelo::Core::Export do
     end
     stub_const("ExportJobProbe", job_class)
 
-    2.times { ExportJobProbe.perform_now(session.id, export.id) }
+    2.times do
+      expect_no_n_plus_one_queries { ExportJobProbe.perform_now(session.id, export.id) }
+    end
 
     expect(export.reload.status).to eq("ready")
     expect(export.file).to be_attached

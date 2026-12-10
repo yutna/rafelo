@@ -194,6 +194,14 @@ block there. Anywhere else the metadata, and `Prosopite.pause`, are skip forms
 (TS-05): each needs a linked issue on the same line and counts in the skip
 ratchet.
 
+A request spec that makes several requests scans each request in its own
+`Prosopite.n_plus_one_queries` block (`spec/support/prosopite_helpers.rb`), so
+one request's query is never another request's N+1; each job run and fixture
+lookup that repeats in one example is scanned the same way. The example-level
+scan still covers everything outside those blocks. A unit whose rule requires
+a repeated query names that query in its assertion instead; BE-19's per-call
+session read is the one such case.
+
 ### TS-03 — Fake each upstream, check it for drift (MUST · ADR-01, ADR-20, ADR-30)
 
 - Tests never reach the network. Each named upstream in `config/upstreams.yml`

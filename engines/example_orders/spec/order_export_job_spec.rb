@@ -29,7 +29,14 @@ RSpec.describe Rafelo::ExampleOrders::OrderExportJob do
       .with(query: hash_including("page" => "2"))
       .to_return(status: 200, body: page_two.to_json, headers: { "Content-Type" => "application/json" })
 
-    described_class.perform_now(session.id, export.id)
+    # BE-19 requires the token provider to re-read the session row before every
+    # upstream call, so this two-page export repeats that read by design. The
+    # job is scanned on its own and may repeat no other query.
+    queries = Prosopite.n_plus_one_queries do
+      described_class.perform_now(session.id, export.id)
+    end
+    expect(queries.flat_map { |notification| notification[:queries] })
+      .to all(include('FROM "core_sessions"'))
 
     csv = export.reload.file.download
     expect(csv).to include("ORD-1")

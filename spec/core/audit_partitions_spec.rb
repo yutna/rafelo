@@ -37,25 +37,41 @@ RSpec.describe Rafelo::Core::AuditPartitions do
     expect(partitions.alert_default!).to be(true)
   end
 
-  it "restricts a runtime role on the parent, DEFAULT, and monthly partitions" do
-    connection = ActiveRecord::Base.connection
-    role = "acme_runtime_spec"
-    connection.execute("DROP ROLE IF EXISTS #{role}")
-    connection.execute("CREATE ROLE #{role} NOSUPERUSER")
-
-    partitions.ensure!(restrict_role: role)
-
-    [ "core_audit_events", "core_audit_events_default", *partitions.partitions.keys ].each do |table|
-      expect(connection.select_value("SELECT has_table_privilege('#{role}', '#{table}', 'INSERT')")).to be(true)
-      expect(connection.select_value("SELECT has_table_privilege('#{role}', '#{table}', 'SELECT')")).to be(true)
-      expect(connection.select_value("SELECT has_table_privilege('#{role}', '#{table}', 'UPDATE')")).to be(false)
-      expect(connection.select_value("SELECT has_table_privilege('#{role}', '#{table}', 'DELETE')")).to be(false)
-      expect(connection.select_value("SELECT has_table_privilege('#{role}', '#{table}', 'TRUNCATE')")).to be(false)
+  describe "a restricted runtime role" do
+    # The GRANT statements are setup, not a page query; the per-example scan
+    # would count the repeated GRANT SELECT as an N+1. The privileges the test
+    # checks are still scanned one table at a time below.
+    before(:all) do
+      @role = "acme_runtime_spec"
+      @connection = ActiveRecord::Base.connection
+      @connection.execute("DROP ROLE IF EXISTS #{@role}")
+      @connection.execute("CREATE ROLE #{@role} NOSUPERUSER")
+      @partitions = described_class.new
+      @partitions.ensure!(restrict_role: @role)
     end
-  ensure
-    if connection
-      connection.execute("DROP OWNED BY #{role}") rescue nil
-      connection.execute("DROP ROLE IF EXISTS #{role}") rescue nil
+
+    after(:all) do
+      @connection.execute("DROP OWNED BY #{@role}") rescue nil
+      @connection.execute("DROP ROLE IF EXISTS #{@role}") rescue nil
+    end
+
+    it "restricts a runtime role on the parent, DEFAULT, and monthly partitions" do
+      [ "core_audit_events", "core_audit_events_default", *@partitions.partitions.keys ].each do |table|
+        privileges = expect_no_n_plus_one_queries do
+          @connection.select_one(<<~SQL)
+            SELECT
+              has_table_privilege('#{@role}', '#{table}', 'INSERT') AS insert,
+              has_table_privilege('#{@role}', '#{table}', 'SELECT') AS select,
+              has_table_privilege('#{@role}', '#{table}', 'UPDATE') AS update,
+              has_table_privilege('#{@role}', '#{table}', 'DELETE') AS delete,
+              has_table_privilege('#{@role}', '#{table}', 'TRUNCATE') AS truncate
+          SQL
+        end
+
+        expect(privileges).to eq(
+          "insert" => true, "select" => true, "update" => false, "delete" => false, "truncate" => false
+        ), table
+      end
     end
   end
 

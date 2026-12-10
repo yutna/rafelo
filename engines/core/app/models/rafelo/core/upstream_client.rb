@@ -257,7 +257,8 @@ module Rafelo
         result["X-Request-Id"] = @request_id.to_s if @request_id
         traceparent = traceparent_header
         result["traceparent"] = traceparent if traceparent
-        result["Authorization"] = "Bearer #{@token_provider.token}" if @token_provider.token
+        token = @token_provider.token
+        result["Authorization"] = "Bearer #{token}" if token
         result["Idempotency-Key"] = idempotency_key.to_s if idempotency_key && @config.idempotency_keys
         result["If-Match"] = if_match.to_s if if_match
         result
