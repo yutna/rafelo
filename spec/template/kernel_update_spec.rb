@@ -25,6 +25,28 @@ RSpec.describe "bin/kernel_update" do
     expect(KernelUpdate::DEFAULT_PATHS).not_to include("tsconfig.base.json", "tsconfig.tooling.json")
   end
 
+  # #1357: a shipped kernel spec reads these fixtures, so the default update
+  # must carry them. spec/fixtures/formats is the app's own release history
+  # and is never merged.
+  it "ships every kernel-owned spec fixture with the default update" do
+    fixtures = Dir[Rails.root.join("spec/fixtures/*")].select { |path| File.directory?(path) }
+      .map { |path| path.delete_prefix("#{Rails.root}/") } - [ "spec/fixtures/formats" ]
+
+    expect(fixtures).to include("spec/fixtures/budgets", "spec/fixtures/migrations")
+    expect(KernelUpdate::DEFAULT_PATHS).to include(*fixtures)
+  end
+
+  # #1357: `#` inside a %w[] literal is a word, not a comment. The comment
+  # words became path entries (one of them a bare `spec`), which hid the
+  # missing fixture from the N-1 proof.
+  it "keeps comments and non-path words out of the app-owned path literal" do
+    literal = File.read(script)[/APP_OWNED_PATHS = %w\[(.*?)\]/m, 1]
+
+    expect(literal).not_to be_nil
+    expect(literal).not_to include("#")
+    expect(literal.split).to all(match(%r{\A[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\z}))
+  end
+
   # GEN-07: a config a shipped guard entry point names must reach an adopter's
   # app through the default update, or be app-owned on purpose. #972 and #975
   # added config/ci_time.yml and config/check_cache.yml: the workflow and the
@@ -1413,6 +1435,40 @@ RSpec.describe "bin/kernel_update" do
           expect(File.read(File.join(app_root, "engines/design_system/forms/button.tsx"))).to eq("forms base\n")
           expect(File.read(File.join(app_root, "engines/example_orders/lib/example_orders/engine.rb"))).to eq("example base\n")
           expect(File.read(File.join(app_root, ".opencode/skills/oo-test/SKILL.md"))).to eq("skill base\n")
+        end
+      end
+    end
+  end
+
+  # #1357: the default pass, without --app-owned, carries a spec fixture the
+  # app does not have yet and updates the one it has. Before, only the
+  # accidental `spec` comment word let the second pass ship it, so an adopter
+  # running the documented default update got a kernel spec with no data.
+  it "ships new and changed spec fixtures with the default update" do
+    base = {
+      "spec/fixtures/budgets/two_upstreams.yml" => "defaults:\n  old: true\n"
+    }
+    target = {
+      "spec/fixtures/budgets/two_upstreams.yml" => "defaults:\n  new: true\n",
+      "spec/fixtures/migrations/concurrent_index_example.rb" => "class Example\nend\n"
+    }
+
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: base)
+          write_release(target_root, version: "0.2.0", files: target)
+          write_app(app_root, version: "0.1.0", files: base)
+
+          _out, err, status = run_update(
+            "0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root
+          )
+
+          expect(status).to be_success, err
+          expect(File.read(File.join(app_root, "spec/fixtures/budgets/two_upstreams.yml")))
+            .to eq(target["spec/fixtures/budgets/two_upstreams.yml"])
+          expect(File.read(File.join(app_root, "spec/fixtures/migrations/concurrent_index_example.rb")))
+            .to eq(target["spec/fixtures/migrations/concurrent_index_example.rb"])
         end
       end
     end

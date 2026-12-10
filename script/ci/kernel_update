@@ -32,7 +32,9 @@ module KernelUpdate
     vitest.setup.ts
     bin/check
     bin/kernel_update
+    spec/fixtures/budgets
     spec/fixtures/hostile_urls.json
+    spec/fixtures/migrations
     spec/rails_helper.rb
     spec/spec_helper.rb
     spec/core
@@ -70,6 +72,12 @@ module KernelUpdate
   # App-owned paths a template update may refresh only with --app-owned; the
   # default pass leaves them alone (GEN-07). These are the paths the template
   # renders with the app's namespace and the adopter owns after adoption.
+  # `docs/architecture/04_contracts.md` is app-owned because the CT-01 table
+  # names every shared prop key, so a new key must reach the adopter's spec
+  # copy or docs:check fails (CT-01, CT-09). `renovate.json5` stays beside
+  # `renovate.json` so a pre-v0.60.0 app can be migrated without touching its
+  # content (WF-06). A `#` inside this literal is a word, not a comment, so
+  # keep every comment outside it (#1357).
   APP_OWNED_PATHS = %w[
     AGENTS.md
     .env.ci.production
@@ -98,8 +106,6 @@ module KernelUpdate
     config/routes.rb
     config/storage.yml
     config/upstreams.yml
-    # The CT-01 table names every shared prop key; a new key must reach the
-    # adopter's spec copy or docs:check fails (CT-01, CT-09).
     docs/architecture/04_contracts.md
     .devcontainer
     Dockerfile
@@ -108,8 +114,6 @@ module KernelUpdate
     lib/tasks
     package-lock.json
     package.json
-    # v0.60.0 renamed the Renovate config. Keep both names app-owned for one
-    # release so an N-1 app can be migrated without touching its content.
     renovate.json
     renovate.json5
     script/ops/database_roles.sql

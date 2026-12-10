@@ -453,8 +453,9 @@ when adopting.
   the files it wrote (stash or commit other work first), remove the record,
   and run the printed command.
 - By default it updates core, the generators, `script/ci/`, `bin/check`,
-  `bin/kernel_update`, `spec/fixtures/hostile_urls.json` (FE-18), and the
-  guard configurations. The generated tsconfigs are not merged: the pass
+  `bin/kernel_update`, `spec/fixtures/hostile_urls.json` (FE-18),
+  `spec/fixtures/budgets`, `spec/fixtures/migrations`, and the guard
+  configurations. The generated tsconfigs are not merged: the pass
   regenerates them from the app's own `aliases:generate` and
   `graph:generate` scripts, as above. App-owned files the template renders with the app's namespace
   are updated only with `--app-owned` and only while they still match the base
