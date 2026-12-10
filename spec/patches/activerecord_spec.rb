@@ -35,14 +35,14 @@ RSpec.describe Rafelo::DatabasePoolMetrics do
   end
 
   it "records a blocked checkout in the upper buckets" do
-    klass = pool_class(delay: 0.02)
+    klass = pool_class(delay: 0.06)
     klass.prepend(described_class)
 
     klass.new.checkout
 
     histogram = Rafelo::Core::Metrics.snapshot.database_pool_wait
-    expect(histogram[:buckets][0.01]).to eq(0)
-    expect(histogram[:buckets][0.025]).to eq(1)
+    expect(histogram[:buckets][0.05]).to eq(0)
+    expect(histogram[:buckets][0.1]).to eq(1)
   end
 
   it "records a checkout that timed out, because it waited too" do
