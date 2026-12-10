@@ -27,7 +27,6 @@ import {
 } from "react-aria-components";
 
 import { calendarFor, isValidIsoDate } from "./formatters";
-import { t } from "./i18n";
 import { useLocale } from "./i18n_provider";
 
 type DateFieldProps = {
@@ -132,7 +131,7 @@ export function DateField({ testId, label, value, min, max, onChange, name }: Da
     throw new Error("DateField requires valid ISO min and max dates");
   }
 
-  const { locale } = useLocale();
+  const { locale, t } = useLocale();
   const calendarId = calendarIdFor(locale);
   const [draft, setDraft] = useState({ iso: value });
   // The controlled picker resets its display when this value's identity changes;
