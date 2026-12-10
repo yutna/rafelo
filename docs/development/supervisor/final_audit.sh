@@ -49,7 +49,7 @@ test -z "${leftover// /}" || fail "round-4 plan issues that are not blocked rema
 # out, so an issue labelled "blocked" in round 5 counts. The two most recent
 # gates count 0 new findings from the spec or this repository's code.
 round5_open="$(timeout 60 gh issue list -R "$repository" --state open --limit 1000 --json number,labels,milestone \
-  --jq '.[] | select(.number != 611 and .number != 614) | select((.labels | map(.name) | index("dependencies")) | not) | "\(.number) \(.milestone.title // "none")"')" || fail "could not list the round-5 plan issues"
+  --jq '.[] | select(.number != 611 and .number != 614) | select((.labels | map(.name) | (index("dependencies") or index("site"))) | not) | "\(.number) \(.milestone.title // "none")"')" || fail "could not list the round-5 plan issues"
 round5_count="$(printf '%s\n' "$round5_open" | awk 'NF' | wc -l | tr -d ' ')"
 test "$round5_count" -le 5 || fail "more than 5 round-5 plan issues remain open ($round5_count)"
 outside_backlog="$(printf '%s\n' "$round5_open" | awk 'NF && $2 != "Backlog" { printf "#%s ", $1 }')"

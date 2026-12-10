@@ -45,7 +45,8 @@ complete. Do the current round, then the next, without stopping until section
    workflows (pull_request.yml, repo_rules.yml, ratchet.yml, audits.yml) live
    only in template/.github. Besides the oss-kit callers, this repository's
    .github/workflows keeps ci.yml (running bin/ci over the template, the GEN-07
-   adoption run, and the N-1 to N update) and devcontainer.yml. Round 2
+   adoption run, and the N-1 to N update), devcontainer.yml, and pages.yml
+   for the site (section 9, round 5; owner decision 2026-12-10). Round 2
    restored the caller that #350 had replaced, removed those workflows,
    reverted the CONTRIBUTING text that asked for new required checks, and
    closed #347 and #353 as superseded. Never add required checks, approvals,
@@ -543,10 +544,21 @@ E7 S2 Plural permission keys; the drift catalog lives in engines/core (every
   can still make, an adopter will make. Round 5 starts as soon as round 4
   ends, with no stop and no owner marker.
   - Plan: every open issue, whatever its milestone (Backlog or none), except
-    issues labelled "blocked" (#614) and the report thread #611. A finding
+    issues labelled "blocked" (#614), the report thread #611, and the site
+    track's issues (labelled "site", below). A finding
     filed during round 5 joins the plan when it is filed. An S1 or S2 goes
     into the current or next milestone (section 4). An S3 goes into the
     phase of its component. No finding is parked outside the plan.
+  - Site track (owner decision 2026-12-10). The Rafelo website lives in
+    `site/` and is published by GitHub Pages through its own workflow,
+    pages.yml, added with the site. Its own OpenCode session builds it, in its
+    own worktree, from the brief the Claude spec-owner session writes. Its
+    issues and pull requests carry the "site" label and no version milestone.
+    They are outside the round-5 plan and the count, and its pull requests do
+    not count against section 3's one-pull-request rule. Never change
+    `site/` or `pages.yml`, and never work on, close, or relabel an issue or
+    pull request labelled "site". A round-5 finding in this repository's own
+    code is never labelled "site".
   - It runs in two steps, in order, with no hold.
     1. Sweep. Give each plan issue one outcome as round 4 step 1 says
        (fixed, obsolete, duplicate, not admitted, kept), each with its
