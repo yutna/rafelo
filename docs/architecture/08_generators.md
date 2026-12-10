@@ -413,15 +413,20 @@ when adopting.
   `--app-owned`, `--include`, and `--migrate-generated` need
   `--base-version <previous>` because `KERNEL_VERSION` no longer records the
   base, and the updater refuses them rather than silently doing nothing.
-  `--continue` refuses the same flags; it finishes a merge that stopped with
-  conflicts after you resolve them, and you run the second pass separately.
+  `--continue` refuses the same flags on a recorded pass and names the finish
+  step first; it finishes a merge that stopped with conflicts after you
+  resolve them, and you run the refresh pass separately with
+  `--base-version`.
   The updater records the pass in `tmp/kernel_update.json` before it writes a
   file and removes the record when the pass completes, so `--continue`
-  refuses a tree it cannot prove a merge ran in (an interrupted pass, or one
-  started by an older updater); the record carries the base version and the
-  requested `--include` folders, so the refusal can name the whole command to
+  refuses a recorded pass it cannot prove a merge ran for (an interrupted
+  pass, or one started by an older updater); a version-equal `--continue`
+  with no record is the #1067 recovery and only regenerates. The record
+  carries the target, the base, the requested `--include` folders, the merge
+  flags and the local sources, so every refusal can name the whole command to
   repeat. A record left at `merging` means the pass never finished; restore
-  what it wrote, remove the record, and run the merge again.
+  the files it wrote (stash or commit other work first), remove the record,
+  and run the printed command.
 - By default it updates core, the generators, `script/ci/`, `bin/check`,
   `bin/kernel_update`, `spec/fixtures/hostile_urls.json` (FE-18), the docs
   toolchain tsconfigs (`tsconfig.base.json`, `tsconfig.tooling.json`), and the
