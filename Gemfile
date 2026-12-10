@@ -79,6 +79,7 @@ end
 
 group :test do
   gem "json_schemer", "2.5.0"
+  gem "prosopite", "2.5.0"
   gem "webmock", "4.4.0"
 end
 

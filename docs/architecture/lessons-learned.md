@@ -2131,3 +2131,25 @@ updater file on a tree already at the target; the specs pass explicit release
 fixtures so a removed fast path cannot reach GitHub, cover the three refused
 flags, the marker case, and the merge pass that installs a new
 `script/docs`/`tsconfig` file. Related IDs: GEN-07, CT-09, TS-03.
+
+## 2026-12-10 — the N+1 scan counts each unit once — #2291
+
+**What happened.** TS-02 marked Prosopite enforced, but the gem was not
+installed and nothing scanned. Adding it exposed two kinds of repetition that
+are not an N+1: a request spec that makes several requests repeated the
+session lookup from the same line, and a job that must re-read the session
+before every upstream call (BE-19) repeated that read per page.
+
+**What changed.** `Gemfile` pins `prosopite` 2.5.0 in the test group;
+`spec/rails_helper.rb` sets `Prosopite.raise = true` and scans each example;
+`spec/enforcement/prosopite_canary_spec.rb` proves a loop raises and one query
+does not. `spec/support/prosopite_helpers.rb` scans each request, job run and
+fixture lookup in its own `Prosopite.n_plus_one_queries` block, so one unit's
+query is never another unit's N+1; the example-level scan still covers the
+rest. The example-order export spec asserts that the only repeated query is
+BE-19's session read. `UpstreamClient#request_headers` reads the token once
+instead of twice.
+
+**Spec question.** TS-02 and BE-19 both apply to a multi-page job; the reading
+above keeps the per-call read and counts no other repeat. #2297 asks the
+spec owner to state the unit. Related IDs: TS-02, BE-19, TS-05.

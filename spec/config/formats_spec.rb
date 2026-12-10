@@ -9,13 +9,17 @@ RSpec.describe "Persisted formats" do
       reader = PersistedFormatsReader.new(folder)
 
       reader.sessions.each do |session, token|
-        expect(Rafelo::Core::Session.find_by_token(token)).to eq(session)
+        expect_no_n_plus_one_queries do
+          expect(Rafelo::Core::Session.find_by_token(token)).to eq(session)
+        end
         expect(session.format_version).to be_in(Rafelo::Core::Session::READABLE_FORMAT_VERSIONS)
         session.destroy
       end
 
       reader.idempotency_keys.each do |key|
-        expect(Rafelo::Core::IdempotencyKey.readable_format).to include(key)
+        expect_no_n_plus_one_queries do
+          expect(Rafelo::Core::IdempotencyKey.readable_format).to include(key)
+        end
         expect(key.format_version).to be_in(Rafelo::Core::IdempotencyKey::READABLE_FORMAT_VERSIONS)
         key.destroy
       end
