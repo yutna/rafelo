@@ -5,7 +5,7 @@ import { createContext, useContext, useMemo } from "react";
 import { I18nProvider as AriaI18nProvider } from "react-aria-components";
 
 import { calendarFor } from "./formatters";
-import { catalogs } from "./locales/catalogs.generated";
+import { catalogs } from "./internal/catalogs.generated";
 
 type Catalog = Record<string, unknown>;
 type Translate = (key: string, options?: Record<string, unknown>) => string;

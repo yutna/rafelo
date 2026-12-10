@@ -203,7 +203,7 @@ for file in app/frontend/locales/en.json app/frontend/locales/th.json \
   engines/core/app/frontend/locales/en.json engines/core/app/frontend/locales/th.json \
   engines/design_system/app/frontend/locales/en.json \
   engines/design_system/app/frontend/locales/th.json \
-  engines/design_system/app/frontend/locales/catalogs.generated.ts; do
+  engines/design_system/app/frontend/internal/catalogs.generated.ts; do
   test -f "$generated/$file" || fail "generation did not write $file"
 done
 expect_success "the generated two-locale tree" "$generated"
@@ -227,8 +227,8 @@ for stale in app/frontend/locales/th.json engines/core/app/frontend/locales/th.j
   engines/design_system/app/frontend/locales/th.json; do
   test ! -e "$dropped/$stale" || fail "the dropped locale's $stale was not deleted"
 done
-map="$dropped/engines/design_system/app/frontend/locales/catalogs.generated.ts"
-grep -q 'from "./th.json"' "$map" && fail "the catalog map still imports the dropped locale"
+map="$dropped/engines/design_system/app/frontend/internal/catalogs.generated.ts"
+grep -q '@design_system/locales/th.json' "$map" && fail "the catalog map still imports the dropped locale"
 grep -q 'en: catalog0' "$map" || fail "the catalog map lost the remaining locale"
 expect_success "the tree after the dropped locale" "$dropped"
 

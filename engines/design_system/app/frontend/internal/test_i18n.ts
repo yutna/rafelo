@@ -1,4 +1,4 @@
-import { catalogs } from "@design_system/locales/catalogs.generated";
+import { catalogs } from "./catalogs.generated";
 
 // TS-04: design-system component tests pass a label to the component and query
 // it back by that accessible name. The table keeps the copy in one place so the

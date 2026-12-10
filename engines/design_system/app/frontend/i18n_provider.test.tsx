@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { ComboBox } from "./combobox";
 import { I18nProvider } from "./i18n_provider";
-import { catalogs } from "./locales/catalogs.generated";
+import { catalogs } from "./internal/catalogs.generated";
 import { Select } from "./select";
 
 const ITEMS = [{ id: "open", label: "Open" }];

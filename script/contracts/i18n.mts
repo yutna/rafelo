@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { parseDocument } from "yaml";
 
@@ -169,12 +176,17 @@ for (const catalog of catalogs) {
 // locale's JSON below) without leaving a static import behind (CT-08, FE-14).
 const designSystem = groups.get("design_system");
 if (designSystem) {
-  const imports = designSystem.map((catalog, index) => `import catalog${index} from "./${catalog.locale}.json";`);
+  const imports = designSystem.map(
+    (catalog, index) =>
+      `import catalog${index} from "@design_system/locales/${catalog.locale}.json";`,
+  );
   const property = (locale: string) =>
     /^[A-Za-z_$][\w$]*$/.test(locale) ? locale : JSON.stringify(locale);
-  const entries = designSystem.map((catalog, index) => `  ${property(catalog.locale)}: catalog${index},`);
+  const entries = designSystem.map(
+    (catalog, index) => `  ${property(catalog.locale)}: catalog${index},`,
+  );
   write(
-    join(root, "engines/design_system/app/frontend/locales/catalogs.generated.ts"),
+    join(root, "engines/design_system/app/frontend/internal/catalogs.generated.ts"),
     `// Generated from config/locales.yml; do not edit.\n${imports.join("\n")}\n\nexport const catalogs: Record<string, Record<string, unknown>> = {\n${entries.join("\n")}\n};\n`,
   );
 }
