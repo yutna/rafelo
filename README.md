@@ -22,11 +22,15 @@ this template" button: that button copies the repository's own state without
 rendering the app namespace, writing `KERNEL_VERSION`, or running the template
 checks (GEN-07). The tested path is:
 
-1. Clone the release you want to build on (the latest release at the time
-   of writing; check the releases page before you start):
+1. Clone the latest release. The first command reads the latest release tag
+   from GitHub, so the clone never names a tag that falls behind; if `gh` is
+   not available, open the
+   [releases page](https://github.com/yutna/rafelo/releases/latest) and pass
+   its tag to `--branch`:
 
    ```sh
-   git clone --branch v0.55.0 --depth 1 https://github.com/yutna/rafelo.git
+   tag=$(gh release view --repo yutna/rafelo --json tagName -q .tagName)
+   git clone --branch "$tag" --depth 1 https://github.com/yutna/rafelo.git
    ```
 
 2. Run the documented `rails new` command inside a throwaway container, passing
