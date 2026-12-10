@@ -856,6 +856,68 @@ RSpec.describe "bin/kernel_update" do
     end
   end
 
+  # #1590/SEC-13: the updater writes only inside the app root. A tree it did
+  # not author can point a managed file outside with a symlink; the pass must
+  # refuse instead of writing the target content through it.
+  it "refuses a managed file that is a symlink outside the app tree" do
+    base = { "tsconfig.base.json" => "{\"base\":true}\n" }
+    target = { "tsconfig.base.json" => "{\"target\":true}\n" }
+
+    Dir.mktmpdir("rafelo-kernel-outside-") do |outside_root|
+      Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+        Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+          Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+            outside = File.join(outside_root, "outside.json")
+            File.write(outside, "outside\n")
+            write_release(base_root, version: "0.1.0", files: base)
+            write_release(target_root, version: "0.2.0", files: target)
+            write_app(app_root, version: "0.1.0", files: {})
+            File.symlink(outside, File.join(app_root, "tsconfig.base.json"))
+
+            _out, err, status = run_update(
+              "0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root
+            )
+
+            expect(status.exitstatus).to eq(2)
+            expect(err).to include("tsconfig.base.json", "symlink")
+            expect(File.read(outside)).to eq("outside\n")
+            expect(File.symlink?(File.join(app_root, "tsconfig.base.json"))).to be(true)
+          end
+        end
+      end
+    end
+  end
+
+  # The same class as the file symlink: an ancestor directory the updater
+  # would create a managed file under can be a symlink outside the tree.
+  it "refuses a managed path whose parent directory is a symlink outside the app tree" do
+    base = { "script/ci/tool" => "puts :base\n" }
+    target = { "script/ci/tool" => "puts :target\n" }
+
+    Dir.mktmpdir("rafelo-kernel-outside-") do |outside_root|
+      Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+        Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+          Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+            outside = File.join(outside_root, "script")
+            FileUtils.mkdir_p(outside)
+            write_release(base_root, version: "0.1.0", files: base)
+            write_release(target_root, version: "0.2.0", files: target)
+            write_app(app_root, version: "0.1.0", files: {})
+            File.symlink(outside, File.join(app_root, "script"))
+
+            _out, err, status = run_update(
+              "0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root
+            )
+
+            expect(status.exitstatus).to eq(2)
+            expect(err).to include("script/ci/tool", "symlink")
+            expect(File).not_to exist(File.join(outside, "ci/tool"))
+          end
+        end
+      end
+    end
+  end
+
   it "names the recorded base version in the --continue hint" do
     Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
       write_app(app_root, version: "0.2.0", files: {})

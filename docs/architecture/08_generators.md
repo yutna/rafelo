@@ -402,7 +402,11 @@ when adopting.
   fixtures use it),
   and updates `KERNEL_VERSION`. A target older than `KERNEL_VERSION` is
   refused with a named error; the merge moves forward only, because a reverse
-  merge would delete files the app has and write the older release. The result
+  merge would delete files the app has and write the older release. The updater
+  writes only inside the app root: a managed path whose existing file or
+  directory is a symlink is refused with a named error before anything is
+  written through it, because a tree the updater did not author could
+  otherwise redirect the write outside the checkout (SEC-13). The result
   is an ordinary pull request that
   must pass `bin/ci`. After a clean merge, after `--continue`, and on a
   version-equal run, it runs the app's own `npm run docs:generate`, because the
