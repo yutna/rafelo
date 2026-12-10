@@ -839,6 +839,14 @@ module KernelUpdate
     match[1]
   end
 
+  # The merge runs forward, from KERNEL_VERSION to the target. A target below
+  # KERNEL_VERSION would delete files the app has and write an older version,
+  # so the app could pass CI on a release that reintroduces a fixed issue
+  # (#1584, GEN-07). The versions compare numerically, not as strings.
+  def downgrade?(version, current)
+    Gem::Version.new(version) < Gem::Version.new(current)
+  end
+
   def slug(namespace)
     namespace.gsub(/([a-z\d])([A-Z])/, '\1_\2').downcase
   end
@@ -1073,7 +1081,14 @@ module KernelUpdate
       refuse_reused_base
       KernelUpdate.refuse_unfinished!(root)
 
-      current = @options[:base_version] || current_version(root)
+      installed = current_version(root)
+      if KernelUpdate.downgrade?(@version, installed)
+        raise Error,
+          "cannot downgrade from KERNEL_VERSION #{installed} to #{@version}; " \
+          "bin/kernel_update merges forward only"
+      end
+
+      current = @options[:base_version] || installed
       if current == @version && @options[:base_version].nil?
         # A merge flag needs a base release, and KERNEL_VERSION no longer
         # records it once the first pass wrote the target. Refuse instead of
