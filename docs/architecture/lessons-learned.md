@@ -2113,3 +2113,21 @@ and makes the flags hint read the record's target, sources and conflicts; a
 spec runs the exact printed string through the app's own `bin/kernel_update`.
 An unknown record phase is refused instead of completed. Related IDs: GEN-07,
 TS-03.
+
+## 2026-12-10 — the version-equal pass has one contract — #1582
+
+**What happened.** The version-equal recovery drew five findings: it could
+not carry a new docs toolchain file (#1582), its specs could reach the network
+when the fast path was removed (#1583), it did not check conflict markers
+(#1596), its refusal spec covered only `--app-owned` (#1606), and it silently
+ignored `--source`/`--base-source` (#1612). The loop rule applied: five
+findings on one flow.
+
+**What changed.** A version-equal run is a refresh: it installs no kernel
+file, refuses conflict markers before regenerating, and warns that source
+overrides are unused (only a merge pass reads them). The merge pass with
+`--base-version <previous>` is the documented way to install a missing
+updater file on a tree already at the target; the specs pass explicit release
+fixtures so a removed fast path cannot reach GitHub, cover the three refused
+flags, the marker case, and the merge pass that installs a new
+`script/docs`/`tsconfig` file. Related IDs: GEN-07, CT-09, TS-03.

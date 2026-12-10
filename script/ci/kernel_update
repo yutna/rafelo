@@ -1084,6 +1084,17 @@ module KernelUpdate
             "(and --base-source when the release is not available) to refresh app-owned, included, or migrated files"
         end
 
+        # A version-equal run installs nothing and reads no release, so a
+        # marker or a source override is refused or named before it
+        # regenerates (#1596, #1612).
+        if KernelUpdate.conflict_markers?(root)
+          raise Error, "conflict markers or .conflict files remain; resolve them before refreshing"
+        end
+        if @options[:source] || @options[:base_source]
+          warn "kernel_update: --source/--base-source are not used on a version-equal run; " \
+            "pass --base-version <the version you came from> to merge the release's files"
+        end
+
         # A version-equal run has no merge to do, but it may follow an updater
         # that finished the merge without regenerating the tables (an N-1
         # updater, #1067); the regeneration is idempotent, so run it.
@@ -1213,6 +1224,11 @@ module KernelUpdate
           # regenerates the tables, as the merge path does (#1067).
           if KernelUpdate.conflict_markers?(root)
             raise Error, "conflict markers or .conflict files remain; resolve them before --continue"
+          end
+
+          if @options[:source] || @options[:base_source]
+            warn "kernel_update: --source/--base-source are not used on a version-equal run; " \
+              "pass --base-version <the version you came from> to merge the release's files"
           end
 
           KernelUpdate.regenerate_docs(root, @version)
