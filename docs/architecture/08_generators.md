@@ -400,7 +400,10 @@ when adopting.
   (a file still holds a conflict while a line starts with `<<<<<<<` or
   `>>>>>>>`; a line of `=======` alone is not one, because Markdown and
   fixtures use it),
-  and updates `KERNEL_VERSION`. The result is an ordinary pull request that
+  and updates `KERNEL_VERSION`. A target older than `KERNEL_VERSION` is
+  refused with a named error; the merge moves forward only, because a reverse
+  merge would delete files the app has and write the older release. The result
+  is an ordinary pull request that
   must pass `bin/ci`. After a clean merge, after `--continue`, and on a
   version-equal run, it runs the app's own `npm run docs:generate`, because the
   generated tables — the CT-01 envelope table in `docs/contracts.md` and the

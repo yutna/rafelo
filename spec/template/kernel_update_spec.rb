@@ -796,6 +796,30 @@ RSpec.describe "bin/kernel_update" do
     end
   end
 
+  # #1584: the merge moves forward only. A target below KERNEL_VERSION would
+  # delete files the app already has and write an older version, so the app
+  # can pass CI on the older release and reintroduce a fixed issue.
+  it "refuses a target older than KERNEL_VERSION" do
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.10.0", files: { "engines/core/app/models/core_file.rb" => "new\n" })
+          write_release(target_root, version: "0.9.9", files: { "engines/core/app/models/core_file.rb" => "old\n" })
+          write_app(app_root, version: "0.10.0", files: { "engines/core/app/models/core_file.rb" => "new\n" })
+
+          _out, err, status = run_update(
+            "0.9.9", "--root", app_root, "--base-source", base_root, "--source", target_root
+          )
+
+          expect(status.exitstatus).to eq(2)
+          expect(err).to include("cannot downgrade", "0.9.9", "0.10.0")
+          expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.10.0\n")
+          expect(File.read(File.join(app_root, "engines/core/app/models/core_file.rb"))).to eq("new\n")
+        end
+      end
+    end
+  end
+
   it "names the recorded base version in the --continue hint" do
     Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
       write_app(app_root, version: "0.2.0", files: {})
