@@ -52,4 +52,30 @@ if "$root/script/ci/bundle_budget" "$tmp" >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "bundle_budget_canary: checked 3 cases"
+# 4. A nested lazy import is budgeted as its own chunk: the parent stays
+# small while the child is under its own limit, so the case passes.
+printf 'page' > "$tmp/public/vite/page.js"
+printf 'chart' > "$tmp/public/vite/chart.js"
+printf 'toggle' > "$tmp/public/vite/toggle.js"
+cat > "$tmp/public/vite/.vite/manifest.json" <<'JSON'
+{
+  "entrypoints/application.tsx": { "file": "entry.js", "imports": [] },
+  "pages/index.tsx": { "file": "page.js", "imports": [] },
+  "chart.tsx": { "file": "chart.js", "isDynamicEntry": true, "imports": [], "dynamicImports": ["toggle.tsx"] },
+  "toggle.tsx": { "file": "toggle.js", "isDynamicEntry": true, "imports": [] }
+}
+JSON
+if ! "$root/script/ci/bundle_budget" "$tmp" >/dev/null 2>&1; then
+  echo "bundle_budget_canary: an under-budget nested lazy import failed" >&2
+  exit 1
+fi
+
+# 5. The nested lazy child is over its own limit while the parent is small:
+# the per-chunk scope still fails it.
+head -c 200000 /dev/urandom > "$tmp/public/vite/toggle.js"
+if "$root/script/ci/bundle_budget" "$tmp" >/dev/null 2>&1; then
+  echo "bundle_budget_canary: an over-budget nested lazy chunk passed" >&2
+  exit 1
+fi
+
+echo "bundle_budget_canary: checked 5 cases"
