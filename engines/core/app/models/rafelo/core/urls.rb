@@ -32,13 +32,19 @@ module Rafelo
       end
 
       # FE-18: a contact link is a server-built prop like every other URL.
-      # The address and subject are percent-encoded; the phone keeps only its
-      # leading plus and digits.
+      # RFC 6068 keeps the separator `@` literal and percent-encodes the local
+      # part and the domain apart; the subject is encoded too, and the phone
+      # keeps only its leading plus and digits.
       def mailto(address, subject: nil)
         address = address.to_s
         raise ArgumentError, "a contact address is required" if address.strip.empty?
 
-        href = "mailto:#{ERB::Util.url_encode(address)}"
+        local, separator, domain = address.rpartition("@")
+        if separator.empty? || local.empty? || domain.empty?
+          raise ArgumentError, "a contact address needs a local part and a domain"
+        end
+
+        href = "mailto:#{ERB::Util.url_encode(local)}@#{ERB::Util.url_encode(domain)}"
         href += "?subject=#{ERB::Util.url_encode(subject)}" if subject.present?
         @built << href
         href
