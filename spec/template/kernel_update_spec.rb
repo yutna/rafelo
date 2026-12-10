@@ -384,44 +384,124 @@ RSpec.describe "bin/kernel_update" do
   # #1067: an older updater can finish a merge without the tables, leaving
   # KERNEL_VERSION at the target. The installed updater's version-equal run is
   # the recovery path; the regeneration is idempotent.
+  # #1583: the version-equal examples pass explicit sources, so a regression
+  # that removes the fast path falls into the merge path with the fixtures
+  # instead of downloading the release; the output assertions still fail.
+  # #1612: the sources are not used on this path, and the run says so.
   it "regenerates the generated docs on a version-equal run" do
-    Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
-      write_app(app_root, version: "0.2.0", files: docs_generator_files("node script/docs/generate.js"))
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: { "config/errors.yml" => "one: 1\n" })
+          write_release(target_root, version: "0.2.0", files: { "config/errors.yml" => "one: 2\n" })
+          write_app(app_root, version: "0.2.0", files: docs_generator_files("node script/docs/generate.js"))
 
-      out, err, status = run_update("0.2.0", "--root", app_root)
+          out, err, status = run_update(
+            "0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root
+          )
 
-      expect(status).to be_success, err
-      expect(out).to include("regenerated the app-owned generated docs")
-      expect(out).to include("KERNEL_VERSION is already 0.2.0")
-      expect(File.read(File.join(app_root, "docs/architecture/00_README.md"))).to eq("generated\n")
-      expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+          expect(status).to be_success, err
+          expect(out).to include("regenerated the app-owned generated docs", "KERNEL_VERSION is already 0.2.0")
+          expect(err).to include("not used on a version-equal run")
+          expect(File.read(File.join(app_root, "docs/architecture/00_README.md"))).to eq("generated\n")
+          expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+        end
+      end
     end
   end
 
   it "regenerates the generated docs on a version-equal --continue" do
-    Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
-      write_app(app_root, version: "0.2.0", files: docs_generator_files("node script/docs/generate.js"))
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: { "config/errors.yml" => "one: 1\n" })
+          write_release(target_root, version: "0.2.0", files: { "config/errors.yml" => "one: 2\n" })
+          write_app(app_root, version: "0.2.0", files: docs_generator_files("node script/docs/generate.js"))
 
-      out, err, status = run_update("0.2.0", "--root", app_root, "--continue")
+          out, err, status = run_update(
+            "0.2.0", "--root", app_root, "--continue",
+            "--base-source", base_root, "--source", target_root
+          )
 
-      expect(status).to be_success, err
-      expect(out).to include("regenerated the app-owned generated docs")
-      expect(out).to include("KERNEL_VERSION is already 0.2.0")
-      expect(File.read(File.join(app_root, "docs/architecture/00_README.md"))).to eq("generated\n")
+          expect(status).to be_success, err
+          expect(out).to include("regenerated the app-owned generated docs", "KERNEL_VERSION is already 0.2.0")
+          expect(err).to include("not used on a version-equal run")
+          expect(File.read(File.join(app_root, "docs/architecture/00_README.md"))).to eq("generated\n")
+        end
+      end
     end
   end
 
-  # #1578: a version-equal run that asks for a merge must say how to supply
-  # the base, not exit 0 after ignoring the flags.
-  it "refuses a merge flag on a version-equal run without --base-version" do
+  # #1578/#1606: every merge flag needs the base, not only --app-owned.
+  it "refuses each merge flag on a version-equal run without --base-version" do
+    cases = [
+      [ "--app-owned" ],
+      [ "--migrate-generated" ],
+      [ "--include", "design_system/app/frontend" ]
+    ]
+
+    cases.each do |flags|
+      Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+        write_app(app_root, version: "0.2.0", files: {})
+
+        _out, err, status = run_update("0.2.0", "--root", app_root, *flags)
+
+        expect(status.exitstatus).to eq(2), flags.inspect
+        expect(err).to include("--base-version")
+        expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+      end
+    end
+  end
+
+  # #1596: a tree at the target with markers must not report "already".
+  it "refuses conflict markers on a version-equal run" do
     Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
-      write_app(app_root, version: "0.2.0", files: {})
+      write_app(app_root, version: "0.2.0", files: {
+        "config/errors.yml" => "<<<<<<< HEAD\none: 1\n=======\none: 2\n>>>>>>> branch\n"
+      })
 
-      _out, err, status = run_update("0.2.0", "--root", app_root, "--app-owned")
+      out, err, status = run_update("0.2.0", "--root", app_root)
 
-      expect(status).not_to be_success
-      expect(err).to include("--base-version")
+      expect(status.exitstatus).to eq(2)
+      expect(err).to include("resolve them before refreshing")
+      expect(out).not_to include("KERNEL_VERSION is already 0.2.0")
       expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+    end
+  end
+
+  # #1582: a version-equal refresh installs nothing; the merge pass with
+  # --base-version carries a new updater file onto a tree already at the
+  # target.
+  it "installs a new updater file on a version-equal tree with --base-version" do
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: { "tsconfig.base.json" => "old\n" })
+          write_release(target_root, version: "0.2.0", files: {
+            "tsconfig.base.json" => "new\n",
+            "script/docs/new-file.js" => "new tool\n"
+          })
+          write_app(app_root, version: "0.2.0", files: { "tsconfig.base.json" => "old\n" })
+
+          expect(File.exist?(File.join(app_root, "script/docs/new-file.js"))).to be(false)
+
+          _out, err, status = run_update("0.2.0", "--root", app_root)
+
+          expect(status).to be_success, err
+          expect(File.exist?(File.join(app_root, "script/docs/new-file.js"))).to be(false)
+          expect(File.read(File.join(app_root, "tsconfig.base.json"))).to eq("old\n")
+
+          _out, err, status = run_update(
+            "0.2.0", "--root", app_root, "--base-version", "0.1.0",
+            "--base-source", base_root, "--source", target_root
+          )
+
+          expect(status).to be_success, err
+          expect(File.read(File.join(app_root, "tsconfig.base.json"))).to eq("new\n")
+          expect(File.read(File.join(app_root, "script/docs/new-file.js"))).to eq("new tool\n")
+          expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+        end
+      end
     end
   end
 
@@ -1047,6 +1127,7 @@ RSpec.describe "bin/kernel_update" do
         { "source" => "engines/example_orders" },
         { "source" => "script/ci" },
         { "source" => "script/contracts" },
+        { "source" => "script/docs" },
         { "source" => "bin", "mode" => "app" },
         { "source" => "spec", "mode" => "app" },
         { "source" => "lib", "mode" => "app" },

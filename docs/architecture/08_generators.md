@@ -409,7 +409,12 @@ when adopting.
   design-system declarations and the icon map `spec/core` reads match the
   design-system source the pass carried (FE-17, FE-21); an app without either
   script is skipped with a named reason. A version-equal run only regenerates
-  those artifacts;
+  those artifacts: it installs no kernel file, refuses conflict markers, and
+  warns that `--source`/`--base-source` are unused because only a merge pass
+  reads them. To install a new updater file on a tree already at the target,
+  run the merge pass with `--base-version <previous>`; the default paths
+  (`script/docs`, `tsconfig.base.json`, `tsconfig.tooling.json`) are merged
+  then.
   `--app-owned`, `--include`, and `--migrate-generated` need
   `--base-version <previous>` because `KERNEL_VERSION` no longer records the
   base, and the updater refuses them rather than silently doing nothing.
