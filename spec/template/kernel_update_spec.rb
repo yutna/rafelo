@@ -15,12 +15,14 @@ RSpec.describe "bin/kernel_update" do
     expect(KernelUpdate::DEFAULT_PATHS).to include(
       "spec/rails_helper.rb", "spec/spec_helper.rb", "eslint.config.mjs",
       ".prettierignore", ".prettierrc.json", "config/ratchets.yml", "docs/contracts.md",
-      "tsconfig.base.json", "tsconfig.tooling.json",
       "script/contracts", "script/docs", "playwright.config.ts", "spec/core", "spec/upstream",
       "app/controllers/core", ".kamal/secrets.example", "docs/deployment.md",
       "docs/operations/audit.md", "docs/operations/backup-restore.md", "docs/operations/database-roles.md",
       "docs/operations/monitoring.md", "vitest.setup.ts", "config/ci_time.yml", "config/check_cache.yml"
     )
+    # #1592: the app's own aliases and graph generators write the tsconfigs
+    # from the app's engine set, so the release copies are never merged.
+    expect(KernelUpdate::DEFAULT_PATHS).not_to include("tsconfig.base.json", "tsconfig.tooling.json")
   end
 
   # GEN-07: a config a shipped guard entry point names must reach an adopter's
@@ -170,30 +172,46 @@ RSpec.describe "bin/kernel_update" do
     end
   end
 
-  # #1069: docs:generate runs tsx with tsconfig.tooling.json, which extends
-  # tsconfig.base.json. Both are kernel files, so the update must carry a
-  # change to them or the new generator runs with the old toolchain config.
-  it "carries the docs toolchain tsconfigs" do
+  # #1592: tsconfig.base.json and tsconfig.tooling.json are generated from
+  # the app's engine set by the app's own aliases/graph scripts. An app with
+  # an engine added or the examples deleted must not conflict on a file
+  # nobody hand-edited, so the update regenerates both instead of merging the
+  # release copies.
+  it "regenerates the generated tsconfigs from the app instead of merging them" do
     Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
       Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
         Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
-          base = {
-            "tsconfig.base.json" => "{\"compilerOptions\":{\"strict\":true}}\n",
-            "tsconfig.tooling.json" => "{\"extends\":\"./tsconfig.base.json\"}\n"
-          }
-          target = {
-            "tsconfig.base.json" => "{\"compilerOptions\":{\"strict\":true,\"noUncheckedIndexedAccess\":true}}\n",
-            "tsconfig.tooling.json" => "{\"extends\":\"./tsconfig.base.json\",\"include\":[\"script/**/*.ts\"]}\n"
-          }
-          write_release(base_root, version: "0.1.0", files: base)
-          write_release(target_root, version: "0.2.0", files: target)
-          write_app(app_root, version: "0.1.0", files: base)
+          write_release(base_root, version: "0.1.0", files: {
+            "tsconfig.base.json" => "{\"release\":\"base\"}\n",
+            "tsconfig.tooling.json" => "{\"release\":\"base\"}\n"
+          })
+          write_release(target_root, version: "0.2.0", files: {
+            "tsconfig.base.json" => "{\"release\":\"target\"}\n",
+            "tsconfig.tooling.json" => "{\"release\":\"target\"}\n"
+          })
+          write_app(app_root, version: "0.1.0", files: {
+            "mise.toml" => File.read(Rails.root.join("mise.toml")),
+            "tsconfig.base.json" => "{\"app\":\"customized\"}\n",
+            "tsconfig.tooling.json" => "{\"app\":\"customized\"}\n",
+            "package.json" => JSON.generate("scripts" => {
+              "aliases:generate" => "node script/generate.js base",
+              "graph:generate" => "node script/generate.js tooling"
+            }),
+            "script/generate.js" => <<~JS
+              const fs = require("node:fs");
+              const name = process.argv[2] === "base" ? "tsconfig.base.json" : "tsconfig.tooling.json";
+              fs.writeFileSync(name, JSON.stringify({ generated: process.argv[2] }) + "\\n");
+            JS
+          })
 
-          _out, err, status = run_update("0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root)
+          out, err, status = run_update(
+            "0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root
+          )
 
           expect(status).to be_success, err
-          expect(File.read(File.join(app_root, "tsconfig.base.json"))).to eq(target["tsconfig.base.json"])
-          expect(File.read(File.join(app_root, "tsconfig.tooling.json"))).to eq(target["tsconfig.tooling.json"])
+          expect(out).to include("regenerated the frontend aliases", "regenerated the engine tsconfigs")
+          expect(File.read(File.join(app_root, "tsconfig.base.json"))).to eq("{\"generated\":\"base\"}\n")
+          expect(File.read(File.join(app_root, "tsconfig.tooling.json"))).to eq("{\"generated\":\"tooling\"}\n")
         end
       end
     end
@@ -368,7 +386,7 @@ RSpec.describe "bin/kernel_update" do
           out, err, status = run_update("0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root)
 
           expect(status).to be_success, err
-          expect(out).to include("skipped the generated docs: package.json has no docs:generate script")
+          expect(out).to include("skipped the app-owned generated docs: package.json has no docs:generate script")
           expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
         end
       end
@@ -386,7 +404,7 @@ RSpec.describe "bin/kernel_update" do
           out, err, status = run_update("0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root)
 
           expect(status).to be_success, err
-          expect(out).to include("skipped the generated docs: package.json is missing")
+          expect(out).to include("skipped the app-owned generated docs: package.json is missing")
           expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
         end
       end
@@ -512,12 +530,12 @@ RSpec.describe "bin/kernel_update" do
     Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
       Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
         Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
-          write_release(base_root, version: "0.1.0", files: { "tsconfig.base.json" => "old\n" })
+          write_release(base_root, version: "0.1.0", files: { "script/docs/tool.js" => "old\n" })
           write_release(target_root, version: "0.2.0", files: {
-            "tsconfig.base.json" => "new\n",
+            "script/docs/tool.js" => "new\n",
             "script/docs/new-file.js" => "new tool\n"
           })
-          write_app(app_root, version: "0.2.0", files: { "tsconfig.base.json" => "old\n" })
+          write_app(app_root, version: "0.2.0", files: { "script/docs/tool.js" => "old\n" })
 
           expect(File.exist?(File.join(app_root, "script/docs/new-file.js"))).to be(false)
 
@@ -525,7 +543,7 @@ RSpec.describe "bin/kernel_update" do
 
           expect(status).to be_success, err
           expect(File.exist?(File.join(app_root, "script/docs/new-file.js"))).to be(false)
-          expect(File.read(File.join(app_root, "tsconfig.base.json"))).to eq("old\n")
+          expect(File.read(File.join(app_root, "script/docs/tool.js"))).to eq("old\n")
 
           _out, err, status = run_update(
             "0.2.0", "--root", app_root, "--base-version", "0.1.0",
@@ -533,7 +551,7 @@ RSpec.describe "bin/kernel_update" do
           )
 
           expect(status).to be_success, err
-          expect(File.read(File.join(app_root, "tsconfig.base.json"))).to eq("new\n")
+          expect(File.read(File.join(app_root, "script/docs/tool.js"))).to eq("new\n")
           expect(File.read(File.join(app_root, "script/docs/new-file.js"))).to eq("new tool\n")
           expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
         end
@@ -860,28 +878,29 @@ RSpec.describe "bin/kernel_update" do
   # not author can point a managed file outside with a symlink; the pass must
   # refuse instead of writing the target content through it.
   it "refuses a managed file that is a symlink outside the app tree" do
-    base = { "tsconfig.base.json" => "{\"base\":true}\n" }
-    target = { "tsconfig.base.json" => "{\"target\":true}\n" }
+    base = { "bin/check" => "#!/usr/bin/env ruby\nputs :base\n" }
+    target = { "bin/check" => "#!/usr/bin/env ruby\nputs :target\n" }
 
     Dir.mktmpdir("rafelo-kernel-outside-") do |outside_root|
       Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
         Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
           Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
-            outside = File.join(outside_root, "outside.json")
+            outside = File.join(outside_root, "outside.rb")
             File.write(outside, "outside\n")
             write_release(base_root, version: "0.1.0", files: base)
             write_release(target_root, version: "0.2.0", files: target)
             write_app(app_root, version: "0.1.0", files: {})
-            File.symlink(outside, File.join(app_root, "tsconfig.base.json"))
+            FileUtils.mkdir_p(File.join(app_root, "bin"))
+            File.symlink(outside, File.join(app_root, "bin/check"))
 
             _out, err, status = run_update(
               "0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root
             )
 
             expect(status.exitstatus).to eq(2)
-            expect(err).to include("tsconfig.base.json", "symlink")
+            expect(err).to include("bin/check", "symlink")
             expect(File.read(outside)).to eq("outside\n")
-            expect(File.symlink?(File.join(app_root, "tsconfig.base.json"))).to be(true)
+            expect(File.symlink?(File.join(app_root, "bin/check"))).to be(true)
           end
         end
       end

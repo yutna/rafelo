@@ -27,8 +27,6 @@ module KernelUpdate
     script/contracts
     script/docs
     playwright.config.ts
-    tsconfig.base.json
-    tsconfig.tooling.json
     vite.config.mts
     vitest.config.mts
     vitest.setup.ts
@@ -972,38 +970,41 @@ module KernelUpdate
     nil
   end
 
-  # The generated tables are app-owned; a kernel update that changes their
-  # source must regenerate them or the updated copy fails docs:check (CT-01,
-  # CT-09, WF-06; GEN-07 for the update). An app that has no generator is
-  # skipped with a named reason, so the later docs:check failure is traceable.
-  def regenerate_docs(root, version)
-    script, skip = generator_scripts(root, version, "docs:generate")
-    return puts("kernel_update: skipped the generated docs: #{skip}") if skip
+  # The generators write files the kernel must not merge: the docs tables are
+  # app-owned, the design-system API comes from the app's source, and the
+  # tsconfigs are derived from the app's engine set. An app with an engine
+  # added (or the examples deleted) would otherwise conflict on files nobody
+  # hand-edited, and a merge of the release copy would leave a stale graph
+  # (#1592, GEN-07, GEN-08).
+  #
+  # Order matters: aliases:generate writes tsconfig.base.json and
+  # graph:generate writes tsconfig.tooling.json before docs:generate runs tsx
+  # with that config.
+  GENERATED_ARTIFACTS = [
+    [ "aliases:generate", "the frontend aliases" ],
+    [ "graph:generate", "the engine tsconfigs" ],
+    [ "docs:generate", "the app-owned generated docs" ],
+    [ "api:generate", "the design-system API" ]
+  ].freeze
 
-    output, status = capture_generator(root, script)
-    return puts("kernel_update: regenerated the app-owned generated docs") if status&.success?
-
-    detail = status ? "" : "; it did not finish within #{GENERATOR_TIMEOUT_SECONDS} seconds"
-    raise Error, "docs:generate failed#{detail}; fix the toolchain and run bin/kernel_update #{version} --continue:\n#{output.strip}"
-  rescue Errno::ENOENT
-    raise Error, "npm is required to regenerate the app-owned generated docs"
+  def regenerate_artifacts(root, version)
+    GENERATED_ARTIFACTS.each { |script, label| regenerate(root, version, script, label) }
   end
 
-  # The design-system declarations and the icon map are generated from the
-  # source the update carries; a stale or missing pair fails api:check and the
-  # kernel spec that reads the map (FE-17, FE-21, GEN-07). The skip names its
-  # reason so a later api:check failure is traceable.
-  def regenerate_api(root, version)
-    script, skip = generator_scripts(root, version, "api:generate")
-    return puts("kernel_update: skipped the design-system API: #{skip}") if skip
+  # An app that removed a generator script is skipped with a named reason, so
+  # the later check failure is traceable; a failing or hung one names the
+  # script and the recovery command.
+  def regenerate(root, version, script, label)
+    name, skip = generator_scripts(root, version, script)
+    return puts("kernel_update: skipped #{label}: #{skip}") if skip
 
-    output, status = capture_generator(root, script)
-    return puts("kernel_update: regenerated the design-system API") if status&.success?
+    output, status = capture_generator(root, name)
+    return puts("kernel_update: regenerated #{label}") if status&.success?
 
     detail = status ? "" : "; it did not finish within #{GENERATOR_TIMEOUT_SECONDS} seconds"
-    raise Error, "api:generate failed#{detail}; fix the toolchain and run bin/kernel_update #{version} --continue:\n#{output.strip}"
+    raise Error, "#{script} failed#{detail}; fix the toolchain and run bin/kernel_update #{version} --continue:\n#{output.strip}"
   rescue Errno::ENOENT
-    raise Error, "npm is required to regenerate the design-system API"
+    raise Error, "npm is required to regenerate #{label}"
   end
 
   def conflict_markers?(root)
@@ -1217,8 +1218,7 @@ module KernelUpdate
         # A version-equal run has no merge to do, but it may follow an updater
         # that finished the merge without regenerating the tables (an N-1
         # updater, #1067); the regeneration is idempotent, so run it.
-        KernelUpdate.regenerate_docs(root, @version)
-        KernelUpdate.regenerate_api(root, @version)
+        KernelUpdate.regenerate_artifacts(root, @version)
         return report_current(current)
       end
 
@@ -1260,8 +1260,7 @@ module KernelUpdate
       # The merge ran; a failure in the steps below leaves the record so
       # --continue finishes this pass instead of a fresh one starting over it.
       KernelUpdate.write_journal(root, record.merge("phase" => "merged"))
-      KernelUpdate.regenerate_docs(root, @version)
-      KernelUpdate.regenerate_api(root, @version)
+      KernelUpdate.regenerate_artifacts(root, @version)
       write_version(root, @version)
       KernelUpdate.remove_journal(root)
       puts "kernel_update: updated KERNEL_VERSION to #{@version}"
@@ -1350,8 +1349,7 @@ module KernelUpdate
               "pass --base-version <the version you came from> to merge the release's files"
           end
 
-          KernelUpdate.regenerate_docs(root, @version)
-          KernelUpdate.regenerate_api(root, @version)
+          KernelUpdate.regenerate_artifacts(root, @version)
           puts "kernel_update: KERNEL_VERSION is already #{@version}"
           return
         end
@@ -1384,8 +1382,7 @@ module KernelUpdate
         raise Error, "conflict markers or .conflict files remain; resolve them before --continue"
       end
 
-      KernelUpdate.regenerate_docs(root, @version)
-      KernelUpdate.regenerate_api(root, @version)
+      KernelUpdate.regenerate_artifacts(root, @version)
       write_version(root, @version)
       KernelUpdate.remove_journal(root)
       conflicts = Array(journal["conflicts"])

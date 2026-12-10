@@ -409,23 +409,28 @@ when adopting.
   otherwise redirect the write outside the checkout (SEC-13). The result
   is an ordinary pull request that
   must pass `bin/ci`. After a clean merge, after `--continue`, and on a
-  version-equal run, it runs the app's own `npm run docs:generate`, because the
-  generated tables — the CT-01 envelope table in `docs/contracts.md` and the
-  WF-06 held-back table in `docs/architecture/00_README.md` — would otherwise
-  fail `docs:check`. It also runs the app's own `npm run api:generate`, so the
-  design-system declarations and the icon map `spec/core` reads match the
-  design-system source the pass carried (FE-17, FE-21); an app without either
-  script is skipped with a named reason. Each generator has a five-minute
-  ceiling: a timeout stops its whole process group and leaves the pass for
-  `--continue`. The updater reports a release archive, a release payload, or a
-  `package.json` it cannot read as its own named error, never as a Ruby
-  backtrace. A version-equal run only regenerates
-  those artifacts: it installs no kernel file, refuses conflict markers, and
-  warns that `--source`/`--base-source` are unused because only a merge pass
-  reads them. To install a new updater file on a tree already at the target,
-  run the merge pass with `--base-version <previous>`; the default paths
-  (`script/docs`, `tsconfig.base.json`, `tsconfig.tooling.json`) are merged
-  then.
+  version-equal run, it runs the app's own generators in order: `npm run
+  aliases:generate` (the alias paths in `tsconfig.base.json`), `npm run
+  graph:generate` (the per-engine tsconfigs and `tsconfig.tooling.json`),
+  `npm run docs:generate` (the generated tables — the CT-01 envelope table in
+  `docs/contracts.md` and the WF-06 held-back table in
+  `docs/architecture/00_README.md` — which would otherwise fail `docs:check`),
+  and `npm run api:generate` (the design-system declarations and the icon map
+  `spec/core` reads match the design-system source the pass carried, FE-17,
+  FE-21). The tsconfigs are generated from the app's engine set, so the pass
+  regenerates them instead of merging the release copies: an app with a
+  module added or the examples deleted would otherwise conflict on a file
+  nobody hand-edited (GEN-08). An app without a generator script is skipped
+  with a named reason; each generator has a five-minute ceiling: a timeout
+  stops its whole process group and leaves the pass for `--continue`. The
+  updater reports a release archive, a release payload, or a `package.json` it
+  cannot read as its own named error, never as a Ruby backtrace. A version-equal
+  run only regenerates those artifacts: it installs no kernel file, refuses
+  conflict markers, and warns that `--source`/`--base-source` are unused
+  because only a merge pass reads them. To install a new updater file on a
+  tree already at the target, run the merge pass with
+  `--base-version <previous>`; the default paths (`script/docs`,
+  `script/contracts`, `.github`) are merged then.
   `--app-owned`, `--include`, and `--migrate-generated` need
   `--base-version <previous>` because `KERNEL_VERSION` no longer records the
   base, and the updater refuses them rather than silently doing nothing.
@@ -444,9 +449,10 @@ when adopting.
   the files it wrote (stash or commit other work first), remove the record,
   and run the printed command.
 - By default it updates core, the generators, `script/ci/`, `bin/check`,
-  `bin/kernel_update`, `spec/fixtures/hostile_urls.json` (FE-18), the docs
-  toolchain tsconfigs (`tsconfig.base.json`, `tsconfig.tooling.json`), and the
-  guard configurations. App-owned files the template renders with the app's namespace
+  `bin/kernel_update`, `spec/fixtures/hostile_urls.json` (FE-18), and the
+  guard configurations. The generated tsconfigs are not merged: the pass
+  regenerates them from the app's own `aliases:generate` and
+  `graph:generate` scripts, as above. App-owned files the template renders with the app's namespace
   are updated only with `--app-owned` and only while they still match the base
   release; a file the payload does not ship is never added, and every file a
   shipped folder contains travels with it, dotfiles included (the pins
