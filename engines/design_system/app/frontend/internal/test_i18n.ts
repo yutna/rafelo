@@ -22,15 +22,20 @@ export function i18nName(key: TestNameKey, locale: "en" | "th" = "en"): string {
 }
 
 // The engine's specs ship to adopters, whose configured locale list is their
-// own, so a built-in label is read from the generated catalog map until the
-// key when the app does not configure that locale (CT-08, TS-01).
+// own, so a built-in label is read from the generated catalog map with the
+// provider's own lookup: exact locale, base language, then the key (CT-08,
+// TS-01).
 export function catalogText(locale: string, key: string): string {
-  const value = key.split(".").reduce<unknown>((node, part) => {
-    if (node && typeof node === "object" && part in node) {
-      return (node as Record<string, unknown>)[part];
-    }
-    return undefined;
-  }, catalogs[locale]);
+  const read = (candidate: string): string | undefined => {
+    const value = key.split(".").reduce<unknown>((node, part) => {
+      if (node && typeof node === "object" && part in node) {
+        return (node as Record<string, unknown>)[part];
+      }
+      return undefined;
+    }, catalogs[candidate]);
 
-  return typeof value === "string" ? value : key;
+    return typeof value === "string" ? value : undefined;
+  };
+
+  return read(locale) ?? read(locale.split("-")[0]) ?? key;
 }

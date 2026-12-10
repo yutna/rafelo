@@ -7,8 +7,8 @@ import { Pagination } from "./pagination";
 
 function pageStatus(page: number, pages: number): string {
   return catalogText("en", "pagination.page_of")
-    .replace("{{page}}", String(page))
-    .replace("{{pages}}", String(pages));
+    .replaceAll("{{page}}", String(page))
+    .replaceAll("{{pages}}", String(pages));
 }
 
 describe("Pagination", () => {

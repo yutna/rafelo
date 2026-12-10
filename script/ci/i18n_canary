@@ -232,4 +232,28 @@ grep -q '@design_system/locales/th.json' "$map" && fail "the catalog map still i
 grep -q 'en: catalog0' "$map" || fail "the catalog map lost the remaining locale"
 expect_success "the tree after the dropped locale" "$dropped"
 
+# 10. A hyphenated locale is configured: its generated map key is quoted and
+# the check round-trips.
+hyphenated="$work/hyphenated"
+write_two_locales "$hyphenated"
+cat > "$hyphenated/config/locales.yml" <<'YAML'
+available:
+  - en
+  - th-TH
+default: en
+YAML
+for dir in config/locales engines/core/config/locales engines/design_system/config/locales; do
+  sed 's/^th:/th-TH:/' "$hyphenated/$dir/th.yml" > "$hyphenated/$dir/th-TH.yml"
+done
+if ! output="$(run_generate "$hyphenated")"; then
+  printf '%s\n' "$output" >&2
+  fail "generating a hyphenated locale failed"
+fi
+cases=$((cases + 1))
+map="$hyphenated/engines/design_system/app/frontend/internal/catalogs.generated.ts"
+grep -q '"th-TH": catalog1' "$map" || fail "the catalog map did not quote the hyphenated locale"
+test ! -e "$hyphenated/engines/design_system/app/frontend/locales/th.json" ||
+  fail "the dropped plain locale was not deleted"
+expect_success "the hyphenated locale tree" "$hyphenated"
+
 echo "i18n_canary: checked ${cases} case(s)"
