@@ -14,9 +14,11 @@ RSpec.describe Rafelo::Core::Modules do
   end
 
   # FE-17: the registry entry is the source of the icon name, and the icon map
-  # is the set of names the frontend component can render.
+  # is the set of names the frontend component can render. `api:generate` writes
+  # it from the TypeScript union through the compiler's parser, so a quoted or
+  # nested key in icon.tsx cannot change the answer (FE-17, TS-07).
   def icon_map
-    Rails.root.join("engines/design_system/app/frontend/icon.tsx").read.scan(/^  ([a-z_]+):/).flatten
+    JSON.parse(Rails.root.join("engines/design_system/config/icon_names.json").read).fetch("names")
   end
 
   def unknown_module_icons
@@ -143,6 +145,8 @@ RSpec.describe Rafelo::Core::Modules do
   end
 
   it "maps every module icon to a design-system icon name" do
+    expect(icon_map).not_to be_empty
+    expect(icon_map).to include("folder")
     expect(unknown_module_icons).to be_empty
   end
 
