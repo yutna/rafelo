@@ -479,6 +479,17 @@ when adopting.
   (`00_README.md`, adoption step 5). Every step the harness runs is one of
   these documented update steps; the harness makes no other edit, and a step
   these instructions do not name is a finding.
+
+  Refresh the kept example engines by running release N's template renderer
+  from the app root; replace `<release>` with the cloned release, `<app>` with
+  the app's name, and `<version>` with the release version. The renderer
+  applies the app's namespace and writes both `engines/example_*` folders; if
+  you do not keep the examples, delete them instead.
+
+  ```sh
+  ruby -r<release>/template/lib/rafelo_template.rb -e \
+    'RafeloTemplate.render_examples!(source_root: "<release>", destination: Dir.pwd, app_name: "<app>", version: "<version>")'
+  ```
   Template specs refuse each reserved app name above.
 - The template repository has a `SECURITY.md` for reporting vulnerabilities
   in the template. Fixes reach adopters through `bin/kernel_update`.
