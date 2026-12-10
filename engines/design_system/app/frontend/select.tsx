@@ -8,7 +8,7 @@ import {
   SelectValue,
 } from "react-aria-components";
 
-import { t } from "./i18n";
+import { useLocale } from "./i18n_provider";
 
 type SelectItem = { id: string; label: string };
 
@@ -29,6 +29,8 @@ export function Select({
   onSelectionChange,
   placeholder,
 }: SelectProps) {
+  const { t } = useLocale();
+
   return (
     <AriaSelect
       {...(selectedKey === undefined ? {} : { selectedKey })}

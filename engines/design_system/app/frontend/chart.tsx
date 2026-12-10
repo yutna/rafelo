@@ -2,14 +2,13 @@ import { lazy, Suspense } from "react";
 
 import type { ChartProps } from "./chart.types";
 
-import { t } from "./i18n";
 import { useLocale } from "./i18n_provider";
 import { Skeleton } from "./skeleton";
 
 const ChartImpl = lazy(() => import("./chart_impl"));
 
 export function Chart(props: ChartProps) {
-  const { locale, timeZone } = useLocale();
+  const { locale, timeZone, t } = useLocale();
   const labels = {
     empty: t("chart.empty"),
     error: t("chart.error"),

@@ -1,6 +1,6 @@
 import { Button as AriaButton } from "react-aria-components";
 
-import { t } from "./i18n";
+import { useLocale } from "./i18n_provider";
 
 type CommonProps = {
   testId: string;
@@ -29,6 +29,7 @@ type PaginationProps = OffsetPaginationProps | CursorPaginationProps;
 
 export function Pagination(props: PaginationProps) {
   const { testId, label, previousLabel, nextLabel } = props;
+  const { t } = useLocale();
 
   if (props.kind === "cursor") {
     return (

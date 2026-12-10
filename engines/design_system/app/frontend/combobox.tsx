@@ -8,7 +8,7 @@ import {
   Popover,
 } from "react-aria-components";
 
-import { t } from "./i18n";
+import { useLocale } from "./i18n_provider";
 
 type ComboBoxItem = { id: string; label: string };
 
@@ -29,6 +29,8 @@ export function ComboBox({
   onSelectionChange,
   placeholder,
 }: ComboBoxProps) {
+  const { t } = useLocale();
+
   return (
     <AriaComboBox
       {...(selectedKey === undefined ? {} : { selectedKey })}

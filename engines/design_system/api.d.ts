@@ -334,10 +334,12 @@ declare module "@design_system/i18n" {
 
 declare module "@design_system/i18n_provider" {
   import type { ReactNode } from "react";
+  type Translate = (key: string, options?: Record<string, unknown>) => string;
   type LocaleContextValue = {
       locale: string;
       calendar: string;
       timeZone: string;
+      t: Translate;
   };
   export function I18nProvider({ locale, timeZone, children, }: {
       locale: string;
