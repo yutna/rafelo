@@ -103,7 +103,7 @@ skill.
 All versions are exact. They were resolved together for peer-dependency
 compatibility on **2026-11-09**. That is the last joint resolution, not a
 promise: resolve the whole set again at adoption, pin the result exactly, and
-commit both lockfiles. CI installs with `BUNDLE_FROZEN=true` and `npm ci`, so
+commit both lockfiles with `.ruby-version` and `mise.toml`. CI installs with `BUNDLE_FROZEN=true` and `npm ci`, so
 a lockfile that does not match fails (WF-06). Afterwards, upgrade through a dependency bot, one pull
 request per package or per peer group, and give every major upgrade its own
 pull request (WF-06).
@@ -367,8 +367,10 @@ the rule it serves.
    `14_working_with_ai.md`). It writes `KERNEL_VERSION` (GEN-07).
 4. Open the repository in its Dev Container, run `bin/setup --skip-server`,
    then `bin/ci`. The untouched template is green.
-5. Resolve the stack again (see above), keep the default circuit-breaker
-   library or swap it (ADR-30), commit both lockfiles, and keep `bin/ci` green.
+5. Resolve the stack again (see above): update the runtime pins in
+   `.ruby-version` and `mise.toml`, keep the default circuit-breaker library
+   or swap it (ADR-30), commit both lockfiles and both pin files, and keep
+   `bin/ci` green (`script/ci/pins` checks the pins agree).
 6. Learn from the example engines, then generate your own:
    `bin/rails generate rafelo:module <name>` for a product area and
    `bin/rails generate rafelo:domain <name>` for a concept several modules share
