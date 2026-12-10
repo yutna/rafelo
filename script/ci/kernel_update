@@ -9,6 +9,7 @@ require "open3"
 require "optparse"
 require "set"
 require "shellwords"
+require "timeout"
 require "tmpdir"
 require "yaml"
 
@@ -214,7 +215,14 @@ module KernelUpdate
         raise Error, "release v#{version} is not available: #{error.message}"
       end
 
-      system("tar", "-xzf", archive, "-C", directory, exception: true)
+      begin
+        output, error_output, status = Open3.capture3("tar", "-xzf", archive, "-C", directory)
+      rescue SystemCallError => error
+        raise Error, "release v#{version} could not be unpacked: #{error.message}"
+      end
+      unless status.success?
+        raise Error, "release v#{version} could not be unpacked:\n#{output.strip}#{error_output.strip}"
+      end
       candidates = Dir.children(directory).reject { |entry| entry == File.basename(archive) }
       raise Error, "release v#{version} has no source directory" unless candidates.length == 1
 
@@ -240,6 +248,8 @@ module KernelUpdate
       end
 
       paths
+    rescue Psych::Exception => error
+      raise Error, "release v#{version} has an unreadable payload: #{path}: #{error.message}"
     end
 
     # The payload is the list of files the template actually copied. A broader
@@ -852,29 +862,85 @@ module KernelUpdate
   end
 
 
+  # Both generators are local npm scripts with no deadline of their own. A
+  # hung process would block the update forever, so the pass gives each one a
+  # ceiling and stops its whole process group, npm's children included
+  # (#1585, GEN-07).
+  GENERATOR_TIMEOUT_SECONDS = 300
+  GENERATOR_KILL_GRACE_SECONDS = 5
+
+  # Both generators read the app-owned package.json. A missing file is a named
+  # skip; an unreadable one, a parse error, or valid JSON that is not an
+  # object is the updater's own error with the recovery command, never a Ruby
+  # backtrace from a non-Hash (#1585).
+  def generator_scripts(root, version, script)
+    path = File.join(root, "package.json")
+    return [ nil, "package.json is missing" ] unless File.file?(path)
+
+    document = JSON.parse(File.read(path))
+    unless document.is_a?(Hash)
+      raise Error,
+        "cannot read package.json: expected a JSON object; " \
+        "fix it and run bin/kernel_update #{version} --continue"
+    end
+    unless document["scripts"].is_a?(Hash) && document["scripts"][script].is_a?(String)
+      return [ nil, "package.json has no #{script} script" ]
+    end
+
+    [ script, nil ]
+  rescue JSON::ParserError => error
+    raise Error,
+      "cannot read package.json: #{error.message}; " \
+      "fix it and run bin/kernel_update #{version} --continue"
+  end
+
+  # A generator that times out gets TERM, then KILL after a short grace, and
+  # is reaped in every branch, so a stuck npm process cannot outlive the pass.
+  def capture_generator(root, script)
+    output = +""
+    Open3.popen2e("npm", "run", "--silent", script, chdir: root, pgroup: true) do |stdin, stream, wait|
+      stdin.close
+      begin
+        Timeout.timeout(GENERATOR_TIMEOUT_SECONDS) { output << stream.read }
+      rescue Timeout::Error
+        stop_generator(wait)
+        return [ output, nil ]
+      end
+      [ output, wait.value ]
+    end
+  end
+
+  def stop_generator(wait)
+    signal_group("TERM", wait.pid)
+    begin
+      Timeout.timeout(GENERATOR_KILL_GRACE_SECONDS) { wait.value }
+    rescue Timeout::Error
+      signal_group("KILL", wait.pid)
+      wait.value
+    end
+  end
+
+  def signal_group(name, pid)
+    Process.kill(name, -pid)
+  rescue Errno::ESRCH
+    nil
+  end
+
   # The generated tables are app-owned; a kernel update that changes their
   # source must regenerate them or the updated copy fails docs:check (CT-01,
   # CT-09, WF-06; GEN-07 for the update). An app that has no generator is
   # skipped with a named reason, so the later docs:check failure is traceable.
   def regenerate_docs(root, version)
-    package_path = File.join(root, "package.json")
-    unless File.file?(package_path)
-      return puts("kernel_update: skipped the generated docs: package.json is missing")
-    end
+    script, skip = generator_scripts(root, version, "docs:generate")
+    return puts("kernel_update: skipped the generated docs: #{skip}") if skip
 
-    scripts = JSON.parse(File.read(package_path)).fetch("scripts", {})
-    unless scripts.is_a?(Hash) && scripts["docs:generate"].is_a?(String)
-      return puts("kernel_update: skipped the generated docs: package.json has no docs:generate script")
-    end
+    output, status = capture_generator(root, script)
+    return puts("kernel_update: regenerated the app-owned generated docs") if status&.success?
 
-    output, status = Open3.capture2e("npm", "run", "--silent", "docs:generate", chdir: root)
-    return puts("kernel_update: regenerated the app-owned generated docs") if status.success?
-
-    raise Error, "docs:generate failed; fix the toolchain and run bin/kernel_update #{version} --continue:\n#{output.strip}"
+    detail = status ? "" : "; it did not finish within #{GENERATOR_TIMEOUT_SECONDS} seconds"
+    raise Error, "docs:generate failed#{detail}; fix the toolchain and run bin/kernel_update #{version} --continue:\n#{output.strip}"
   rescue Errno::ENOENT
     raise Error, "npm is required to regenerate the app-owned generated docs"
-  rescue JSON::ParserError => error
-    raise Error, "cannot read package.json: #{error.message}"
   end
 
   # The design-system declarations and the icon map are generated from the
@@ -882,24 +948,16 @@ module KernelUpdate
   # kernel spec that reads the map (FE-17, FE-21, GEN-07). The skip names its
   # reason so a later api:check failure is traceable.
   def regenerate_api(root, version)
-    package_path = File.join(root, "package.json")
-    unless File.file?(package_path)
-      return puts("kernel_update: skipped the design-system API: package.json is missing")
-    end
+    script, skip = generator_scripts(root, version, "api:generate")
+    return puts("kernel_update: skipped the design-system API: #{skip}") if skip
 
-    scripts = JSON.parse(File.read(package_path)).fetch("scripts", {})
-    unless scripts.is_a?(Hash) && scripts["api:generate"].is_a?(String)
-      return puts("kernel_update: skipped the design-system API: package.json has no api:generate script")
-    end
+    output, status = capture_generator(root, script)
+    return puts("kernel_update: regenerated the design-system API") if status&.success?
 
-    output, status = Open3.capture2e("npm", "run", "--silent", "api:generate", chdir: root)
-    return puts("kernel_update: regenerated the design-system API") if status.success?
-
-    raise Error, "api:generate failed; fix the toolchain and run bin/kernel_update #{version} --continue:\n#{output.strip}"
+    detail = status ? "" : "; it did not finish within #{GENERATOR_TIMEOUT_SECONDS} seconds"
+    raise Error, "api:generate failed#{detail}; fix the toolchain and run bin/kernel_update #{version} --continue:\n#{output.strip}"
   rescue Errno::ENOENT
     raise Error, "npm is required to regenerate the design-system API"
-  rescue JSON::ParserError => error
-    raise Error, "cannot read package.json: #{error.message}"
   end
 
   def conflict_markers?(root)

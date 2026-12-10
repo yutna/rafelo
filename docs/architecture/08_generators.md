@@ -411,7 +411,11 @@ when adopting.
   fail `docs:check`. It also runs the app's own `npm run api:generate`, so the
   design-system declarations and the icon map `spec/core` reads match the
   design-system source the pass carried (FE-17, FE-21); an app without either
-  script is skipped with a named reason. A version-equal run only regenerates
+  script is skipped with a named reason. Each generator has a five-minute
+  ceiling: a timeout stops its whole process group and leaves the pass for
+  `--continue`. The updater reports a release archive, a release payload, or a
+  `package.json` it cannot read as its own named error, never as a Ruby
+  backtrace. A version-equal run only regenerates
   those artifacts: it installs no kernel file, refuses conflict markers, and
   warns that `--source`/`--base-source` are unused because only a merge pass
   reads them. To install a new updater file on a tree already at the target,
