@@ -55,8 +55,9 @@ export default function ChartImpl({
     attemptRef.current = attempt;
   }, [attempt]);
 
-  // FE-12: a new series is a retry. A failure belongs to the data that caused
-  // it, not to the component for the rest of its life.
+  // FE-08: a new series is a retry. A failure belongs to the data that caused
+  // it, not to the component for the rest of its life; the wrapper never
+  // re-inits on any other change.
   useEffect(() => {
     if (!failedRef.current) return;
 
