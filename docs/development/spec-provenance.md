@@ -9,10 +9,17 @@ anywhere any more, and no file points to an outside copy.
 - Files: 16
 - Lines: 9602
 
-A spec change enters from the owner: an owner comment that gives exact wording for named files
-and sections is the approval for that wording; it is applied in a pull request that links the
-issue (see `docs/development/implementation-protocol.md`, section 1). A reading you need still
-goes into a `spec:` question first (section 10).
+A spec change enters in one of three ways (`docs/development/implementation-protocol.md`):
+
+- Owner wording: an owner comment that gives exact wording for named files and sections is the
+  approval for that wording, applied in a pull request that links the issue (section 11 point 2).
+- A reading that tightens a guard or defines what the spec leaves undefined, made by the
+  implementer or the Claude spec-owner session, with its `spec:` question (sections 10 and 11
+  point 2).
+- Detail that describes what the code in the same pull request does, which may add detail or
+  tighten (section 7, owner decision 2026-12-10).
+
+A change that loosens or removes a rule waits for the owner (section 11 point 3).
 
 `docs/architecture/AGENTS.md` is the historical copy of the guide, not the guide any agent
 loads. OpenCode loads the repository root `AGENTS.md`; the shipped and corrected guide is that
