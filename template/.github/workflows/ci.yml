@@ -792,6 +792,9 @@ jobs:
       DB_HOST: postgres
       DB_USER: postgres
       DB_PASSWORD: postgres
+      PARALLEL_TEST_PROCESSORS: 4
+      RUBOCOP_CACHE_ROOT: tmp/rubocop
+      CHECK_CACHE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'off' || 'on' }}
     steps:
       - name: Mark the CI time start
         run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -807,6 +810,60 @@ jobs:
 
       - name: Install npm dependencies
         run: npm ci
+
+      - name: Prepare ESLint and Prettier caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          LINT_HASH: ${{ hashFiles('package-lock.json', 'package.json', 'eslint.config.mjs', 'script/ci/eslint/rafelo.mjs', 'script/ci/skip_forms.json', '.prettierrc.json', '.prettierignore', 'app/frontend/styles/application.css', 'engines/design_system/app/frontend/theme.css', 'tsconfig*.json', 'engines/*/tsconfig.json', 'app/frontend/tsconfig.json') }}
+        with:
+          path: |
+            tmp/cache/eslint
+            tmp/cache/prettier
+          key: lint-${{ runner.os }}-${{ env.LINT_HASH }}-${{ github.job }}-${{ github.ref_name == github.event.repository.default_branch && github.run_id || 'default' }}
+          restore-keys: |
+            lint-${{ runner.os }}-${{ env.LINT_HASH }}-
+
+      - name: Prepare RuboCop cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          DEPENDENCIES_HASH: ${{ hashFiles('.ruby-version', '**/.rubocop.yml', '**/.rubocop_todo.yml', 'Gemfile.lock') }}
+        with:
+          path: tmp/rubocop
+          key: rubocop-${{ runner.os }}-${{ env.DEPENDENCIES_HASH }}-${{ github.ref_name == github.event.repository.default_branch && github.run_id || 'default' }}
+          restore-keys: |
+            rubocop-${{ runner.os }}-${{ env.DEPENDENCIES_HASH }}-
+
+      - name: Prepare Bootsnap cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          BOOTSNAP_HASH: ${{ hashFiles('.ruby-version', 'Gemfile.lock', 'config/boot.rb') }}
+        with:
+          path: tmp/cache/bootsnap
+          key: bootsnap-${{ runner.os }}-${{ env.BOOTSNAP_HASH }}-${{ github.ref_name == github.event.repository.default_branch && github.run_id || 'default' }}
+          restore-keys: |
+            bootsnap-${{ runner.os }}-${{ env.BOOTSNAP_HASH }}-
+
+      - name: Prepare the TypeScript build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          TSC_HASH: ${{ hashFiles('package-lock.json', 'tsconfig*.json', 'engines/*/tsconfig.json', 'app/frontend/tsconfig.json') }}
+        with:
+          path: tmp/tsc
+          key: tsc-${{ runner.os }}-${{ env.TSC_HASH }}-${{ github.ref_name == github.event.repository.default_branch && github.run_id || 'default' }}
+          restore-keys: |
+            tsc-${{ runner.os }}-${{ env.TSC_HASH }}-
+
+      # actions/cache keeps one entry per key; the job dimension gives the
+      # test and gate lanes separate entries so each saves its own markers (#1553).
+      - name: Prepare the check-result cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          CHECK_CACHE_HASH: ${{ hashFiles('config/check_cache.yml', 'script/ci/check_cache', 'package-lock.json') }}
+        with:
+          path: tmp/check-cache
+          key: checks-${{ runner.os }}-${{ env.CHECK_CACHE_HASH }}-${{ github.job }}-${{ github.run_id }}
+          restore-keys: |
+            checks-${{ runner.os }}-${{ env.CHECK_CACHE_HASH }}-
 
       - name: Remove examples and run the gate
         run: script/ci/example_removal
