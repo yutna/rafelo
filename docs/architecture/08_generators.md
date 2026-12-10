@@ -392,6 +392,10 @@ when adopting.
   generators write.
 - From then on the kernel belongs to the adopter, security included. Nothing
   updates it remotely.
+  The updater is part of that tree: `bin/kernel_update`, the `script/ci/` it
+  reads, and every `npm` script it runs are the adopter's own files, so a pass
+  adds no trust boundary over `bin/ci`. The limit it enforces is on writes,
+  which never leave the app root (SEC-13).
 - `bin/kernel_update <version>` produces a three-way merge for every kernel
   file it updates: the adopter's copy, the base release named in
   `KERNEL_VERSION`, and the new release, both releases rendered with the

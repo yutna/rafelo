@@ -2153,3 +2153,23 @@ instead of twice.
 **Spec question.** TS-02 and BE-19 both apply to a multi-page job; the reading
 above keeps the per-call read and counts no other repeat. #2297 asks the
 spec owner to state the unit. Related IDs: TS-02, BE-19, TS-05.
+
+## 2026-12-10 — the adopted tree supplies the updater, so it is trusted — #1591
+
+**What happened.** The version-equal and `--continue` passes run the app's own
+generators (`docs:generate`, `api:generate`, `aliases:generate`,
+`graph:generate`). Audit D asked whether that executes app code a read-only
+pass did not run before, and whether a tree the updater did not author is
+therefore trusted.
+
+**What changed.** GEN-07 now records the trust model. `bin/kernel_update` is
+itself a file of the adopted tree, as are the `script/ci/` scripts it reads
+and the `package.json` scripts it runs, so a tree that can subvert
+`docs:generate` can subvert the updater before that step. The pass adds no
+trust boundary over `bin/ci`; the containment it enforces is on writes, which
+never leave the root (SEC-13). No flag gates the generators: a flag would not
+narrow what the tree's own updater may run.
+
+**Spec question.** #2314 asks the spec owner to confirm that GEN-07 puts the
+adopted tree inside the boundary, so the generators may run on every pass
+including version-equal. Related IDs: GEN-07, SEC-13.
