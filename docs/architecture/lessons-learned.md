@@ -2108,5 +2108,8 @@ recovery command from the record: target, base, include folders, merge flags
 and the local sources, which the record now also stores. The `merging`
 message prints that command and warns before the blanket restore; the
 `--continue` merge-flag refusal names the finish step first, then the refresh
-pass; an unknown record phase is refused instead of completed. The specs run
-the printed commands end to end. Related IDs: GEN-07, TS-03.
+pass. The follow-up #2275 adds the invocation root to every printed command
+and makes the flags hint read the record's target, sources and conflicts; a
+spec runs the exact printed string through the app's own `bin/kernel_update`.
+An unknown record phase is refused instead of completed. Related IDs: GEN-07,
+TS-03.

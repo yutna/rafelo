@@ -423,8 +423,8 @@ when adopting.
   pass, or one started by an older updater); a version-equal `--continue`
   with no record is the #1067 recovery and only regenerates. The record
   carries the target, the base, the requested `--include` folders, the merge
-  flags and the local sources, so every refusal can name the whole command to
-  repeat. A record left at `merging` means the pass never finished; restore
+  flags, the local sources and the app root, so every refusal can name the
+  whole command to repeat. A record left at `merging` means the pass never finished; restore
   the files it wrote (stash or commit other work first), remove the record,
   and run the printed command.
 - By default it updates core, the generators, `script/ci/`, `bin/check`,

@@ -533,12 +533,13 @@ RSpec.describe "bin/kernel_update" do
           write_update_record(app_root, version: "0.2.0", base: "0.1.0", phase: "merging",
             includes: [ "design_system/app/frontend" ], app_owned: true,
             source: target_root, base_source: base_root)
+          write_kernel_update_wrapper(app_root)
 
           _out, err, status = run_update("0.2.0", "--root", app_root)
 
           expect(status.exitstatus).to eq(2)
           expect(err).to include(
-            "--app-owned", "--include design_system/app/frontend",
+            "--root #{app_root}", "--app-owned", "--include design_system/app/frontend",
             "--base-version 0.1.0", "--source #{target_root}", "--base-source #{base_root}",
             "stash or commit"
           )
@@ -546,7 +547,7 @@ RSpec.describe "bin/kernel_update" do
           command = err[/then run (bin\/kernel_update .+)$/, 1]
           expect(command).not_to be_nil
           FileUtils.rm_f(File.join(app_root, "tmp", "kernel_update.json"))
-          out, err, status = run_update(*command.split(" ").drop(1), "--root", app_root)
+          out, err, status = run_printed_command(command, app_root)
 
           expect(status).to be_success, err
           expect(File.read(File.join(app_root, "config/core.yml"))).to eq("target\n")
@@ -567,17 +568,18 @@ RSpec.describe "bin/kernel_update" do
           write_release(base_root, version: "0.1.0", files: { "config/core.yml" => "base\n" })
           write_release(target_root, version: "0.2.0", files: { "config/core.yml" => "target\n" })
           write_app(app_root, version: "0.2.0", files: { "config/core.yml" => "base\n" })
-          write_update_record(app_root, version: "0.2.0", base: "0.1.0", phase: "merged")
+          write_update_record(app_root, version: "0.2.0", base: "0.1.0", phase: "merged",
+            source: target_root, base_source: base_root)
+          write_kernel_update_wrapper(app_root)
 
           _out, err, status = run_update(
-            "0.2.0", "--root", app_root, "--continue", "--app-owned",
-            "--base-source", base_root, "--source", target_root
+            "0.2.0", "--root", app_root, "--continue", "--app-owned"
           )
 
           expect(status.exitstatus).to eq(2)
-          expect(err).to include("bin/kernel_update 0.2.0 --continue first")
+          expect(err).to include("bin/kernel_update 0.2.0 --continue")
           command = err[/then (bin\/kernel_update .+) for the requested refresh/, 1]
-          expect(command).to include("--base-version 0.1.0", "--app-owned",
+          expect(command).to include("--root #{app_root}", "--base-version 0.1.0", "--app-owned",
             "--base-source #{base_root}", "--source #{target_root}")
 
           out, err, status = run_update("0.2.0", "--root", app_root, "--continue")
@@ -585,12 +587,39 @@ RSpec.describe "bin/kernel_update" do
           expect(out).to include("finished the update to 0.2.0")
           expect(File.read(File.join(app_root, "config/core.yml"))).to eq("base\n")
 
-          out, err, status = run_update(*command.split(" ").drop(1), "--root", app_root)
+          out, err, status = run_printed_command(command, app_root)
           expect(status).to be_success, err
           expect(File.read(File.join(app_root, "config/core.yml"))).to eq("target\n")
           expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
         end
       end
+    end
+  end
+
+  # #2277: the record owns the conflicts the hint must name.
+  it "names the recorded conflicts in the --continue flags hint" do
+    Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+      write_app(app_root, version: "0.2.0", files: {})
+      write_update_record(app_root, version: "0.2.0", base: "0.1.0", phase: "conflicted",
+        conflicts: [ "config/errors.yml" ])
+
+      _out, err, status = run_update("0.2.0", "--root", app_root, "--continue", "--app-owned")
+
+      expect(status.exitstatus).to eq(2)
+      expect(err).to include("resolving config/errors.yml", "bin/kernel_update 0.2.0 --continue")
+    end
+  end
+
+  # #2277: a stale CLI target must not replace the recorded one.
+  it "names the record target version in the --continue flags hint" do
+    Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+      write_app(app_root, version: "0.2.0", files: {})
+      write_update_record(app_root, version: "0.2.0", base: "0.1.0", phase: "merged")
+
+      _out, err, status = run_update("0.3.0", "--root", app_root, "--continue", "--app-owned")
+
+      expect(status.exitstatus).to eq(2)
+      expect(err).to include("bin/kernel_update 0.2.0 --continue", "--base-version 0.1.0")
     end
   end
 
@@ -1079,6 +1108,19 @@ RSpec.describe "bin/kernel_update" do
       "phase" => phase,
       "conflicts" => conflicts
     ))
+  end
+
+  def write_kernel_update_wrapper(root)
+    path = File.join(root, "bin", "kernel_update")
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, "#!/usr/bin/env ruby\nexec(#{RbConfig.ruby.inspect}, #{script.inspect}, *ARGV)\n")
+    FileUtils.chmod(0o755, path)
+  end
+
+  # Runs the exact printed string from the app root, through its own
+  # bin/kernel_update, so no flag is added by the test.
+  def run_printed_command(command, root)
+    Open3.capture3("sh", "-c", command, chdir: root)
   end
 
   def run_update(*arguments)
