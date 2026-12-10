@@ -3,17 +3,21 @@ https://github.com/yutna/rafelo. Round 1 ended at v0.22.0 and called the
 template complete. An independent review against the spec found that it is
 not: the guard layer the spec is built on is largely missing, several MUST
 behaviours are absent or wrong, deploys would fail, design_system widgets are
-stubs, generator output breaks rules, and the round-1 process was bent. Your
-job in round 2 is to close every finding in section 8, finish the spec, and
-prove it, without stopping until section 9 is met.
+stubs, generator output breaks rules, and the round-1 process was bent. Round
+2 closed those findings (section 8), and the rounds after it work through what
+followed. Section 9 gives each round's plan and says when the work is
+complete. Do the current round, then the next, without stopping until section
+9 is met.
 
 ## 1. Sources of truth
 
 - Precedence: "How to decide" in 00_README.md. This repository's own process:
   CONTRIBUTING.md and https://github.com/yutna/oss-kit/blob/main/docs/conventions.md.
-- Commit this prompt as docs/development/implementation-protocol.md, replacing
-  round 1's. Never edit it afterwards; only the owner changes it. Re-read it
-  after every context compaction, then rebuild your state from GitHub.
+- This protocol is docs/development/implementation-protocol.md. Only the owner
+  changes it: by an owner edit, or through the Claude spec-owner session, which
+  applies an owner decision in a pull request that cites it. Never edit it
+  yourself. Re-read it after every context compaction, then rebuild your state
+  from GitHub.
 
 ## 2. Owner decisions (do not reopen them)
 
@@ -21,29 +25,31 @@ prove it, without stopping until section 9 is met.
    `Rafelo::DesignSystem` (paths rafelo/core, rafelo/design_system) in every
    adopter, as the amended GEN-07 and ADR-27 say. The app, its product modules
    and domain engines, the example engines, and everything the generators
-   write take the app's namespace. Today the examples stay `Rafelo::Example*`
-   in an adopted app (rafelo-trials shows it): fix that.
+   write take the app's namespace. Round 2 fixed the examples, which had kept
+   `Rafelo::Example*` in an adopted app (#655).
 2. BE-18 stays as written: a finished export answers 303 to a short-lived
    signed URL, created at click time, with the URL kept out of logs by the
-   existing redaction patch. Replace the streaming you built.
+   existing redaction patch. Round 2 replaced the streaming that round 1
+   built.
 3. An AI agent works under its own GitHub identity (a machine user or a GitHub
    App), never a person's account (amended WF-03, 14, ADR-32, AGENTS.md).
    guard_approval and the ratchet approval count only an owner who is not the
    pull request's author, and read CODEOWNERS and run from the merge base.
    For this repository, keep working as you do; for the trials, see section 9.
 4. The 17 custom cops and the ESLint configuration of 09_enforcement.md stay
-   MUST. Implement them all, with real-path canaries. Never downgrade a matrix
-   status, never list a missing path in a skip or "deferred" list, and close
-   #387 by implementing it, not by relabelling.
-5. This repository's own process is oss-kit again: restore the oss-kit
-   release caller (milestone close = release, VERSION preflight) that #350
-   replaced; remove from this repository's .github/workflows the payload-only
-   workflows (pull_request.yml, repo_rules.yml, ratchet.yml, audits.yml) so
-   they live only in template/.github; keep ci.yml (running bin/ci over the
-   template, the GEN-07 adoption run, and the N-1 to N update) and
-   devcontainer.yml. Revert the CONTRIBUTING text that asks for new required
-   checks, and close #347 and #353 as superseded. Never add required checks,
-   approvals, or a merge queue to this repository.
+   MUST, each with real-path canaries; round 2 implemented them all and closed
+   #387 by implementing it, not by relabelling. Never downgrade a matrix
+   status, and never list a missing path in a skip or "deferred" list.
+5. This repository's own process is oss-kit: the oss-kit release caller
+   (milestone close = release, VERSION preflight) releases it. The payload-only
+   workflows (pull_request.yml, repo_rules.yml, ratchet.yml, audits.yml) live
+   only in template/.github. Besides the oss-kit callers, this repository's
+   .github/workflows keeps ci.yml (running bin/ci over the template, the GEN-07
+   adoption run, and the N-1 to N update) and devcontainer.yml. Round 2
+   restored the caller that #350 had replaced, removed those workflows,
+   reverted the CONTRIBUTING text that asked for new required checks, and
+   closed #347 and #353 as superseded. Never add required checks, approvals,
+   or a merge queue to this repository.
 
 ## 3. One issue, one pull request, one at a time
 
@@ -56,9 +62,11 @@ or release PR; never open umbrella issues.
 
 ## 4. Milestones
 
-Plan version milestones from v0.23.0 (3 to 7 issues plus a gate each; never
-v1.0.0). Each milestone's description lists the finding numbers from section 8
-and the rule IDs it closes. Order, adjusting only where a dependency forces it:
+Plan version milestones after the latest release (round 2 started at v0.23.0;
+3 to 7 issues plus a gate each; never v1.0.0). Each milestone's description
+lists its issues and the rule IDs they close. Round 2 used the order below;
+rounds 4 and 5 use the order section 9 gives them. Adjust an order only where
+a dependency forces it:
 1. Security and deploy blockers (section 8 group C1–C5, B1–B4).
 2. CI that really gates (A5, A6, A1-ratchet A3, A4) and this repository's
    process (decision 5).
@@ -73,7 +81,8 @@ and the rule IDs it closes. Order, adjusting only where a dependency forces it:
 9. Open Backlog items (#289, #355, #363, #364, #375, #390, …) and every
    spec-feedback item from lessons-learned that is not yet an issue: file each
    as an issue labelled "question", titled "spec: <rule ID> <summary>".
-10. Final milestone: full re-audit, skills audit, trials (section 9).
+10. Final milestone: full re-audit, skills audit, trials (section 9). They
+    come once, at the end of round 5.
 
 Plan issues only for the current milestone and the next one. A later milestone
 keeps its title and its description (scope, finding numbers, rule IDs) and gets
@@ -149,12 +158,18 @@ run that ends early resumes from that checklist.
 Keep docs/architecture/lessons-learned.md as in round 1. Every spec-feedback
 item also gets its own "spec: <rule ID> …" question issue in Backlog. Where
 you choose a reading the spec does not state (as you did for BE-18 in round 1),
-you file the question before you build on it and follow the spec text until the
-owner answers.
+you file the question before you build on it. Section 11 point 2 says which
+readings you then follow at once and which wait for the owner.
 
 ## 7. Never
 
-- Edit the protocol, the spec copies, or the vendored oo-* pack.
+- Edit the protocol or the vendored oo-* pack.
+- Edit a spec copy (docs/architecture/, except lessons-learned.md, which
+  section 6 keeps) other than in the pull request whose code the edit
+  describes, or in a way that loosens or removes a rule (owner decision
+  2026-12-10). An edit in that pull request may add detail or tighten, 09
+  included; a change that loosens or removes a rule follows section 11
+  point 3. The Claude spec-owner session reviews every spec edit.
 - Push to main; force-push a shared branch; merge without green checks.
 - Change repository settings, rulesets, labels, branch protection, or the
   template flag; delete or move a tag or release. Re-author commits to get
@@ -162,14 +177,15 @@ owner answers.
 - Disable, skip, or loosen a check, cop, lint rule, budget, ratchet, or
   canary; downgrade a matrix status; add a skip or deferred list to a check.
 - Work on two issues or two PRs at once.
-- Re-arm docs/development/supervisor unless its prompt is this protocol and its
-  final audit checks section 9 in full; until then, leave it uninstalled.
+- Re-arm docs/development/supervisor unless prompt.md points to this protocol
+  and final_audit.sh checks section 9 in full (section 11 point 6).
 
-Stop only for: a secret or credential only the owner has (the trial identity
-token), a repository setting you lack, or a spec decision that would reverse
-section 2 or an ADR. Write the blocker in the open issue, tell the owner once,
-and continue with independent work. Context compaction is never a reason to
-stop.
+Stop only as section 11 point 4 says: when every remaining plan issue is
+"blocked". Person-only work (a secret or credential only the owner has, such
+as the trial identity token; a repository setting you lack; a spec decision
+that would reverse section 2 or an ADR) is labelled "blocked" as section 11
+point 3 says, and you continue with independent work. Context compaction is
+never a reason to stop.
 
 ## 8. Findings to close (from the round-1 review; paths at 85a3722)
 
@@ -597,8 +613,6 @@ E7 S2 Plural permission keys; the drift catalog lives in engines/core (every
     round-3 item says, and then DONE. final_audit.sh checks the open-issue
     limit, the two count lines, and the rest.
 
-อ่านแล้ววางแผนทำตามได้เลย
-
 ## 10. Decision authority and staying in motion
 
 You decide, record, and continue (never ask) when every one of these holds:
@@ -617,20 +631,23 @@ dependency bump to a patched release with no ADR needed, fixing a flaky test at
 its cause. Record each such decision in the pull request body under
 "Decisions".
 
-Only these go to the owner: a secret, credential, or token; a repository
-setting, ruleset, or permission; any exception to or relaxation of a guard
-(as #535 was); a framework-level library or an ADR; reversing an owner
-decision; money, licensing, or legal questions; a security trade-off with no
-fixed release; deleting tags, releases, or anything outside the repository.
+Only these go to the owner, as section 11 point 3 says (label the issue
+"blocked", write the options in it, and keep working): a secret, credential, or
+token; a repository setting, ruleset, or permission; any exception to or
+relaxation of a guard (as #535 was); a framework-level library or an ADR;
+reversing an owner decision; money, licensing, or legal questions; a security
+trade-off with no fixed release; deleting tags, releases, or anything outside
+the repository.
 
 Before you ask, prove you are blocked:
 a. You tried at least two approaches inside the rules; name them.
 b. No other open issue can make progress without the answer. If any can, label
    the blocked issue "blocked", write the question there, and keep working on
    the others. Ask only when every remaining issue depends on the answer.
-c. Ask once, in the blocked issue and in your final message, in this form:
-   "OWNER DECISION NEEDED #<issue>", the options, your recommendation, and
-   what each option changes. Then stop.
+c. Write the question in the blocked issue: the options, your
+   recommendation, and what each option changes. Stop only when section 11
+   point 4 holds, and then end with the marker exactly as section 11 point 7
+   gives it, as the last line.
 
 A turn never ends with a summary, a status report, or a question you could
 answer yourself. If the turn is about to end for any other reason (context,
@@ -641,8 +658,8 @@ run picks up from GitHub.
 ## 11. Hands-off owner (owner edit, 2026-11-20)
 
 The owner takes no part in the day-to-day work: no approvals, no merges, no
-pasted prompts, no supervisor files. Where sections 6, 7 or 10 say otherwise,
-this section wins.
+pasted prompts, no supervisor files. Sections 6, 7 and 10 agree with this
+section; if any text still seems to say otherwise, this section wins.
 
 1. Merging. Merge every pull request yourself once its checks are green,
    guard files included (ci.yml, script/ci/, cops, the ESLint and RuboCop
