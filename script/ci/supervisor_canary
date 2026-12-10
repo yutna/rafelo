@@ -116,6 +116,8 @@ def run_report(scenario, tmux_running: false, args: [])
   BASH
   File.chmod(0o755, File.join(scenario, "bin", "gh"))
   File.write(File.join(scenario, "bin", "tmux"), "#!/usr/bin/env bash\nexit #{tmux_running ? 0 : 1}\n")
+  File.write(File.join(scenario, "bin", "curl"), "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"$CURL_CALLS\"\n")
+  File.chmod(0o755, File.join(scenario, "bin", "curl"))
   File.chmod(0o755, File.join(scenario, "bin", "tmux"))
   File.binwrite(
     File.join(state, "supervisor.log"),
@@ -130,6 +132,7 @@ def run_report(scenario, tmux_running: false, args: [])
       "SUPERVISOR_STATE" => state,
       "RAFELO_REPORT_ISSUE" => "611",
       "COMMENT_FILE" => comment,
+      "CURL_CALLS" => File.join(scenario, "curl-calls"),
       "PATH" => "#{scenario}/bin:#{ENV.fetch("PATH", "")}"
     },
     REPORT_SH,
@@ -398,6 +401,30 @@ if File.file?(SUPERVISOR_SH)
     cases += 2
     failures = note(failures, "report --always run exited #{exitstatus}, expected 0") if exitstatus != 0
     failures = note(failures, "report.sh --always did not post the full report: #{body.inspect}") unless body.start_with?("## Supervisor report") && body.include?("**Last run:**")
+
+    # No push-url file: no heartbeat.
+    cases += 1
+    failures = note(failures, "report.sh sent a heartbeat without a push-url file") if File.file?(File.join(scenario, "curl-calls"))
+
+    # With a push-url file, a healthy run beats "up" to the URL without its
+    # query string, and an alert beats "down" with the reason.
+    scenario = File.join(root, "report-heartbeat")
+    FileUtils.mkdir_p(File.join(scenario, "state"))
+    File.write(File.join(scenario, "state", "push-url"), "http://127.0.0.1:3001/api/push/abc?status=up&msg=OK&ping=\n")
+    exitstatus, comment, = run_report(scenario, tmux_running: true)
+    calls = File.file?(File.join(scenario, "curl-calls")) ? File.read(File.join(scenario, "curl-calls")) : ""
+    cases += 4
+    failures = note(failures, "report heartbeat run exited #{exitstatus}, expected 0") if exitstatus != 0
+    failures = note(failures, "report.sh did not beat up when healthy: #{calls.inspect}") unless calls.include?("status=up")
+    failures = note(failures, "report.sh kept the pasted query string on the push URL: #{calls.inspect}") unless calls.include?("http://127.0.0.1:3001/api/push/abc") && !calls.include?("abc?")
+    failures = note(failures, "report.sh posted while healthy with a heartbeat") if File.file?(comment)
+    FileUtils.rm_f(File.join(scenario, "curl-calls"))
+    File.write(File.join(scenario, "state", "NEEDS_OWNER"), "no progress in 3 runs\n")
+    exitstatus, = run_report(scenario, tmux_running: true)
+    calls = File.file?(File.join(scenario, "curl-calls")) ? File.read(File.join(scenario, "curl-calls")) : ""
+    cases += 2
+    failures = note(failures, "report heartbeat alert run exited #{exitstatus}, expected 0") if exitstatus != 0
+    failures = note(failures, "report.sh did not beat down with the reason on an alert: #{calls.inspect}") unless calls.include?("status=down") && calls.include?("NEEDS_OWNER=no progress in 3 runs")
 
     # A no-progress pause writes only NEEDS_OWNER; report.sh is its trace.
     scenario = File.join(root, "report-needs-owner")
