@@ -411,6 +411,13 @@ when adopting.
   base, and the updater refuses them rather than silently doing nothing.
   `--continue` refuses the same flags; it finishes a merge that stopped with
   conflicts after you resolve them, and you run the second pass separately.
+  The updater records the pass in `tmp/kernel_update.json` before it writes a
+  file and removes the record when the pass completes, so `--continue`
+  refuses a tree it cannot prove a merge ran in (an interrupted pass, or one
+  started by an older updater); the record carries the base version and the
+  requested `--include` folders, so the refusal can name the whole command to
+  repeat. A record left at `merging` means the pass never finished; restore
+  what it wrote, remove the record, and run the merge again.
 - By default it updates core, the generators, `script/ci/`, `bin/check`,
   `bin/kernel_update`, `spec/fixtures/hostile_urls.json` (FE-18), the docs
   toolchain tsconfigs (`tsconfig.base.json`, `tsconfig.tooling.json`), and the

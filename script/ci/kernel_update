@@ -129,6 +129,12 @@ module KernelUpdate
   CONFLICT_START = /^<{7}/
   CONFLICT_END = /^>{7}/
 
+  # The pass record proves to `--continue` that a merge ran. It lives under
+  # tmp/ so an interrupted pass never leaves an untracked file for the adopter
+  # to commit, and it is removed when the pass completes (#1581, GEN-07).
+  JOURNAL = File.join("tmp", "kernel_update.json").freeze
+  JOURNAL_FORMAT = "rafelo-kernel-update/1"
+
   # The documentation placeholder is assembled so the updater itself never
   # carries a literal placeholder name into an adopted app (GEN-07).
   APP_PLACEHOLDER = %w[A c m e].join.freeze
@@ -876,6 +882,71 @@ module KernelUpdate
     end
   end
 
+  # The passed record is the only proof `--continue` accepts that a merge ran:
+  # an update interrupted before its first write leaves no record, and its
+  # remaining `merging` phase means the pass never finished (#1581).
+  def journal_path(root)
+    File.join(root, JOURNAL)
+  end
+
+  def read_journal(root)
+    path = journal_path(root)
+    return nil unless File.file?(path)
+
+    record = JSON.parse(File.read(path))
+    unless record.is_a?(Hash) && record["format"] == JOURNAL_FORMAT
+      raise Error, "the update record #{JOURNAL} was written by another updater; restore the tree and run the update again"
+    end
+
+    record
+  rescue JSON::ParserError
+    raise Error, "the update record #{JOURNAL} is unreadable; restore the tree and run the update again"
+  end
+
+  def write_journal(root, record)
+    path = journal_path(root)
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, JSON.pretty_generate(record) + "\n")
+  end
+
+  def remove_journal(root)
+    FileUtils.rm_f(journal_path(root))
+  end
+
+  def journal_record(version, base, options)
+    {
+      "format" => JOURNAL_FORMAT,
+      "version" => version,
+      "base" => base,
+      "includes" => options[:includes],
+      "app_owned" => options[:app_owned],
+      "migrate_generated" => options[:migrate_generated],
+      "phase" => "merging"
+    }
+  end
+
+  # Any record means the tree is mid-update: a new pass must not start over it,
+  # and the record names the one command that can finish it.
+  def refuse_unfinished!(root)
+    journal = read_journal(root)
+    raise Error, unfinished_message(journal) if journal
+  end
+
+  def unfinished_message(journal)
+    case journal["phase"]
+    when "merging"
+      "the update to #{journal['version']} stopped before its merge finished; restore what it wrote " \
+        "(git checkout -- .), remove #{JOURNAL}, then run bin/kernel_update #{journal['version']} " \
+        "--base-version #{journal['base']}"
+    when "merged"
+      "the update to #{journal['version']} merged but did not finish; run " \
+        "bin/kernel_update #{journal['version']} --continue"
+    else
+      "the update to #{journal['version']} is unfinished; resolve any conflicts, then run " \
+        "bin/kernel_update #{journal['version']} --continue"
+    end
+  end
+
   class CLI
     def initialize(argv)
       @options = {
@@ -895,6 +966,9 @@ module KernelUpdate
         return 0
       end
 
+      refuse_reused_base
+      KernelUpdate.refuse_unfinished!(root)
+
       current = @options[:base_version] || current_version(root)
       if current == @version && @options[:base_version].nil?
         # A merge flag needs a base release, and KERNEL_VERSION no longer
@@ -913,6 +987,8 @@ module KernelUpdate
         return report_current(current)
       end
 
+      record = KernelUpdate.journal_record(@version, current, @options)
+
       workspace = Dir.mktmpdir("rafelo-kernel-update-")
       base = Release.new(version: current, source: @options[:base_source], workspace: workspace)
       target = Release.new(version: @version, source: @options[:source], workspace: workspace)
@@ -922,6 +998,7 @@ module KernelUpdate
         raise Error, "design_system folder is missing from both releases: #{folder}"
       end
 
+      KernelUpdate.write_journal(root, record)
       update = Update.new(
         root: root,
         base: base,
@@ -939,12 +1016,18 @@ module KernelUpdate
       end
 
       if update.conflicts?
+        conflicts = update.results.select(&:conflict).map(&:relative).sort
+        KernelUpdate.write_journal(root, record.merge("phase" => "conflicted", "conflicts" => conflicts))
         warn "kernel_update: conflicts remain; resolve them, then run bin/kernel_update #{@version} --continue"
         return 1
       end
 
+      # The merge ran; a failure in the steps below leaves the record so
+      # --continue finishes this pass instead of a fresh one starting over it.
+      KernelUpdate.write_journal(root, record.merge("phase" => "merged"))
       KernelUpdate.regenerate_docs(root, @version)
       write_version(root, @version)
+      KernelUpdate.remove_journal(root)
       puts "kernel_update: updated KERNEL_VERSION to #{@version}"
       0
     ensure
@@ -991,6 +1074,14 @@ module KernelUpdate
       raise Error, error.message
     end
 
+    def refuse_reused_base
+      base = @options[:base_version]
+      return unless base && base == @version
+
+      raise Error,
+        "--base-version #{base} equals the target; pass the version the app came from"
+    end
+
     def current_version(root)
       path = File.join(root, "KERNEL_VERSION")
       raise Error, "KERNEL_VERSION is missing" unless File.file?(path)
@@ -1002,29 +1093,73 @@ module KernelUpdate
     end
 
     def continue_update(root)
+      journal = KernelUpdate.read_journal(root)
+
       if @options[:app_owned] || @options[:includes].any? || @options[:migrate_generated]
+        base = journal && journal["base"]
+        pass = [ "bin/kernel_update #{@version}", "--base-version",
+                 base && base != @version ? base : "<the version you came from>" ]
+        pass << "--app-owned" if @options[:app_owned]
+        pass << "--migrate-generated" if @options[:migrate_generated]
+        @options[:includes].each { |folder| pass << "--include #{folder}" }
         raise Error,
           "--continue only finishes a merge after you resolve its conflicts; run " \
-          "bin/kernel_update #{@version} --app-owned --migrate-generated --base-version <the version you came from> " \
-          "for the app-owned pass"
+          "#{pass.join(' ')} for the merge pass"
       end
 
       current = current_version(root)
+
+      if journal.nil?
+        if current == @version
+          # The update already wrote the target version; --continue still
+          # regenerates the tables, as the merge path does (#1067).
+          if KernelUpdate.conflict_markers?(root)
+            raise Error, "conflict markers or .conflict files remain; resolve them before --continue"
+          end
+
+          KernelUpdate.regenerate_docs(root, @version)
+          puts "kernel_update: KERNEL_VERSION is already #{@version}"
+          return
+        end
+
+        raise Error,
+          "no update in progress for #{@version}; run bin/kernel_update #{@version} " \
+          "--base-version <the version you came from> " \
+          "(an interrupted update, or a pass by an older updater, cannot be marked complete)"
+      end
+
+      if journal["version"] != @version
+        raise Error,
+          "the update in progress targets #{journal["version"]}, not #{@version}; " \
+          "run bin/kernel_update #{journal["version"]} --continue"
+      end
+
+      if journal["phase"] == "merging"
+        raise Error, KernelUpdate.unfinished_message(journal)
+      end
+
+      # A refresh pass starts with KERNEL_VERSION already at the target, so
+      # either the recorded base or the target is what the app shows here.
+      unless [ journal["base"], journal["version"] ].include?(current)
+        raise Error,
+          "KERNEL_VERSION is #{current}, but the update in progress started from #{journal["base"]}; " \
+          "restore KERNEL_VERSION or re-run the update"
+      end
+
       if KernelUpdate.conflict_markers?(root)
         raise Error, "conflict markers or .conflict files remain; resolve them before --continue"
       end
 
-      if current == @version
-        # The update already wrote the target version; --continue still
-        # regenerates the tables, as the merge path does (#1067).
-        KernelUpdate.regenerate_docs(root, @version)
-        puts "kernel_update: KERNEL_VERSION is already #{@version}"
-        return
-      end
-
       KernelUpdate.regenerate_docs(root, @version)
       write_version(root, @version)
-      puts "kernel_update: resolved conflicts; updated KERNEL_VERSION to #{@version}"
+      KernelUpdate.remove_journal(root)
+      conflicts = Array(journal["conflicts"])
+      detail = if journal["phase"] == "conflicted" && conflicts.any?
+        " after resolving #{conflicts.length} conflict file(s): #{conflicts.join(', ')}"
+      else
+        ""
+      end
+      puts "kernel_update: finished the update to #{@version}#{detail}"
     end
 
     def report_current(current)

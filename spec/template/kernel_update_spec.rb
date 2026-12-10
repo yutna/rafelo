@@ -373,6 +373,165 @@ RSpec.describe "bin/kernel_update" do
     end
   end
 
+  # #1624: every refused flag is covered, not only --app-owned.
+  it "refuses each merge flag on --continue and names it in the hint" do
+    cases = [
+      [ [ "--app-owned" ], "--app-owned" ],
+      [ [ "--migrate-generated" ], "--migrate-generated" ],
+      [ [ "--include", "design_system/app/frontend" ], "--include design_system/app/frontend" ]
+    ]
+
+    cases.each do |flags, named|
+      Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+        write_app(app_root, version: "0.2.0", files: {})
+
+        _out, err, status = run_update("0.2.0", "--root", app_root, "--continue", *flags)
+
+        expect(status.exitstatus).to eq(2), flags.inspect
+        expect(err).to include(named, "--base-version")
+        expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+      end
+    end
+  end
+
+  # #1623: copying the hint must not leave an engine one release behind.
+  it "carries every requested --include folder into the --continue hint" do
+    Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+      write_app(app_root, version: "0.2.0", files: {})
+
+      _out, err, status = run_update(
+        "0.2.0", "--root", app_root, "--continue",
+        "--app-owned", "--migrate-generated",
+        "--include", "design_system/app/frontend", "--include", "design_system/config/locales"
+      )
+
+      expect(status.exitstatus).to eq(2)
+      expect(err).to include(
+        "--app-owned", "--migrate-generated",
+        "--include design_system/app/frontend", "--include design_system/config/locales",
+        "--base-version"
+      )
+    end
+  end
+
+  # #1581: a --continue with no record cannot prove a merge ran. The old
+  # updater wrote the target version here and left every file at the base.
+  it "refuses --continue when no update record proves a merge ran" do
+    Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+      write_app(app_root, version: "0.1.0", files: { "engines/core/app/models/core_file.rb" => "base\n" })
+
+      out, err, status = run_update("0.2.0", "--root", app_root, "--continue")
+
+      expect(status.exitstatus).to eq(2)
+      expect(err).to include("no update in progress", "--base-version")
+      expect(out).not_to include("KERNEL_VERSION is already 0.2.0")
+      expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.1.0\n")
+      expect(File.read(File.join(app_root, "engines/core/app/models/core_file.rb"))).to eq("base\n")
+    end
+  end
+
+  # #1581: an update interrupted before its merge finished keeps a `merging`
+  # record; --continue must not complete it.
+  it "refuses --continue after an update stopped before its merge finished" do
+    Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+      write_app(app_root, version: "0.1.0", files: {})
+      write_update_record(app_root, version: "0.2.0", base: "0.1.0", phase: "merging")
+
+      _out, err, status = run_update("0.2.0", "--root", app_root, "--continue")
+
+      expect(status.exitstatus).to eq(2)
+      expect(err).to include("stopped before its merge finished", "--base-version 0.1.0")
+      expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.1.0\n")
+    end
+  end
+
+  # #1615: the message names what happened, including the conflict count.
+  it "finishes a merge whose generated docs failed and names the recorded pass" do
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: { "engines/core/app/models/core_file.rb" => "base\n" })
+          write_release(target_root, version: "0.2.0", files: { "engines/core/app/models/core_file.rb" => "target\n" })
+          files = docs_generator_files("node script/docs/fail.js")
+            .merge("script/docs/fail.js" => "process.exit(1)\n", "engines/core/app/models/core_file.rb" => "base\n")
+          write_app(app_root, version: "0.1.0", files: files)
+
+          _out, err, status = run_update("0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root)
+
+          expect(status.exitstatus).to eq(2)
+          expect(err).to include("--continue")
+          expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.1.0\n")
+          expect(File.read(File.join(app_root, "engines/core/app/models/core_file.rb"))).to eq("target\n")
+
+          File.write(File.join(app_root, "package.json"), JSON.generate("scripts" => { "docs:generate" => "node script/docs/generate.js" }))
+          out, err, status = run_update("0.2.0", "--root", app_root, "--continue")
+
+          expect(status).to be_success, err
+          expect(out).to include("regenerated the app-owned generated docs", "finished the update to 0.2.0")
+          expect(out).not_to include("resolved conflicts")
+          expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+          expect(File.exist?(File.join(app_root, "tmp/kernel_update.json"))).to be(false)
+        end
+      end
+    end
+  end
+
+  it "records and removes the pass around a clean update" do
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: { "engines/core/app/models/core_file.rb" => "base\n" })
+          write_release(target_root, version: "0.2.0", files: { "engines/core/app/models/core_file.rb" => "target\n" })
+          write_app(app_root, version: "0.1.0", files: { "engines/core/app/models/core_file.rb" => "base\n" })
+
+          _out, err, status = run_update("0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root)
+
+          expect(status).to be_success, err
+          expect(File.exist?(File.join(app_root, "tmp/kernel_update.json"))).to be(false)
+        end
+      end
+    end
+  end
+
+  it "refuses a new pass while a recorded update is unfinished" do
+    Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+      write_app(app_root, version: "0.1.0", files: {})
+      write_update_record(app_root, version: "0.2.0", base: "0.1.0", phase: "conflicted",
+        conflicts: [ "config/errors.yml" ])
+
+      _out, err, status = run_update("0.2.0", "--root", app_root)
+
+      expect(status.exitstatus).to eq(2)
+      expect(err).to include("bin/kernel_update 0.2.0 --continue")
+      expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.1.0\n")
+    end
+  end
+
+  # #1611: a base equal to the target compares every file with itself.
+  it "refuses a --base-version equal to the target" do
+    Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+      write_app(app_root, version: "0.2.0", files: {})
+
+      _out, err, status = run_update("0.2.0", "--root", app_root, "--base-version", "0.2.0", "--app-owned")
+
+      expect(status.exitstatus).to eq(2)
+      expect(err).to include("equals the target", "the version the app came from")
+      expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+    end
+  end
+
+  it "names the recorded base version in the --continue hint" do
+    Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+      write_app(app_root, version: "0.2.0", files: {})
+      write_update_record(app_root, version: "0.2.0", base: "0.1.0", phase: "merged")
+
+      _out, err, status = run_update("0.2.0", "--root", app_root, "--continue", "--include", "design_system/forms")
+
+      expect(status.exitstatus).to eq(2)
+      expect(err).to include("--base-version 0.1.0", "--include design_system/forms")
+    end
+  end
+
   it "refreshes an app-owned file on a version-equal run with --base-version" do
     Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
       Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
@@ -735,6 +894,21 @@ RSpec.describe "bin/kernel_update" do
       FileUtils.mkdir_p(File.dirname(path))
       File.write(path, content)
     end
+  end
+
+  def write_update_record(root, version:, base:, phase:, conflicts: [])
+    path = File.join(root, "tmp", "kernel_update.json")
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, JSON.pretty_generate(
+      "format" => KernelUpdate::JOURNAL_FORMAT,
+      "version" => version,
+      "base" => base,
+      "includes" => [],
+      "app_owned" => false,
+      "migrate_generated" => false,
+      "phase" => phase,
+      "conflicts" => conflicts
+    ))
   end
 
   def run_update(*arguments)
