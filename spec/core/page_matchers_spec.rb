@@ -4,20 +4,27 @@ RSpec.describe "Page matchers", type: :request do
   FakeRequest = Struct.new(:env)
   FakeResponse = Struct.new(:body, :request)
 
+  # The app's routes and locale middleware were wired from the real
+  # config/locales.yml at boot, so this request spec uses its default locale
+  # rather than the canonical stub the other core examples get.
+  def default_locale_path
+    "/#{I18n.default_locale}"
+  end
+
   def fake_response(page, env = {})
     FakeResponse.new(JSON.generate(page), FakeRequest.new(env))
   end
 
   describe "match_page_schema" do
     it "passes for the rendered component and page key" do
-      get "/en", headers: auth_headers
+      get default_locale_path, headers: auth_headers
       page = PageMatchers.page_of(response)
 
       expect(fake_response(page, response.request.env)).to match_page_schema("home/index")
     end
 
     it "fails when the component does not match the page key" do
-      get "/en", headers: auth_headers
+      get default_locale_path, headers: auth_headers
       page = PageMatchers.page_of(response)
 
       expect(fake_response(page, response.request.env)).not_to match_page_schema("sessions/new")
