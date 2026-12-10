@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "json"
 require_relative "../base/base_generator"
 
 module Rafelo
@@ -217,8 +218,21 @@ module Rafelo
         Rafelo::Core::Modules.all.filter_map { |entry| entry.nav[:order] }.max.to_i + 10
       end
 
+      # FE-17: the generated map is the one icon-name source. A regex over the
+      # component accepted an unrelated object key and missed a quoted name
+      # (#1710, #2255).
       def icon_names
-        File.read(Rails.root.join("engines/design_system/app/frontend/icon.tsx")).scan(/^  ([a-z_]+):/).flatten
+        path = Rails.root.join("engines/design_system/config/icon_names.json")
+        raise Thor::Error, "the design-system icon map is missing; run npm run api:generate" unless File.file?(path)
+
+        names = JSON.parse(File.read(path)).fetch("names")
+        unless names.is_a?(Array) && names.any? && names.all? { |name| name.is_a?(String) }
+          raise Thor::Error, "the design-system icon map is empty; run npm run api:generate"
+        end
+
+        names
+      rescue JSON::ParserError, KeyError, TypeError
+        raise Thor::Error, "the design-system icon map is unreadable; run npm run api:generate"
       end
 
       def locales

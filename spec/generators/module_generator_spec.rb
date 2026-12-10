@@ -38,6 +38,31 @@ RSpec.describe Rafelo::Generators::ModuleGenerator do
     end
   end
 
+  # FE-17/#2255: the generated map is the one source; an unrelated object key
+  # in the component is not an icon, and a name the map carries is accepted.
+  it "validates --icon against the generated map" do
+    Dir.mktmpdir do |dir|
+      generator = described_class.new(
+        [ "billing_probe" ],
+        { icon: "star" },
+        destination_root: dir
+      )
+
+      expect { generator.create_module }.to raise_error(Thor::Error, /icon must be one of/)
+      expect(Pathname(dir).join("engines/billing_probe")).not_to exist
+    end
+  end
+
+  it "reads the icon names from the generated map, not the component" do
+    Dir.mktmpdir do |dir|
+      generator = described_class.new([ "billing_probe" ], {}, destination_root: dir)
+      map = JSON.parse(Rails.root.join("engines/design_system/config/icon_names.json").read).fetch("names")
+
+      expect(generator.send(:icon_names)).to eq(map)
+      expect(map).to include("folder", "receipt")
+    end
+  end
+
   it "writes the next free navigation order as a literal computed at generation time" do
     existing = [
       Rafelo::Core::Modules::Entry.new(key: :alpha, engine: Object, path: "/alpha", permission_prefixes: [ "alpha" ], legacy_paths: {}, nav: { order: 10 }, flag: nil),
