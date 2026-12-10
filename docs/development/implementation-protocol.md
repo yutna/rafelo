@@ -407,10 +407,13 @@ E7 S2 Plural permission keys; the drift catalog lives in engines/core (every
      sets, as section 4 says (current and next only). Close each one by a
      merged pull request, or as not planned with the reason in a comment, and
      release each milestone. A finding filed during round 4 goes into the
-     current or next milestone when it is S1 or S2. An S3 stays in Backlog,
-     outside the plan. The final gate, the trials rule, `VERSION`, and its
-     formats fixture follow the round-3 item. final_audit.sh checks that no
-     version milestone is open and no plan issue is open.
+     current or next milestone when it is S1 or S2. An S3 stays in Backlog
+     until round 5 takes it in. `VERSION` and its formats fixture follow the
+     latest release. Round 4 ends when its plan is cleared and its last
+     milestone is released. It has no final gate and no trials, and it writes
+     no DONE: round 5 starts at once (owner decision 2026-12-10, #2266).
+     final_audit.sh checks that no version milestone is open and no plan
+     issue is open.
 - Round-4 order (#1788, written 2026-12-04 from the sweep record on #1787,
   which kept 203 issues). Step 3 plans the kept issues in the phases below,
   in this order. The order is section 4's: security and deploy, CI that
@@ -515,8 +518,50 @@ E7 S2 Plural permission keys; the drift catalog lives in engines/core (every
         already right as completed, with its evidence.
 
     Phases 16 to 18 change `template/`, the generators, and the AI files.
-    They land before the final gate names its release candidate (the trials
-    rule above). After phase 21 comes the final gate.
+    After phase 21, round 5 starts. The final gate and the trials come at the
+    end of round 5.
+- Round 5 (owner decision 2026-12-10, #2266): the readiness bar. Rafelo is
+  ready for real use only when the only work left is version updates and
+  fixes for dependency or upstream changes. Nothing that comes from the spec
+  or from this repository's own code may still need changing: a finding we
+  can still make, an adopter will make. Round 5 starts as soon as round 4
+  ends, with no stop and no owner marker.
+  - Plan: every open issue, whatever its milestone (Backlog or none), except
+    issues labelled "blocked" (#614) and the report thread #611. A finding
+    filed during round 5 joins the plan when it is filed. An S1 or S2 goes
+    into the current or next milestone (section 4). An S3 goes into the
+    phase of its component. No finding is parked outside the plan.
+  - It runs in two steps, in order, with no hold.
+    1. Sweep. Give each plan issue one outcome as round 4 step 1 says
+       (fixed, obsolete, duplicate, not admitted, kept), each with its
+       evidence. Kept issues stay in Backlog until step 2 plans them. Post
+       the sweep record as a comment on #2266: the count for each outcome,
+       and the kept issues grouped by component.
+    2. Fix. Plan the kept issues into version milestones yourself, in
+       section 4's order: security and deploy, CI that gates, the guards,
+       backend, frontend, generators and template, operations, then
+       documentation. Group them by component, and where section 5's loop
+       rule holds, the cluster's first pull request redesigns the component.
+       Fill each milestone to 7 issues, as the round-4 order says. Close each
+       issue by a merged pull request, or as not planned with the reason in a
+       comment. Release each milestone with its gate (section 5).
+  - The count. Every round-5 gate issue carries this line:
+    `New findings from the spec or this repository's code: <n>`. The number
+    counts every finding admitted in any round of that gate (S1, S2 and S3)
+    whose failure scenario comes from the spec or from this repository's own
+    code.
+    - A finding whose cause is a dependency or upstream change carries the
+      `dependencies` label. It is in the plan, but it is not counted.
+    - #614 and #611 are never counted.
+  - Exit bar. Round 5 is complete when all of these hold:
+    - the two most recent gates each count 0;
+    - at most 5 plan issues stay open, not counting `dependencies` issues;
+      each is an S3 without `priority: high`, in Backlog, and no version
+      milestone is open.
+    Then come the final gate, the trials (the trials rule above, on the
+    round-5 release candidate), and `VERSION` and its formats fixture, as the
+    round-3 item says, and then DONE. final_audit.sh checks the open-issue
+    limit, the two count lines, and the rest.
 
 อ่านแล้ววางแผนทำตามได้เลย
 
