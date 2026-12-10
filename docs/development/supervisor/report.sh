@@ -43,6 +43,27 @@ if [ -n "$start_epoch" ] && { [ -z "$end_epoch" ] || [ "$start_epoch" -gt "$end_
   flags="$flags; STUCK=run started more than 7h ago"
 fi
 
+# Heartbeat to an Uptime Kuma push monitor (owner decision 2026-12-10), so a
+# stop reaches the owner as a push alert and a dead cron shows as missing
+# beats. $state/push-url holds the monitor's push URL on this machine (never in
+# the repository); without it there is no heartbeat. Healthy sends "up";
+# anything this report would alert on sends "down" with the reason.
+push_file="$state/push-url"
+if [ -s "$push_file" ]; then
+  push_url="$(head -n 1 "$push_file")"
+  push_url="${push_url%%\?*}"
+  if [ "$flags" = "none" ] && [ "$tmux_state" = "running" ]; then
+    push_status="up"
+    push_msg="OK"
+  else
+    push_status="down"
+    push_msg="tmux $tmux_state; flags: $flags"
+  fi
+  timeout 20 curl -fsS -o /dev/null -m 15 --get \
+    --data-urlencode "status=$push_status" --data-urlencode "msg=$push_msg" --data-urlencode "ping=" \
+    "$push_url" 2>/dev/null || printf '%s heartbeat failed\n' "$now" >&2
+fi
+
 # Post only when a person should look (owner decision 2026-12-10): a pause, a
 # stop, DONE, a stuck run, or no live tmux session. A pause for "no progress"
 # or an infrastructure failure writes only NEEDS_OWNER on this machine, so this

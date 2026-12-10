@@ -47,6 +47,7 @@ reboots):
 - `supervisor.log` — every run, exit code and progress check
 - `report.last` — the time of the last full report
 - `report.alert` — the alert last posted, until it clears
+- `push-url` — optional, written by the operator: an Uptime Kuma push monitor URL
 
 `report.sh` runs every hour but posts to #611 only when a person should look
 (owner decision 2026-12-10): a `NEEDS_OWNER`, `STOP`, `STOPPED` or `DONE`
@@ -58,6 +59,13 @@ follows. `report.sh --always` posts the full report at any time: the current
 branch and dirty count, open PRs and their checks, merged PRs since the last
 report, the lowest open version milestone's open issues, open high-priority
 and blocked issues, and the latest release and main CI.
+
+When `push-url` exists, every hourly run also sends a heartbeat to it (owner
+decision 2026-12-10): `status=up` while nothing is wrong, and `status=down`
+with the reason on any alert. The push monitor turns a stop, or a cron that no
+longer runs, into a push alert. Use the local address of the monitor (for
+example `http://127.0.0.1:3001/api/push/<token>`); a query string pasted with
+the URL is dropped. The URL stays on the machine, never in the repository.
 
 The final audit independently verifies milestones 24–45 and 47–67 (46 was
 never created) and releases v0.23.0–v0.64.0, the absence of gate issues, the
