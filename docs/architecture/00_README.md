@@ -413,14 +413,16 @@ included.
 - `bin/kernel_update <version>` produces a three-way merge of your copy, the
   base version, and the new version, and leaves conflicts for you to resolve.
   By default it updates core, the generators, `script/ci/`, `bin/check`,
-  `bin/kernel_update`, `spec/fixtures/hostile_urls.json` (FE-18), the docs
-  toolchain tsconfigs, and the guard configurations; design_system only
+  `bin/kernel_update`, `spec/fixtures/hostile_urls.json` (FE-18), and the
+  guard configurations; design_system only
   folder by folder on request (`--include design_system/<folder>`), because
-  you restyle it. After the merge it regenerates the generated tables with the
-  app's own `npm run docs:generate` — the CT-01 envelope table in
-  `docs/contracts.md` and the WF-06 held-back table in
-  `docs/architecture/00_README.md` — and `KERNEL_VERSION` names the new
-  release. Run `bin/ci` before merging the pull request. After a clean merge
+  you restyle it. The generated tsconfigs come from your own
+  `aliases:generate` and `graph:generate` scripts, which the pass runs
+  instead of merging the release copies. After the merge it also regenerates
+  the generated tables with your own `npm run docs:generate` — the CT-01
+  envelope table in `docs/contracts.md` and the WF-06 held-back table in
+  `docs/architecture/00_README.md` — and the design-system declarations with
+  `npm run api:generate`, and `KERNEL_VERSION` names the new release. Run `bin/ci` before merging the pull request. After a clean merge
   (and after resolving conflicts), run a second pass: `bin/kernel_update
   <version> --app-owned --migrate-generated --base-version <previous>` with
   the same `--include` folders, where `<previous>` is the version
