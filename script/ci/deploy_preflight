@@ -231,11 +231,18 @@ SUBSTITUTION_BREAKS = /[;&|\n\r`]/
 KEY_PATHS = %w[config/master.key config/credentials/production.key].freeze
 KEY_PATH = %r{config/(?:master\.key|credentials/production\.key)}
 
-def file_reference?(token)
+def file_reference?(token, next_token = nil)
   text = token.to_s
-  text.start_with?("file://") ||
-    text.start_with?("@") ||
-    text.match?(/\A--(?:file|out-file|data-file|cli-input-json)(?:=|$)/)
+  return true if text.start_with?("file://") || text.start_with?("@")
+  return true if text.match?(/\A--?(?:file|f|out-file|data-file)(?:=|$)/)
+  return true if text.match?(/\A-output(?:=|$)/)
+
+  if text.match?(/\A--cli-input-(?:json|yaml)(?:=|$)/)
+    value = text.include?("=") ? text.split("=", 2).last : next_token
+    return value.to_s.start_with?("file://")
+  end
+
+  false
 end
 
 # Resolve a shell word as a path before comparing it to the key paths, so a
@@ -246,7 +253,10 @@ def key_path_token?(token)
 
   candidate = text.sub(/\Afile:\/\//, "").sub(/\A@/, "")
   path = Pathname.new(candidate).cleanpath.to_s
-  KEY_PATHS.any? { |key| path == key || path.end_with?("/#{key}") }
+  KEY_PATHS.any? do |key|
+    path == key || path.end_with?("/#{key}") ||
+      File.fnmatch?(path, key, File::FNM_PATHNAME)
+  end
 rescue ArgumentError
   false
 end
@@ -276,8 +286,13 @@ def password_manager_reference?(value)
   # An absolute command path and leading `VAR=value` assignments are the same
   # manager invocation, not a new manager (#2358).
   tokens.shift while tokens.first&.match?(/\A[A-Za-z_][A-Za-z0-9_]*=/)
+  # A standard `env VAR=value manager …` wrapper is the same invocation.
+  if tokens.first && File.basename(tokens.first) == "env"
+    tokens.shift
+    tokens.shift while tokens.first&.match?(/\A[A-Za-z_][A-Za-z0-9_]*=/)
+  end
   return false if tokens.empty?
-  return false if tokens.any? { |token| file_reference?(token) }
+  return false if tokens.each_with_index.any? { |token, index| file_reference?(token, tokens[index + 1]) }
 
   manager = File.basename(tokens.shift.to_s)
   readers = PASSWORD_MANAGER_READERS[manager]

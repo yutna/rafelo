@@ -1062,6 +1062,7 @@ doppler|$(doppler secrets get config/master.key --plain)
 infisical|$(infisical secrets get config/master.key --plain)
 absolute-path op|$(/opt/homebrew/bin/op read op://Vault/config/master.key)
 env-prefixed op|$(OP_SESSION_TOKEN=x op read op://Vault/config/master.key)
+env wrapper op|$(env OP_SESSION_TOKEN=x op read op://Vault/config/master.key)
 CASES
 
 # A manager command that runs another command or takes a file is not a read
@@ -1145,6 +1146,41 @@ RAILS_MASTER_KEY=$(op read op://Vault/app/key --out-file config/master.key)
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
 expect_fail_with "a manager output file" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(aws secretsmanager get-secret-value --cli-input-yaml=file://config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a cli-input-yaml file" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read --f=config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "an abbreviated file option" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(vault kv get -output=config/master.key secret/x)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a vault output file" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(cat config/master.*)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a glob over the key path" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(aws secretsmanager get-secret-value --cli-input-json '{"SecretId":"config/master.key"}')
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "an inline cli-input-json manager read"
 
 reset
 cat > "$tmp/.kamal/secrets.example" <<'SECRETS'

@@ -345,7 +345,7 @@ flowchart LR
   `security find-*-password`, `vault kv get`, `aws secretsmanager
   get-secret-value`, `gcloud secrets versions access`, `az keyvault secret
   show`, `doppler secrets get`, `infisical secrets get`; an absolute command
-  path or a leading `VAR=value` is accepted), parsed as the shell would so a
+  path, a leading `VAR=value` assignment, or a standard `env` wrapper is accepted), parsed as the shell would so a
   quoted or escaped spelling is still classified, with no `;`, `&`, `|`,
   newline, backtick or nested `$(` in the substitution, and with no `run`,
   `inject`, `file://`, `@`, `--file`, `--out-file`, `--data-file` or
