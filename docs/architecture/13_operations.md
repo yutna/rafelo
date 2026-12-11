@@ -328,8 +328,13 @@ flowchart LR
   `secrets_path`, reporting a missing or invalid file. A profile still runs
   every later check when Kamal refuses it, so one finding never hides the
   rest. A malformed overlay, including an unknown alias or a non-mapping, is
-  reported; an ERB error, including a `LoadError` or an `exit`, is a preflight
-  message, never a backtrace or a silent pass. It resolves
+  reported. An ERB error is a preflight message, never a backtrace or a silent
+  pass; in a non-deploy run, an error from a missing environment lookup is
+  retried with one placeholder for every lookup, so a deploy-only value in
+  `env.clear` or `image` passes while every structural check still runs. A
+  `secrets_path` that needs the placeholder is refused, because CI must know
+  which file to scan for tracked secrets; `asset_path` and `env.secret` still
+  fail closed on a placeholder. It resolves
   `secrets_path` per profile, a profile without the key uses
   `.kamal/secrets`, the profiles must agree after normalizing `./`, `..` and
   symlinks, and the sources are `<secrets_path>-common` plus `<secrets_path>` or
@@ -399,7 +404,9 @@ flowchart LR
   with the destination unset, a discovered `deploy.single-host.yml` keeping
   its own name, a broken destination overlay found without `-c`, the hook path
   with a valid and a broken destination overlay, a partial destination overlay
-  merged into its base, ERB
+  merged into its base, a deploy-only ERB env value and image accepted in CI
+  and refused without the variable at deploy, a deploy-only ERB `secrets_path`,
+  `asset_path` and `env.secret` refused in CI, ERB
   values, an
   ERB error, a tracked secret under an ERB `secrets_path`, a command
   substitution in the example and in a source, a password-manager fallback,
