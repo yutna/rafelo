@@ -783,6 +783,22 @@ POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
 expect_fail_with "a RAILS_MASTER_KEY reading a production key" "never config/master.key"
 
+# A password-manager reference names the key path but never reads the file;
+# the direct path and $(cat ...) cases above still fail (SEC-07, #1817).
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read op://Vault/config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "a password-manager reference naming config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(bw get password config/credentials/production.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "a password-manager reference naming the production key"
+
 reset
 cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
 RAILS_MASTER_KEY=$RAILS_MASTER_KEY # never config/master.key

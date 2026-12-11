@@ -183,13 +183,25 @@ def example_names_master_key?(path, errors)
   !raw.strip.empty?
 end
 
+# A password-manager reference names the key path but never reads the file; a
+# bare path or a substitution that reads it is still a leak (SEC-07, #1817).
+# The scan never executes the value, so the class is the command it names.
+FILE_READ_COMMAND = %r{\$\(\s*(?:cat|head|tail|less|more|cp|dd|install|base64|openssl|awk|sed|grep|source|sh|bash|zsh|ruby|python|perl|node|\.)\b|\$\(<}
+PASSWORD_MANAGER = /\$\(\s*(?:op|bw|pass|security|vault|aws|gcloud|az|doppler|infisical)\b/
+
+def password_manager_reference?(value)
+  text = value.to_s
+  text.match?(PASSWORD_MANAGER) && !text.match?(FILE_READ_COMMAND)
+end
+
 def secret_leak?(path, errors)
   content = read_secrets(path, errors)
   return false unless content
 
   content.gsub(/\r\n?/, "\n").scan(Dotenv::Parser::LINE).any? do |_export, key, value|
     key == "RAILS_MASTER_KEY" &&
-      value.to_s.match?(%r{config/(?:master\.key|credentials/production\.key)})
+      value.to_s.match?(%r{config/(?:master\.key|credentials/production\.key)}) &&
+      !password_manager_reference?(value)
   end
 end
 
