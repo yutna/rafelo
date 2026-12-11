@@ -351,7 +351,8 @@ effective_source = secret_sources.reverse.find { |path| secret_data[path]&.key?(
 effective_value = effective_source ? secret_data[effective_source]["RAILS_MASTER_KEY"] : nil
 if secret_sources.any? && effective_value.to_s.strip.empty?
   named = effective_source || secret_sources.last
-  fail_with(errors, "OPS-06/SEC-07: #{named} must name RAILS_MASTER_KEY with a non-empty value; sources: #{secret_sources.join(', ')}; Kamal reads the last source that names it")
+  resolved = secret_paths.map { |path| File.file?(path) ? path : "#{path} (missing)" }
+  fail_with(errors, "OPS-06/SEC-07: #{named} must name RAILS_MASTER_KEY with a non-empty value; sources: #{resolved.join(', ')}; Kamal reads the last source that names it")
 end
 # The default path keeps the default example as a required documentation file;
 # a custom path checks its own example when present and the default example
