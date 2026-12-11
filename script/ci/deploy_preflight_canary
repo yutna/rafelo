@@ -11,6 +11,13 @@ mkdir -p "$tmp/config" "$tmp/.kamal/hooks" "$tmp/.github/workflows" "$tmp/.devco
 PRODUCTION_KEY=""
 digest="$(printf 'a%.0s' {1..64})"
 
+# Count executed cases in one place. A case inside an `if` is counted when it
+# runs, which the old source-line grep could not see (TS-07, #1820).
+CASES=0
+bump() {
+  CASES=$((CASES + 1))
+}
+
 write_env() {
   cat > "$tmp/.env.ci.production" <<'ENV'
 RAFELO_API_BASE_URL=http://127.0.0.1:9
@@ -160,6 +167,7 @@ edit_yaml() {
 }
 
 expect_pass() {
+  bump
   local name="$1"
   if ! "$root/script/ci/deploy_preflight" "$tmp" >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
@@ -169,6 +177,7 @@ expect_pass() {
 }
 
 expect_pass_with_output() {
+  bump
   local name="$1" expected="$2" output
   if ! output=$("$root/script/ci/deploy_preflight" "$tmp" 2>&1); then
     echo "deploy_preflight_canary: $name failed" >&2
@@ -183,6 +192,7 @@ expect_pass_with_output() {
 }
 
 expect_pass_with_root_output() {
+  bump
   local name="$1" dir="$2" expected="$3" output
   if ! output=$("$root/script/ci/deploy_preflight" --root "$dir" 2>&1); then
     echo "deploy_preflight_canary: $name failed" >&2
@@ -197,6 +207,7 @@ expect_pass_with_root_output() {
 }
 
 expect_fail_with_root() {
+  bump
   local name="$1" dir="$2" expected="$3" output
   if output=$("$root/script/ci/deploy_preflight" --root "$dir" 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
@@ -210,6 +221,7 @@ expect_fail_with_root() {
 }
 
 expect_fail() {
+  bump
   local name="$1"
   if "$root/script/ci/deploy_preflight" "$tmp" >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name passed" >&2
@@ -218,6 +230,7 @@ expect_fail() {
 }
 
 expect_fail_with() {
+  bump
   local name="$1" expected="$2" output
   if output=$("$root/script/ci/deploy_preflight" "$tmp" 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
@@ -231,6 +244,7 @@ expect_fail_with() {
 }
 
 expect_fail_with_deploy() {
+  bump
   local name="$1" expected="$2" output
   if output=$(RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
@@ -244,6 +258,7 @@ expect_fail_with_deploy() {
 }
 
 expect_pass_with_deploy() {
+  bump
   local name="$1"
   if ! RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
@@ -253,6 +268,7 @@ expect_pass_with_deploy() {
 }
 
 expect_pass_with_config() {
+  bump
   local name="$1" config="$2"
   if ! "$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
@@ -262,6 +278,7 @@ expect_pass_with_config() {
 }
 
 expect_fail_with_config() {
+  bump
   local name="$1" config="$2" expected="$3" output
   if output=$("$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
@@ -275,6 +292,7 @@ expect_fail_with_config() {
 }
 
 expect_pass_with_deploy_destination() {
+  bump
   local name="$1" destination="$2"
   if ! KAMAL_DESTINATION="$destination" RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
@@ -284,6 +302,7 @@ expect_pass_with_deploy_destination() {
 }
 
 expect_pass_with_deploy_custom_path() {
+  bump
   local name="$1"
   if ! RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
@@ -293,6 +312,7 @@ expect_pass_with_deploy_custom_path() {
 }
 
 expect_fail_with_destination() {
+  bump
   local name="$1" destination="$2" expected="$3" output
   if output=$(KAMAL_DESTINATION="$destination" "$root/script/ci/deploy_preflight" "$tmp" 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
@@ -306,6 +326,7 @@ expect_fail_with_destination() {
 }
 
 expect_pass_with_destination() {
+  bump
   local name="$1" destination="$2"
   if ! KAMAL_DESTINATION="$destination" "$root/script/ci/deploy_preflight" "$tmp" >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
@@ -315,6 +336,7 @@ expect_pass_with_destination() {
 }
 
 expect_fail_with_deploy_env() {
+  bump
   local name="$1" expected="$2" output
   if output=$(env -u RAILS_MASTER_KEY "$root/script/ci/deploy_preflight" "$tmp" --deploy 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
@@ -328,6 +350,7 @@ expect_fail_with_deploy_env() {
 }
 
 expect_fail_with_deploy_key() {
+  bump
   local name="$1" expected="$2" output
   if output=$(RAILS_MASTER_KEY=fixture "$root/script/ci/deploy_preflight" "$tmp" --deploy 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
@@ -341,6 +364,7 @@ expect_fail_with_deploy_key() {
 }
 
 expect_fail_with_deploy_destination() {
+  bump
   local name="$1" destination="$2" expected="$3" output
   if output=$(KAMAL_DESTINATION="$destination" RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
@@ -353,6 +377,18 @@ expect_fail_with_deploy_destination() {
   fi
 }
 
+# The count is execution-based: a case inside an `if` is counted when it runs
+# (TS-07, #1820). The old source-line grep missed this form.
+reset
+count_before=$CASES
+if true; then
+  expect_pass "a conditional case is counted"
+fi
+if [ "$CASES" -ne $((count_before + 1)) ]; then
+  echo "deploy_preflight_canary: the executed-case counter missed a conditional case" >&2
+  exit 1
+fi
+
 reset
 expect_pass "valid profiles"
 
@@ -364,6 +400,7 @@ expect_pass_with_root_output "the --root option with the inspected count" "$tmp"
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config.delete("deploy_timeout")'
+bump
 if output=$("$root/script/ci/deploy_preflight" --root "$tmp" 2>&1); then
   echo "deploy_preflight_canary: a failing fixture passed" >&2
   exit 1
@@ -374,6 +411,7 @@ if [[ "$output" != *"checked=8 tracked_paths"* || "$output" != *"errors="* ]]; t
   exit 1
 fi
 
+bump
 empty_root="$(mktemp -d)"
 git init -q "$empty_root"
 if output=$("$root/script/ci/deploy_preflight" --root "$empty_root" 2>&1); then
@@ -397,6 +435,7 @@ POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
 git -C "$tmp" add -A
 expect_pass "a command substitution in the example"
+bump
 if [ -e "$tmp/marker" ]; then
   echo "deploy_preflight_canary: a command substitution in the example executed" >&2
   exit 1
@@ -408,6 +447,7 @@ RAILS_MASTER_KEY=$(touch marker)
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
 expect_pass "a command substitution in a secrets source"
+bump
 if [ -e "$tmp/marker" ]; then
   echo "deploy_preflight_canary: a command substitution in a source executed" >&2
   exit 1
@@ -571,6 +611,7 @@ RAILS_MASTER_KEY=$RAILS_MASTER_KEY
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 export GITHUB_TOKEN # ghp_do_not_print_me
 SECRETS
+bump
 if output=$("$root/script/ci/deploy_preflight" "$tmp" 2>&1); then
   echo "deploy_preflight_canary: a bare export with a comment passed" >&2
   exit 1
@@ -688,6 +729,7 @@ edit_yaml "$tmp/config/deploy.staging.yml" 'config["env"]["clear"].delete("RAILS
 mkdir -p "$tmp/script/ci"
 cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
 cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
+bump
 if (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
   echo "deploy_preflight_canary: the hook passed a broken third profile" >&2
   exit 1
@@ -704,6 +746,7 @@ cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 mkdir -p "$tmp/script/ci"
 cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
 cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
+bump
 if ! (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
   echo "deploy_preflight_canary: the hook failed a valid third profile" >&2
   (cd "$tmp" && ./.kamal/hooks/pre-deploy) >&2 || true
@@ -1464,7 +1507,7 @@ YAML
 rm -f "$tmp/.kamal/secrets"
 expect_fail_with_deploy_destination "a deploy without its destination source" "production" "a deploy needs .kamal/secrets-common or .kamal/secrets.production"
 
-# Derive the count from the invocations above so a new case cannot leave a
-# hand-maintained number behind (TS-07).
-case_count=$(grep -cE '^expect_[a-z_]+ ' "${BASH_SOURCE[0]}")
-echo "deploy_preflight_canary: checked $case_count cases"
+# The count comes from bump(), so it is the number of assertions that ran,
+# including one inside a condition, and a new case cannot leave a
+# hand-maintained number behind (TS-07, #1820).
+echo "deploy_preflight_canary: checked $CASES cases"
