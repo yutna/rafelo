@@ -289,8 +289,9 @@ flowchart LR
   `env.clear` (the file is read with the Dotenv grammar: indented comments,
   blank lines, `export`, quotes, CRLF; substitutions disabled); when the app's
   `env.secret` holds anything besides
-  `RAILS_MASTER_KEY`, or `config/deploy.yml` names `SECRET_KEY_BASE` or
-  `SECRET_KEY_BASE_DUMMY`; when the final image stage's effective `USER` (the
+  `RAILS_MASTER_KEY`, or a key or value in the rendered `config/deploy.yml`
+  names `SECRET_KEY_BASE` or `SECRET_KEY_BASE_DUMMY` (a YAML comment does not
+  count); when the final image stage's effective `USER` (the
   last `USER` directive, with `ARG` values substituted) is missing, `root`, or
   numerically 0; when a secret file is tracked (SEC-07): `.env*` except
   `.env.ci.production`, `config/master.key*`, `config/credentials/*.key*`
@@ -382,8 +383,9 @@ flowchart LR
   custom base with a
   destination set, a `.env.ci.production` key missing
   from `env.clear`, an indented comment, a blank line, `export` and a malformed
-  line in it, a second app `env.secret`, a `config/deploy.yml` naming
-  `SECRET_KEY_BASE`, one naming `SECRET_KEY_BASE_DUMMY`, the generated
+  line in it, a second app `env.secret`, a key or value naming
+  `SECRET_KEY_BASE`, one naming `SECRET_KEY_BASE_DUMMY`, a comment naming
+  `SECRET_KEY_BASE` accepted, the generated
   `asset_path: /rails/public/assets`, two hosts without `boot: limit: 1`, and
   a `config/deploy.yml` without `deploy_timeout`, both `secrets_path` omission
   directions, an explicit differing `secrets_path`, a destination overlay, an
