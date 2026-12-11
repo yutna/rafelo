@@ -173,8 +173,9 @@ environment is covered on the hook and `bin/ci` path without a flag; `-c FILE`
 checks exactly one profile and reports a missing or invalid file. A
 `config/deploy.<destination>.yml` overlay is merged into its base under
 `KAMAL_DESTINATION` before the checks (a malformed overlay, including an
-unknown alias or a non-mapping, is reported; an ERB error is a preflight
-message). Each profile resolves its own `secrets_path` (missing means
+unknown alias or a non-mapping, is reported; an ERB error, including a
+`LoadError` or an `exit`, is a preflight message, never a backtrace or a
+silent pass). Each profile resolves its own `secrets_path` (missing means
 `.kamal/secrets`); the profiles must agree after normalizing `./`, `..` and
 symlinks. Roles and hosts come from Kamal's `servers`: a top-level `servers:`
 array is the web role, a tagged host (`- 192.168.0.1: experiments`) is one

@@ -313,7 +313,8 @@ flowchart LR
   `-c FILE` checks exactly one profile and reports a missing or invalid file.
   A `config/deploy.<destination>.yml` overlay is merged into its base under
   `KAMAL_DESTINATION` (a malformed overlay, including an unknown alias or a
-  non-mapping, is reported; an ERB error is a preflight message). It resolves
+  non-mapping, is reported; an ERB error, including a `LoadError` or an
+  `exit`, is a preflight message, never a backtrace or a silent pass). It resolves
   `secrets_path` per profile, a profile without the key uses
   `.kamal/secrets`, the profiles must agree after normalizing `./`, `..` and
   symlinks, and the sources are `<secrets_path>-common` plus `<secrets_path>` or
