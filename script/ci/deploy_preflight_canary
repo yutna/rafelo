@@ -779,6 +779,25 @@ reset
 edit_yaml "$tmp/config/deploy.yml" 'config["service"] = "<%= missing_service %>"'
 expect_fail_with "an ERB error in the deploy profile" "cannot be rendered: NameError"
 
+# A ScriptError or SystemExit from a template must be a preflight message, not
+# a backtrace and not a silent pass: `exit 0` in the profile used to end the
+# whole preflight successfully (OPS-06, SEC-07, #1822).
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["service"] = "<% require \"no_such_library\" %>"'
+expect_fail_with "a LoadError in the deploy ERB" "cannot be rendered: LoadError"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["service"] = "<% exit 0 %>"'
+expect_fail_with "an exit 0 in the deploy ERB" "cannot be rendered: SystemExit"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["service"] = "<%= {}.fetch(:missing) %>"'
+expect_fail_with "a KeyError in the deploy ERB" "cannot be rendered: KeyError"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["service"] = "<%= nil.no_such_method %>"'
+expect_fail_with "a NoMethodError in the deploy ERB" "cannot be rendered: NoMethodError"
+
 reset
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["boot"]["limit"] = 2'
 expect_fail "multi-host without boot.limit: 1"
