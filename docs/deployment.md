@@ -167,12 +167,16 @@ except the dummy key, `.kamal/secrets*` except `.kamal/secrets.example`, and
 any path under a resolved `secrets_path` except `<secrets_path>.example`.
 It reads the profiles through `Kamal::Configuration`, the gem's own ERB,
 alias, overlay and validation reading: besides `config/deploy.yml` and
-`config/deploy.multi.yml`, every other `config/deploy*.yml` that names
-`service` and `image` is checked (a file that only adjusts a base is a
-destination overlay), so a third profile added for another environment is
-covered on the hook and `bin/ci` path without a flag; a refused profile still
-runs every later check, and `-c FILE` checks exactly one profile and reports a
-missing or invalid file. A
+`config/deploy.multi.yml`, every other `config/deploy*.yml` that Kamal builds
+is checked (`service` is present; `image` may be omitted when the registry is
+local, because Kamal falls back to `service`). A parseable file that only
+adjusts a base is a destination overlay; a malformed file is reported. A third
+profile added for another environment is covered on the hook and `bin/ci` path
+without a flag, on the same `secrets_path` as the documented profiles; `-c
+FILE` checks exactly one profile, keeps the documented identity for
+`./config/deploy.yml` and an absolute path, and is the single-profile route
+for a profile with its own `secrets_path`. A refused profile still runs every
+later check. A
 `config/deploy.<destination>.yml` overlay is merged into its base under
 `KAMAL_DESTINATION` before the checks (a malformed overlay, including an
 unknown alias or a non-mapping, is reported; an ERB error, including a
@@ -181,11 +185,11 @@ silent pass). Each profile resolves its own `secrets_path` (missing means
 `.kamal/secrets`); the profiles must agree after normalizing `./`, `..` and
 symlinks. Roles and hosts come from Kamal's `servers`: a top-level `servers:`
 array is the web role, a tagged host (`- 192.168.0.1: experiments`) is one
-host in a role list, a role's `hosts` and a top-level list, and a scalar
-`hosts:` value is one host. An entry Kamal drops (an integer or another
-non-string, non-mapping value) is refused, and a `servers` or `env` value of
-the wrong shape is a preflight message prefixed `OPS-06/SEC-07`, never an
-exception. The sources are
+host in a role list, and a role's `hosts` and a top-level list; a scalar
+`hosts:` value is refused because Kamal 2.12's validator requires an array. An
+entry Kamal drops (an integer or another non-string, non-mapping value) is
+refused, and a `servers` or `env` value of the wrong shape is a preflight
+message prefixed `OPS-06/SEC-07`, never an exception. The sources are
 `<secrets_path>-common` plus `<secrets_path>` without a destination or
 `<secrets_path>.<destination>` with one, parsed with the Dotenv parser as Kamal
 does, with its substitutions disabled: quotes, comments, `export`, CR/CRLF and

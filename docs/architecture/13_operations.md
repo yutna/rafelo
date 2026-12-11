@@ -308,12 +308,17 @@ flowchart LR
   skips the comparison, or skips only the empty template state and says so.
   It reads every profile through `Kamal::Configuration`, the gem's own ERB,
   alias, overlay and validation reading: the two documented profiles and every
-  other `config/deploy*.yml` that names `service` and `image` (a file that
-  only adjusts a base is a destination overlay, not a profile), so a third
-  profile is checked on the hook and `bin/ci` path without a flag; a refused
-  profile still runs every later check, so one finding never hides the rest;
-  `-c FILE` checks exactly one profile and reports a missing or invalid file.
-  A `config/deploy.<destination>.yml` overlay is merged into its base under
+  other `config/deploy*.yml` that Kamal builds (`service` is present; `image`
+  may be omitted when the registry is local, because Kamal falls back to
+  `service`). A parseable file that only adjusts a base is a destination
+  overlay, not a profile; a malformed file is reported. A third profile is
+  checked on the hook and `bin/ci` path without a flag, on the same
+  `secrets_path` as the documented profiles; `-c FILE` checks exactly one
+  profile, keeps the documented identity for `./config/deploy.yml` and an
+  absolute path, and is the single-profile route for a profile with its own
+  `secrets_path`, reporting a missing or invalid file. A refused profile still
+  runs every later check, so one finding never hides the rest. A
+  `config/deploy.<destination>.yml` overlay is merged into its base under
   `KAMAL_DESTINATION` (a malformed overlay, including an unknown alias or a
   non-mapping, is reported; an ERB error, including a `LoadError` or an
   `exit`, is a preflight message, never a backtrace or a silent pass). It resolves
@@ -323,8 +328,9 @@ flowchart LR
   `<secrets_path>.<destination>` (OPS-06). Roles and hosts come from Kamal's
   `servers`: a top-level `servers:` array is the web role, a tagged host
   (`- 192.168.0.1: experiments`) is one host in a role list, a role's `hosts`
-  and a top-level list, and a scalar `hosts:` value is one host; an entry Kamal
-  drops (an integer or another non-string, non-mapping value) is refused. A
+  and a top-level list; a scalar `hosts:` value is refused because Kamal 2.12's
+  validator requires an array, and an entry Kamal drops (an integer or another
+  non-string, non-mapping value) is refused too. A
   `servers` or `env` value of the wrong shape is a preflight message prefixed
   `OPS-06/SEC-07`, never an exception. It parses
   the secrets files with the Dotenv
@@ -366,8 +372,12 @@ flowchart LR
   overlay that changes `env.secret`, a malformed destination overlay and a
   list overlay, a tagged host in a role list, a role's `hosts` and a top-level
   `servers` list, two tagged hosts in the single-host profile, a host mapping
-  with two keys, a third profile discovered without `-c`, a broken third
-  profile found without `-c`, the hook path with a valid and a broken third
+  with two keys, a scalar `hosts` value refused by Kamal, a third profile
+  discovered without `-c`, a third profile with its own `secrets_path` refused
+  on discovery, a local-registry profile without `image` accepted on discovery
+  and through `-c`, `./` and an absolute `-c` path keeping the single-host
+  checks, a malformed dotted third profile reported, a broken third profile
+  found without `-c`, the hook path with a valid and a broken third
   profile, a partial destination overlay that is not a profile, ERB values, an
   ERB error, a tracked secret under an ERB `secrets_path`, a command
   substitution in the example and in a source, a password-manager fallback,

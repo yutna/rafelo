@@ -671,11 +671,12 @@ reset
 edit_yaml "$tmp/config/deploy.yml" 'config["servers"]["web"] = { "cmd" => "x" }'
 expect_fail_with "a servers role hash without hosts" "OPS-06/SEC-07: single-host: servers.web must list hosts as an array"
 
-# Kamal wraps a scalar hosts value with Array(...), so it is one host
-# (OPS-06, #1815). A non-string host is still refused.
+# Kamal 2.12's validator refuses a scalar hosts value even though
+# Role#extract_hosts_from_config would wrap it, so the preflight refuses it
+# too (#1815 was based on the wrong reading; OPS-06, #2360).
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["servers"]["web"] = { "hosts" => "192.168.0.1" }'
-expect_pass "a scalar hosts value"
+expect_fail_with "a scalar hosts value" "servers.web must list hosts as an array"
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["servers"]["web"] = { "hosts" => [123] }'
@@ -705,6 +706,50 @@ expect_fail_with_config "a third profile checks its own secrets example" "config
 
 reset
 expect_fail_with_config "an unknown profile" "config/deploy.unknown.yml" "config/deploy.unknown.yml is missing"
+
+# `./` and an absolute path name the documented single-host profile, so its
+# storage check still runs instead of degrading to `custom` (OPS-06, #2362).
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config.delete("volumes")'
+expect_fail_with_config "the single-host volume check through ./" "./config/deploy.yml" "Disk Active Storage needs the /rails/storage volume"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config.delete("volumes")'
+expect_fail_with_config "the single-host volume check through an absolute path" "$tmp/config/deploy.yml" "Disk Active Storage needs the /rails/storage volume"
+
+# Kamal falls back to `service` for `image` when the registry is local, so a
+# profile without `image` is valid and must be checked, not skipped
+# (OPS-06, #2357).
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
+edit_yaml "$tmp/config/deploy.staging.yml" 'config.delete("image")'
+expect_pass "a local-registry profile without image is discovered"
+
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
+edit_yaml "$tmp/config/deploy.staging.yml" 'config.delete("image")'
+expect_pass_with_config "a local-registry profile without image through -c" "config/deploy.staging.yml"
+
+# A malformed dotted profile is reported on the discovery path, not silently
+# skipped (OPS-06, #2361).
+reset
+printf 'service: [\n' > "$tmp/config/deploy.staging.yml"
+expect_fail_with "a malformed dotted third profile" "config/deploy.staging.yml is not valid YAML"
+
+# A discovered third profile keeps the documented one-path rule; `-c` is the
+# single-profile route for a different path (OPS-06, #2359).
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
+edit_yaml "$tmp/config/deploy.staging.yml" 'config["secrets_path"] = ".kamal/secrets.staging"'
+cat > "$tmp/.kamal/secrets.staging" <<'SECRETS'
+RAILS_MASTER_KEY=$RAILS_MASTER_KEY
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+cat > "$tmp/.kamal/secrets.staging.example" <<'SECRETS'
+RAILS_MASTER_KEY=$RAILS_MASTER_KEY
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a discovered third profile with its own secrets_path" "profiles must use one secrets_path"
 
 # Without -c, the preflight checks every other complete config/deploy*.yml, so
 # a third profile is covered on the hook and `bin/ci` path (OPS-06, #1816).
