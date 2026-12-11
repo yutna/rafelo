@@ -953,6 +953,10 @@ edit_yaml "$tmp/config/deploy.yml" 'config["asset_path"] = "<%= \"/rails/public/
 expect_pass "ERB values in the deploy profile"
 
 reset
+edit_yaml "$tmp/config/deploy.yml" 'config["env"]["clear"]["RAFELO_API_BASE_URL"] = "<%= \"https://api.example.com\" %>"'
+expect_pass "an ERB env.clear value in the deploy profile"
+
+reset
 edit_yaml "$tmp/config/deploy.yml" 'config["service"] = "<%= missing_service %>"'
 expect_fail_with "an ERB error in the deploy profile" "cannot be rendered: NameError"
 
