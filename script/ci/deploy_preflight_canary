@@ -1008,9 +1008,15 @@ edit_yaml "$tmp/config/deploy.multi.yml" 'config["boot"]["limit"] = 2'
 expect_fail "multi-host without boot.limit: 1"
 
 reset
+cat > "$tmp/.kamal/secrets" <<'SECRETS'
+RAILS_MASTER_KEY=$RAILS_MASTER_KEY
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+git -C "$tmp" add -A
+git -C "$tmp" rm --cached -q .kamal/secrets
 rm -f "$tmp/.kamal/secrets.example"
 git -C "$tmp" add -A
-expect_fail_with "a missing default secrets example" "OPS-06/SEC-07: .kamal/secrets.example must name RAILS_MASTER_KEY"
+expect_fail_with "a missing default secrets example beside an untracked source" "OPS-06/SEC-07: .kamal/secrets.example must name RAILS_MASTER_KEY"
 
 reset
 cat > "$tmp/.kamal/secrets.example" <<'SECRETS'

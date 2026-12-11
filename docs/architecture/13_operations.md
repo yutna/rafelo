@@ -423,7 +423,8 @@ flowchart LR
   line, a quoted `RAILS_MASTER_KEY`, an empty last source, an export-only key,
   an export-only accessory key, a CR-only file, an empty root, an `_old`
   backup beside a custom path, a lenient example, an example without a value
-  and a missing default example, a format error that never echoes the line,
+  and a missing default example beside an untracked source, a format error
+  that never echoes the line,
   and the
   inspected count on success and on failure.
 - **The image is built on pull requests.** A CI job builds the production
