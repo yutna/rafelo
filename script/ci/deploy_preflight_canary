@@ -247,6 +247,28 @@ expect_pass_with_deploy() {
   fi
 }
 
+expect_pass_with_config() {
+  local name="$1" config="$2"
+  if ! "$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" >/dev/null 2>&1; then
+    echo "deploy_preflight_canary: $name failed" >&2
+    "$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" >&2 || true
+    exit 1
+  fi
+}
+
+expect_fail_with_config() {
+  local name="$1" config="$2" expected="$3" output
+  if output=$("$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" 2>&1); then
+    echo "deploy_preflight_canary: $name passed" >&2
+    exit 1
+  fi
+  if [[ "$output" != *"$expected"* ]]; then
+    echo "deploy_preflight_canary: $name did not name $expected" >&2
+    echo "$output" >&2
+    exit 1
+  fi
+}
+
 expect_pass_with_deploy_destination() {
   local name="$1" destination="$2"
   if ! KAMAL_DESTINATION="$destination" RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy >/dev/null 2>&1; then
@@ -593,6 +615,27 @@ expect_fail_with "a non-string host" "OPS-06/SEC-07: single-host: servers.web mu
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["servers"] = [123]'
 expect_fail_with "a non-string host in a top-level servers list" "OPS-06/SEC-07: single-host: servers.web must list hosts as strings"
+
+# Kamal's -c selects a third profile; the preflight checks its own
+# secrets_path and overlay, and a missing profile is a clear message
+# (OPS-06, #1816).
+reset
+expect_pass_with_config "the documented single profile through -c" "config/deploy.yml"
+
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
+edit_yaml "$tmp/config/deploy.staging.yml" 'config["secrets_path"] = ".kamal/secrets.staging"'
+cp "$tmp/.kamal/secrets.example" "$tmp/.kamal/secrets.staging.example"
+expect_pass_with_config "a third profile with a custom secrets_path" "config/deploy.staging.yml"
+
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
+edit_yaml "$tmp/config/deploy.staging.yml" 'config["secrets_path"] = ".kamal/secrets.staging"'
+printf '%s\n' 'POSTGRES_PASSWORD=x' > "$tmp/.kamal/secrets.staging.example"
+expect_fail_with_config "a third profile checks its own secrets example" "config/deploy.staging.yml" "must name RAILS_MASTER_KEY"
+
+reset
+expect_fail_with_config "an unknown profile" "config/deploy.unknown.yml" "config/deploy.unknown.yml is missing"
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"] = "x"'

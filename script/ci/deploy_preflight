@@ -10,15 +10,33 @@ require_relative "env_file"
 
 deploy = false
 root_argument = nil
+config_file = nil
 OptionParser.new do |parser|
-  parser.banner = "Usage: script/ci/deploy_preflight [--root DIR] [--deploy]"
+  parser.banner = "Usage: script/ci/deploy_preflight [--root DIR] [--deploy] [-c FILE]"
   parser.on("--root DIR") { |value| root_argument = value }
   parser.on("--deploy") { deploy = true }
+  parser.on("-c FILE", "--config-file FILE") { |value| config_file = value }
 end.parse!
 
 root_argument ||= ARGV[0]
 root = root_argument ? File.expand_path(root_argument) : File.expand_path("../..", __dir__)
 Dir.chdir(root)
+
+# Kamal's -c selects the config file. The two documented profiles keep their
+# names so their specific checks still run; any other file is checked as a
+# custom profile with the generic checks (OPS-06, #1816).
+profiles = if config_file.nil?
+  {
+    "single-host" => "config/deploy.yml",
+    "multi-host" => "config/deploy.multi.yml"
+  }
+elsif config_file == "config/deploy.yml"
+  { "single-host" => config_file }
+elsif config_file == "config/deploy.multi.yml"
+  { "multi-host" => config_file }
+else
+  { "custom" => config_file }
+end
 
 errors = []
 def fail_with(errors, message)
@@ -262,8 +280,8 @@ def profile_secrets_path(path, destination, errors)
   value.is_a?(String) && !value.strip.empty? ? normalized_path(value) : ".kamal/secrets"
 end
 
-def deploy_secrets_path(errors, destination)
-  profiles = [ "config/deploy.yml", "config/deploy.multi.yml" ]
+def deploy_secrets_path(paths, errors, destination)
+  profiles = paths
     .select { |path| File.file?(path) }
     .to_h { |path| [ path, profile_secrets_path(path, destination, errors) ] }
   resolved = profiles.values.uniq
@@ -274,7 +292,7 @@ def deploy_secrets_path(errors, destination)
 end
 
 destination = ENV["KAMAL_DESTINATION"].to_s.strip
-resolved_secrets_paths = deploy_secrets_path(errors, destination)
+resolved_secrets_paths = deploy_secrets_path(profiles.values, errors, destination)
 secrets_path = resolved_secrets_paths.first || ".kamal/secrets"
 # The default example is documentation for every profile, and a custom path has
 # its own `<secrets_path>.example`. Check every example that exists (OPS-06).
@@ -380,10 +398,6 @@ env_keys =
     end
   end
 
-profiles = {
-  "single-host" => "config/deploy.yml",
-  "multi-host" => "config/deploy.multi.yml"
-}
 deploys = profiles.to_h { |name, path| [ name, profile_config(path, destination, errors) ] }
 deploys.each do |name, deploy|
   next if deploy.empty?
@@ -452,7 +466,7 @@ deploys.each do |name, deploy|
     unless Array(deploy["volumes"]).any? { |volume| volume.to_s.include?("/rails/storage") }
       fail_with(errors, "#{name}: Disk Active Storage needs the /rails/storage volume")
     end
-  else
+  elsif name == "multi-host"
     fail_with(errors, "#{name}: ACTIVE_STORAGE_SERVICE must be amazon") unless storage == "amazon"
     fail_with(errors, "#{name}: managed Active Storage must not mount a host volume") if deploy.key?("volumes")
     fail_with(errors, "#{name}: managed PostgreSQL must not use an accessory") if deploy.key?("accessories")
@@ -465,7 +479,7 @@ end
 
 single = deploys["single-host"]
 multi = deploys["multi-host"]
-unless single.empty? || multi.empty?
+unless single.nil? || multi.nil? || single.empty? || multi.empty?
   %w[service image deploy_timeout asset_path].each do |key|
     fail_with(errors, "profiles use different #{key}") unless single[key] == multi[key]
   end
@@ -476,18 +490,20 @@ end
 
 # The Dev Container compose image is pinned by script/ci/pins; this check owns
 # config/deploy.yml and compares the deploy accessory's major with that image.
-postgres = dig_hash(single, "accessories", "db", "image")
-if postgres.nil?
-  fail_with(errors, "single-host: the PostgreSQL accessory is missing")
-elsif postgres !~ /\Apostgres:(\d+)\.\d+(?:\.\d+)?@sha256:[0-9a-f]{64}\z/
-  fail_with(errors, "single-host: the PostgreSQL accessory must be version and digest pinned")
-else
-  postgres_major = Regexp.last_match(1)
-  if File.file?(".devcontainer/compose.yaml")
-    devcontainer = File.read(".devcontainer/compose.yaml")
-    devcontainer_major = devcontainer[/image:\s+postgres:(\d+)\./, 1]
-    if devcontainer_major && devcontainer_major != postgres_major
-      fail_with(errors, "single-host: PostgreSQL major #{postgres_major} does not match the Dev Container major #{devcontainer_major}")
+if single
+  postgres = dig_hash(single, "accessories", "db", "image")
+  if postgres.nil?
+    fail_with(errors, "single-host: the PostgreSQL accessory is missing")
+  elsif postgres !~ /\Apostgres:(\d+)\.\d+(?:\.\d+)?@sha256:[0-9a-f]{64}\z/
+    fail_with(errors, "single-host: the PostgreSQL accessory must be version and digest pinned")
+  else
+    postgres_major = Regexp.last_match(1)
+    if File.file?(".devcontainer/compose.yaml")
+      devcontainer = File.read(".devcontainer/compose.yaml")
+      devcontainer_major = devcontainer[/image:\s+postgres:(\d+)\./, 1]
+      if devcontainer_major && devcontainer_major != postgres_major
+        fail_with(errors, "single-host: PostgreSQL major #{postgres_major} does not match the Dev Container major #{devcontainer_major}")
+      end
     end
   end
 end
@@ -499,14 +515,16 @@ elsif root_user?(effective_user(dockerfile))
   fail_with(errors, "the final image stage must run as a non-root user")
 end
 
-accessory_secrets = Array(dig_hash(single, "accessories", "db", "env", "secret"))
-available_secrets = if secret_sources.any?
-  secret_data.values.compact.flat_map(&:keys).uniq
-else
-  example_keys
+if single
+  accessory_secrets = Array(dig_hash(single, "accessories", "db", "env", "secret"))
+  available_secrets = if secret_sources.any?
+    secret_data.values.compact.flat_map(&:keys).uniq
+  else
+    example_keys
+  end
+  missing = accessory_secrets - available_secrets
+  fail_with(errors, "database accessory secrets are missing from the secrets sources: #{missing.join(", ")}") if missing.any?
 end
-missing = accessory_secrets - available_secrets
-fail_with(errors, "database accessory secrets are missing from the secrets sources: #{missing.join(", ")}") if missing.any?
 
 production_key_available = if deploy
   ENV["RAILS_MASTER_KEY"].to_s.strip != ""
