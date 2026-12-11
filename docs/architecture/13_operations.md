@@ -306,25 +306,35 @@ flowchart LR
   dummy credentials and fails on any difference or an empty production file,
   printing paths and never values; without `--deploy` (CI, a local run) it
   skips the comparison, or skips only the empty template state and says so.
-  It renders each profile file and its
-  `config/deploy.<destination>.yml` overlay as ERB with Kamal's trim mode
-  before parsing, and checks the merged profile (a malformed overlay,
-  including an unknown alias or a non-mapping, is reported; an ERB error is a
-  preflight message): it resolves `secrets_path` per profile under
-  `KAMAL_DESTINATION`, and a profile without the key uses
+  It reads every profile through `Kamal::Configuration`, the gem's own ERB,
+  alias, overlay and validation reading: the two documented profiles and every
+  other `config/deploy*.yml` that is a complete Kamal configuration, so a
+  third profile is checked on the hook and `bin/ci` path without a flag;
+  `-c FILE` checks exactly one profile and reports a missing or invalid file.
+  A `config/deploy.<destination>.yml` overlay is merged into its base under
+  `KAMAL_DESTINATION` (a malformed overlay, including an unknown alias or a
+  non-mapping, is reported; an ERB error is a preflight message). It resolves
+  `secrets_path` per profile, a profile without the key uses
   `.kamal/secrets`, the profiles must agree after normalizing `./`, `..` and
   symlinks, and the sources are `<secrets_path>-common` plus `<secrets_path>` or
-  `<secrets_path>.<destination>` (OPS-06). A top-level `servers:` array is the
-  web role, as Kamal reads it; a `servers` or `env` value of the wrong shape is
-  a preflight message prefixed `OPS-06/SEC-07`, never an exception. It parses
-  them with the Dotenv
+  `<secrets_path>.<destination>` (OPS-06). Roles and hosts come from Kamal's
+  `servers`: a top-level `servers:` array is the web role, a tagged host
+  (`- 192.168.0.1: experiments`) is one host in a role list, a role's `hosts`
+  and a top-level list, and a scalar `hosts:` value is one host; an entry Kamal
+  drops (an integer or another non-string, non-mapping value) is refused. A
+  `servers` or `env` value of the wrong shape is a preflight message prefixed
+  `OPS-06/SEC-07`, never an exception. It parses
+  the secrets files with the Dotenv
   parser, the gem Kamal uses, with its substitutions disabled: quotes,
   comments, `export`, CR/CRLF and a malformed `export` behave as at deploy, but
   no `$VAR` or `$(...)` is evaluated, so a command substitution never runs. It
   rejects a `RAILS_MASTER_KEY` that reads
   `config/master.key` or `config/credentials/production.key` in any assignment,
   because a later line does not hide the earlier one that Dotenv still
-  executes, and requires the last source that names the key to have a
+  executes; the only accepted form that names the path is one password-manager
+  command, with no `;`, `&`, `|`, newline, backtick or nested `$(` in the
+  substitution, because a fallback or a second command could read the file
+  after the manager fails. It requires the last source that names the key to have a
   non-empty value, because Kamal's merge lets the last source win; the failure
   names that source and every resolved source. It
   prints the number of tracked paths it inspected. The
@@ -349,9 +359,15 @@ flowchart LR
   a `config/deploy.yml` without `deploy_timeout`, both `secrets_path` omission
   directions, an explicit differing `secrets_path`, a destination overlay, an
   overlay that changes `env.secret`, a malformed destination overlay and a
-  list overlay, ERB values, an ERB error, a tracked secret under an ERB
-  `secrets_path`, a command substitution in
-  the example and in a source, an overridden dangerous `RAILS_MASTER_KEY`
+  list overlay, a tagged host in a role list, a role's `hosts` and a top-level
+  `servers` list, two tagged hosts in the single-host profile, a host mapping
+  with two keys, a third profile discovered without `-c`, a broken third
+  profile found without `-c`, the hook path with a valid and a broken third
+  profile, a partial destination overlay that is not a profile, ERB values, an
+  ERB error, a tracked secret under an ERB `secrets_path`, a command
+  substitution in the example and in a source, a password-manager fallback,
+  sequence, pipe, chain, nested substitution and a backtick after a manager
+  reference, an overridden dangerous `RAILS_MASTER_KEY`
   line, a quoted `RAILS_MASTER_KEY`, an empty last source, an export-only key,
   an export-only accessory key, a CR-only file, an empty root, an `_old`
   backup beside a custom path, a lenient example, an example without a value

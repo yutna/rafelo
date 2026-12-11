@@ -63,6 +63,8 @@ deploy_timeout: 120
 boot:
   limit: 1
 image: rafelo
+registry:
+  server: localhost:5555
 servers:
   web:
     - 192.168.0.1
@@ -89,6 +91,7 @@ builder:
 accessories:
   db:
     image: postgres:18.6@sha256:$digest
+    host: 192.168.0.1
     env:
       secret:
         - POSTGRES_PASSWORD
@@ -102,6 +105,8 @@ deploy_timeout: 120
 boot:
   limit: 1
 image: rafelo
+registry:
+  server: localhost:5555
 servers:
   web:
     hosts:
@@ -590,6 +595,29 @@ reset
 edit_yaml "$tmp/config/deploy.yml" 'config["servers"] = ["192.168.0.1"]'
 expect_pass "a top-level servers array"
 
+# Kamal tags a host with a one-key mapping in every shape: a role list, a
+# role's `hosts`, and a top-level `servers` list. A tagged host is one host
+# (OPS-06, #2335).
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["servers"]["web"] = [{ "192.168.0.1" => "experiments" }]'
+expect_pass "a tagged host in a role list"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["servers"]["web"] = { "hosts" => [{ "192.168.0.1" => ["experiments", "eu"] }] }'
+expect_pass "a tagged host in a role's hosts"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["servers"] = [{ "192.168.0.1" => "experiments" }]'
+expect_pass "a tagged host in a top-level servers list"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["servers"]["web"] = [{ "192.168.0.1" => "a" }, { "192.168.0.2" => "b" }]'
+expect_fail_with "two tagged hosts in the single-host profile" "must list exactly one host"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["servers"]["web"] = [{ "192.168.0.1" => "a", "192.168.0.2" => "b" }]'
+expect_fail_with "a host mapping with two keys" "must list hosts as strings"
+
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["servers"] = "192.168.0.1"'
 expect_fail_with "a scalar servers value" "OPS-06/SEC-07: single-host: servers must be a hash of roles or a list of hosts"
@@ -637,17 +665,62 @@ expect_fail_with_config "a third profile checks its own secrets example" "config
 reset
 expect_fail_with_config "an unknown profile" "config/deploy.unknown.yml" "config/deploy.unknown.yml is missing"
 
+# Without -c, the preflight checks every other complete config/deploy*.yml, so
+# a third profile is covered on the hook and `bin/ci` path (OPS-06, #1816).
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
+expect_pass "a third profile is discovered without -c"
+
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
+edit_yaml "$tmp/config/deploy.staging.yml" 'config["env"]["secret"] << "OTHER_SECRET"'
+expect_fail_with "a third profile's env.secret is checked without -c" "staging: env.secret must be the list [RAILS_MASTER_KEY]"
+
+reset
+printf 'env:\n  clear:\n    RAILS_HOSTS: overlay.example.com\n' > "$tmp/config/deploy.production.yml"
+expect_pass "a partial destination overlay is not a profile"
+
+# The Kamal hook runs the preflight from the app root with no -c; the third
+# profile must be checked there too (#1816).
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
+edit_yaml "$tmp/config/deploy.staging.yml" 'config["env"]["clear"].delete("RAILS_HOSTS")'
+mkdir -p "$tmp/script/ci"
+cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
+cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
+if (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
+  echo "deploy_preflight_canary: the hook passed a broken third profile" >&2
+  exit 1
+fi
+hook_output="$(cd "$tmp" && ./.kamal/hooks/pre-deploy 2>&1 || true)"
+if [[ "$hook_output" != *"staging: env.clear is missing RAILS_HOSTS"* ]]; then
+  echo "deploy_preflight_canary: the hook did not name the staging profile" >&2
+  echo "$hook_output" >&2
+  exit 1
+fi
+
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
+mkdir -p "$tmp/script/ci"
+cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
+cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
+if ! (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
+  echo "deploy_preflight_canary: the hook failed a valid third profile" >&2
+  (cd "$tmp" && ./.kamal/hooks/pre-deploy) >&2 || true
+  exit 1
+fi
+
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"] = "x"'
-expect_fail_with "a scalar env" "OPS-06/SEC-07: single-host: env must be a mapping"
+expect_fail_with "a scalar env" "OPS-06/SEC-07: single-host: config/deploy.yml: env: should be a hash"
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"]["secret"] = "RAILS_MASTER_KEY"'
-expect_fail_with "a scalar env.secret" "OPS-06/SEC-07: single-host: env.secret must be the list [RAILS_MASTER_KEY]"
+expect_fail_with "a scalar env.secret" "OPS-06/SEC-07: single-host: config/deploy.yml: env/secret: should be an array"
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"]["clear"] = "x"'
-expect_fail_with "a scalar env.clear" "OPS-06/SEC-07: single-host: env.clear is missing"
+expect_fail_with "a scalar env.clear" "OPS-06/SEC-07: single-host: config/deploy.yml: env/clear: should be a hash"
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"]["clear"].delete("RAILS_HOSTS")'
@@ -806,6 +879,51 @@ RAILS_MASTER_KEY=$(bw get password config/credentials/production.key)
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
 expect_pass "a password-manager reference naming the production key"
+
+# The whole substitution is classified: a manager command that falls back to
+# the file, runs a second command, pipes its output, or nests a substitution
+# can read the key (SEC-07, OPS-06, #2336).
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read op://Vault/app/key || cat config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a password-manager fallback that reads config/master.key" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read op://Vault/app/key 2>/dev/null; cat config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a password-manager sequence that reads config/master.key" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read op://Vault/app/key | xargs cat config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a password-manager pipe that reads config/master.key" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read op://Vault/app/key && cat config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a password-manager chain that reads config/master.key" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read $(cat config/master.key))
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a nested substitution that reads config/master.key" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read op://Vault/app/key) `cat config/master.key`
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a backtick after a password-manager reference" "never config/master.key"
 
 reset
 cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
