@@ -391,7 +391,8 @@ flowchart LR
   from `env.clear`, an indented comment, a blank line, `export` and a malformed
   line in it, a second app `env.secret`, a key or value naming
   `SECRET_KEY_BASE`, one naming `SECRET_KEY_BASE_DUMMY`, a comment naming
-  `SECRET_KEY_BASE` accepted, spaces around `=`, a bare key, a space after
+  `SECRET_KEY_BASE` accepted, a quoted value and CRLF accepted in
+  `.env.ci.production`, spaces around `=`, a bare key, a space after
   `=` and a UTF-8 BOM refused in `.env.ci.production`, the generated
   `asset_path: /rails/public/assets`, two hosts without `boot: limit: 1`, and
   a `config/deploy.yml` without `deploy_timeout`, both `secrets_path` omission
