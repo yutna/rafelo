@@ -724,10 +724,10 @@ expect_fail_with_config "the single-host volume check through a symlink" "config
 
 # Kamal falls back to `service` for `image` when the registry is local, so a
 # profile without `image` is valid and must be checked, not skipped
-# (OPS-06, #2357).
+# (OPS-06, #2357). A non-dotted file is the standalone profile shape.
 reset
-cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
-edit_yaml "$tmp/config/deploy.staging.yml" 'config.delete("image")'
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy-staging.yml"
+edit_yaml "$tmp/config/deploy-staging.yml" 'config.delete("image")'
 expect_pass "a local-registry profile without image is discovered"
 
 reset
@@ -735,11 +735,12 @@ cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 edit_yaml "$tmp/config/deploy.staging.yml" 'config.delete("image")'
 expect_pass_with_config "a local-registry profile without image through -c" "config/deploy.staging.yml"
 
-# A dotted file may be a deploy-only overlay, so an unreadable one is skipped
-# on discovery (#2355 correction); a non-dotted unreadable file is reported.
+# A dotted file is Kamal's destination overlay, so it is checked as the merged
+# view; an ERB-free one that cannot load is reported, because no destination
+# can load it (#2381). A non-dotted unreadable file is reported too.
 reset
 printf 'service: [\n' > "$tmp/config/deploy.staging.yml"
-expect_pass "a malformed dotted overlay is skipped on discovery"
+expect_fail_with "an ERB-free malformed dotted overlay is reported on discovery" "config/deploy.staging.yml is not valid YAML"
 
 reset
 printf 'service: [\n' > "$tmp/config/deploy-staging.yml"
@@ -752,6 +753,40 @@ servers:
     - <%= ENV.fetch("STAGING_HOST") %>
 YAML
 expect_pass "a deploy-only ERB overlay with the destination unset"
+
+# A destination overlay may rename the service for its environment. Kamal
+# merges it into the base under `-d staging`; checking it as a complete
+# profile made the preflight refuse valid Kamal (#2381).
+reset
+cat > "$tmp/config/deploy.staging.yml" <<'YAML'
+service: rafelo-staging
+servers:
+  web:
+    - 192.168.0.9
+YAML
+expect_pass "a service-renaming destination overlay passes on discovery"
+
+reset
+cat > "$tmp/config/deploy.staging.yml" <<'YAML'
+service: rafelo-staging
+env:
+  secret:
+    - RAILS_MASTER_KEY
+    - SECRET_KEY_BASE
+YAML
+expect_fail_with "a destination overlay that changes env.secret fails on its merged view" "staging: env.secret must be the list [RAILS_MASTER_KEY]"
+
+# `config/deploy.multi.<name>.yml` is the overlay of the multi-host base, not
+# of the single-host one (#2381).
+reset
+cat > "$tmp/config/deploy.multi.staging.yml" <<'YAML'
+servers:
+  web:
+    hosts:
+      - 192.168.0.9
+      - 192.168.0.10
+YAML
+expect_pass "a multi-host destination overlay passes on discovery"
 
 # A complete dotted profile that names `service` is checked even when Kamal
 # refuses it; otherwise the hook prints safe for a profile the deploy rejects
@@ -782,7 +817,8 @@ SECRETS
 expect_fail_with "a discovered third profile with its own secrets_path" "profiles must use one secrets_path"
 
 # Without -c, the preflight checks every other complete config/deploy*.yml, so
-# a third profile is covered on the hook and `bin/ci` path (OPS-06, #1816).
+# a destination overlay is covered on the hook and `bin/ci` path (OPS-06,
+# #1816, #2381).
 reset
 cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 expect_pass "a third profile is discovered without -c"
@@ -825,11 +861,11 @@ if "$root/script/ci/deploy_preflight" "$tmp" >/dev/null 2>&1; then
   exit 1
 fi
 
-# The Kamal hook runs the preflight from the app root with no -c; the third
-# profile must be checked there too (#1816).
+# The Kamal hook runs the preflight from the app root with no -c; the merged
+# destination view must be checked there too (#1816, #2381).
 reset
 cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
-edit_yaml "$tmp/config/deploy.staging.yml" 'config["env"]["clear"].delete("RAILS_HOSTS")'
+edit_yaml "$tmp/config/deploy.staging.yml" 'config["asset_path"] = "/rails/public/assets"'
 mkdir -p "$tmp/script/ci"
 cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
 cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
@@ -839,7 +875,7 @@ if (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
   exit 1
 fi
 hook_output="$(cd "$tmp" && ./.kamal/hooks/pre-deploy 2>&1 || true)"
-if [[ "$hook_output" != *"staging: env.clear is missing RAILS_HOSTS"* ]]; then
+if [[ "$hook_output" != *"staging: asset_path must be /rails/public/vite"* ]]; then
   echo "deploy_preflight_canary: the hook did not name the staging profile" >&2
   echo "$hook_output" >&2
   exit 1
