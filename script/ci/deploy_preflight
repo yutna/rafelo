@@ -421,17 +421,8 @@ rescue StandardError => error
   nil
 end
 
-def build_profile(name, path, destination)
+def build_profile_from_raw(name, path, raw, destination)
   profile_errors = []
-  raw, load_error = load_raw_profile(path, destination, profile_errors)
-  unless raw
-    profile_errors << "#{path} is missing" if load_error == :missing
-    return [
-      Profile.new(name: name, path: path, data: {}, hosts: nil, secrets_path: ".kamal/secrets", loadable: false, built: false, load_error: load_error),
-      profile_errors
-    ]
-  end
-
   data = stringify_keys(raw)
   scan_hosts(raw[:servers], name, profile_errors)
   # Build even after a host refusal: Kamal may still resolve the profile it
@@ -453,19 +444,84 @@ def build_profile(name, path, destination)
   ]
 end
 
+def build_profile(name, path, destination)
+  profile_errors = []
+  raw, load_error = load_raw_profile(path, destination, profile_errors)
+  unless raw
+    profile_errors << "#{path} is missing" if load_error == :missing
+    return [
+      Profile.new(name: name, path: path, data: {}, hosts: nil, secrets_path: ".kamal/secrets", loadable: false, built: false, load_error: load_error),
+      profile_errors
+    ]
+  end
+
+  profile, later_errors = build_profile_from_raw(name, path, raw, destination)
+  [ profile, profile_errors + later_errors ]
+end
+
 def profile_name_for(path)
   name = File.basename(path, ".yml").sub(/\Adeploy[.-]/, "")
+  # A multi-host destination overlay is named after its destination, as the
+  # single-host one is (#2381).
+  name = name.delete_prefix("multi.") if File.basename(path).match?(/\Adeploy\.multi\./)
   # A discovered `deploy.single-host.yml` is not the documented profile and
   # must not inherit its checks or message (#2372).
   name = File.basename(path, ".yml") if %w[single-host multi-host].include?(name)
   name.empty? ? File.basename(path, ".yml") : name
 end
 
-# `config/deploy.<name>.yml` is Kamal's destination-overlay name. A partial
-# file is merged into its base when KAMAL_DESTINATION names it and is never a
-# profile on its own; a complete one is checked like any other profile.
-def destination_overlay_name?(path)
-  File.basename(path).match?(/\Adeploy\..+\.yml\z/) && File.basename(path) != "deploy.multi.yml"
+# Kamal reads `config/deploy.<name>.yml` as the destination overlay of
+# `config/deploy.yml`, and `config/deploy.multi.<name>.yml` as the overlay of
+# `config/deploy.multi.yml` (Configuration.destination_config_file). The pair
+# below names the base and the destination, so a discovered dotted file is
+# checked the way `kamal deploy -d <name>` reads it (#2381). `deploy.multi.yml`
+# is a documented profile, not a dotted file.
+def destination_overlay_pair(path)
+  basename = File.basename(path)
+  match = basename.match(/\Adeploy\.(.+)\.yml\z/)
+  return nil unless match
+
+  name = match[1]
+  base_name, destination =
+    if name.start_with?("multi.")
+      [ "deploy.multi.yml", name.delete_prefix("multi.") ]
+    else
+      [ "deploy.yml", name ]
+    end
+  [ File.join(File.dirname(path), base_name), destination ]
+end
+
+# Check every other config/deploy*.yml. A dotted file is Kamal's destination
+# overlay, so it is merged into its base with that destination and every check
+# runs on the merged view. A file that cannot be read is skipped only when it
+# contains ERB (it may need deploy-time variables); an ERB-free one is
+# reported, because no destination can load it (#2381). A non-dotted file is
+# a profile of its own.
+def discover_profile(path)
+  pair = destination_overlay_pair(path)
+  return build_profile(profile_name_for(path), path, nil) if pair.nil?
+
+  base, overlay_destination = pair
+  # The documented profile reports a missing base itself.
+  return [ nil, [] ] unless File.file?(base)
+
+  overlay_errors = []
+  overlay, = load_raw_profile(path, nil, overlay_errors)
+  if overlay.nil?
+    return [ nil, [] ] if File.read(path).include?("<%")
+
+    return [ nil, overlay_errors ]
+  end
+
+  base_raw, = load_raw_profile(base, nil, [])
+  # A base that cannot be read has already been reported by its own build.
+  return [ nil, [] ] if base_raw.nil?
+
+  merge_errors = []
+  raw, = load_raw_profile(base, overlay_destination, merge_errors)
+  return [ nil, merge_errors ] if raw.nil?
+
+  build_profile_from_raw(profile_name_for(path), path, raw, overlay_destination)
 end
 
 # Resolve `-c` spellings to the physical file, so `./`, an absolute path and a
@@ -493,31 +549,17 @@ else
   end
   # Every other profile is checked too, so `kamal -c` and the hook see the
   # same set without anyone having to pass the flag twice (OPS-06, #1816).
-  # Kamal's own build decides what a profile is: a file that builds is
-  # checked even when a preflight check refuses it, and a complete file with
-  # a local registry may omit `image` because Kamal falls back to `service`
-  # (#2357). A parseable file that does not build is a destination overlay
-  # when it has Kamal's overlay name; a malformed file is always reported
-  # (#2361). A scalar `hosts` value is not rewritten: Kamal 2.12 refuses it,
-  # so the preflight reports it (#2360).
+  # A dotted file is a destination overlay merged into its base and checked as
+  # the merged view; a non-dotted file is a profile of its own (#2381). A
+  # scalar `hosts` value is not rewritten: Kamal 2.12 refuses it, so the
+  # preflight reports it (#2360).
   active_overlays = DEFAULT_PROFILES.values.filter_map { |path| destination_overlay_path(path, destination) }
   (Dir["config/deploy*.yml"].sort - DEFAULT_PROFILES.values - active_overlays).each do |path|
-    profile, profile_errors = build_profile(profile_name_for(path), path, destination)
-    unless profile.loadable
-      # A dotted file may be a deploy-only overlay (`ENV.fetch` in an ERB
-      # value); skip it without rendering unless its destination selects it.
-      # A non-dotted unreadable file is a profile and keeps its load error
-      # (#2355).
-      errors.concat(profile_errors) unless destination_overlay_name?(path)
-      next
-    end
-    # A loaded file that names `service` is a profile even when Kamal refuses
-    # it: every later check must run (#2370). A loaded file without `service`
-    # and with the overlay name is a partial overlay.
-    next if !profile.built && !profile.data["service"] && destination_overlay_name?(path)
+    profile, profile_errors = discover_profile(path)
+    errors.concat(profile_errors)
+    next if profile.nil?
 
     profiles[path] = profile
-    errors.concat(profile_errors)
   end
 end
 

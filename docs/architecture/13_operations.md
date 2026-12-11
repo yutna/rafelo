@@ -307,25 +307,29 @@ flowchart LR
   printing paths and never values; without `--deploy` (CI, a local run) it
   skips the comparison, or skips only the empty template state and says so.
   It reads every profile through `Kamal::Configuration`, the gem's own ERB,
-  alias, overlay and validation reading: the two documented profiles and every
-  other `config/deploy*.yml` that Kamal builds (`service` is present; `image`
-  may be omitted when the registry is local, because Kamal falls back to
-  `service`). A loaded file that names `service` is a profile even when Kamal
-  refuses it; a loaded file without `service` and with Kamal's overlay name is
-  a destination overlay; a dotted file that fails to load is skipped on
-  discovery (it may be deploy-only ERB) and is reported when the destination
-  selects it or `-c` names it; a non-dotted unreadable file is reported. A
-  third profile is checked on the hook and `bin/ci` path without a flag, on
-  the same `secrets_path` as the documented profiles; `-c FILE` checks exactly
-  one profile, keeps the documented identity for `./config/deploy.yml`, an
-  absolute path and a symlink, and is the single-profile route for a profile
-  with its own `secrets_path`, reporting a missing or invalid file. A loaded
-  profile that names `service` still runs every later check when Kamal refuses
-  it, so one finding never hides the rest. A
-  `config/deploy.<destination>.yml` overlay is merged into its base under
-  `KAMAL_DESTINATION` (a malformed overlay, including an unknown alias or a
-  non-mapping, is reported; an ERB error, including a `LoadError` or an
-  `exit`, is a preflight message, never a backtrace or a silent pass). It resolves
+  alias, overlay and validation reading. The two documented profiles are built
+  with the selected destination, and every later check runs on them. Every
+  other `config/deploy*.yml` is checked too. A dotted
+  `config/deploy.<name>.yml` is Kamal's destination overlay: it is merged into
+  `config/deploy.yml` with `<name>` as the destination, exactly as
+  `kamal deploy -d <name>` reads it, and every check runs on the merged view;
+  `config/deploy.multi.<name>.yml` merges into `config/deploy.multi.yml` the
+  same way. A destination overlay may rename `service`, add a server or
+  override another key; a different `secrets_path` still breaks the one-path
+  rule. A dotted file that fails to load is skipped on discovery only when it
+  contains ERB (it may be deploy-only ERB); an ERB-free one is reported,
+  because no destination can load it. A non-dotted
+  `config/deploy-<name>.yml` is a profile of its own, checked on the hook and
+  `bin/ci` path without a flag on the same `secrets_path` as the documented
+  profiles (`image` may be omitted when the registry is local, because Kamal
+  falls back to `service`). `-c FILE` checks exactly one profile, keeps the
+  documented identity for `./config/deploy.yml`, an absolute path and a
+  symlink, and is the single-profile route for a profile with its own
+  `secrets_path`, reporting a missing or invalid file. A profile still runs
+  every later check when Kamal refuses it, so one finding never hides the
+  rest. A malformed overlay, including an unknown alias or a non-mapping, is
+  reported; an ERB error, including a `LoadError` or an `exit`, is a preflight
+  message, never a backtrace or a silent pass. It resolves
   `secrets_path` per profile, a profile without the key uses
   `.kamal/secrets`, the profiles must agree after normalizing `./`, `..` and
   symlinks, and the sources are `<secrets_path>-common` plus `<secrets_path>` or
@@ -381,16 +385,21 @@ flowchart LR
   overlay that changes `env.secret`, a malformed destination overlay and a
   list overlay, a tagged host in a role list, a role's `hosts` and a top-level
   `servers` list, two tagged hosts in the single-host profile, a host mapping
-  with two keys, a scalar `hosts` value refused by Kamal, a third profile
-  discovered without `-c`, a third profile with its own `secrets_path` refused
-  on discovery, a local-registry profile without `image` accepted on discovery
+  with two keys, a scalar `hosts` value refused by Kamal, a destination
+  overlay discovered without `-c`, a destination overlay that changes
+  `secrets_path` refused on discovery, a local-registry profile without
+  `image` accepted on discovery
   and through `-c`, `./`, an absolute and a symlinked `-c` path keeping the
-  single-host checks, a malformed dotted overlay skipped on discovery, a
-  malformed non-dotted profile reported, a complete dotted profile with scalar
-  servers and hosts refused, a deploy-only ERB overlay with the destination
-  unset, a discovered `deploy.single-host.yml` keeping its own name, a broken
-  third profile found without `-c`, the hook path with a valid and a broken
-  third profile, a partial destination overlay that is not a profile, ERB
+  single-host checks, an ERB-free malformed dotted overlay reported on
+  discovery, an ERB-free malformed non-dotted profile reported, a complete
+  dotted destination overlay with scalar servers and hosts refused, a
+  service-renaming destination overlay accepted, a multi-host destination
+  overlay accepted, a destination overlay that changes `env.secret` refused
+  on its merged view, a deploy-only ERB overlay
+  with the destination unset, a discovered `deploy.single-host.yml` keeping
+  its own name, a broken destination overlay found without `-c`, the hook path
+  with a valid and a broken destination overlay, a partial destination overlay
+  merged into its base, ERB
   values, an
   ERB error, a tracked secret under an ERB `secrets_path`, a command
   substitution in the example and in a source, a password-manager fallback,
