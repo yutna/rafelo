@@ -205,12 +205,26 @@ def example_names_master_key?(path, errors)
 end
 
 # SEC-07, OPS-06: a value that names the key path is accepted only as one
-# password-manager command. The whole substitution is classified, not its
-# first word: a fallback (`||`), a second command (`;`, `&`), a pipe, a
+# password-manager **read** command. The whole substitution is classified, not
+# its first word: a fallback (`||`), a second command (`;`, `&`), a pipe, a
 # newline, a backtick, or a nested `$(` can read the file after the manager
-# command fails (#2336). The scan never executes the value.
-PASSWORD_MANAGER_COMMANDS = %w[op bw pass security vault aws gcloud az doppler infisical].freeze
+# command fails; and a manager subcommand that runs another command (`op run`,
+# `op inject`) or takes a file (`file://`, `@path`, `--file`) reads it even
+# inside a manager command (#2336). The scan never executes the value.
+PASSWORD_MANAGER_READERS = {
+  "op" => [ %w[read] ],
+  "bw" => [ %w[get] ],
+  "pass" => [ %w[show] ],
+  "security" => [ %w[find-generic-password], %w[find-internet-password] ],
+  "vault" => [ %w[kv get] ],
+  "aws" => [ %w[secretsmanager get-secret-value] ],
+  "gcloud" => [ %w[secrets versions access] ],
+  "az" => [ %w[keyvault secret show] ],
+  "doppler" => [ %w[secrets get] ],
+  "infisical" => [ %w[secrets get] ]
+}.freeze
 SUBSTITUTION_BREAKS = /[;&|\n\r`]/
+FILE_REFERENCE = %r{(?:\A|[\s=])file://|(?:\A|[\s=])@|--data-file|--file(?:=|\s)}
 
 def password_manager_reference?(value)
   text = value.to_s.strip
@@ -220,8 +234,11 @@ def password_manager_reference?(value)
 
   command = text[2...-1].strip
   return false if command.include?(")")
+  return false if command.match?(FILE_REFERENCE)
 
-  PASSWORD_MANAGER_COMMANDS.include?(command[/\A[A-Za-z0-9_.-]+/])
+  tokens = command.split(/\s+/)
+  readers = PASSWORD_MANAGER_READERS[tokens.shift]
+  readers.any? { |reader| tokens.first(reader.length) == reader } if readers
 end
 
 def secret_leak?(path, errors)

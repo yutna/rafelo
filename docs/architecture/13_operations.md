@@ -335,9 +335,11 @@ flowchart LR
   `config/master.key` or `config/credentials/production.key` in any assignment,
   because a later line does not hide the earlier one that Dotenv still
   executes; the only accepted form that names the path is one password-manager
-  command, with no `;`, `&`, `|`, newline, backtick or nested `$(` in the
-  substitution, because a fallback or a second command could read the file
-  after the manager fails. It requires the last source that names the key to have a
+  read command (`op read`, `bw get`, `pass show`, …), with no `;`, `&`, `|`,
+  newline, backtick or nested `$(` in the substitution, and with no `run`,
+  `inject`, `file://`, `@path`, `--file` or `--data-file` form, because a
+  fallback, a second command, or a manager subcommand that runs a command or
+  takes a file could read it. It requires the last source that names the key to have a
   non-empty value, because Kamal's merge lets the last source win; the failure
   names that source and every resolved source. It
   prints the number of tracked paths it inspected. The
@@ -370,7 +372,8 @@ flowchart LR
   ERB error, a tracked secret under an ERB `secrets_path`, a command
   substitution in the example and in a source, a password-manager fallback,
   sequence, pipe, chain, nested substitution and a backtick after a manager
-  reference, an overridden dangerous `RAILS_MASTER_KEY`
+  reference, a `run`, an `inject`, a `file://`, an `@path` and a `--file`
+  manager form, a `pass show` reference, an overridden dangerous `RAILS_MASTER_KEY`
   line, a quoted `RAILS_MASTER_KEY`, an empty last source, an export-only key,
   an export-only accessory key, a CR-only file, an empty root, an `_old`
   backup beside a custom path, a lenient example, an example without a value
