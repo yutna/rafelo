@@ -326,7 +326,11 @@ flowchart LR
   falls back to `service`). `-c FILE` checks exactly one profile, keeps the
   documented identity for `./config/deploy.yml`, an absolute path and a
   symlink, and is the single-profile route for a profile with its own
-  `secrets_path`, reporting a missing or invalid file. A profile still runs
+  `secrets_path`, reporting a missing or invalid file. Under
+  `KAMAL_DESTINATION`, the selected config file (`config/deploy.yml`, or the
+  `-c` file) must have its `config/deploy.<destination>.yml`; a missing one is
+  reported, because Kamal's loader refuses it, while the other documented
+  profile stays base-only. A profile still runs
   every later check when Kamal refuses it, so one finding never hides the
   rest. A malformed overlay, including an unknown alias or a non-mapping, is
   reported. An ERB error is a preflight message, never a backtrace or a silent
@@ -402,7 +406,8 @@ flowchart LR
   dotted destination overlay with scalar servers and hosts refused, a
   service-renaming destination overlay accepted, a multi-host destination
   overlay accepted, a destination overlay that changes `env.secret` refused
-  on its merged view, a deploy-only ERB overlay
+  on its merged view, a missing destination overlay and a missing `-c`
+  destination overlay reported, a deploy-only ERB overlay
   with the destination unset, a discovered `deploy.single-host.yml` keeping
   its own name, a broken destination overlay found without `-c`, the hook path
   with a valid and a broken destination overlay, a partial destination overlay

@@ -518,6 +518,20 @@ reset
 printf -- '- secrets_path: .kamal/app-secrets\n' > "$tmp/config/deploy.production.yml"
 expect_fail_with_destination "a list overlay" "production" "must be a mapping"
 
+# Kamal's loader requires the destination overlay of the config file it is
+# given; a missing one is a preflight message (#1825).
+reset
+expect_fail_with_destination "a missing destination overlay" "production" "config/deploy.production.yml is missing"
+
+reset
+bump
+output=$(KAMAL_DESTINATION=production "$root/script/ci/deploy_preflight" --root "$tmp" -c config/deploy.multi.yml 2>&1 || true)
+if [[ "$output" != *"config/deploy.multi.production.yml is missing"* ]]; then
+  echo "deploy_preflight_canary: -c did not name its missing destination overlay" >&2
+  echo "$output" >&2
+  exit 1
+fi
+
 # Dotenv treats `export KEY` with no value as a no-op when the key already
 # exists in the file, and as a format error when it does not (OPS-06).
 reset
@@ -1475,6 +1489,11 @@ SECRETS
 expect_pass "a split .kamal/secrets-common and .kamal/secrets"
 
 reset
+cat > "$tmp/config/deploy.production.yml" <<'YAML'
+env:
+  clear:
+    RAILS_HOSTS: app.example.com
+YAML
 cat > "$tmp/.kamal/secrets-common" <<'SECRETS'
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
@@ -1484,6 +1503,11 @@ SECRETS
 expect_pass_with_destination "a split .kamal/secrets-common and destination source" "production"
 
 reset
+cat > "$tmp/config/deploy.production.yml" <<'YAML'
+env:
+  clear:
+    RAILS_HOSTS: app.example.com
+YAML
 cat > "$tmp/.kamal/secrets.production" <<'SECRETS'
 RAILS_MASTER_KEY=$RAILS_MASTER_KEY
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
@@ -1854,6 +1878,11 @@ reset
 expect_fail_with_deploy_key "a deploy without a Kamal secrets source" "a deploy needs .kamal/secrets-common or .kamal/secrets"
 
 reset
+cat > "$tmp/config/deploy.production.yml" <<'YAML'
+env:
+  clear:
+    RAILS_HOSTS: app.example.com
+YAML
 cat > "$tmp/.kamal/secrets.production" <<'SECRETS'
 RAILS_MASTER_KEY=$RAILS_MASTER_KEY
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
