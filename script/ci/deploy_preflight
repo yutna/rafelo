@@ -439,15 +439,15 @@ deploys.each do |name, deploy|
   end
   secret = env["secret"]
   unless secret.is_a?(Array) && secret == [ "RAILS_MASTER_KEY" ]
-    fail_with(errors, "#{name}: env.secret must be the list [RAILS_MASTER_KEY]")
+    fail_with(errors, "OPS-06/SEC-07: #{name}: env.secret must be the list [RAILS_MASTER_KEY]")
   end
   clear = env["clear"]
   unless clear.is_a?(Hash)
-    fail_with(errors, "#{name}: env.clear is missing")
+    fail_with(errors, "OPS-06/SEC-07: #{name}: env.clear is missing")
     clear = {}
   end
   missing = env_keys - clear.keys
-  fail_with(errors, "#{name}: env.clear is missing #{missing.join(", ")}") if missing.any?
+  fail_with(errors, "OPS-06/SEC-07: #{name}: env.clear is missing #{missing.join(", ")}") if missing.any?
   if clear.key?("SOLID_QUEUE_IN_PUMA") && name == "multi-host"
     fail_with(errors, "#{name}: SOLID_QUEUE_IN_PUMA must be absent when a job role runs")
   end
