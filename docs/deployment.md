@@ -167,10 +167,12 @@ except the dummy key, `.kamal/secrets*` except `.kamal/secrets.example`, and
 any path under a resolved `secrets_path` except `<secrets_path>.example`.
 It reads the profiles through `Kamal::Configuration`, the gem's own ERB,
 alias, overlay and validation reading: besides `config/deploy.yml` and
-`config/deploy.multi.yml`, every other `config/deploy*.yml` that is a complete
-Kamal configuration is checked, so a third profile added for another
-environment is covered on the hook and `bin/ci` path without a flag; `-c FILE`
-checks exactly one profile and reports a missing or invalid file. A
+`config/deploy.multi.yml`, every other `config/deploy*.yml` that names
+`service` and `image` is checked (a file that only adjusts a base is a
+destination overlay), so a third profile added for another environment is
+covered on the hook and `bin/ci` path without a flag; a refused profile still
+runs every later check, and `-c FILE` checks exactly one profile and reports a
+missing or invalid file. A
 `config/deploy.<destination>.yml` overlay is merged into its base under
 `KAMAL_DESTINATION` before the checks (a malformed overlay, including an
 unknown alias or a non-mapping, is reported; an ERB error, including a

@@ -308,8 +308,10 @@ flowchart LR
   skips the comparison, or skips only the empty template state and says so.
   It reads every profile through `Kamal::Configuration`, the gem's own ERB,
   alias, overlay and validation reading: the two documented profiles and every
-  other `config/deploy*.yml` that is a complete Kamal configuration, so a
-  third profile is checked on the hook and `bin/ci` path without a flag;
+  other `config/deploy*.yml` that names `service` and `image` (a file that
+  only adjusts a base is a destination overlay, not a profile), so a third
+  profile is checked on the hook and `bin/ci` path without a flag; a refused
+  profile still runs every later check, so one finding never hides the rest;
   `-c FILE` checks exactly one profile and reports a missing or invalid file.
   A `config/deploy.<destination>.yml` overlay is merged into its base under
   `KAMAL_DESTINATION` (a malformed overlay, including an unknown alias or a
