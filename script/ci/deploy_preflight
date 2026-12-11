@@ -41,8 +41,10 @@ end
 
 # Kamal reads a role list, a role's `hosts`, and a top-level `servers` list the
 # same way (Role#tagged_hosts): a string is one host, and a one-key mapping is
-# one host with its tags. A scalar `hosts` value is one host too (#1815). An
-# entry Kamal drops (an integer or another non-string, non-mapping value) is
+# one host with its tags. A scalar `hosts` value is not accepted by Kamal
+# 2.12's validator (servers/<role>/hosts: should be an array), so it is
+# refused here too: the preflight must not pass a profile the deploy rejects.
+# An entry Kamal drops (an integer or another non-string, non-mapping value) is
 # refused here, because the deploy would use fewer hosts than written.
 def scan_host_entries(entries, role_name, name, errors)
   entries.each do |entry|
@@ -67,8 +69,6 @@ def scan_hosts(servers, name, errors)
         when Array
           role
         when Hash
-          value = role["hosts"]
-          role["hosts"] = [ value ] if value.is_a?(String)
           value = role["hosts"]
           unless value.is_a?(Array)
             errors << "OPS-06/SEC-07: #{name}: servers.#{role_name} must list hosts as an array"
@@ -279,11 +279,11 @@ end
 # Kamal reads the profile: ERB with its trim mode, YAML aliases, and the
 # config/deploy.<destination>.yml overlay (Kamal::Configuration.load_raw_config
 # and ::new). One reading serves every check, so the preflight cannot disagree
-# with the deploy it guards (OPS-06, #2335, #1816). A file is a profile when it
-# names `service` and `image`, not when it happens to pass the preflight's own
-# checks: a refused profile still runs every later check, so one finding never
-# hides the rest.
-Profile = Struct.new(:name, :path, :data, :hosts, :secrets_path, :loadable, keyword_init: true)
+# with the deploy it guards (OPS-06, #2335, #1816). A file is a profile when
+# `Kamal::Configuration` builds it, not when it happens to pass the preflight's
+# own checks: a refused profile still runs every later check, so one finding
+# never hides the rest.
+Profile = Struct.new(:name, :path, :data, :hosts, :secrets_path, :loadable, :built, :image, keyword_init: true)
 
 def stringify_keys(value)
   case value
@@ -355,7 +355,7 @@ def build_profile(name, path, destination)
   unless raw
     profile_errors << "#{path} is missing" unless File.file?(path)
     return [
-      Profile.new(name: name, path: path, data: {}, hosts: nil, secrets_path: ".kamal/secrets", loadable: false),
+      Profile.new(name: name, path: path, data: {}, hosts: nil, secrets_path: ".kamal/secrets", loadable: false, built: false),
       profile_errors
     ]
   end
@@ -372,14 +372,12 @@ def build_profile(name, path, destination)
       data: data,
       hosts: config&.app_hosts&.length,
       secrets_path: config ? normalized_path(config.secrets_path) : profile_secrets_path(raw),
-      loadable: true
+      loadable: true,
+      built: !config.nil?,
+      image: config&.image
     ),
     profile_errors
   ]
-end
-
-def complete_profile?(data)
-  data.is_a?(Hash) && !data["service"].to_s.strip.empty? && !data["image"].to_s.strip.empty?
 end
 
 def profile_name_for(path)
@@ -396,7 +394,10 @@ end
 
 profiles = {}
 if config_file
-  name = DEFAULT_PROFILES.key(config_file) || "custom"
+  # `./config/deploy.yml` and an absolute path name the same documented
+  # profile, so the single-host/multi-host checks still run (#2362).
+  selected_absolute = File.expand_path(config_file, root)
+  name = DEFAULT_PROFILES.find { |_name, path| File.expand_path(path, root) == selected_absolute }&.first || "custom"
   profile, profile_errors = build_profile(name, config_file, destination)
   profiles[config_file] = profile
   errors.concat(profile_errors)
@@ -406,15 +407,23 @@ else
     profiles[path] = profile
     errors.concat(profile_errors)
   end
-  # Every other complete profile is checked too, so `kamal -c` and the hook
-  # see the same set without anyone having to pass the flag twice (OPS-06,
-  # #1816). The file's own content decides: a file that names `service` and
-  # `image` is a profile even when a preflight check refuses it; a partial
-  # `config/deploy.<name>.yml` is a destination overlay and is skipped.
+  # Every other profile is checked too, so `kamal -c` and the hook see the
+  # same set without anyone having to pass the flag twice (OPS-06, #1816).
+  # Kamal's own build decides what a profile is: a file that builds is
+  # checked even when a preflight check refuses it, and a complete file with
+  # a local registry may omit `image` because Kamal falls back to `service`
+  # (#2357). A parseable file that does not build is a destination overlay
+  # when it has Kamal's overlay name; a malformed file is always reported
+  # (#2361). A scalar `hosts` value is not rewritten: Kamal 2.12 refuses it,
+  # so the preflight reports it (#2360).
   active_overlays = DEFAULT_PROFILES.values.filter_map { |path| destination_overlay_path(path, destination) }
   (Dir["config/deploy*.yml"].sort - DEFAULT_PROFILES.values - active_overlays).each do |path|
     profile, profile_errors = build_profile(profile_name_for(path), path, destination)
-    next unless profile.loadable && (complete_profile?(profile.data) || !destination_overlay_name?(path))
+    unless profile.loadable
+      errors.concat(profile_errors)
+      next
+    end
+    next if !profile.built && destination_overlay_name?(path)
 
     profiles[path] = profile
     errors.concat(profile_errors)
@@ -542,9 +551,12 @@ profiles.each_value do |profile|
     fail_with(errors, "#{name}: #{path} must not name SECRET_KEY_BASE or SECRET_KEY_BASE_DUMMY")
   end
 
-  unless data.key?("service") && data.key?("image")
-    fail_with(errors, "#{name}: service and image are required")
-  end
+  fail_with(errors, "#{name}: service is required") unless data.key?("service")
+  # Kamal's own image reader falls back to `service` when the registry is
+  # local, so an image-less local profile is valid (#2357). A profile Kamal
+  # could not build has already reported its own error.
+  image = profile.built ? profile.image : data["image"]
+  fail_with(errors, "#{name}: image is required") if image.to_s.strip.empty?
   unless data["deploy_timeout"].is_a?(Integer) && data["deploy_timeout"].positive?
     fail_with(errors, "#{name}: deploy_timeout must be a positive integer")
   end
@@ -606,13 +618,21 @@ profiles.each_value do |profile|
   end
 end
 
-single = profiles.values.find { |profile| profile.name == "single-host" && profile.loadable }&.data
-multi = profiles.values.find { |profile| profile.name == "multi-host" && profile.loadable }&.data
+single_profile = profiles.values.find { |profile| profile.name == "single-host" && profile.loadable }
+multi_profile = profiles.values.find { |profile| profile.name == "multi-host" && profile.loadable }
+single = single_profile&.data
+multi = multi_profile&.data
 single = nil if single&.empty?
 multi = nil if multi&.empty?
 unless single.nil? || multi.nil?
-  %w[service image deploy_timeout asset_path].each do |key|
+  %w[service deploy_timeout asset_path].each do |key|
     fail_with(errors, "profiles use different #{key}") unless single[key] == multi[key]
+  end
+  # `image` is compared after Kamal's local-registry fallback to `service`.
+  # A profile that failed to build has no effective image; its own error is
+  # already reported, so do not add a comparison error on top.
+  if single_profile.built && multi_profile.built
+    fail_with(errors, "profiles use different image") unless single_profile.image == multi_profile.image
   end
   unless dig_hash(single, "builder", "arch") == dig_hash(multi, "builder", "arch")
     fail_with(errors, "profiles use different builder.arch")
