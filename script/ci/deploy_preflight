@@ -266,7 +266,7 @@ end
 # names `service` and `image`, not when it happens to pass the preflight's own
 # checks: a refused profile still runs every later check, so one finding never
 # hides the rest.
-Profile = Struct.new(:name, :path, :data, :built, :hosts, :secrets_path, :loadable, keyword_init: true)
+Profile = Struct.new(:name, :path, :data, :hosts, :secrets_path, :loadable, keyword_init: true)
 
 def stringify_keys(value)
   case value
@@ -338,7 +338,7 @@ def build_profile(name, path, destination)
   unless raw
     profile_errors << "#{path} is missing" unless File.file?(path)
     return [
-      Profile.new(name: name, path: path, data: {}, built: false, hosts: nil, secrets_path: ".kamal/secrets", loadable: false),
+      Profile.new(name: name, path: path, data: {}, hosts: nil, secrets_path: ".kamal/secrets", loadable: false),
       profile_errors
     ]
   end
@@ -353,7 +353,6 @@ def build_profile(name, path, destination)
       name: name,
       path: path,
       data: data,
-      built: !config.nil?,
       hosts: config&.app_hosts&.length,
       secrets_path: config ? normalized_path(config.secrets_path) : profile_secrets_path(raw),
       loadable: true
