@@ -2173,3 +2173,233 @@ narrow what the tree's own updater may run.
 **Spec question.** #2314 asks the spec owner to confirm that GEN-07 puts the
 adopted tree inside the boundary, so the generators may run on every pass
 including version-equal. Related IDs: GEN-07, SEC-13.
+
+## 2026-12-03 — a required check that cannot start — #1750 (spec-owner review)
+
+**What happened.** From 2026-12-02 22:55 UTC, `pr-check / check` ended in
+`startup_failure` on every pull request. The supervisor merged #1743–#1747
+through the ruleset's admin bypass, so their title, milestone and label checks
+never ran. Five Dependabot pull requests sat blocked. On 2026-12-11 the same
+failure hit the oss-kit repository's own pr-check.
+
+**Root cause.** Since 2026-12-02 GitHub blocks `pull_request_target` on public
+repositories unless an Actions event policy allows it. pr-check runs on that
+event. A check that cannot start is not a failed check, so nothing in the
+pipeline named the cause, and the bypass turned "blocked" into "merged".
+
+**What changed.** The owner chose a repository Actions event policy that
+allows `pull_request_target` for `.github/workflows/pr-check.yml` only. The
+oss-kit repository got the same policy, scoped to its own pr-check caller. The
+bypass-merged pull requests were reviewed afterwards: their titles follow
+Conventional Commits and none loosened a guard. The monitor now treats a
+`startup_failure` on a required check, or a merge through the bypass, as a
+finding to explain before anything else.
+
+**Spec feedback.** None. Related IDs: WF-03; protocol section 11.
+
+## 2026-12-04 — a guard pull request is reviewed by its old condition — #1814, #1800 (spec-owner review)
+
+**What happened.**
+- #1808 changed the default secrets-example check from "must exist" to "check
+  it when present". The same pull request rewrote the OPS-06 wording in
+  `09_enforcement.md`, `13_operations.md` and `docs/deployment.md` to match,
+  and its description did not mention the change. Its tests stayed green.
+  The monitor found it only by diffing the old condition (#1814, fixed by
+  #1827).
+- #1813 moved the `SECRET_KEY_BASE` name check from the raw file to the
+  rendered config, which dropped a name used only inside ERB code (#1836).
+- The monitor reviewed #1793 for loosening and passed it. The v0.65.0 gate
+  then found S2 #1800: `json_request?` read `params[:format]`, which includes
+  body params, so a body field changed a JSON 401 into a 303.
+- #2258 sat `blocked` because protocol section 7 said never to edit a spec
+  copy, while the supervisor was already editing `08_generators.md` in the
+  pull requests whose code the edits described.
+
+**Root cause.** A pull request may change a guard, its spec copy and its own
+test in one diff, and the description is written by the same author. A review
+that reads the description, or that looks only for loosening, accepts all
+three. The protocol's "never edit a spec copy" rule did not match practice, so
+it neither stopped the #1808 rewrite nor allowed the #2258 edit.
+
+**What changed.**
+- The monitor diffs every removed or changed condition in a guard file
+  against the version before the merge, and it reviews correctness against
+  the issue and the spec, not only loosening.
+- Owner decision 2026-12-10 (#2278, PR #2279): protocol section 7 lets the
+  supervisor edit any spec copy, 09 included, only in the pull request whose
+  code the edit describes, and only to add detail or tighten. A loosening goes
+  to the owner. The monitor diffs `docs/architecture/` in every merged pull
+  request.
+- The gate stays the backstop for what a review misses.
+
+**Spec feedback.** None; the rule is in the protocol. Related IDs: OPS-06,
+SEC-07, TS-07; protocol sections 7 and 11.
+
+## 2026-12-04 — round 4: sweep the backlog, then plan it by component — #1787, #1788 (owner request)
+
+**What happened.** Round 3 ended with `final_audit: PASS` while about 220
+issues stayed open, most of them S3s that the round-3 rule kept out of the
+plan. The owner asked to clear them, but not by working the list in issue
+order.
+
+**What changed.**
+- #1787 added a sweep before any planning. Each open issue was closed as
+  fixed, obsolete or duplicate with evidence, or kept. Result: 7 fixed, 10
+  duplicates, 203 kept, recorded on #1787.
+- The spec-owner session wrote the plan for the kept issues (#1788, PR #1790):
+  21 phases in protocol section 4's order, grouped by component, milestones
+  filled to 7, redesign-first issues ahead of the patches they replace (the
+  section 5 loop rule), and a rule that a guard-narrowing fix quotes its rule
+  text.
+- Round 4 ran from v0.65.0 to v0.85.0. The v0.85.0 gate found no S1 or S2.
+
+**What the record shows.** The sweep removed duplicates that an
+issue-by-issue walk would have fixed twice. Redesign-first ordering ended the
+patch loops on `cache_keys` (#1877) and the role-query guard (#1718). It did
+not stop every repeat: the kernel locale specs drew the same class of finding
+in three gates (#2201, #2224, #2228). Round 4 also ended with about 135 S3s
+still parked under #1787's rule, which the readiness entry below addresses.
+
+**Spec feedback.** None. Related IDs: WF-02; protocol sections 4, 5 and 9.
+
+## 2026-12-09 — a narrow reading can still be the owner's decision — #2080, #2132, #2230 (spec owner)
+
+**What happened.**
+- #2080 asked whether FE-18 allows `mailto:` and `tel:` links. The spec owner
+  kept both guards and stated a product limit, contact details render as text
+  (PR #2147), because that loosened nothing. The owner
+  reversed it the next day: contact links are standard web behaviour. #2177
+  and spec PR #2178 added them as server-built props.
+- #2132 asked whether a nullable `*Id` may pass `contracts:check` (CT-02). The
+  first draft treated it as a clarification. It accepts input that the check
+  refused before, so it loosens a guard; it went to the owner, who chose a
+  narrower form (#2175, #2176).
+- #2230 asked to record that a chart re-inits after a failed init (FE-08).
+  The MUST text said "once per mount", so the exception relaxes the text as
+  written; it went to the owner (#2248).
+
+**Root cause.** Protocol section 11 point 2 sorts a reading by whether it
+loosens a guard. Two other kinds also belong to the owner: a reading that
+takes away product behaviour an adopter expects, and one that relaxes MUST
+wording, even when it describes code that already shipped.
+
+**What changed.** In practice the spec owner now asks the owner when a
+reading removes a capability, accepts more input than a check accepted
+before, or relaxes MUST wording, and decides alone only when the reading adds
+detail or tightens.
+
+**Spec feedback.** None for the rules: the decisions are in FE-18 (#2178),
+CT-02 (#2176) and FE-08 (#2248). Section 11 point 2 could name the two extra
+kinds; changing the protocol is the owner's decision. Related IDs: FE-18,
+CT-02, FE-08; protocol section 11.
+
+## 2026-12-10 — status posts that the owner never sees — #611, #1786, #2273, #2285 (owner request)
+
+**What happened.** `report.sh` posted an hourly status comment on #611; by
+2026-12-10 the thread had more than 480 comments. On 2026-12-04 the reports
+showed a stale "Last run" and a false `STUCK`, because plain `grep` under
+cron's C locale stopped at the NUL bytes in `supervisor.log` (#1786, fixed
+with `grep -a`). The spec-owner monitor caught it by reading the reports
+against the log, not because the thread alerted anyone.
+
+**Root cause.**
+- The comments are posted with the owner's own account, and GitHub does not
+  notify a person about their own comments. The channel reached nobody.
+- An hourly routine post makes the one post that matters, a stop or a stall,
+  look like all the others.
+
+**What changed.**
+- #2273 (PR #2274): `report.sh` posts to #611 only when the supervisor stops,
+  pauses or stalls, and when it resumes. #611 became the alert thread.
+- #2285 (PR #2286): `report.sh` also sends a push heartbeat when the
+  supervisor state holds a push URL: up when healthy, down with the reason.
+  The URL stays outside the repository. The heartbeat is wired, but it
+  notifies a person only once the owner configures the monitoring service and
+  the URL; until then a stop still reaches nobody unless the monitor sees it.
+
+**Spec feedback.** None; this is repository tooling. The lesson: an alert must
+go through a channel that notifies a person, and it must not be buried in
+routine posts.
+
+## 2026-12-10 — ready means no finding left to make — #2266 (owner request)
+
+**What happened.** Round 4 was about to clear its plan, and #1787's rule ("an
+S3 stays in Backlog, outside the plan") still kept every S3 outside it. About 135 S3s were open. The owner's
+words: Rafelo is ready for real use only when the remaining work is version
+updates and fixes for library changes; "if we can still find it, an adopter
+will".
+
+**Root cause.** "The plan is done" had become the stop condition, and the plan
+excluded most open findings. A clean final audit therefore meant "done with
+the plan", not "ready".
+
+**What changed.** Owner decision 2026-12-10 (#2266, PR #2267):
+- Round 5 follows round 4 without a stop. Its plan is every open issue except
+  #614 and #611, and findings filed during round 5 join it.
+- Exit bar: two consecutive gates admit no new finding from the spec or the
+  repository's own code, and at most 5 such issues stay open. Findings caused
+  by a dependency do not count. The final gate and the trials run once, at
+  the end of round 5.
+- Evidence rules, because the count can fall without a fix: a not-planned
+  closure needs evidence that the issue is obsolete or a duplicate; a
+  `dependencies` label names the dependency and its version change; a new
+  `blocked` label still counts. The monitor reopens any closure without
+  evidence.
+- A sense review: the spec-owner session looks for what does not make sense
+  (contradicting rules, mechanisms that serve no rule, needless complexity,
+  misleading docs), files each finding, and the supervisor fixes it.
+
+**Spec feedback.** None; the rules are in protocol section 9. Related IDs:
+WF-02, WF-04.
+
+## 2026-12-10 — the documents claim more than the code does — #2291, #2294 (sense review)
+
+**What happened.** The first slices of the round-5 sense review read the
+protocol and the spec against the repository:
+- TS-02 and the 09 row marked the N+1 scan enforced with a canary, and two
+  guards policed its skip forms, but Prosopite was not installed (#2291, fixed
+  by #2298; the per-request canary is #2329).
+- CT-08 and the 09 gate list name an unused-key check, but i18n-tasks is not
+  installed, so the step never runs (#2294).
+- ADR-30 does not name Stoplight, and the dependency excerpts in
+  `00_README.md` list gems and npm packages and versions that differ from the
+  lockfiles (#2292).
+- The ADR lifecycle says the template is "not released" after more than 80
+  releases (#2293). The README's clone tag said v0.55.0 while v0.82.0 was out
+  (#2282, fixed by #2296).
+- `final_audit.sh` checks fixed milestone and release ranges (#2269). The
+  provenance inventory and the development README index are stale (#2271,
+  #2272).
+
+**Root cause.** The gates audit code against the spec. Nothing audits the
+spec, the enforcement table or the maintainer docs against the code. A 09 row
+that says "enforced" is read as evidence, so a missing tool behind it stays
+hidden, and a guard that checks how the tool is skipped makes the gap look
+covered.
+
+**What changed.** The sense review continues through every area of the
+repository in round 5 (the area list is the spec owner's). Each finding names
+who is misled and how (protocol section 5).
+
+**Spec feedback.** The findings are the issues above. Related IDs: TS-02,
+CT-08, ADR-30; protocol section 9.
+
+## 2026-12-11 — a new track must pass every required check — #2327 (owner request)
+
+**What happened.** The site track (#2287) says website issues and pull
+requests carry no version milestone. pr-check, the oss-kit reusable workflow
+pinned in `.github/workflows/pr-check.yml`, requires an open `vX.Y.Z`
+milestone on every pull request, so every site pull request would fail it.
+
+**Root cause.** The track was checked against the protocol, not against the
+required checks. A reusable workflow cannot be bent for one repository
+without an input.
+
+**What changed.** Owner decision 2026-12-11: yutna/oss-kit#34 added the
+optional input `milestone-exempt-paths`, and PR #2328 passes `site/`. A pull
+request whose every file, and every renamed file's old path, is under `site/`
+needs no milestone. Every other pull request keeps the rule, including the
+one that adds the Pages workflow. The owner approved the guard change in both
+pull requests.
+
+**Spec feedback.** None. Related IDs: WF-03; protocol section 9.
