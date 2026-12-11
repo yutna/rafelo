@@ -294,9 +294,9 @@ flowchart LR
   last `USER` directive, with `ARG` values substituted) is missing, `root`, or
   numerically 0; when a secret file is tracked (SEC-07): `.env*` except
   `.env.ci.production`, `config/master.key*`, `config/credentials/*.key*`
-  except the dummy key, `.kamal/secrets*` except `.kamal/secrets.example`, and
-  every tracked path under a resolved `secrets_path` except
-  `<secrets_path>.example`; when `asset_path` is
+  except the dummy key, `.kamal/secrets*` except `.kamal/secrets.example` and
+  any `<secrets_path>.example`, and every tracked path under a resolved
+  `secrets_path` except `<secrets_path>.example`; when `asset_path` is
   not `/rails/public/vite` (CT-12); when `config/deploy.yml` lists more
   than one host and `boot.limit` is not `1` (BE-22); and when
   `config/deploy.yml` sets no `deploy_timeout`, whose 30-second default would
@@ -341,11 +341,16 @@ flowchart LR
   `config/master.key` or `config/credentials/production.key` in any assignment,
   because a later line does not hide the earlier one that Dotenv still
   executes; the only accepted form that names the path is one password-manager
-  read command (`op read`, `bw get`, `pass show`, …), with no `;`, `&`, `|`,
+  read command from the documented list (`op read`, `bw get`, `pass show`,
+  `security find-*-password`, `vault kv get`, `aws secretsmanager
+  get-secret-value`, `gcloud secrets versions access`, `az keyvault secret
+  show`, `doppler secrets get`, `infisical secrets get`; an absolute command
+  path or a leading `VAR=value` is accepted), parsed as the shell would so a
+  quoted or escaped spelling is still classified, with no `;`, `&`, `|`,
   newline, backtick or nested `$(` in the substitution, and with no `run`,
-  `inject`, `file://`, `@path`, `--file` or `--data-file` form, because a
-  fallback, a second command, or a manager subcommand that runs a command or
-  takes a file could read it. It requires the last source that names the key to have a
+  `inject`, `file://`, `@`, `--file`, `--out-file`, `--data-file` or
+  `--cli-input-json file://...` form, because a fallback, a second command, or
+  a manager subcommand that runs a command or takes a file could read it. It requires the last source that names the key to have a
   non-empty value, because Kamal's merge lets the last source win; the failure
   names that source and every resolved source. It
   prints the number of tracked paths it inspected. The
@@ -383,7 +388,7 @@ flowchart LR
   substitution in the example and in a source, a password-manager fallback,
   sequence, pipe, chain, nested substitution and a backtick after a manager
   reference, a `run`, an `inject`, a `file://`, an `@path` and a `--file`
-  manager form, a `pass show` reference, an overridden dangerous `RAILS_MASTER_KEY`
+  manager form, a `pass show` reference, a listed manager read per manager, an absolute and an env-prefixed manager command, a quoted or escaped file reference, a direct `cat` with `//` or `\\.`, a manager outside the documented list, a tracked example under a `.kamal/secrets` custom path, an overridden dangerous `RAILS_MASTER_KEY`
   line, a quoted `RAILS_MASTER_KEY`, an empty last source, an export-only key,
   an export-only accessory key, a CR-only file, an empty root, an `_old`
   backup beside a custom path, a lenient example, an example without a value

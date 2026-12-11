@@ -163,8 +163,9 @@ substitutions disabled), the non-root final
 image stage, no tracked secret file, the pinned PostgreSQL accessory, and the
 multi-host job/S3/no-host-volume shape. A tracked secret file is any `.env*`
 except `.env.ci.production`, `config/master.key*`, `config/credentials/*.key*`
-except the dummy key, `.kamal/secrets*` except `.kamal/secrets.example`, and
-any path under a resolved `secrets_path` except `<secrets_path>.example`.
+except the dummy key, `.kamal/secrets*` except `.kamal/secrets.example` and
+any `<secrets_path>.example`, and any path under a resolved `secrets_path`
+except `<secrets_path>.example`.
 It reads the profiles through `Kamal::Configuration`, the gem's own ERB,
 alias, overlay and validation reading: besides `config/deploy.yml` and
 `config/deploy.multi.yml`, every other `config/deploy*.yml` that Kamal builds
@@ -197,11 +198,16 @@ a malformed `export` behave as at deploy, and a `$(...)` command substitution
 never runs. A
 `RAILS_MASTER_KEY` that reads the master key or the production key in any
 assignment fails; the only form that names the path and is accepted is one
-password-manager read command (`op read`, `bw get`, `pass show`, …), with no
-`;`, `&`, `|`, newline, backtick or nested `$(` in the substitution and with
-no `run`, `inject`, `file://`, `@path`, `--file` or `--data-file` form,
-because a fallback, a second command, or a manager subcommand that runs a
-command or takes a file could read it. The last source that names the key must
+password-manager read command from the documented list (`op read`, `bw get`,
+`pass show`, `security find-*-password`, `vault kv get`, `aws secretsmanager
+get-secret-value`, `gcloud secrets versions access`, `az keyvault secret
+show`, `doppler secrets get`, `infisical secrets get`; an absolute command
+path or a leading `VAR=value` is accepted), parsed as the shell would so a
+quoted or escaped spelling is still classified, with no `;`, `&`, `|`,
+newline, backtick or nested `$(` in the substitution and with no `run`,
+`inject`, `file://`, `@`, `--file`, `--out-file`, `--data-file` or
+`--cli-input-json file://...` form, because a fallback, a second command, or a
+manager subcommand that runs a command or takes a file could read it. The last source that names the key must
 have a non-empty value, because the last source wins; the failure names that
 source and the resolved source list. When a production
 key is available it also compares the production and dummy credential key
