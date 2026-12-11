@@ -1644,6 +1644,15 @@ printf 'export UNSET_KEY\n' >> "$tmp/.env.ci.production"
 git -C "$tmp" add -A
 expect_fail_with "a malformed .env.ci.production line" "is not a valid env file"
 
+# A quoted value and CRLF agree between Dotenv and the shell (#1831).
+reset
+sed -i 's#RAILS_HOSTS=example.com#RAILS_HOSTS="example.com"#' "$tmp/.env.ci.production"
+expect_pass "a quoted value in .env.ci.production"
+
+reset
+sed -i 's/$/\r/' "$tmp/.env.ci.production"
+expect_pass "a CRLF .env.ci.production"
+
 # The Dockerfile sources the file, so the forms where the shell and Dotenv
 # disagree are refused with a message that names the reading (#1830).
 reset
