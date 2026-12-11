@@ -710,15 +710,15 @@ fi
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"] = "x"'
-expect_fail_with "a scalar env" "env: should be a hash"
+expect_fail_with "a scalar env" "OPS-06/SEC-07: single-host: config/deploy.yml: env: should be a hash"
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"]["secret"] = "RAILS_MASTER_KEY"'
-expect_fail_with "a scalar env.secret" "env/secret: should be an array"
+expect_fail_with "a scalar env.secret" "OPS-06/SEC-07: single-host: config/deploy.yml: env/secret: should be an array"
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"]["clear"] = "x"'
-expect_fail_with "a scalar env.clear" "env/clear: should be a hash"
+expect_fail_with "a scalar env.clear" "OPS-06/SEC-07: single-host: config/deploy.yml: env/clear: should be a hash"
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"]["clear"].delete("RAILS_HOSTS")'
