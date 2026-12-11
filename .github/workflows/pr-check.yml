@@ -20,7 +20,12 @@ permissions:
   contents: read
 jobs:
   pr-check:
-    uses: yutna/oss-kit/.github/workflows/pr-check.yml@11a95f398a14797d99cfdcb1ffef2c2c8ea355ba # main
+    uses: yutna/oss-kit/.github/workflows/pr-check.yml@fc140b111cbd33ad7d731a47654489a911b22344 # main
+    # The website in site/ is not part of a release: a pull request whose
+    # every changed file is under it needs no version milestone (owner
+    # decision 2026-12-11).
+    with:
+      milestone-exempt-paths: site/
     permissions:
       contents: read
       pull-requests: write

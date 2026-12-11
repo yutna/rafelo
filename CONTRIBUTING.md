@@ -20,7 +20,9 @@ process is small and the same for every change.
    The title becomes the commit on `main`.
 5. **Link the issue** with `Closes #N` in the description. The pull request
    takes the issue's milestone, and it can only be merged while it is in a
-   version milestone (`vX.Y.Z`).
+   version milestone (`vX.Y.Z`). The one exception is the website: a pull
+   request whose every changed file is under `site/` is not part of a release
+   and needs no milestone.
 6. **CI must pass**: the `ci-ok`, `pr-check / check`, and `guards` checks.
    This repository does not add approvals or a merge queue.
 7. **Squash merge only.** The branch is deleted after the merge.
