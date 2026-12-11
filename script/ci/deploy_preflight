@@ -26,19 +26,25 @@ def fail_with(errors, message)
 end
 
 def server_hosts(role, errors, name)
-  case role
+  hosts = case role
   when Array
     role
   when Hash
-    hosts = role["hosts"]
-    return hosts if hosts.is_a?(Array)
-
-    errors << "OPS-06/SEC-07: #{name} must list hosts as an array"
-    []
-  else
-    errors << "OPS-06/SEC-07: #{name} must be a list of hosts or a hash with hosts"
-    []
+    value = role["hosts"]
+    value.is_a?(String) ? [ value ] : value
   end
+  unless hosts.is_a?(Array)
+    errors << if role.is_a?(Hash)
+      "OPS-06/SEC-07: #{name} must list hosts as an array"
+    else
+      "OPS-06/SEC-07: #{name} must be a list of hosts or a hash with hosts"
+    end
+    return []
+  end
+  return hosts if hosts.all? { |host| host.is_a?(String) }
+
+  errors << "OPS-06/SEC-07: #{name} must list hosts as strings"
+  []
 end
 
 # A scalar where Kamal expects a mapping must become a preflight message, not a
