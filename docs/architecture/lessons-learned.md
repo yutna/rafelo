@@ -2426,3 +2426,23 @@ secret substitution instead of its first word.
 
 **Spec feedback.** None; OPS-06 and SEC-07 already say the preflight checks
 the config Kamal deploys. Related IDs: OPS-06, SEC-07, TS-07.
+
+## 2026-12-11 — a name in a comment is not a configuration key — #1824 (spec reading)
+
+**What happened.** The preflight reads `config/deploy.yml` through
+`Kamal::Configuration`, so YAML comments are gone before
+`names_secret_key_base?` scans the keys and values. A comment that mentions
+`SECRET_KEY_BASE` passes, which is right: the comment configures nothing. But
+09 said "neither `SECRET_KEY_BASE` nor `SECRET_KEY_BASE_DUMMY` appears" and 13
+said the file "names" them, which read as any occurrence in the text.
+
+**Root cause.** #1813 moved the check from the raw file to the rendered
+profile without saying which reading the rule gained. A rule that used to
+describe a text scan kept its text after the scan became structural.
+
+**What changed.** 09 and 13 say the names count as a key or a value in the
+rendered profile, never a comment. A canary pins a comment naming the key as
+accepted and the existing key/value canaries stay refused.
+
+**Spec feedback.** None; the structural reading is the one that enforces the
+rule's intent. Related IDs: OPS-06, SEC-07.

@@ -1622,6 +1622,12 @@ reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"]["clear"]["SECRET_KEY_BASE_DUMMY"] = "x"'
 expect_fail "config/deploy.yml names SECRET_KEY_BASE_DUMMY"
 
+# A YAML comment is not configuration: the check reads keys and values in the
+# rendered profile, not the raw file (#1824).
+reset
+printf '\n# SECRET_KEY_BASE is set by the deploy environment, not here\n' >> "$tmp/config/deploy.yml"
+expect_pass "a comment naming SECRET_KEY_BASE passes"
+
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["asset_path"] = "/rails/public/assets"'
 expect_fail "generated asset_path"
