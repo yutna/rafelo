@@ -1644,6 +1644,24 @@ printf 'export UNSET_KEY\n' >> "$tmp/.env.ci.production"
 git -C "$tmp" add -A
 expect_fail_with "a malformed .env.ci.production line" "is not a valid env file"
 
+# The Dockerfile sources the file, so the forms where the shell and Dotenv
+# disagree are refused with a message that names the reading (#1830).
+reset
+printf 'RAFELO_API_BASE_URL = https://api.example.com\n' > "$tmp/.env.ci.production"
+expect_fail_with "spaces around = in .env.ci.production" "spaces around \`=\` do not assign in a shell"
+
+reset
+printf 'GARBAGE\n' > "$tmp/.env.ci.production"
+expect_fail_with "a bare key in .env.ci.production" "a bare key is not a shell assignment"
+
+reset
+printf 'RAFELO_API_BASE_URL= https://api.example.com\n' > "$tmp/.env.ci.production"
+expect_fail_with "a space after = in .env.ci.production" "a space after \`=\` starts a command in a shell"
+
+reset
+printf '\xEF\xBB\xBFRAFELO_API_BASE_URL=https://api.example.com\n' > "$tmp/.env.ci.production"
+expect_fail_with "a UTF-8 BOM in .env.ci.production" "a UTF-8 BOM before the first key is not a shell assignment"
+
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"]["secret"] << "OTHER_SECRET"'
 expect_fail "second app env.secret"

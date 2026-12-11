@@ -287,7 +287,9 @@ flowchart LR
   `deploy`, `redeploy`, and `rollback` boot anything. It fails
   when a key in `.env.ci.production` is missing from `config/deploy.yml`'s
   `env.clear` (the file is read with the Dotenv grammar: indented comments,
-  blank lines, `export`, quotes, CRLF; substitutions disabled); when the app's
+  blank lines, `export`, quotes, CRLF; substitutions disabled. A form where
+  the shell and Dotenv disagree is refused, because the Dockerfile sources
+  the file: spaces around `=`, a bare key, a space after `=`, a UTF-8 BOM); when the app's
   `env.secret` holds anything besides
   `RAILS_MASTER_KEY`, or a key or value in the rendered `config/deploy.yml`
   names `SECRET_KEY_BASE` or `SECRET_KEY_BASE_DUMMY` (a YAML comment does not
@@ -389,7 +391,8 @@ flowchart LR
   from `env.clear`, an indented comment, a blank line, `export` and a malformed
   line in it, a second app `env.secret`, a key or value naming
   `SECRET_KEY_BASE`, one naming `SECRET_KEY_BASE_DUMMY`, a comment naming
-  `SECRET_KEY_BASE` accepted, the generated
+  `SECRET_KEY_BASE` accepted, spaces around `=`, a bare key, a space after
+  `=` and a UTF-8 BOM refused in `.env.ci.production`, the generated
   `asset_path: /rails/public/assets`, two hosts without `boot: limit: 1`, and
   a `config/deploy.yml` without `deploy_timeout`, both `secrets_path` omission
   directions, an explicit differing `secrets_path`, a destination overlay, an

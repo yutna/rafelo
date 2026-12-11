@@ -515,8 +515,11 @@ end
   dummy`; delete the line it adds to `.gitignore`). Both hold dummy values
   only, so that key is no secret. The build step is
   `RUN set -a && . ./.env.ci.production && SECRET_KEY_BASE_DUMMY=1 ./bin/rails assets:precompile`.
-  `.env.ci.production` therefore stays plain `KEY=value` lines a shell can
-  source, and `.dockerignore` keeps Rails' `/.env*` and
+  `.env.ci.production` therefore stays a list of `KEY=value` assignments in
+  the forms Dotenv and the shell read the same way. The preflight refuses the
+  forms where the two differ (spaces around `=`, a bare key, a space after
+  `=`, a UTF-8 BOM), and the image build sources the file as the final check.
+  `.dockerignore` keeps Rails' `/.env*` and
   `/config/credentials/*.key` rules followed by `!/.env.ci.production` and
   `!/config/credentials/dummy.key`. Configuration code holds no dummy values;
   its one dummy branch chooses the credentials file, and a key missing from
