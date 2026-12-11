@@ -3,6 +3,7 @@
 
 require "optparse"
 require "pathname"
+require "shellwords"
 require "yaml"
 require "dotenv"
 require "kamal"
@@ -205,12 +206,15 @@ def example_names_master_key?(path, errors)
 end
 
 # SEC-07, OPS-06: a value that names the key path is accepted only as one
-# password-manager **read** command. The whole substitution is classified, not
-# its first word: a fallback (`||`), a second command (`;`, `&`), a pipe, a
-# newline, a backtick, or a nested `$(` can read the file after the manager
-# command fails; and a manager subcommand that runs another command (`op run`,
-# `op inject`) or takes a file (`file://`, `@path`, `--file`) reads it even
-# inside a manager command (#2336). The scan never executes the value.
+# password-manager **read** command from the documented list. The whole
+# substitution is classified, not its first word: a fallback (`||`), a second
+# command (`;`, `&`), a pipe, a newline, a backtick, or a nested `$(` can read
+# the file after the manager command fails; and a manager subcommand that runs
+# another command (`op run`, `op inject`) or takes a file (`file://`, `@path`,
+# `--file`, `--out-file`, `--data-file`, `--cli-input-json file://…`) reads
+# it even inside a manager command (#2336, #2358). The value is parsed as the
+# shell would, so quoted and escaped spellings are classified too. The scan
+# never executes the value.
 PASSWORD_MANAGER_READERS = {
   "op" => [ %w[read] ],
   "bw" => [ %w[get] ],
@@ -224,7 +228,51 @@ PASSWORD_MANAGER_READERS = {
   "infisical" => [ %w[secrets get] ]
 }.freeze
 SUBSTITUTION_BREAKS = /[;&|\n\r`]/
-FILE_REFERENCE = %r{(?:\A|[\s=])file://|(?:\A|[\s=])@|--data-file|--file(?:=|\s)}
+KEY_PATHS = %w[config/master.key config/credentials/production.key].freeze
+KEY_PATH = %r{config/(?:master\.key|credentials/production\.key)}
+
+def file_reference?(token, next_token = nil)
+  text = token.to_s
+  return true if text.start_with?("file://") || text.start_with?("@")
+  return true if text.match?(/\A--?(?:file|out-file|data-file)(?:=|$)/)
+  return true if text.match?(/\A--?f=/) # the file abbreviation, not `-f`/`--force`
+  return true if text.match?(/\A-output(?:=|$)/)
+
+  if text.match?(/\A--cli-input-(?:json|yaml)(?:=|$)/)
+    value = text.include?("=") ? text.split("=", 2).last : next_token
+    return value.to_s.start_with?("file://", "@")
+  end
+
+  false
+end
+
+# Resolve a shell word as a path before comparing it to the key paths, so a
+# quoted, escaped, `./`- or `//`-spelled path is still the key file (#2363).
+def key_path_token?(token)
+  text = token.to_s
+  return true if text.match?(KEY_PATH)
+
+  candidate = text.sub(/\Afile:\/\//, "").sub(/\A@/, "")
+  path = Pathname.new(candidate).cleanpath.to_s
+  KEY_PATHS.any? do |key|
+    path == key || path.end_with?("/#{key}") ||
+      File.fnmatch?(path, key, File::FNM_PATHNAME)
+  end
+rescue ArgumentError
+  false
+end
+
+def command_tokens(value)
+  text = value.to_s.strip
+  inner = text.start_with?("$(") && text.end_with?(")") ? text[2...-1] : text
+  Shellwords.split(inner)
+rescue ArgumentError
+  []
+end
+
+def names_key_path?(value)
+  value.to_s.match?(KEY_PATH) || command_tokens(value).any? { |token| key_path_token?(token) }
+end
 
 def password_manager_reference?(value)
   text = value.to_s.strip
@@ -234,11 +282,35 @@ def password_manager_reference?(value)
 
   command = text[2...-1].strip
   return false if command.include?(")")
-  return false if command.match?(FILE_REFERENCE)
 
-  tokens = command.split(/\s+/)
-  readers = PASSWORD_MANAGER_READERS[tokens.shift]
-  readers.any? { |reader| tokens.first(reader.length) == reader } if readers
+  tokens = Shellwords.split(command)
+  # An absolute command path and leading `VAR=value` assignments are the same
+  # manager invocation, not a new manager (#2358).
+  tokens.shift while tokens.first&.match?(/\A[A-Za-z_][A-Za-z0-9_]*=/)
+  # A standard `env [-i|-u NAME|--] VAR=value manager …` wrapper is the same
+  # invocation.
+  if tokens.first && File.basename(tokens.first) == "env"
+    tokens.shift
+    loop do
+      option = tokens.first
+      break unless option&.start_with?("-") && option != "-"
+
+      tokens.shift
+      tokens.shift if %w[-u --unset -C --chdir].include?(option) && tokens.first
+      break if option == "--"
+    end
+    tokens.shift while tokens.first&.match?(/\A[A-Za-z_][A-Za-z0-9_]*=/)
+  end
+  return false if tokens.empty?
+  return false if tokens.each_with_index.any? { |token, index| file_reference?(token, tokens[index + 1]) }
+
+  manager = File.basename(tokens.shift.to_s)
+  readers = PASSWORD_MANAGER_READERS[manager]
+  return false unless readers
+
+  readers.any? { |reader| tokens.first(reader.length) == reader }
+rescue ArgumentError
+  false
 end
 
 def secret_leak?(path, errors)
@@ -247,7 +319,7 @@ def secret_leak?(path, errors)
 
   content.gsub(/\r\n?/, "\n").scan(Dotenv::Parser::LINE).any? do |_export, key, value|
     key == "RAILS_MASTER_KEY" &&
-      value.to_s.match?(%r{config/(?:master\.key|credentials/production\.key)}) &&
+      names_key_path?(value) &&
       !password_manager_reference?(value)
   end
 end
@@ -444,11 +516,12 @@ effective_example = custom_example && example_paths.include?(custom_example) ? c
 
 # A file under a resolved secrets_path is a secret, including a backup and a
 # destination sibling; only `<secrets_path>.example` is safe to track. The
-# default `.kamal/secrets*` convention stays rejected under a custom path too
-# (SEC-07).
+# default `.kamal/secrets*` convention stays rejected under a custom path too,
+# except that custom path's own example (SEC-07, #2364).
+custom_examples = resolved_secrets_paths.map { |prefix| "#{prefix}.example" }
 forbidden = tracked_paths.select do |path|
   env_file = path.match?(%r{\A(?:\.env|.*/\.env)}) && path != ".env.ci.production"
-  kamal_secret = path.start_with?(".kamal/secrets") && path != ".kamal/secrets.example"
+  kamal_secret = path.start_with?(".kamal/secrets") && path != ".kamal/secrets.example" && !custom_examples.include?(path)
   custom_secret = resolved_secrets_paths.any? { |prefix| path.start_with?(prefix) && path != "#{prefix}.example" }
   master_key = path.start_with?("config/master.key")
   credentials_key = path.match?(%r{\Aconfig/credentials/.*\.key}) &&

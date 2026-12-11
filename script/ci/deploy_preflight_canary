@@ -1041,6 +1041,32 @@ POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
 expect_pass "a pass read of the key name"
 
+# The documented manager list is closed and pinned one case per manager; an
+# absolute command path and leading `VAR=value` assignments are the same
+# manager read, not a new manager (SEC-07, OPS-06, #2358).
+while IFS='|' read -r manager_label manager_value; do
+  reset
+  cat > "$tmp/.kamal/secrets.example" <<SECRETS
+RAILS_MASTER_KEY=$manager_value
+POSTGRES_PASSWORD=\$POSTGRES_PASSWORD
+SECRETS
+  expect_pass "a $manager_label read"
+done <<'CASES'
+security|$(security find-generic-password -s config/master.key -w)
+security internet|$(security find-internet-password -s config/master.key -w)
+vault|$(vault kv get -field=value secret/config/master.key)
+aws|$(aws secretsmanager get-secret-value --secret-id config/master.key)
+gcloud|$(gcloud secrets versions access latest --secret=config/master.key)
+az|$(az keyvault secret show --name config/master.key --vault-name v)
+doppler|$(doppler secrets get config/master.key --plain)
+infisical|$(infisical secrets get config/master.key --plain)
+absolute-path op|$(/opt/homebrew/bin/op read op://Vault/config/master.key)
+env-prefixed op|$(OP_SESSION_TOKEN=x op read op://Vault/config/master.key)
+env wrapper op|$(env OP_SESSION_TOKEN=x op read op://Vault/config/master.key)
+env -i op|$(env -i op read op://Vault/config/master.key)
+op force flag|$(op read -f op://Vault/config/master.key)
+CASES
+
 # A manager command that runs another command or takes a file is not a read
 # from the manager's store, even without a separator (SEC-07, OPS-06, #2336).
 reset
@@ -1077,6 +1103,114 @@ RAILS_MASTER_KEY=$(op read --file config/master.key)
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
 expect_fail_with "a manager reference with a --file argument" "never config/master.key"
+
+# Quotes and path spellings are shell syntax, not an exemption: a quoted
+# file reference, an output file, an escaped dot or a doubled slash still
+# names the key file (SEC-07, OPS-06, #2363).
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read "file://config/master.key")
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a quoted file:// path" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read 'file://config/master.key')
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a single-quoted file:// path" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read "--file" config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a quoted --file argument" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read "@config/master.key")
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a quoted @file argument" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(aws secretsmanager get-secret-value --cli-input-json "file://config/master.key")
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a quoted --cli-input-json file" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read op://Vault/app/key --out-file config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a manager output file" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(aws secretsmanager get-secret-value --cli-input-yaml=file://config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a cli-input-yaml file" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(aws secretsmanager get-secret-value --cli-input-yaml=@config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a cli-input-yaml @file" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read --f=config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "an abbreviated file option" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(vault kv get -output=config/master.key secret/x)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a vault output file" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(cat config/master.*)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a glob over the key path" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(aws secretsmanager get-secret-value --cli-input-json '{"SecretId":"config/master.key"}')
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "an inline cli-input-json manager read"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(cat config/master\.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a backslash-escaped key path" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(cat config//master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a doubled-slash key path" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(lpass show config/master.key --password)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a manager outside the documented list" "never config/master.key"
 
 # The whole substitution is classified: a manager command that falls back to
 # the file, runs a second command, pipes its output, or nests a substitution
@@ -1279,6 +1413,26 @@ POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
 git -C "$tmp" add -f .kamal/app-secrets.example
 expect_pass "a tracked custom secrets example"
+
+# A custom path that itself starts with `.kamal/secrets` keeps the exact
+# `<secrets_path>.example` exception; a backup and the real source stay
+# rejected (SEC-07, #2364).
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["secrets_path"] = ".kamal/secrets.staging"'
+edit_yaml "$tmp/config/deploy.multi.yml" 'config["secrets_path"] = ".kamal/secrets.staging"'
+cat > "$tmp/.kamal/secrets.staging.example" <<'SECRETS'
+RAILS_MASTER_KEY=$RAILS_MASTER_KEY
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+git -C "$tmp" add -f .kamal/secrets.staging.example
+expect_pass "a tracked example under a .kamal/secrets custom path"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["secrets_path"] = ".kamal/secrets.staging"'
+edit_yaml "$tmp/config/deploy.multi.yml" 'config["secrets_path"] = ".kamal/secrets.staging"'
+cp "$tmp/.kamal/secrets.example" "$tmp/.kamal/secrets.staging.bak"
+git -C "$tmp" add -f .kamal/secrets.staging.bak
+expect_fail_with "a tracked backup beside a .kamal/secrets custom example" "tracked secret files"
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["secrets_path"] = ".kamal/app-secrets"'
