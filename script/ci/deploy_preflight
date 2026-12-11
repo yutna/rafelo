@@ -355,7 +355,7 @@ end
 # `Kamal::Configuration` builds it, not when it happens to pass the preflight's
 # own checks: a refused profile still runs every later check, so one finding
 # never hides the rest.
-Profile = Struct.new(:name, :path, :data, :hosts, :secrets_path, :loadable, :built, :image, keyword_init: true)
+Profile = Struct.new(:name, :path, :data, :hosts, :secrets_path, :loadable, :built, :image, :load_error, keyword_init: true)
 
 def stringify_keys(value)
   case value
@@ -387,28 +387,28 @@ end
 # destination file, so pass the destination only when that file exists; an
 # absent overlay is the base profile, as it was before the class fix.
 def load_raw_profile(path, destination, errors)
-  return nil unless File.file?(path)
+  return [ nil, :missing ] unless File.file?(path)
 
   overlay = destination_overlay_path(path, destination)
   effective_destination = overlay && File.file?(overlay) ? destination : nil
-  Kamal::Configuration.load_raw_config(config_file: Pathname.new(path), destination: effective_destination)
+  [ Kamal::Configuration.load_raw_config(config_file: Pathname.new(path), destination: effective_destination), nil ]
 rescue Psych::Exception => error
   errors << "#{path}#{overlay_note(path, destination)} is not valid YAML: #{error.message.lines.first.to_s.strip}"
-  nil
+  [ nil, :yaml ]
 rescue NoMethodError => error
   message = error.message.match?(/symbolize_keys.*(?:Array|nil)/) ? "must be a mapping" : "cannot be rendered: NoMethodError"
   errors << "#{path}#{overlay_note(path, destination)} #{message}"
-  nil
+  [ nil, :render ]
 rescue ScriptError, SystemExit => error
   errors << "#{path}#{overlay_note(path, destination)} cannot be rendered: #{error.class}"
-  nil
+  [ nil, :render ]
 rescue TypeError => error
   message = error.message.include?("into Hash") ? "must be a mapping" : "cannot be rendered: #{error.class}"
   errors << "#{path}#{overlay_note(path, destination)} #{message}"
-  nil
+  [ nil, :render ]
 rescue StandardError => error
   errors << "#{path}#{overlay_note(path, destination)} cannot be rendered: #{error.class}"
-  nil
+  [ nil, :render ]
 end
 
 def kamal_config(raw, destination, path, name, errors)
@@ -423,11 +423,11 @@ end
 
 def build_profile(name, path, destination)
   profile_errors = []
-  raw = load_raw_profile(path, destination, profile_errors)
+  raw, load_error = load_raw_profile(path, destination, profile_errors)
   unless raw
-    profile_errors << "#{path} is missing" unless File.file?(path)
+    profile_errors << "#{path} is missing" if load_error == :missing
     return [
-      Profile.new(name: name, path: path, data: {}, hosts: nil, secrets_path: ".kamal/secrets", loadable: false, built: false),
+      Profile.new(name: name, path: path, data: {}, hosts: nil, secrets_path: ".kamal/secrets", loadable: false, built: false, load_error: load_error),
       profile_errors
     ]
   end
@@ -446,7 +446,8 @@ def build_profile(name, path, destination)
       secrets_path: config ? normalized_path(config.secrets_path) : profile_secrets_path(raw),
       loadable: true,
       built: !config.nil?,
-      image: config&.image
+      image: config&.image,
+      load_error: nil
     ),
     profile_errors
   ]
@@ -454,6 +455,9 @@ end
 
 def profile_name_for(path)
   name = File.basename(path, ".yml").sub(/\Adeploy[.-]/, "")
+  # A discovered `deploy.single-host.yml` is not the documented profile and
+  # must not inherit its checks or message (#2372).
+  name = File.basename(path, ".yml") if %w[single-host multi-host].include?(name)
   name.empty? ? File.basename(path, ".yml") : name
 end
 
@@ -464,12 +468,20 @@ def destination_overlay_name?(path)
   File.basename(path).match?(/\Adeploy\..+\.yml\z/) && File.basename(path) != "deploy.multi.yml"
 end
 
+# Resolve `-c` spellings to the physical file, so `./`, an absolute path and a
+# symlink to a documented profile keep its checks (#2362, #2371).
+def resolved_file_path(value, root)
+  File.realpath(File.expand_path(value, root))
+rescue SystemCallError
+  File.expand_path(value, root)
+end
+
 profiles = {}
 if config_file
   # `./config/deploy.yml` and an absolute path name the same documented
   # profile, so the single-host/multi-host checks still run (#2362).
-  selected_absolute = File.expand_path(config_file, root)
-  name = DEFAULT_PROFILES.find { |_name, path| File.expand_path(path, root) == selected_absolute }&.first || "custom"
+  selected_absolute = resolved_file_path(config_file, root)
+  name = DEFAULT_PROFILES.find { |_name, path| resolved_file_path(path, root) == selected_absolute }&.first || "custom"
   profile, profile_errors = build_profile(name, config_file, destination)
   profiles[config_file] = profile
   errors.concat(profile_errors)
@@ -492,10 +504,17 @@ else
   (Dir["config/deploy*.yml"].sort - DEFAULT_PROFILES.values - active_overlays).each do |path|
     profile, profile_errors = build_profile(profile_name_for(path), path, destination)
     unless profile.loadable
-      errors.concat(profile_errors)
+      # A dotted file may be a deploy-only overlay (`ENV.fetch` in an ERB
+      # value); skip it without rendering unless its destination selects it.
+      # A non-dotted unreadable file is a profile and keeps its load error
+      # (#2355).
+      errors.concat(profile_errors) unless destination_overlay_name?(path)
       next
     end
-    next if !profile.built && destination_overlay_name?(path)
+    # A loaded file that names `service` is a profile even when Kamal refuses
+    # it: every later check must run (#2370). A loaded file without `service`
+    # and with the overlay name is a partial overlay.
+    next if !profile.built && !profile.data["service"] && destination_overlay_name?(path)
 
     profiles[path] = profile
     errors.concat(profile_errors)

@@ -717,6 +717,11 @@ reset
 edit_yaml "$tmp/config/deploy.yml" 'config.delete("volumes")'
 expect_fail_with_config "the single-host volume check through an absolute path" "$tmp/config/deploy.yml" "Disk Active Storage needs the /rails/storage volume"
 
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config.delete("volumes")'
+ln -s deploy.yml "$tmp/config/deploy-linked.yml"
+expect_fail_with_config "the single-host volume check through a symlink" "config/deploy-linked.yml" "Disk Active Storage needs the /rails/storage volume"
+
 # Kamal falls back to `service` for `image` when the registry is local, so a
 # profile without `image` is valid and must be checked, not skipped
 # (OPS-06, #2357).
@@ -730,11 +735,36 @@ cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 edit_yaml "$tmp/config/deploy.staging.yml" 'config.delete("image")'
 expect_pass_with_config "a local-registry profile without image through -c" "config/deploy.staging.yml"
 
-# A malformed dotted profile is reported on the discovery path, not silently
-# skipped (OPS-06, #2361).
+# A dotted file may be a deploy-only overlay, so an unreadable one is skipped
+# on discovery (#2355 correction); a non-dotted unreadable file is reported.
 reset
 printf 'service: [\n' > "$tmp/config/deploy.staging.yml"
-expect_fail_with "a malformed dotted third profile" "config/deploy.staging.yml is not valid YAML"
+expect_pass "a malformed dotted overlay is skipped on discovery"
+
+reset
+printf 'service: [\n' > "$tmp/config/deploy-staging.yml"
+expect_fail_with "a malformed non-dotted profile" "config/deploy-staging.yml is not valid YAML"
+
+reset
+cat > "$tmp/config/deploy.production.yml" <<'YAML'
+servers:
+  web:
+    - <%= ENV.fetch("STAGING_HOST") %>
+YAML
+expect_pass "a deploy-only ERB overlay with the destination unset"
+
+# A complete dotted profile that names `service` is checked even when Kamal
+# refuses it; otherwise the hook prints safe for a profile the deploy rejects
+# (OPS-06, #2370).
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
+edit_yaml "$tmp/config/deploy.staging.yml" 'config["servers"] = "192.168.0.1"'
+expect_fail_with "a complete dotted profile with scalar servers" "servers must be a hash of roles or a list of hosts"
+
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
+edit_yaml "$tmp/config/deploy.staging.yml" 'config["servers"]["web"] = { "hosts" => "192.168.0.1" }'
+expect_fail_with "a complete dotted profile with scalar hosts" "servers.web must list hosts as an array"
 
 # A discovered third profile keeps the documented one-path rule; `-c` is the
 # single-profile route for a different path (OPS-06, #2359).
@@ -756,6 +786,11 @@ expect_fail_with "a discovered third profile with its own secrets_path" "profile
 reset
 cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 expect_pass "a third profile is discovered without -c"
+
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy.single-host.yml"
+edit_yaml "$tmp/config/deploy.single-host.yml" 'config["servers"]["web"] = ["192.168.0.1", "192.168.0.2"]'
+expect_pass "a discovered deploy.single-host.yml keeps its own name and generic checks"
 
 reset
 cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
