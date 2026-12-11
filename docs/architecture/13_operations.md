@@ -414,7 +414,7 @@ flowchart LR
   merged into its base, a deploy-only ERB env value and image accepted in CI
   and refused without the variable at deploy, a deploy-only ERB `secrets_path`,
   `asset_path` and `env.secret` refused in CI, ERB
-  values, an
+  values including an `env.clear` value, an
   ERB error, a tracked secret under an ERB `secrets_path`, a command
   substitution in the example and in a source, a password-manager fallback,
   sequence, pipe, chain, nested substitution and a backtick after a manager
