@@ -310,14 +310,18 @@ flowchart LR
   alias, overlay and validation reading: the two documented profiles and every
   other `config/deploy*.yml` that Kamal builds (`service` is present; `image`
   may be omitted when the registry is local, because Kamal falls back to
-  `service`). A parseable file that only adjusts a base is a destination
-  overlay, not a profile; a malformed file is reported. A third profile is
-  checked on the hook and `bin/ci` path without a flag, on the same
-  `secrets_path` as the documented profiles; `-c FILE` checks exactly one
-  profile, keeps the documented identity for `./config/deploy.yml` and an
-  absolute path, and is the single-profile route for a profile with its own
-  `secrets_path`, reporting a missing or invalid file. A refused profile still
-  runs every later check, so one finding never hides the rest. A
+  `service`). A loaded file that names `service` is a profile even when Kamal
+  refuses it; a loaded file without `service` and with Kamal's overlay name is
+  a destination overlay; a dotted file that fails to load is skipped on
+  discovery (it may be deploy-only ERB) and is reported when the destination
+  selects it or `-c` names it; a non-dotted unreadable file is reported. A
+  third profile is checked on the hook and `bin/ci` path without a flag, on
+  the same `secrets_path` as the documented profiles; `-c FILE` checks exactly
+  one profile, keeps the documented identity for `./config/deploy.yml`, an
+  absolute path and a symlink, and is the single-profile route for a profile
+  with its own `secrets_path`, reporting a missing or invalid file. A loaded
+  profile that names `service` still runs every later check when Kamal refuses
+  it, so one finding never hides the rest. A
   `config/deploy.<destination>.yml` overlay is merged into its base under
   `KAMAL_DESTINATION` (a malformed overlay, including an unknown alias or a
   non-mapping, is reported; an ERB error, including a `LoadError` or an
