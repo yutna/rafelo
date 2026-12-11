@@ -687,6 +687,7 @@ cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 edit_yaml "$tmp/config/deploy.staging.yml" 'config["env"]["clear"].delete("RAILS_HOSTS")'
 mkdir -p "$tmp/script/ci"
 cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
+cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
 if (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
   echo "deploy_preflight_canary: the hook passed a broken third profile" >&2
   exit 1
@@ -702,6 +703,7 @@ reset
 cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 mkdir -p "$tmp/script/ci"
 cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
+cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
 if ! (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
   echo "deploy_preflight_canary: the hook failed a valid third profile" >&2
   (cd "$tmp" && ./.kamal/hooks/pre-deploy) >&2 || true
