@@ -5,6 +5,7 @@ require "optparse"
 require "pathname"
 require "shellwords"
 require "yaml"
+require "erb"
 require "dotenv"
 require "kamal"
 require_relative "env_file"
@@ -381,12 +382,55 @@ def profile_secrets_path(raw)
   value.is_a?(String) && !value.strip.empty? ? normalized_path(value) : ".kamal/secrets"
 end
 
+# A deploy-only ERB value (`<%= ENV.fetch("KAMAL_REGISTRY_PASSWORD") %>`) has
+# no value in CI. A non-deploy run renders such a profile a second time with
+# one placeholder for every missing environment lookup, then every structural
+# check still runs; a `secrets_path` that needs the placeholder is refused, so
+# a tracked secret cannot hide behind one (#1823).
+DEPLOY_ONLY_ERB_VALUE = "rafelo-deploy-only-env-value"
+
+module DeployOnlyErb
+  class Environment
+    def fetch(_name, *default, &block)
+      return block.call if block
+      return default.first unless default.empty?
+
+      DEPLOY_ONLY_ERB_VALUE
+    end
+
+    def [](_name) = DEPLOY_ONLY_ERB_VALUE
+    def key?(_name) = true
+    alias include? key?
+    alias has_key? key?
+  end
+
+  ENV = Environment.new
+
+  def self.render(template)
+    ERB.new(template, trim_mode: "-").result(binding)
+  end
+end
+
+# Kamal's own loader, with the permissive environment, and the same ERB trim
+# mode and YAML aliases (#1823). Only a file that failed its normal render
+# reaches this path.
+def permissive_raw_config(path, destination)
+  files = [ path, destination_overlay_path(path, destination) ].compact
+  files.select { |file| File.file?(file) }.reduce({}) do |config, file|
+    rendered = DeployOnlyErb.render(File.read(file))
+    data = YAML.respond_to?(:unsafe_load) ? YAML.unsafe_load(rendered) : YAML.load(rendered)
+    config.deep_merge!(data.symbolize_keys)
+  end
+rescue StandardError, ScriptError, SystemExit
+  nil
+end
+
 # An ERB error is a preflight message, never a backtrace. LoadError and
 # SystemExit are ScriptError/Exception, not StandardError: an `exit 0` in a
 # template must not end the run as a pass (#1822). Kamal's loader requires the
 # destination file, so pass the destination only when that file exists; an
 # absent overlay is the base profile, as it was before the class fix.
-def load_raw_profile(path, destination, errors)
+def load_raw_profile(path, destination, errors, allow_deploy_only_erb: false)
   return [ nil, :missing ] unless File.file?(path)
 
   overlay = destination_overlay_path(path, destination)
@@ -395,19 +439,21 @@ def load_raw_profile(path, destination, errors)
 rescue Psych::Exception => error
   errors << "#{path}#{overlay_note(path, destination)} is not valid YAML: #{error.message.lines.first.to_s.strip}"
   [ nil, :yaml ]
-rescue NoMethodError => error
-  message = error.message.match?(/symbolize_keys.*(?:Array|nil)/) ? "must be a mapping" : "cannot be rendered: NoMethodError"
+rescue NoMethodError, TypeError, ScriptError, SystemExit, StandardError => error
+  if allow_deploy_only_erb
+    raw = permissive_raw_config(path, destination)
+    return [ raw, nil ] if raw
+  end
+  message =
+    case error
+    when NoMethodError
+      error.message.match?(/symbolize_keys.*(?:Array|nil)/) ? "must be a mapping" : "cannot be rendered: NoMethodError"
+    when TypeError
+      error.message.include?("into Hash") ? "must be a mapping" : "cannot be rendered: TypeError"
+    else
+      "cannot be rendered: #{error.class}"
+    end
   errors << "#{path}#{overlay_note(path, destination)} #{message}"
-  [ nil, :render ]
-rescue ScriptError, SystemExit => error
-  errors << "#{path}#{overlay_note(path, destination)} cannot be rendered: #{error.class}"
-  [ nil, :render ]
-rescue TypeError => error
-  message = error.message.include?("into Hash") ? "must be a mapping" : "cannot be rendered: #{error.class}"
-  errors << "#{path}#{overlay_note(path, destination)} #{message}"
-  [ nil, :render ]
-rescue StandardError => error
-  errors << "#{path}#{overlay_note(path, destination)} cannot be rendered: #{error.class}"
   [ nil, :render ]
 end
 
@@ -428,13 +474,22 @@ def build_profile_from_raw(name, path, raw, destination)
   # Build even after a host refusal: Kamal may still resolve the profile it
   # deploys (it drops the refused entry), and the later checks must run.
   config = kamal_config(raw, destination, path, name, profile_errors)
+  secrets_path = config ? normalized_path(config.secrets_path) : profile_secrets_path(raw)
+  # A deploy-only value may fill an ordinary field, but it may not name the
+  # secrets path: CI must know which file to scan for tracked secrets
+  # (#1823). Fall back to the default so a tracked `.kamal/secrets` is still
+  # caught while the explicit error fails the run.
+  if secrets_path.to_s.include?(DEPLOY_ONLY_ERB_VALUE)
+    profile_errors << "OPS-06/SEC-07: #{name}: #{path} secrets_path must resolve in CI; a deploy-only ERB value cannot name it"
+    secrets_path = ".kamal/secrets"
+  end
   [
     Profile.new(
       name: name,
       path: path,
       data: data,
       hosts: config&.app_hosts&.length,
-      secrets_path: config ? normalized_path(config.secrets_path) : profile_secrets_path(raw),
+      secrets_path: secrets_path,
       loadable: true,
       built: !config.nil?,
       image: config&.image,
@@ -444,9 +499,9 @@ def build_profile_from_raw(name, path, raw, destination)
   ]
 end
 
-def build_profile(name, path, destination)
+def build_profile(name, path, destination, allow_deploy_only_erb: false)
   profile_errors = []
-  raw, load_error = load_raw_profile(path, destination, profile_errors)
+  raw, load_error = load_raw_profile(path, destination, profile_errors, allow_deploy_only_erb: allow_deploy_only_erb)
   unless raw
     profile_errors << "#{path} is missing" if load_error == :missing
     return [
@@ -497,9 +552,9 @@ end
 # contains ERB (it may need deploy-time variables); an ERB-free one is
 # reported, because no destination can load it (#2381). A non-dotted file is
 # a profile of its own.
-def discover_profile(path)
+def discover_profile(path, allow_deploy_only_erb: false)
   pair = destination_overlay_pair(path)
-  return build_profile(profile_name_for(path), path, nil) if pair.nil?
+  return build_profile(profile_name_for(path), path, nil, allow_deploy_only_erb: allow_deploy_only_erb) if pair.nil?
 
   base, overlay_destination = pair
   # The documented profile reports a missing base itself.
@@ -518,7 +573,7 @@ def discover_profile(path)
   return [ nil, [] ] if base_raw.nil?
 
   merge_errors = []
-  raw, = load_raw_profile(base, overlay_destination, merge_errors)
+  raw, = load_raw_profile(base, overlay_destination, merge_errors, allow_deploy_only_erb: allow_deploy_only_erb)
   return [ nil, merge_errors ] if raw.nil?
 
   build_profile_from_raw(profile_name_for(path), path, raw, overlay_destination)
@@ -538,12 +593,12 @@ if config_file
   # profile, so the single-host/multi-host checks still run (#2362).
   selected_absolute = resolved_file_path(config_file, root)
   name = DEFAULT_PROFILES.find { |_name, path| resolved_file_path(path, root) == selected_absolute }&.first || "custom"
-  profile, profile_errors = build_profile(name, config_file, destination)
+  profile, profile_errors = build_profile(name, config_file, destination, allow_deploy_only_erb: !deploy)
   profiles[config_file] = profile
   errors.concat(profile_errors)
 else
   DEFAULT_PROFILES.each do |name, path|
-    profile, profile_errors = build_profile(name, path, destination)
+    profile, profile_errors = build_profile(name, path, destination, allow_deploy_only_erb: !deploy)
     profiles[path] = profile
     errors.concat(profile_errors)
   end
@@ -555,7 +610,7 @@ else
   # preflight reports it (#2360).
   active_overlays = DEFAULT_PROFILES.values.filter_map { |path| destination_overlay_path(path, destination) }
   (Dir["config/deploy*.yml"].sort - DEFAULT_PROFILES.values - active_overlays).each do |path|
-    profile, profile_errors = discover_profile(path)
+    profile, profile_errors = discover_profile(path, allow_deploy_only_erb: !deploy)
     errors.concat(profile_errors)
     next if profile.nil?
 

@@ -961,6 +961,30 @@ reset
 edit_yaml "$tmp/config/deploy.yml" 'config["service"] = "<%= nil.no_such_method %>"'
 expect_fail_with "a NoMethodError in the deploy ERB" "cannot be rendered: NoMethodError"
 
+# A deploy-only value has no env var in CI. In a non-deploy run it renders as
+# a placeholder so every structural check still runs; a secrets path, the
+# asset path and env.secret still fail closed (#1823).
+reset
+sed -i 's#RAFELO_API_BASE_URL: https://api.example.com#RAFELO_API_BASE_URL: <%= ENV.fetch("KAMAL_REGISTRY_PASSWORD") %>#' "$tmp/config/deploy.yml"
+expect_pass "a deploy-only ERB env value passes in CI"
+expect_fail_with_deploy_env "a deploy-only ERB env value still fails without the variable at deploy" "cannot be rendered: KeyError"
+
+reset
+sed -i 's#^image: rafelo$#image: <%= ENV.fetch("KAMAL_REGISTRY_USER") %>/app#' "$tmp/config/deploy.yml" "$tmp/config/deploy.multi.yml"
+expect_pass "a deploy-only ERB image passes in CI"
+
+reset
+sed -i 's#asset_path: /rails/public/vite#asset_path: <%= ENV.fetch("ASSET_PATH") %>#' "$tmp/config/deploy.yml"
+expect_fail_with "a deploy-only ERB asset_path fails in CI" "single-host: asset_path must be /rails/public/vite"
+
+reset
+sed -i 's#    - RAILS_MASTER_KEY#    - <%= ENV.fetch("SECRET_NAME") %>#' "$tmp/config/deploy.yml"
+expect_fail_with "a deploy-only ERB env.secret fails in CI" "single-host: env.secret must be the list [RAILS_MASTER_KEY]"
+
+reset
+sed -i '1i secrets_path: <%= ENV.fetch("KAMAL_SECRETS_DIR") %>' "$tmp/config/deploy.yml"
+expect_fail_with "a deploy-only ERB secrets_path fails in CI" "secrets_path must resolve in CI"
+
 reset
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["boot"]["limit"] = 2'
 expect_fail "multi-host without boot.limit: 1"
