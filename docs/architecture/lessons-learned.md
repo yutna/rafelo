@@ -2253,9 +2253,12 @@ order.
   text.
 - Round 4 ran from v0.65.0 to v0.85.0. The v0.85.0 gate found no S1 or S2.
 
-**Why it worked.** A sweep finds the duplicates that an issue-by-issue walk
-fixes twice. A component order puts the redesign before the patches it makes
-unnecessary, so a gate audits each component once, after its rewrite.
+**What the record shows.** The sweep removed duplicates that an
+issue-by-issue walk would have fixed twice. Redesign-first ordering ended the
+patch loops on `cache_keys` (#1877) and the role-query guard (#1718). It did
+not stop every repeat: the kernel locale specs drew the same class of finding
+in three gates (#2201, #2224, #2228). Round 4 also ended with about 135 S3s
+still parked under #1787's rule, which the readiness entry below addresses.
 
 **Spec feedback.** None. Related IDs: WF-02; protocol sections 4, 5 and 9.
 
@@ -2263,7 +2266,8 @@ unnecessary, so a gate audits each component once, after its rewrite.
 
 **What happened.**
 - #2080 asked whether FE-18 allows `mailto:` and `tel:` links. The spec owner
-  answered "no" (PR #2147), because refusing them loosened nothing. The owner
+  kept both guards and stated a product limit, contact details render as text
+  (PR #2147), because that loosened nothing. The owner
   reversed it the next day: contact links are standard web behaviour. #2177
   and spec PR #2178 added them as server-built props.
 - #2132 asked whether a nullable `*Id` may pass `contracts:check` (CT-02). The
@@ -2279,12 +2283,15 @@ loosens a guard. Two other kinds also belong to the owner: a reading that
 takes away product behaviour an adopter expects, and one that relaxes MUST
 wording, even when it describes code that already shipped.
 
-**What changed.** The spec owner asks the owner when a reading removes a
-capability, accepts more input than a check accepted before, or relaxes MUST
-wording, and decides alone only when the reading adds detail or tightens.
+**What changed.** In practice the spec owner now asks the owner when a
+reading removes a capability, accepts more input than a check accepted
+before, or relaxes MUST wording, and decides alone only when the reading adds
+detail or tightens.
 
-**Spec feedback.** None. The decisions are in FE-18 (#2178), CT-02 (#2176) and
-FE-08 (#2248). Related IDs: FE-18, CT-02, FE-08; protocol section 11.
+**Spec feedback.** None for the rules: the decisions are in FE-18 (#2178),
+CT-02 (#2176) and FE-08 (#2248). Section 11 point 2 could name the two extra
+kinds; changing the protocol is the owner's decision. Related IDs: FE-18,
+CT-02, FE-08; protocol section 11.
 
 ## 2026-12-10 — status posts that the owner never sees — #611, #1786, #2273, #2285 (owner request)
 
@@ -2292,7 +2299,8 @@ FE-08 (#2248). Related IDs: FE-18, CT-02, FE-08; protocol section 11.
 2026-12-10 the thread had more than 480 comments. On 2026-12-04 the reports
 showed a stale "Last run" and a false `STUCK`, because plain `grep` under
 cron's C locale stopped at the NUL bytes in `supervisor.log` (#1786, fixed
-with `grep -a`). Nobody noticed from the thread itself.
+with `grep -a`). The spec-owner monitor caught it by reading the reports
+against the log, not because the thread alerted anyone.
 
 **Root cause.**
 - The comments are posted with the owner's own account, and GitHub does not
@@ -2305,8 +2313,9 @@ with `grep -a`). Nobody noticed from the thread itself.
   pauses or stalls, and when it resumes. #611 became the alert thread.
 - #2285 (PR #2286): `report.sh` also sends a push heartbeat when the
   supervisor state holds a push URL: up when healthy, down with the reason.
-  The URL stays outside the repository, and a monitoring service turns a
-  missed or down heartbeat into a notification.
+  The URL stays outside the repository. The heartbeat is wired, but it
+  notifies a person only once the owner configures the monitoring service and
+  the URL; until then a stop still reaches nobody unless the monitor sees it.
 
 **Spec feedback.** None; this is repository tooling. The lesson: an alert must
 go through a channel that notifies a person, and it must not be buried in
@@ -2314,8 +2323,8 @@ routine posts.
 
 ## 2026-12-10 — ready means no finding left to make — #2266 (owner request)
 
-**What happened.** Round 4 was about to clear its plan, and the round-3 rule
-still kept every S3 outside the plan. About 135 S3s were open. The owner's
+**What happened.** Round 4 was about to clear its plan, and #1787's rule ("an
+S3 stays in Backlog, outside the plan") still kept every S3 outside it. About 135 S3s were open. The owner's
 words: Rafelo is ready for real use only when the remaining work is version
 updates and fixes for library changes; "if we can still find it, an adopter
 will".
