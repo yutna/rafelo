@@ -553,8 +553,10 @@ E7 S2 Plural permission keys; the drift catalog lives in engines/core (every
     `site/` and is published by GitHub Pages through its own workflow,
     pages.yml, added with the site. Its own OpenCode session builds it, in its
     own worktree, from the brief the Claude spec-owner session writes. Its
-    issues and pull requests carry the "site" label and no version milestone.
-    They are outside the round-5 plan and the count, and its pull requests do
+    issues and pull requests carry the "site" label and no version milestone:
+    pr-check exempts a pull request whose every changed file is under `site/`
+    (owner decision 2026-12-11). The pull request that adds pages.yml touches
+    `.github/`, so it takes a version milestone. They are outside the round-5 plan and the count, and its pull requests do
     not count against section 3's one-pull-request rule. Never change
     `site/` or `pages.yml`, and never work on, close, or relabel an issue or
     pull request labelled "site". A round-5 finding in this repository's own
