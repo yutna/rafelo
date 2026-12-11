@@ -618,6 +618,19 @@ else
   end
 end
 
+# Kamal's loader requires the destination overlay of the config file it is
+# given, so a missing one is a preflight message rather than a deploy-time
+# surprise (#1825). Only the selected file is checked: without `-c` that is
+# Kamal's default `config/deploy.yml`, so a single-host-only destination does
+# not demand a multi-host overlay the deploy never reads.
+if destination
+  selected = config_file || "config/deploy.yml"
+  overlay = destination_overlay_path(selected, destination)
+  if File.file?(File.expand_path(selected, root)) && !File.file?(File.expand_path(overlay, root))
+    fail_with(errors, "OPS-06/SEC-07: #{overlay} is missing; Kamal requires the #{destination} destination overlay of #{selected}")
+  end
+end
+
 resolved_secrets_paths = profiles.values.map(&:secrets_path).compact.uniq
 if resolved_secrets_paths.length > 1
   errors << "OPS-06/SEC-07: profiles must use one secrets_path; found #{profiles.values.map { |profile| "#{profile.path}=#{profile.secrets_path}" }.join(", ")}"
