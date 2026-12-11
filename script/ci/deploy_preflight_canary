@@ -721,6 +721,30 @@ reset
 printf 'env:\n  clear:\n    RAILS_HOSTS: overlay.example.com\n' > "$tmp/config/deploy.production.yml"
 expect_pass "a partial destination overlay is not a profile"
 
+# A dotted file that names service and image is a profile, even when the host
+# scan refuses it: the later checks must still run, so one error never hides
+# the rest (OPS-06, #1816).
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
+edit_yaml "$tmp/config/deploy.staging.yml" 'config["servers"]["web"] = ["192.168.0.9", 10]'
+edit_yaml "$tmp/config/deploy.staging.yml" 'config["env"]["secret"] << "OTHER_SECRET"; config["env"]["clear"]["SECRET_KEY_BASE"] = "x"'
+bump
+staging_output=$("$root/script/ci/deploy_preflight" "$tmp" 2>&1 || true)
+for expected in \
+  "OPS-06/SEC-07: staging: servers.web must list hosts as strings" \
+  "OPS-06/SEC-07: staging: env.secret must be the list [RAILS_MASTER_KEY]" \
+  "staging: config/deploy.staging.yml must not name SECRET_KEY_BASE"; do
+  if [[ "$staging_output" != *"$expected"* ]]; then
+    echo "deploy_preflight_canary: the dotted profile did not report $expected" >&2
+    echo "$staging_output" >&2
+    exit 1
+  fi
+done
+if "$root/script/ci/deploy_preflight" "$tmp" >/dev/null 2>&1; then
+  echo "deploy_preflight_canary: a dotted profile with a dropped host passed" >&2
+  exit 1
+fi
+
 # The Kamal hook runs the preflight from the app root with no -c; the third
 # profile must be checked there too (#1816).
 reset
@@ -740,6 +764,29 @@ if [[ "$hook_output" != *"staging: env.clear is missing RAILS_HOSTS"* ]]; then
   echo "$hook_output" >&2
   exit 1
 fi
+
+# The hook path sees the same dotted profile: a dropped host and a second
+# violation are both reported (#1816).
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
+edit_yaml "$tmp/config/deploy.staging.yml" 'config["servers"]["web"] = ["192.168.0.9", 10]'
+edit_yaml "$tmp/config/deploy.staging.yml" 'config["env"]["secret"] << "OTHER_SECRET"'
+mkdir -p "$tmp/script/ci"
+cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
+cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
+bump
+if (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
+  echo "deploy_preflight_canary: the hook passed a dotted profile with a dropped host" >&2
+  exit 1
+fi
+hook_profile_output="$(cd "$tmp" && ./.kamal/hooks/pre-deploy 2>&1 || true)"
+for expected in "servers.web must list hosts as strings" "staging: env.secret must be the list [RAILS_MASTER_KEY]"; do
+  if [[ "$hook_profile_output" != *"$expected"* ]]; then
+    echo "deploy_preflight_canary: the hook did not report $expected" >&2
+    echo "$hook_profile_output" >&2
+    exit 1
+  fi
+done
 
 reset
 cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"

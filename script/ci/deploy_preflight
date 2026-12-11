@@ -262,9 +262,11 @@ end
 # Kamal reads the profile: ERB with its trim mode, YAML aliases, and the
 # config/deploy.<destination>.yml overlay (Kamal::Configuration.load_raw_config
 # and ::new). One reading serves every check, so the preflight cannot disagree
-# with the deploy it guards (OPS-06, #2335, #1816). A profile is valid when
-# Kamal builds it; the host scan below refuses the entries Kamal drops.
-Profile = Struct.new(:name, :path, :data, :hosts, :secrets_path, :valid, keyword_init: true)
+# with the deploy it guards (OPS-06, #2335, #1816). A file is a profile when it
+# names `service` and `image`, not when it happens to pass the preflight's own
+# checks: a refused profile still runs every later check, so one finding never
+# hides the rest.
+Profile = Struct.new(:name, :path, :data, :hosts, :secrets_path, :loadable, keyword_init: true)
 
 def stringify_keys(value)
   case value
@@ -336,24 +338,31 @@ def build_profile(name, path, destination)
   unless raw
     profile_errors << "#{path} is missing" unless File.file?(path)
     return [
-      Profile.new(name: name, path: path, data: {}, hosts: nil, secrets_path: ".kamal/secrets", valid: false),
+      Profile.new(name: name, path: path, data: {}, hosts: nil, secrets_path: ".kamal/secrets", loadable: false),
       profile_errors
     ]
   end
 
+  data = stringify_keys(raw)
   scan_hosts(raw[:servers], name, profile_errors)
-  config = kamal_config(raw, destination, path, name, profile_errors) if profile_errors.empty?
+  # Build even after a host refusal: Kamal may still resolve the profile it
+  # deploys (it drops the refused entry), and the later checks must run.
+  config = kamal_config(raw, destination, path, name, profile_errors)
   [
     Profile.new(
       name: name,
       path: path,
-      data: stringify_keys(raw),
+      data: data,
       hosts: config&.app_hosts&.length,
       secrets_path: config ? normalized_path(config.secrets_path) : profile_secrets_path(raw),
-      valid: !config.nil?
+      loadable: true
     ),
     profile_errors
   ]
+end
+
+def complete_profile?(data)
+  data.is_a?(Hash) && !data["service"].to_s.strip.empty? && !data["image"].to_s.strip.empty?
 end
 
 def profile_name_for(path)
@@ -382,11 +391,13 @@ else
   end
   # Every other complete profile is checked too, so `kamal -c` and the hook
   # see the same set without anyone having to pass the flag twice (OPS-06,
-  # #1816). A partial dotted file is a destination overlay, not a profile.
+  # #1816). The file's own content decides: a file that names `service` and
+  # `image` is a profile even when a preflight check refuses it; a partial
+  # `config/deploy.<name>.yml` is a destination overlay and is skipped.
   active_overlays = DEFAULT_PROFILES.values.filter_map { |path| destination_overlay_path(path, destination) }
   (Dir["config/deploy*.yml"].sort - DEFAULT_PROFILES.values - active_overlays).each do |path|
     profile, profile_errors = build_profile(profile_name_for(path), path, destination)
-    next unless profile.valid || !destination_overlay_name?(path)
+    next unless profile.loadable && (complete_profile?(profile.data) || !destination_overlay_name?(path))
 
     profiles[path] = profile
     errors.concat(profile_errors)
@@ -504,12 +515,12 @@ env_keys =
   end
 
 profiles.each_value do |profile|
-  next unless profile.valid
+  next unless profile.loadable
 
   name = profile.name
   path = profile.path
   data = profile.data
-  hosts = profile.hosts.to_i
+  hosts = profile.hosts
   if names_secret_key_base?(data)
     fail_with(errors, "#{name}: #{path} must not name SECRET_KEY_BASE or SECRET_KEY_BASE_DUMMY")
   end
@@ -546,14 +557,16 @@ profiles.each_value do |profile|
     fail_with(errors, "#{name}: SOLID_QUEUE_IN_PUMA must be absent when a job role runs")
   end
 
-  if hosts > 1 && dig_hash(data, "boot", "limit") != 1
-    fail_with(errors, "#{name}: more than one host needs boot.limit: 1")
-  end
-  if name == "single-host" && hosts != 1
-    fail_with(errors, "#{name}: config/deploy.yml must list exactly one host")
-  end
-  if name == "multi-host" && hosts < 2
-    fail_with(errors, "#{name}: config/deploy.multi.yml must list more than one host")
+  if hosts
+    if hosts > 1 && dig_hash(data, "boot", "limit") != 1
+      fail_with(errors, "#{name}: more than one host needs boot.limit: 1")
+    end
+    if name == "single-host" && hosts != 1
+      fail_with(errors, "#{name}: config/deploy.yml must list exactly one host")
+    end
+    if name == "multi-host" && hosts < 2
+      fail_with(errors, "#{name}: config/deploy.multi.yml must list more than one host")
+    end
   end
 
   storage = clear["ACTIVE_STORAGE_SERVICE"]
@@ -576,8 +589,10 @@ profiles.each_value do |profile|
   end
 end
 
-single = profiles.values.find { |profile| profile.name == "single-host" && profile.valid }&.data
-multi = profiles.values.find { |profile| profile.name == "multi-host" && profile.valid }&.data
+single = profiles.values.find { |profile| profile.name == "single-host" && profile.loadable }&.data
+multi = profiles.values.find { |profile| profile.name == "multi-host" && profile.loadable }&.data
+single = nil if single&.empty?
+multi = nil if multi&.empty?
 unless single.nil? || multi.nil?
   %w[service image deploy_timeout asset_path].each do |key|
     fail_with(errors, "profiles use different #{key}") unless single[key] == multi[key]
