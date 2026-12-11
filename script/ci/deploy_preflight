@@ -727,14 +727,38 @@ if File.file?(audit_workflow) && !File.read(audit_workflow).match?(/^\s*schedule
   fail_with(errors, "the daily advisory workflow is not scheduled")
 end
 
+# The Dockerfile sources `.env.ci.production` with `set -a`, so a line the
+# shell does not assign would be silently different from the Dotenv reading
+# used here. Refuse the forms where the two grammars disagree: spaces around
+# `=`, a bare key, a space after `=`, and a UTF-8 BOM before the first key
+# (#1830). Quoted values and CRLF agree and stay accepted.
+def env_file_shell_form_errors(content)
+  form_errors = []
+  form_errors << "a UTF-8 BOM before the first key is not a shell assignment" if content.start_with?("\uFEFF")
+  content.each_line.with_index(1) do |line, number|
+    next if line.strip.empty? || line.lstrip.start_with?("#")
+
+    if line.match?(/\A\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s+=/)
+      form_errors << "line #{number}: spaces around `=` do not assign in a shell"
+    elsif line.match?(/\A\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*\z/)
+      form_errors << "line #{number}: a bare key is not a shell assignment"
+    elsif line.match?(/\A\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*=\s+\S/)
+      form_errors << "line #{number}: a space after `=` starts a command in a shell"
+    end
+  end
+  form_errors
+end
+
 env_file = ".env.ci.production"
 env_keys =
   if !File.file?(env_file)
     fail_with(errors, "#{env_file} is missing")
     []
   else
+    content = File.read(env_file, encoding: "UTF-8")
+    env_file_shell_form_errors(content).each { |form_error| fail_with(errors, "#{env_file}: #{form_error}") }
     begin
-      EnvFile.keys(env_file)
+      EnvFile.parse(content).keys
     rescue Dotenv::FormatError
       # A bare export line is the one malformed form; never echo the line.
       fail_with(errors, "#{env_file} is not a valid env file: a bare export line needs an assignment of the same key")
