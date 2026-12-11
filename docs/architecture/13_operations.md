@@ -384,10 +384,14 @@ flowchart LR
   with two keys, a scalar `hosts` value refused by Kamal, a third profile
   discovered without `-c`, a third profile with its own `secrets_path` refused
   on discovery, a local-registry profile without `image` accepted on discovery
-  and through `-c`, `./` and an absolute `-c` path keeping the single-host
-  checks, a malformed dotted third profile reported, a broken third profile
-  found without `-c`, the hook path with a valid and a broken third
-  profile, a partial destination overlay that is not a profile, ERB values, an
+  and through `-c`, `./`, an absolute and a symlinked `-c` path keeping the
+  single-host checks, a malformed dotted overlay skipped on discovery, a
+  malformed non-dotted profile reported, a complete dotted profile with scalar
+  servers and hosts refused, a deploy-only ERB overlay with the destination
+  unset, a discovered `deploy.single-host.yml` keeping its own name, a broken
+  third profile found without `-c`, the hook path with a valid and a broken
+  third profile, a partial destination overlay that is not a profile, ERB
+  values, an
   ERB error, a tracked secret under an ERB `secrets_path`, a command
   substitution in the example and in a source, a password-manager fallback,
   sequence, pipe, chain, nested substitution and a backtick after a manager
