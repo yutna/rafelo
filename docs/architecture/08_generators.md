@@ -425,7 +425,11 @@ when adopting.
   regenerates them instead of merging the release copies: an app with a
   module added or the examples deleted would otherwise conflict on a file
   nobody hand-edited (GEN-08). An app without a generator script is skipped
-  with a named reason; each generator has a five-minute ceiling: a timeout
+  with a named reason (`package.json` is missing, or it has no script by
+  that name) and the pass still exits 0; the generated files then
+  stay stale, so add the script back from the release the app came from, or
+  run that generator with the adopter's own toolchain, before the next
+  `bin/ci`. Each generator has a five-minute ceiling: a timeout
   stops its whole process group and leaves the pass for `--continue`. The
   updater reports a release archive, a release payload, or a `package.json` it
   cannot read as its own named error, never as a Ruby backtrace. A version-equal

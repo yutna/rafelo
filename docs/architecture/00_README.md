@@ -421,7 +421,10 @@ included.
   folder by folder on request (`--include design_system/<folder>`), because
   you restyle it. The generated tsconfigs come from your own
   `aliases:generate` and `graph:generate` scripts, which the pass runs
-  instead of merging the release copies. After the merge it also regenerates
+  instead of merging the release copies. If your `package.json` has no
+  generator script, the pass prints a named skip and leaves that artifact
+  stale; add the script back from the release you came from, or run the
+  generator with your own toolchain, before `bin/ci`. After the merge it also regenerates
   the generated tables with your own `npm run docs:generate` — the CT-01
   envelope table in `docs/contracts.md` and the WF-06 held-back table in
   `docs/architecture/00_README.md` — and the design-system declarations with
