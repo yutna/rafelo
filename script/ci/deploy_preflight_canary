@@ -989,6 +989,50 @@ POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
 expect_pass "a password-manager reference naming the production key"
 
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(pass show config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "a pass read of the key name"
+
+# A manager command that runs another command or takes a file is not a read
+# from the manager's store, even without a separator (SEC-07, OPS-06, #2336).
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op run -- cat config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a password-manager run that reads config/master.key" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op inject -i config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a password-manager inject that reads config/master.key" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read file://config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a manager reference with a file:// path" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read @config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a manager reference with an @file path" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read --file config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a manager reference with a --file argument" "never config/master.key"
+
 # The whole substitution is classified: a manager command that falls back to
 # the file, runs a second command, pipes its output, or nests a substitution
 # can read the key (SEC-07, OPS-06, #2336).

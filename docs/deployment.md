@@ -193,9 +193,11 @@ a malformed `export` behave as at deploy, and a `$(...)` command substitution
 never runs. A
 `RAILS_MASTER_KEY` that reads the master key or the production key in any
 assignment fails; the only form that names the path and is accepted is one
-password-manager command, with no `;`, `&`, `|`, newline, backtick or nested
-`$(` in the substitution, because a fallback or a second command could read
-the file after the manager fails. The last source that names the key must
+password-manager read command (`op read`, `bw get`, `pass show`, …), with no
+`;`, `&`, `|`, newline, backtick or nested `$(` in the substitution and with
+no `run`, `inject`, `file://`, `@path`, `--file` or `--data-file` form,
+because a fallback, a second command, or a manager subcommand that runs a
+command or takes a file could read it. The last source that names the key must
 have a non-empty value, because the last source wins; the failure names that
 source and the resolved source list. When a production
 key is available it also compares the production and dummy credential key
