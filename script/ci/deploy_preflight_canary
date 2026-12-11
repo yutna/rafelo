@@ -643,7 +643,15 @@ expect_fail_with "a scalar env" "OPS-06/SEC-07: single-host: env must be a mappi
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"]["secret"] = "RAILS_MASTER_KEY"'
-expect_fail_with "a scalar env.secret" "single-host: env.secret must be the list [RAILS_MASTER_KEY]"
+expect_fail_with "a scalar env.secret" "OPS-06/SEC-07: single-host: env.secret must be the list [RAILS_MASTER_KEY]"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["env"]["clear"] = "x"'
+expect_fail_with "a scalar env.clear" "OPS-06/SEC-07: single-host: env.clear is missing"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["env"]["clear"].delete("RAILS_HOSTS")'
+expect_fail_with "an env.clear missing a required key" "OPS-06/SEC-07: single-host: env.clear is missing RAILS_HOSTS"
 
 # Kamal renders config/deploy.yml as ERB before parsing it, so the preflight
 # must check the effective values, not the template text (OPS-06).
