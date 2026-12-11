@@ -5,7 +5,7 @@ require "optparse"
 require "pathname"
 require "yaml"
 require "dotenv"
-require "erb"
+require "kamal"
 require_relative "env_file"
 
 deploy = false
@@ -22,47 +22,68 @@ root_argument ||= ARGV[0]
 root = root_argument ? File.expand_path(root_argument) : File.expand_path("../..", __dir__)
 Dir.chdir(root)
 
-# Kamal's -c selects the config file. The two documented profiles keep their
-# names so their specific checks still run; any other file is checked as a
-# custom profile with the generic checks (OPS-06, #1816).
-profiles = if config_file.nil?
-  {
-    "single-host" => "config/deploy.yml",
-    "multi-host" => "config/deploy.multi.yml"
-  }
-elsif config_file == "config/deploy.yml"
-  { "single-host" => config_file }
-elsif config_file == "config/deploy.multi.yml"
-  { "multi-host" => config_file }
-else
-  { "custom" => config_file }
-end
+# The two documented profiles keep their names so their specific checks still
+# run. Any other config/deploy*.yml that is a complete Kamal configuration is
+# checked too, so a profile added for another environment is never skipped on
+# the hook or CI path (OPS-06, #1816).
+DEFAULT_PROFILES = {
+  "single-host" => "config/deploy.yml",
+  "multi-host" => "config/deploy.multi.yml"
+}.freeze
+
+destination = ENV["KAMAL_DESTINATION"].to_s.strip
+destination = nil if destination.empty?
 
 errors = []
 def fail_with(errors, message)
   errors << message
 end
 
-def server_hosts(role, errors, name)
-  hosts = case role
-  when Array
-    role
-  when Hash
-    value = role["hosts"]
-    value.is_a?(String) ? [ value ] : value
-  end
-  unless hosts.is_a?(Array)
-    errors << if role.is_a?(Hash)
-      "OPS-06/SEC-07: #{name} must list hosts as an array"
-    else
-      "OPS-06/SEC-07: #{name} must be a list of hosts or a hash with hosts"
-    end
-    return []
-  end
-  return hosts if hosts.all? { |host| host.is_a?(String) }
+# Kamal reads a role list, a role's `hosts`, and a top-level `servers` list the
+# same way (Role#tagged_hosts): a string is one host, and a one-key mapping is
+# one host with its tags. A scalar `hosts` value is one host too (#1815). An
+# entry Kamal drops (an integer or another non-string, non-mapping value) is
+# refused here, because the deploy would use fewer hosts than written.
+def scan_host_entries(entries, role_name, name, errors)
+  entries.each do |entry|
+    next if entry.is_a?(String)
+    next if entry.is_a?(Hash) && entry.size == 1 && entry.keys.first.is_a?(String)
 
-  errors << "OPS-06/SEC-07: #{name} must list hosts as strings"
-  []
+    errors << "OPS-06/SEC-07: #{name}: servers.#{role_name} must list hosts as strings"
+  end
+end
+
+def scan_hosts(servers, name, errors)
+  case servers
+  when nil
+    nil
+  when Array
+    # Kamal maps a top-level servers array to the web role.
+    scan_host_entries(servers, "web", name, errors)
+  when Hash
+    servers.each do |role_name, role|
+      entries =
+        case role
+        when Array
+          role
+        when Hash
+          value = role["hosts"]
+          role["hosts"] = [ value ] if value.is_a?(String)
+          value = role["hosts"]
+          unless value.is_a?(Array)
+            errors << "OPS-06/SEC-07: #{name}: servers.#{role_name} must list hosts as an array"
+            next
+          end
+          value
+        else
+          errors << "OPS-06/SEC-07: #{name}: servers.#{role_name} must be a list of hosts or a hash with hosts"
+          next
+        end
+      scan_host_entries(entries, role_name, name, errors)
+    end
+  else
+    errors << "OPS-06/SEC-07: #{name}: servers must be a hash of roles or a list of hosts"
+  end
 end
 
 # A scalar where Kamal expects a mapping must become a preflight message, not a
@@ -183,15 +204,24 @@ def example_names_master_key?(path, errors)
   !raw.strip.empty?
 end
 
-# A password-manager reference names the key path but never reads the file; a
-# bare path or a substitution that reads it is still a leak (SEC-07, #1817).
-# The scan never executes the value, so the class is the command it names.
-FILE_READ_COMMAND = %r{\$\(\s*(?:cat|head|tail|less|more|cp|dd|install|base64|openssl|awk|sed|grep|source|sh|bash|zsh|ruby|python|perl|node|\.)\b|\$\(<}
-PASSWORD_MANAGER = /\$\(\s*(?:op|bw|pass|security|vault|aws|gcloud|az|doppler|infisical)\b/
+# SEC-07, OPS-06: a value that names the key path is accepted only as one
+# password-manager command. The whole substitution is classified, not its
+# first word: a fallback (`||`), a second command (`;`, `&`), a pipe, a
+# newline, a backtick, or a nested `$(` can read the file after the manager
+# command fails (#2336). The scan never executes the value.
+PASSWORD_MANAGER_COMMANDS = %w[op bw pass security vault aws gcloud az doppler infisical].freeze
+SUBSTITUTION_BREAKS = /[;&|\n\r`]/
 
 def password_manager_reference?(value)
-  text = value.to_s
-  text.match?(PASSWORD_MANAGER) && !text.match?(FILE_READ_COMMAND)
+  text = value.to_s.strip
+  return false unless text.start_with?("$(") && text.end_with?(")")
+  return false if text.match?(SUBSTITUTION_BREAKS)
+  return false unless text.scan("$(").length == 1
+
+  command = text[2...-1].strip
+  return false if command.include?(")")
+
+  PASSWORD_MANAGER_COMMANDS.include?(command[/\A[A-Za-z0-9_.-]+/])
 end
 
 def secret_leak?(path, errors)
@@ -229,82 +259,144 @@ rescue ArgumentError
   value.to_s
 end
 
-# Kamal merges `config/deploy.<destination>.yml` over the file given with -c
-# (Kamal::Configuration.load_raw_config), and a profile without `secrets_path`
-# keeps the default. Resolve each profile on its own, then require one answer
-# so the preflight never applies one profile's path to the other.
-def deep_merge(base, overlay)
-  base.merge(overlay) do |_key, old, new|
-    old.is_a?(Hash) && new.is_a?(Hash) ? deep_merge(old, new) : new
+# Kamal reads the profile: ERB with its trim mode, YAML aliases, and the
+# config/deploy.<destination>.yml overlay (Kamal::Configuration.load_raw_config
+# and ::new). One reading serves every check, so the preflight cannot disagree
+# with the deploy it guards (OPS-06, #2335, #1816). A profile is valid when
+# Kamal builds it; the host scan below refuses the entries Kamal drops.
+Profile = Struct.new(:name, :path, :data, :hosts, :secrets_path, :valid, keyword_init: true)
+
+def stringify_keys(value)
+  case value
+  when Hash then value.to_h { |key, child| [ key.to_s, stringify_keys(child) ] }
+  when Array then value.map { |child| stringify_keys(child) }
+  else value
   end
 end
 
-PROFILE_CONFIGS = {}
+def destination_overlay_path(path, destination)
+  return nil if destination.nil?
 
-# Kamal renders config/deploy.yml through ERB before parsing it, and merges
-# config/deploy.<destination>.yml over the file given with -c
-# (Kamal::Configuration.load_raw_config). Render with the same trim mode and
-# parse the effective file so every check sees the values a deploy sees. An
-# ERB error is a preflight message, never a backtrace, and never echoes a line.
-def load_deploy_file(path, errors, mapping_message: "is not a mapping")
-  rendered = ERB.new(File.read(path), trim_mode: "-").result
-  value = YAML.safe_load(rendered, aliases: true)
-  unless value.is_a?(Hash)
-    errors << "#{path} #{mapping_message}"
-    return nil
-  end
-
-  value
-rescue Psych::Exception => error
-  errors << "#{path} is not valid YAML: #{error.message}"
-  nil
-rescue StandardError, SyntaxError => error
-  errors << "#{path} cannot be rendered: #{error.class}"
-  nil
+  path.sub(/\.yml\z/, ".#{destination}.yml")
 end
 
-def profile_config(path, destination, errors)
-  key = [ path, destination ]
-  return PROFILE_CONFIGS[key] if PROFILE_CONFIGS.key?(key)
-
-  PROFILE_CONFIGS[key] =
-    if !File.file?(path)
-      errors << "#{path} is missing"
-      {}
-    else
-      config = load_deploy_file(path, errors)
-      if config
-        overlay_path = destination.empty? ? nil : path.sub(/\.yml\z/, ".#{destination}.yml")
-        if overlay_path && File.file?(overlay_path)
-          overlay = load_deploy_file(overlay_path, errors, mapping_message: "must be a mapping")
-          overlay ? deep_merge(config, overlay) : config
-        else
-          config
-        end
-      else
-        {}
-      end
-    end
+def overlay_note(path, destination)
+  overlay = destination_overlay_path(path, destination)
+  overlay && File.file?(overlay) ? " (with its #{destination} destination overlay)" : ""
 end
 
-def profile_secrets_path(path, destination, errors)
-  value = profile_config(path, destination, errors)["secrets_path"]
+def profile_secrets_path(raw)
+  value = raw.is_a?(Hash) ? raw[:secrets_path] : nil
   value.is_a?(String) && !value.strip.empty? ? normalized_path(value) : ".kamal/secrets"
 end
 
-def deploy_secrets_path(paths, errors, destination)
-  profiles = paths
-    .select { |path| File.file?(path) }
-    .to_h { |path| [ path, profile_secrets_path(path, destination, errors) ] }
-  resolved = profiles.values.uniq
-  if resolved.length > 1
-    errors << "OPS-06/SEC-07: profiles must use one secrets_path; found #{profiles.map { |path, value| "#{path}=#{value}" }.join(", ")}"
-  end
-  resolved.empty? ? [ ".kamal/secrets" ] : resolved
+# An ERB error is a preflight message, never a backtrace. LoadError and
+# SystemExit are ScriptError/Exception, not StandardError: an `exit 0` in a
+# template must not end the run as a pass (#1822). Kamal's loader requires the
+# destination file, so pass the destination only when that file exists; an
+# absent overlay is the base profile, as it was before the class fix.
+def load_raw_profile(path, destination, errors)
+  return nil unless File.file?(path)
+
+  overlay = destination_overlay_path(path, destination)
+  effective_destination = overlay && File.file?(overlay) ? destination : nil
+  Kamal::Configuration.load_raw_config(config_file: Pathname.new(path), destination: effective_destination)
+rescue Psych::Exception => error
+  errors << "#{path}#{overlay_note(path, destination)} is not valid YAML: #{error.message.lines.first.to_s.strip}"
+  nil
+rescue NoMethodError => error
+  message = error.message.match?(/symbolize_keys.*(?:Array|nil)/) ? "must be a mapping" : "cannot be rendered: NoMethodError"
+  errors << "#{path}#{overlay_note(path, destination)} #{message}"
+  nil
+rescue ScriptError, SystemExit => error
+  errors << "#{path}#{overlay_note(path, destination)} cannot be rendered: #{error.class}"
+  nil
+rescue TypeError => error
+  message = error.message.include?("into Hash") ? "must be a mapping" : "cannot be rendered: #{error.class}"
+  errors << "#{path}#{overlay_note(path, destination)} #{message}"
+  nil
+rescue StandardError => error
+  errors << "#{path}#{overlay_note(path, destination)} cannot be rendered: #{error.class}"
+  nil
 end
 
-destination = ENV["KAMAL_DESTINATION"].to_s.strip
-resolved_secrets_paths = deploy_secrets_path(profiles.values, errors, destination)
+def kamal_config(raw, destination, path, name, errors)
+  Kamal::Configuration.new(raw, destination: destination)
+rescue Kamal::ConfigurationError => error
+  errors << "OPS-06/SEC-07: #{name}: #{path}: #{error.message.lines.first.to_s.strip}"
+  nil
+rescue StandardError => error
+  errors << "OPS-06/SEC-07: #{name}: #{path} is not a valid Kamal configuration: #{error.class}: #{error.message.lines.first.to_s.strip}"
+  nil
+end
+
+def build_profile(name, path, destination)
+  profile_errors = []
+  raw = load_raw_profile(path, destination, profile_errors)
+  unless raw
+    profile_errors << "#{path} is missing" unless File.file?(path)
+    return [
+      Profile.new(name: name, path: path, data: {}, hosts: nil, secrets_path: ".kamal/secrets", valid: false),
+      profile_errors
+    ]
+  end
+
+  scan_hosts(raw[:servers], name, profile_errors)
+  config = kamal_config(raw, destination, path, name, profile_errors) if profile_errors.empty?
+  [
+    Profile.new(
+      name: name,
+      path: path,
+      data: stringify_keys(raw),
+      hosts: config&.app_hosts&.length,
+      secrets_path: config ? normalized_path(config.secrets_path) : profile_secrets_path(raw),
+      valid: !config.nil?
+    ),
+    profile_errors
+  ]
+end
+
+def profile_name_for(path)
+  name = File.basename(path, ".yml").sub(/\Adeploy[.-]/, "")
+  name.empty? ? File.basename(path, ".yml") : name
+end
+
+# `config/deploy.<name>.yml` is Kamal's destination-overlay name. A partial
+# file is merged into its base when KAMAL_DESTINATION names it and is never a
+# profile on its own; a complete one is checked like any other profile.
+def destination_overlay_name?(path)
+  File.basename(path).match?(/\Adeploy\..+\.yml\z/) && File.basename(path) != "deploy.multi.yml"
+end
+
+profiles = {}
+if config_file
+  name = DEFAULT_PROFILES.key(config_file) || "custom"
+  profile, profile_errors = build_profile(name, config_file, destination)
+  profiles[config_file] = profile
+  errors.concat(profile_errors)
+else
+  DEFAULT_PROFILES.each do |name, path|
+    profile, profile_errors = build_profile(name, path, destination)
+    profiles[path] = profile
+    errors.concat(profile_errors)
+  end
+  # Every other complete profile is checked too, so `kamal -c` and the hook
+  # see the same set without anyone having to pass the flag twice (OPS-06,
+  # #1816). A partial dotted file is a destination overlay, not a profile.
+  active_overlays = DEFAULT_PROFILES.values.filter_map { |path| destination_overlay_path(path, destination) }
+  (Dir["config/deploy*.yml"].sort - DEFAULT_PROFILES.values - active_overlays).each do |path|
+    profile, profile_errors = build_profile(profile_name_for(path), path, destination)
+    next unless profile.valid || !destination_overlay_name?(path)
+
+    profiles[path] = profile
+    errors.concat(profile_errors)
+  end
+end
+
+resolved_secrets_paths = profiles.values.map(&:secrets_path).compact.uniq
+if resolved_secrets_paths.length > 1
+  errors << "OPS-06/SEC-07: profiles must use one secrets_path; found #{profiles.values.map { |profile| "#{profile.path}=#{profile.secrets_path}" }.join(", ")}"
+end
 secrets_path = resolved_secrets_paths.first || ".kamal/secrets"
 # The default example is documentation for every profile, and a custom path has
 # its own `<secrets_path>.example`. Check every example that exists (OPS-06).
@@ -329,7 +421,7 @@ end
 fail_with(errors, "OPS-06/SEC-07: tracked secret files: #{forbidden.join(", ")}; remove them from git and rotate any exposed value") if forbidden.any?
 secret_paths = [
   "#{secrets_path}-common",
-  destination.empty? ? secrets_path : "#{secrets_path}.#{destination}"
+  destination.nil? ? secrets_path : "#{secrets_path}.#{destination}"
 ]
 secret_sources = secret_paths.select { |path| File.file?(path) }
 # A tracked source is a secret even when it is deleted from the worktree.
@@ -411,28 +503,30 @@ env_keys =
     end
   end
 
-deploys = profiles.to_h { |name, path| [ name, profile_config(path, destination, errors) ] }
-deploys.each do |name, deploy|
-  next if deploy.empty?
+profiles.each_value do |profile|
+  next unless profile.valid
 
-  path = profiles.fetch(name)
-  if names_secret_key_base?(deploy)
+  name = profile.name
+  path = profile.path
+  data = profile.data
+  hosts = profile.hosts.to_i
+  if names_secret_key_base?(data)
     fail_with(errors, "#{name}: #{path} must not name SECRET_KEY_BASE or SECRET_KEY_BASE_DUMMY")
   end
 
-  unless deploy.key?("service") && deploy.key?("image")
+  unless data.key?("service") && data.key?("image")
     fail_with(errors, "#{name}: service and image are required")
   end
-  unless deploy["deploy_timeout"].is_a?(Integer) && deploy["deploy_timeout"].positive?
+  unless data["deploy_timeout"].is_a?(Integer) && data["deploy_timeout"].positive?
     fail_with(errors, "#{name}: deploy_timeout must be a positive integer")
   end
-  if deploy["asset_path"] != "/rails/public/vite"
+  if data["asset_path"] != "/rails/public/vite"
     fail_with(errors, "#{name}: asset_path must be /rails/public/vite")
   end
-  unless dig_hash(deploy, "proxy", "buffering", "max_request_body").to_i.positive?
+  unless dig_hash(data, "proxy", "buffering", "max_request_body").to_i.positive?
     fail_with(errors, "#{name}: proxy.buffering.max_request_body is missing")
   end
-  env = deploy["env"]
+  env = data["env"]
   unless env.is_a?(Hash)
     fail_with(errors, "OPS-06/SEC-07: #{name}: env must be a mapping")
     env = {}
@@ -452,15 +546,7 @@ deploys.each do |name, deploy|
     fail_with(errors, "#{name}: SOLID_QUEUE_IN_PUMA must be absent when a job role runs")
   end
 
-  servers = deploy["servers"]
-  # Kamal 2.12 maps a top-level servers array to the web role.
-  servers = { "web" => servers } if servers.is_a?(Array)
-  unless servers.is_a?(Hash)
-    fail_with(errors, "OPS-06/SEC-07: #{name}: servers must be a hash of roles or a list of hosts")
-    servers = {}
-  end
-  hosts = servers.sum { |role_name, role| server_hosts(role, errors, "#{name}: servers.#{role_name}").length }
-  if hosts > 1 && dig_hash(deploy, "boot", "limit") != 1
+  if hosts > 1 && dig_hash(data, "boot", "limit") != 1
     fail_with(errors, "#{name}: more than one host needs boot.limit: 1")
   end
   if name == "single-host" && hosts != 1
@@ -476,23 +562,23 @@ deploys.each do |name, deploy|
   end
   if name == "single-host"
     fail_with(errors, "#{name}: ACTIVE_STORAGE_SERVICE must be local") unless storage == "local"
-    unless Array(deploy["volumes"]).any? { |volume| volume.to_s.include?("/rails/storage") }
+    unless Array(data["volumes"]).any? { |volume| volume.to_s.include?("/rails/storage") }
       fail_with(errors, "#{name}: Disk Active Storage needs the /rails/storage volume")
     end
   elsif name == "multi-host"
     fail_with(errors, "#{name}: ACTIVE_STORAGE_SERVICE must be amazon") unless storage == "amazon"
-    fail_with(errors, "#{name}: managed Active Storage must not mount a host volume") if deploy.key?("volumes")
-    fail_with(errors, "#{name}: managed PostgreSQL must not use an accessory") if deploy.key?("accessories")
-    job = servers["job"]
+    fail_with(errors, "#{name}: managed Active Storage must not mount a host volume") if data.key?("volumes")
+    fail_with(errors, "#{name}: managed PostgreSQL must not use an accessory") if data.key?("accessories")
+    job = dig_hash(data, "servers", "job")
     unless job.is_a?(Hash) && job["cmd"] == "bin/jobs"
       fail_with(errors, "#{name}: the job role must run bin/jobs")
     end
   end
 end
 
-single = deploys["single-host"]
-multi = deploys["multi-host"]
-unless single.nil? || multi.nil? || single.empty? || multi.empty?
+single = profiles.values.find { |profile| profile.name == "single-host" && profile.valid }&.data
+multi = profiles.values.find { |profile| profile.name == "multi-host" && profile.valid }&.data
+unless single.nil? || multi.nil?
   %w[service image deploy_timeout asset_path].each do |key|
     fail_with(errors, "profiles use different #{key}") unless single[key] == multi[key]
   end

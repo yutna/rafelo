@@ -156,7 +156,7 @@ In front of publicly addressed load balancers, add the balancer's addresses to
 
 `script/ci/deploy_preflight` runs in `bin/ci` and through the Kamal hook
 `.kamal/hooks/pre-deploy` before every deploy, redeploy, and rollback. It
-checks both profiles: `deploy_timeout`, `boot.limit`, `asset_path`, the app's
+checks every profile: `deploy_timeout`, `boot.limit`, `asset_path`, the app's
 only secret, every `.env.ci.production` key in `env.clear` (read with the
 Dotenv grammar: indented comments, blank lines, `export`, quotes, CRLF;
 substitutions disabled), the non-root final
@@ -165,23 +165,36 @@ multi-host job/S3/no-host-volume shape. A tracked secret file is any `.env*`
 except `.env.ci.production`, `config/master.key*`, `config/credentials/*.key*`
 except the dummy key, `.kamal/secrets*` except `.kamal/secrets.example`, and
 any path under a resolved `secrets_path` except `<secrets_path>.example`.
-Each profile file and its `config/deploy.<destination>.yml` overlay are
-rendered as ERB with Kamal's trim mode and merged under `KAMAL_DESTINATION`
-before the checks (a malformed overlay, including an unknown alias or a
-non-mapping, is reported; an ERB error is a preflight message). Each profile
-resolves its own `secrets_path` (missing means `.kamal/secrets`); the profiles
-must agree after normalizing `./`, `..` and symlinks. A top-level `servers:` array is the web role, as Kamal
-reads it, and a `servers` or `env` value of the wrong shape is a preflight
-message prefixed `OPS-06/SEC-07`, never an exception. The sources are
+It reads the profiles through `Kamal::Configuration`, the gem's own ERB,
+alias, overlay and validation reading: besides `config/deploy.yml` and
+`config/deploy.multi.yml`, every other `config/deploy*.yml` that is a complete
+Kamal configuration is checked, so a third profile added for another
+environment is covered on the hook and `bin/ci` path without a flag; `-c FILE`
+checks exactly one profile and reports a missing or invalid file. A
+`config/deploy.<destination>.yml` overlay is merged into its base under
+`KAMAL_DESTINATION` before the checks (a malformed overlay, including an
+unknown alias or a non-mapping, is reported; an ERB error is a preflight
+message). Each profile resolves its own `secrets_path` (missing means
+`.kamal/secrets`); the profiles must agree after normalizing `./`, `..` and
+symlinks. Roles and hosts come from Kamal's `servers`: a top-level `servers:`
+array is the web role, a tagged host (`- 192.168.0.1: experiments`) is one
+host in a role list, a role's `hosts` and a top-level list, and a scalar
+`hosts:` value is one host. An entry Kamal drops (an integer or another
+non-string, non-mapping value) is refused, and a `servers` or `env` value of
+the wrong shape is a preflight message prefixed `OPS-06/SEC-07`, never an
+exception. The sources are
 `<secrets_path>-common` plus `<secrets_path>` without a destination or
 `<secrets_path>.<destination>` with one, parsed with the Dotenv parser as Kamal
 does, with its substitutions disabled: quotes, comments, `export`, CR/CRLF and
 a malformed `export` behave as at deploy, and a `$(...)` command substitution
 never runs. A
 `RAILS_MASTER_KEY` that reads the master key or the production key in any
-assignment fails, and the last source that names it must have a non-empty
-value, because the last source wins; the failure names that source and the
-resolved source list. When a production
+assignment fails; the only form that names the path and is accepted is one
+password-manager command, with no `;`, `&`, `|`, newline, backtick or nested
+`$(` in the substitution, because a fallback or a second command could read
+the file after the manager fails. The last source that names the key must
+have a non-empty value, because the last source wins; the failure names that
+source and the resolved source list. When a production
 key is available it also compares the production and dummy credential key
 paths, printing paths and never values; CI skips that comparison because it
 never holds the key. The default `.kamal/secrets.example` is required with the

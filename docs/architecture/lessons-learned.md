@@ -2403,3 +2403,26 @@ one that adds the Pages workflow. The owner approved the guard change in both
 pull requests.
 
 **Spec feedback.** None. Related IDs: WF-03; protocol section 9.
+
+## 2026-12-11 — a guard that re-reads a tool's config drifts from it — #2335, #2336, #1816
+
+**What happened.** `script/ci/deploy_preflight` re-implemented Kamal's config
+reading (ERB, the destination overlay, roles, hosts, `secrets_path`). Each
+merged fix matched the tool less closely: a tagged host was refused (#2335), a
+password-manager substitution was accepted when a later command read the key
+(#2336), and `-c` was added without a caller (#1816).
+
+**Root cause.** The guard copied a small part of Kamal's parser and kept only
+the shapes its author had seen. A hand-written parser draws a finding per
+shape it misses; patching each shape adds a case without closing the class
+(protocol section 5).
+
+**What changed.** The preflight reads profiles, roles, hosts, `secrets_path`
+and the destination overlay through `Kamal::Configuration` and keeps only its
+own invariants (the documented profiles, the deployment shape, the secret
+scan). It checks every other complete `config/deploy*.yml`, so a third
+profile is covered on the hook and `bin/ci` path, and classifies the whole
+secret substitution instead of its first word.
+
+**Spec feedback.** None; OPS-06 and SEC-07 already say the preflight checks
+the config Kamal deploys. Related IDs: OPS-06, SEC-07, TS-07.
