@@ -234,12 +234,13 @@ KEY_PATH = %r{config/(?:master\.key|credentials/production\.key)}
 def file_reference?(token, next_token = nil)
   text = token.to_s
   return true if text.start_with?("file://") || text.start_with?("@")
-  return true if text.match?(/\A--?(?:file|f|out-file|data-file)(?:=|$)/)
+  return true if text.match?(/\A--?(?:file|out-file|data-file)(?:=|$)/)
+  return true if text.match?(/\A--?f=/) # the file abbreviation, not `-f`/`--force`
   return true if text.match?(/\A-output(?:=|$)/)
 
   if text.match?(/\A--cli-input-(?:json|yaml)(?:=|$)/)
     value = text.include?("=") ? text.split("=", 2).last : next_token
-    return value.to_s.start_with?("file://")
+    return value.to_s.start_with?("file://", "@")
   end
 
   false
@@ -286,9 +287,18 @@ def password_manager_reference?(value)
   # An absolute command path and leading `VAR=value` assignments are the same
   # manager invocation, not a new manager (#2358).
   tokens.shift while tokens.first&.match?(/\A[A-Za-z_][A-Za-z0-9_]*=/)
-  # A standard `env VAR=value manager …` wrapper is the same invocation.
+  # A standard `env [-i|-u NAME|--] VAR=value manager …` wrapper is the same
+  # invocation.
   if tokens.first && File.basename(tokens.first) == "env"
     tokens.shift
+    loop do
+      option = tokens.first
+      break unless option&.start_with?("-") && option != "-"
+
+      tokens.shift
+      tokens.shift if %w[-u --unset -C --chdir].include?(option) && tokens.first
+      break if option == "--"
+    end
     tokens.shift while tokens.first&.match?(/\A[A-Za-z_][A-Za-z0-9_]*=/)
   end
   return false if tokens.empty?

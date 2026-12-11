@@ -1063,6 +1063,8 @@ infisical|$(infisical secrets get config/master.key --plain)
 absolute-path op|$(/opt/homebrew/bin/op read op://Vault/config/master.key)
 env-prefixed op|$(OP_SESSION_TOKEN=x op read op://Vault/config/master.key)
 env wrapper op|$(env OP_SESSION_TOKEN=x op read op://Vault/config/master.key)
+env -i op|$(env -i op read op://Vault/config/master.key)
+op force flag|$(op read -f op://Vault/config/master.key)
 CASES
 
 # A manager command that runs another command or takes a file is not a read
@@ -1153,6 +1155,13 @@ RAILS_MASTER_KEY=$(aws secretsmanager get-secret-value --cli-input-yaml=file://c
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
 expect_fail_with "a cli-input-yaml file" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(aws secretsmanager get-secret-value --cli-input-yaml=@config/master.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a cli-input-yaml @file" "never config/master.key"
 
 reset
 cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
