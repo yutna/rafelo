@@ -245,6 +245,16 @@ canaries = [
     expected: "fetches pull request code"
   },
   {
+    check: "workflow_policy",
+    name: "job write-all",
+    bad: "spec/enforcement/fixtures/workflow/write_all",
+    legal: "spec/enforcement/fixtures/workflow/legal",
+    script: "script/ci/workflow_policy",
+    bad_args: [ "--root", "ROOT" ],
+    legal_args: [ "--root", "ROOT" ],
+    expected: "permissions must be a mapping"
+  },
+  {
     check: "actions_pinned",
     name: "missing action comment",
     bad: "spec/enforcement/fixtures/actions/no_comment",
@@ -273,6 +283,36 @@ canaries = [
     bad_args: [ "--root", "ROOT" ],
     legal_args: [ "--root", "ROOT" ],
     expected: "inspected zero uses"
+  },
+  {
+    check: "actions_pinned",
+    name: "a .yaml workflow",
+    bad: "spec/enforcement/fixtures/actions/yaml_bad",
+    legal: "spec/enforcement/fixtures/actions/yaml_legal",
+    script: "script/ci/actions_pinned",
+    bad_args: [ "--root", "ROOT" ],
+    legal_args: [ "--root", "ROOT" ],
+    expected: "not pinned"
+  },
+  {
+    check: "actions_pinned",
+    name: "job-level uses by tag",
+    bad: "spec/enforcement/fixtures/actions/job_bad",
+    legal: "spec/enforcement/fixtures/actions/job_legal",
+    script: "script/ci/actions_pinned",
+    bad_args: [ "--root", "ROOT" ],
+    legal_args: [ "--root", "ROOT" ],
+    expected: "not pinned"
+  },
+  {
+    check: "actions_pinned",
+    name: "composite action by tag",
+    bad: "spec/enforcement/fixtures/actions/composite_bad",
+    legal: "spec/enforcement/fixtures/actions/composite_legal",
+    script: "script/ci/actions_pinned",
+    bad_args: [ "--root", "ROOT" ],
+    legal_args: [ "--root", "ROOT" ],
+    expected: "not pinned"
   },
   {
     check: "skips",
