@@ -46,7 +46,8 @@ end
 # canary named here that exercises it (the fixture pairs below, or a
 # wrapper's underlying check). The canary must be a config/ci.rb step too; a
 # file on disk that nothing runs does not cover the guard (#1580, #2043,
-# TS-07).
+# TS-07). A covering canary owns its claim: it either names the guard in this
+# script's fixture table or prints it from `--covered` (#2049).
 RUNNERS = %w[concurrency generator_smoke rspec].freeze
 HARNESSES = %w[enforcement_canaries].freeze
 COVERED_BY = {
@@ -430,6 +431,28 @@ abort "enforcement_canaries: no canary for #{missing_checks.join(', ')}" if miss
 covered = canaries.flat_map { |canary| Array(canary[:rules]) }.uniq
 missing = (cop_names + depcruise_rules + eslint_rules).reject { |name| covered.include?(name) }
 abort "enforcement_canaries: no canary for #{missing.join(', ')}" if missing.any?
+
+# A coverage claim is checked against the canary itself (#2049). This script's
+# own claims come from the fixture table above; another canary prints the
+# guards it exercises from `--covered`, so a wrong map entry cannot pass.
+def claimed_guards(root, canary)
+  output, status = Open3.capture2e(
+    RbConfig.ruby, File.join(root, "script", "ci", canary), "--covered", chdir: root
+  )
+  abort "enforcement_canaries: #{canary} --covered failed: #{output.strip} (TS-07); checked 0" unless status.success?
+
+  output.lines.map(&:strip).reject(&:empty?)
+end
+
+claims = { "enforcement_canaries" => canaries.map { |canary| canary[:check] }.uniq }
+missing_claims = COVERED_BY.filter_map do |guard, canary|
+  claimed = claims[canary] ||= claimed_guards(root, canary)
+  "#{guard} (claimed by #{canary})" unless claimed.include?(guard)
+end
+unless missing_claims.empty?
+  abort "enforcement_canaries: canary claim does not name the covered guard: " \
+        "#{missing_claims.join(', ')} (TS-07); checked 0"
+end
 
 wired = canaries.map { |canary| File.basename(canary[:script]) }.uniq
 missing_wiring = wired - step_scripts
