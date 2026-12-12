@@ -34,10 +34,9 @@ module Rafelo
           Gem::Specification.new do |spec|
             spec.name = "#{gemspec_name}"
             spec.version = #{namespace}::#{module_name}::VERSION
-            spec.authors = [ "Yutthana Siphuengchai" ]
-            spec.summary = "Rafelo #{name} module"
-            spec.description = "The #{name} product module of the Rafelo BFF template."
-            spec.license = "MIT"
+            spec.authors = [ "#{namespace}" ]
+            spec.summary = "The #{name} product module of #{namespace}"
+            spec.description = "The #{name} product module of #{namespace}."
             spec.files = Dir["lib/**/*", "app/**/*", "config/**/*", "db/**/*", "package.yml"]
             spec.require_paths = [ "lib" ]
           end
