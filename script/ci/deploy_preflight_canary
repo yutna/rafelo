@@ -2138,6 +2138,97 @@ USER $APP_UID
 DOCKER
 expect_fail "a USER with whitespace fails closed"
 
+# U1: the stage is the one Kamal builds, not always the last one (#2462).
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim AS app
+USER 1000
+FROM ruby:4.0.9-slim AS dev
+RUN true
+DOCKER
+edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["target"] = "app"'
+edit_yaml "$tmp/config/deploy.multi.yml" 'config["builder"]["target"] = "app"'
+expect_pass "builder.target naming a non-root stage before a root last stage"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim AS build
+RUN true
+FROM ruby:4.0.9-slim AS app
+USER 1000
+DOCKER
+edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["target"] = "build"'
+edit_yaml "$tmp/config/deploy.multi.yml" 'config["builder"]["target"] = "build"'
+expect_fail "builder.target naming a root stage before a non-root last stage"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["target"] = "missing"'
+edit_yaml "$tmp/config/deploy.multi.yml" 'config["builder"]["target"] = "missing"'
+expect_fail_with "an unknown builder.target" "builder.target missing names no stage of Dockerfile"
+
+# U1: builder.args replaces the ARG default, as --build-arg does (#2462).
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+ARG UID=1000
+USER $UID
+DOCKER
+edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["args"] = { "UID" => "0" }'
+edit_yaml "$tmp/config/deploy.multi.yml" 'config["builder"]["args"] = { "UID" => "0" }'
+expect_fail "builder.args that set the USER ARG to 0"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+ARG UID=0
+USER $UID
+DOCKER
+edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["args"] = { "UID" => "1000" }'
+edit_yaml "$tmp/config/deploy.multi.yml" 'config["builder"]["args"] = { "UID" => "1000" }'
+expect_pass "builder.args that set the USER ARG to a non-root user"
+
+# U1: builder.dockerfile names the file Kamal builds (#2462).
+reset
+cat > "$tmp/Dockerfile.production" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+DOCKER
+edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["dockerfile"] = "Dockerfile.production"'
+edit_yaml "$tmp/config/deploy.multi.yml" 'config["builder"]["dockerfile"] = "Dockerfile.production"'
+expect_pass "builder.dockerfile naming a non-root file"
+
+reset
+cat > "$tmp/Dockerfile.production" <<'DOCKER'
+FROM ruby:4.0.9-slim
+DOCKER
+edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["dockerfile"] = "Dockerfile.production"'
+edit_yaml "$tmp/config/deploy.multi.yml" 'config["builder"]["dockerfile"] = "Dockerfile.production"'
+expect_fail_with "builder.dockerfile naming a USER-less file" "must run as a non-root user"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["dockerfile"] = "Dockerfile.missing"'
+edit_yaml "$tmp/config/deploy.multi.yml" 'config["builder"]["dockerfile"] = "Dockerfile.missing"'
+expect_fail_with "a missing builder.dockerfile" "builder.dockerfile Dockerfile.missing is missing"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["pack"] = true'
+edit_yaml "$tmp/config/deploy.multi.yml" 'config["builder"]["pack"] = true'
+expect_fail_with "builder.pack has no Dockerfile" "builder.pack is set; a buildpack image has no Dockerfile to resolve"
+
+# A destination overlay's builder keys are checked on its merged view.
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+ARG UID=1000
+USER $UID
+DOCKER
+cat > "$tmp/config/deploy.production.yml" <<'YAML'
+builder:
+  args:
+    UID: "0"
+YAML
+expect_fail_with_destination "a destination overlay's builder.args is checked on its merged view" "production" "the final image stage must run as a non-root user"
+
 reset
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["env"]["clear"]["SOLID_QUEUE_IN_PUMA"] = true'
 expect_fail "multi-host with SOLID_QUEUE_IN_PUMA"
