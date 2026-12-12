@@ -1,10 +1,18 @@
 require "fileutils"
 require "json"
 require "json_schemer"
+require "yaml"
 
 module PageMatchers
   MATCHER_DIR = Rails.root.join("tmp/page_matchers")
   PAGE_KEYS = %w[data meta query pagination can].freeze
+  PER_PAGE_BUDGET_KEYS = %w[
+    sql_queries_per_request
+    upstream_calls_per_request
+    refresh_calls_per_request
+    props_bytes
+    shared_props_bytes
+  ].freeze
 
   module_function
 
@@ -103,6 +111,44 @@ module PageMatchers
     []
   end
 
+  # TS-02/ARCH-11: the root file holds the defaults, each engine holds the
+  # overrides for its own pages, and the matchers merge the two.
+  def budget_for(page_key, root: Rails.root)
+    defaults = YAML.load_file(root.join("config/budgets.yml")).fetch("defaults")
+    return defaults if page_key.blank?
+
+    engine = page_key.to_s.split("/").first
+    path = root.join("engines", engine, "config/budgets.yml")
+    return defaults unless File.file?(path)
+
+    pages = (YAML.load_file(path) || {})["pages"] || {}
+    raise ArgumentError, "#{path}: pages must be a mapping" unless pages.is_a?(Hash)
+
+    pages.each do |key, override|
+      unless key.to_s.split("/").first == engine
+        raise ArgumentError, "#{path}: #{key} is not a page of #{engine}"
+      end
+      raise ArgumentError, "#{path}: #{key} must be a mapping" unless override.is_a?(Hash)
+
+      unknown = override.keys - PER_PAGE_BUDGET_KEYS
+      raise ArgumentError, "#{path}: #{key} has unknown budget #{unknown.join(", ")}" if unknown.any?
+      unless root.join("engines", engine, "config/contracts/pages", "#{key.to_s.delete_prefix("#{engine}/")}.json").file?
+        raise ArgumentError, "#{path}: #{key} has no page contract"
+      end
+    end
+
+    override = pages[page_key.to_s]
+    return defaults unless override
+
+    deep_merge(defaults, override)
+  end
+
+  def deep_merge(base, override)
+    base.merge(override) do |_key, old, new|
+      old.is_a?(Hash) && new.is_a?(Hash) ? deep_merge(old, new) : new
+    end
+  end
+
   def capability_errors(props, actual)
     declarations = props.class.declarations
     expected = if declarations.empty?
@@ -164,7 +210,7 @@ RSpec::Matchers.define :within_budgets do |page_key = nil|
     end
     block.call
     @sql = sql_log.sql_count
-    budget = YAML.load_file(Rails.root.join("config/budgets.yml")).fetch("defaults")
+    budget = PageMatchers.budget_for(page_key)
     limits = budget.fetch("upstream_calls_per_request")
     @sql_limit = budget.fetch("sql_queries_per_request")
     PageMatchers.record(page_key, "within_budgets") if page_key
@@ -187,7 +233,7 @@ RSpec::Matchers.define :be_within_props_budget do |page_key = nil|
     @errors << PageMatchers.component_error(@page, page_key) if PageMatchers.component_error(@page, page_key)
     @props = PageMatchers.page_props(@page)
     @bytes = @props.to_json.bytesize
-    @limit = YAML.load_file(Rails.root.join("config/budgets.yml")).dig("defaults", "props_bytes")
+    @limit = PageMatchers.budget_for(page_key || key).fetch("props_bytes")
     @errors << "props are #{@bytes} bytes, over #{@limit}" if @bytes > @limit
     @errors.concat(PageMatchers.page_size_errors(@props))
     PageMatchers.record(key, "be_within_props_budget")

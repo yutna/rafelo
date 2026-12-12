@@ -1,4 +1,5 @@
 require "rails_helper"
+require "tmpdir"
 
 RSpec.describe "Page matchers", type: :request do
   FakeRequest = Struct.new(:env)
@@ -191,6 +192,79 @@ RSpec.describe "Page matchers", type: :request do
 
     it "fails without a props capture" do
       expect(fake_response(page)).not_to match_policy_capabilities("home/index")
+    end
+  end
+
+  describe ".budget_for" do
+    around do |example|
+      Dir.mktmpdir do |dir|
+        @root = Pathname(dir)
+        @root.join("config").mkpath
+        @root.join("config/budgets.yml").write(YAML.dump(
+          "defaults" => {
+            "sql_queries_per_request" => 12,
+            "upstream_calls_per_request" => { "api" => 3 },
+            "props_bytes" => 65_536
+          }
+        ))
+        example.run
+      end
+    end
+
+    def write_engine_budget(engine, pages, contract_pages: pages.keys)
+      @root.join("engines", engine, "config").mkpath
+      @root.join("engines", engine, "config/budgets.yml").write(YAML.dump("pages" => pages))
+      contract_pages.each do |key|
+        contract = @root.join("engines", engine, "config/contracts/pages", "#{key.delete_prefix("#{engine}/")}.json")
+        contract.dirname.mkpath
+        contract.write("{}\n")
+      end
+    end
+
+    it "merges a page override over the root defaults" do
+      write_engine_budget(
+        "example_orders",
+        { "example_orders/orders/index" => {
+          "sql_queries_per_request" => 6,
+          "upstream_calls_per_request" => { "api" => 2 }
+        } }
+      )
+
+      budget = PageMatchers.budget_for("example_orders/orders/index", root: @root)
+
+      expect(budget["sql_queries_per_request"]).to eq(6)
+      expect(budget["upstream_calls_per_request"]).to eq("api" => 2)
+      expect(budget["props_bytes"]).to eq(65_536)
+    end
+
+    it "keeps a props override for that page only" do
+      write_engine_budget("example_orders", { "example_orders/orders/index" => { "props_bytes" => 98_304 } })
+
+      expect(PageMatchers.budget_for("example_orders/orders/index", root: @root)["props_bytes"]).to eq(98_304)
+      expect(PageMatchers.budget_for("example_orders/orders/show", root: @root)["props_bytes"]).to eq(65_536)
+    end
+
+    it "raises on an unknown budget key" do
+      write_engine_budget("example_orders", { "example_orders/orders/index" => { "sql_budget" => 1 } })
+
+      expect { PageMatchers.budget_for("example_orders/orders/index", root: @root) }
+        .to raise_error(ArgumentError, /unknown budget sql_budget/)
+    end
+
+    it "raises on another engine's page" do
+      write_engine_budget("example_orders", { "example_customers/customers/index" => { "props_bytes" => 1 } })
+
+      expect { PageMatchers.budget_for("example_orders/orders/index", root: @root) }
+        .to raise_error(ArgumentError, /not a page of example_orders/)
+    end
+
+    it "raises when an override names no page contract" do
+      write_engine_budget(
+        "example_orders", { "example_orders/orders/gone" => { "props_bytes" => 1 } }, contract_pages: []
+      )
+
+      expect { PageMatchers.budget_for("example_orders/orders/gone", root: @root) }
+        .to raise_error(ArgumentError, /has no page contract/)
     end
   end
 
