@@ -96,4 +96,23 @@ RSpec.describe "eslint print-config reader" do
       expect(output).to include("failed for app/frontend/x.ts: boom; checked 0 (TS-07)")
     end
   end
+
+  it "fails with the rule ID and checked 0 on non-object JSON" do
+    Dir.mktmpdir("rafelo-eslint-reader-") do |root|
+      fake_eslint(root, "puts 'null'")
+      output, status = run_reader(support, root)
+
+      expect(status.exitstatus).to eq(1), output
+      expect(output).to include("non-object JSON for app/frontend/x.ts; checked 0 (TS-07)")
+    end
+  end
+
+  it "keeps --print-config in the shared reader" do
+    project = File.expand_path("../..", __dir__)
+    callers = Dir.glob(File.join(project, "script", "ci", "**", "*"))
+                 .select { |path| File.file?(path) && File.read(path).include?("--print-config") }
+                 .map { |path| path.delete_prefix("#{project}/") }
+
+    expect(callers).to eq([ "script/ci/eslint/support.rb" ])
+  end
 end

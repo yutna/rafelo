@@ -35,7 +35,12 @@ module Rafelo
         abort "eslint print-config failed for #{path}: #{stderr.strip}; checked 0 (TS-07)"
       end
 
-      JSON.parse(output)
+      config = JSON.parse(output)
+      unless config.is_a?(Hash)
+        abort "eslint print-config returned non-object JSON for #{path}; checked 0 (TS-07)"
+      end
+
+      config
     rescue JSON::ParserError
       abort "eslint print-config returned invalid JSON for #{path}; checked 0 (TS-07)"
     end
