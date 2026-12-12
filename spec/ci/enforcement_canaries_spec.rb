@@ -8,14 +8,16 @@ require "tmpdir"
 RSpec.describe "enforcement_canaries" do
   root = File.expand_path("../..", __dir__)
   script = File.join(root, "script", "ci", "enforcement_canaries")
+  real_engines = Dir.glob(File.join(root, "engines", "**", "*"), File::FNM_DOTMATCH).sort
 
   def run_meta(root, script)
     Open3.capture2e(RbConfig.ruby, script, "--root", root)
   end
 
-  # The meta-check reads the real guards and their fixtures; app, engines and
-  # node_modules stay symlinked so ESLint resolves the same paths as in the
-  # repository without copying the tree.
+  # The meta-check reads the real guards and their fixtures. app and engines
+  # are copied because canaries under test write engine and app fixtures;
+  # only the read-only node_modules tree stays symlinked, so an interrupted
+  # spec cannot leave writable fixtures in the repository (#2051).
   def prepare(root, destination)
     %w[config script spec].each do |directory|
       FileUtils.cp_r(File.join(root, directory), destination)
@@ -27,7 +29,7 @@ RSpec.describe "enforcement_canaries" do
       FileUtils.cp(File.join(root, file), destination)
     end
     %w[app engines].each do |directory|
-      FileUtils.ln_s(File.join(root, directory), File.join(destination, directory))
+      FileUtils.cp_r(File.join(root, directory), File.join(destination, directory))
     end
     FileUtils.ln_s(File.join(root, "node_modules"), File.join(destination, "node_modules"))
   end
@@ -38,6 +40,10 @@ RSpec.describe "enforcement_canaries" do
 
     Dir.mktmpdir("rafelo-meta-canary-") do |directory|
       prepare(root, directory)
+      %w[app engines].each do |writable|
+        expect(File.symlink?(File.join(directory, writable))).to be(false), "#{writable} must be copied"
+      end
+      expect(File.symlink?(File.join(directory, "node_modules"))).to be(true)
 
       node_modules = File.join(directory, "node_modules")
       FileUtils.rm_f(node_modules)
@@ -190,6 +196,9 @@ RSpec.describe "enforcement_canaries" do
       ))
       output, status = run_meta(directory, meta)
       expect(status.exitstatus).to eq(0), output
+
+      # #2051: the writable engine fixtures stayed in the temp root.
+      expect(Dir.glob(File.join(root, "engines", "**", "*"), File::FNM_DOTMATCH).sort).to eq(real_engines)
     end
 
     Dir.mktmpdir("rafelo-meta-empty-") do |directory|
