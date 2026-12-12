@@ -1884,10 +1884,16 @@ printf '\n# SECRET_KEY_BASE is set by the deploy environment, not here\n' >> "$t
 expect_pass "a comment naming SECRET_KEY_BASE passes"
 
 # The raw ERB code is checked too: rendering replaces the name with its value,
-# so a renamed key would otherwise hide it (#1836).
+# so a renamed key would otherwise hide it (#1836). Both forms must fail on the
+# P7 message, not on another check: with the variable unset the first renders
+# nil and the second renders a valid string (#2439).
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"]["clear"]["APP_SECRET"] = %q{<%= ENV["SECRET_KEY_BASE"] %>}'
-expect_fail "a renamed key whose ERB reads SECRET_KEY_BASE"
+expect_fail_with "a renamed key whose ERB reads SECRET_KEY_BASE" "must not name SECRET_KEY_BASE"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["env"]["clear"]["APP_SECRET"] = %q{<%= ENV.fetch("SECRET_KEY_BASE", "x") %>}'
+expect_fail_with "a renamed key whose ERB fetches SECRET_KEY_BASE with a default" "must not name SECRET_KEY_BASE"
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["asset_path"] = "/rails/public/assets"'
