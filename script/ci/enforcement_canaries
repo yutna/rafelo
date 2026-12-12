@@ -86,7 +86,8 @@ end
 
 stale_coverage = (RUNNERS + HARNESSES + COVERED_BY.keys) - step_scripts
 unless stale_coverage.empty?
-  abort "enforcement_canaries: coverage names a script not in config/ci.rb: #{stale_coverage.join(', ')}"
+  abort "enforcement_canaries: coverage names a script not in config/ci.rb: " \
+        "#{stale_coverage.join(', ')} (TS-07); checked 0"
 end
 
 missing_wiring = canary_scripts - step_scripts
