@@ -8,7 +8,7 @@ module Rafelo
       def create_domain
         validate_name!
 
-        with_rollback do
+        with_rollback(root: root_path) do
           create_file "#{engine_dir}/#{gemspec_name}.gemspec", <<~RUBY
             require_relative "lib/#{app_ns_underscore}/#{name}/version"
 

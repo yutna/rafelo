@@ -5,11 +5,13 @@ require "rails/generators"
 require "yaml"
 require_relative "../base/base_generator"
 require_relative "../base/post_write"
+require_relative "../base/rollback"
 
 module Rafelo
   module Generators
     class PageGenerator < Rails::Generators::Base
       include PostWrite
+      include Rollback
 
       argument :module_name_arg, type: :string
       argument :resource, type: :string
@@ -21,28 +23,24 @@ module Rafelo
         @resource_name = resource.to_s.underscore
         @requested_actions = options[:actions].split(",").map(&:strip).reject(&:empty?)
         validate!
-        @snapshot = snapshot
-        @written = []
+        with_rollback(root: root) do
+          @written = []
 
-        write_routes
-        write_controller
-        write_policy
-        write_gateway
-        write_props
-        write_form if write_actions?
-        write_frontend
-        write_contracts
-        write_copy
-        write_permissions
-        write_fixtures
-        write_tests
-        post_write
-        say "Created #{@mod}/#{resource_plural} (#{effective_actions.join(", ")}).", :green
-      rescue StandardError => e
-        restore_snapshot(@snapshot) if defined?(@snapshot) && @snapshot
-        raise e if e.is_a?(Thor::Error) && !(defined?(@snapshot) && @snapshot)
-
-        raise Thor::Error, "generator rolled back after: #{e.message}"
+          write_routes
+          write_controller
+          write_policy
+          write_gateway
+          write_props
+          write_form if write_actions?
+          write_frontend
+          write_contracts
+          write_copy
+          write_permissions
+          write_fixtures
+          write_tests
+          post_write
+          say "Created #{@mod}/#{resource_plural} (#{effective_actions.join(", ")}).", :green
+        end
       end
 
       private
@@ -1298,29 +1296,6 @@ module Rafelo
       def post_write
         Rafelo::Generators::GrantCatalog.sync(root)
         run_post_write(root: root, formatter_files: @written)
-      end
-
-      def snapshot
-        paths = Dir[root.join("**/*")].select { |p| File.file?(p) }
-        paths.to_h { |p| [ p, File.binread(p) ] }
-      end
-
-      def restore_snapshot(before)
-        after = Dir[root.join("**/*")].select { |p| File.file?(p) }
-        (after - before.keys).each { |p| FileUtils.rm_f(p) }
-        before.each do |p, content|
-          FileUtils.mkdir_p(File.dirname(p))
-          File.binwrite(p, content) unless File.file?(p) && File.binread(p) == content
-        end
-        prune_empty_dirs
-      end
-
-      def prune_empty_dirs
-        Dir[root.join("**/*")].select { |p| File.directory?(p) }.sort_by(&:length).reverse_each do |dir|
-          Dir.rmdir(dir) if (Dir.entries(dir) - %w[. ..]).empty?
-        end
-      rescue StandardError
-        nil
       end
 
       def read_file(path)
