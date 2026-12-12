@@ -24,11 +24,32 @@ def reviews(dir, name, entries)
   path
 end
 
+# The guard's own failure messages. Every expected failure must contain one of
+# these, so a crash (also exit 1) cannot pass a status-only case (WF-03, TS-07).
+GUARD_MESSAGES = [
+  "without an approval from an owner other than the author",
+  "CODEOWNERS still has the template placeholder @OWNER",
+  "CODEOWNERS lists only team or email owners",
+  "approvals: invalid base ",
+  "approvals: cannot list ",
+  "approvals: cannot read ",
+  "approvals: PR_NUMBER or HEAD_REF is required to read reviews",
+  "guard_approval: root does not exist: ",
+  "guard_approval: --base or BASE_SHA is required"
+].freeze
+
 def run_case(script, dir, base, reviews_file, event = "pull_request", author = nil, env = {})
   args = [ script, "--root", dir, "--base", base, "--event", event ]
   args += [ "--reviews", reviews_file ] if reviews_file
   args += [ "--author", author ] if author
   output, status = Open3.capture2e(env, *args)
+  # TS-07: an expected failure must carry the guard's own message. A Ruby
+  # exception also exits 1, so a case that only compares the status would pass
+  # a crash; turn any exit 1 without a known message into 2 (WF-03, #1962).
+  if status.exitstatus == 1 && GUARD_MESSAGES.none? { |message| output.include?(message) }
+    return [ 2, "#{output}\n(no guard_approval message; treated as a crash)" ]
+  end
+
   [ status.exitstatus, output ]
 end
 
@@ -261,7 +282,7 @@ Dir.mktmpdir("rafelo-guard-canary-") do |dir|
   git(dir, "commit", "-q", "-m", "config budgets")
   cases += 1
   status, output = run_case(script, dir, config_base, empty, "pull_request", "outsider")
-  if status != 1
+  if status != 1 || !output.include?("without an approval") || !output.include?("config/budgets.yml")
     failures += 1
     warn "guard_approval_canary: config/budgets.yml is a guard: exited #{status}: #{output}"
   end
@@ -324,7 +345,7 @@ Dir.mktmpdir("rafelo-guard-canary-") do |dir|
   git(dir, "commit", "-q", "-m", "dotfile yml")
   cases += 1
   status, output = run_case(script, dir, "HEAD~1", empty, "pull_request", "outsider")
-  if status != 1
+  if status != 1 || !output.include?("without an approval") || !output.include?(".github/dotfile-canary.yml")
     failures += 1
     warn "guard_approval_canary: *.yml guards a dotfile directory: exited #{status}: #{output}"
   end
@@ -467,7 +488,7 @@ Dir.mktmpdir("rafelo-guard-canary-") do |dir|
   ])
   cases += 1
   status, output = run_case(script, dir, inline_base, comment_word, "pull_request", "outsider")
-  if status != 1
+  if status != 1 || !output.include?("without an approval") || !output.include?("inline/comment.js")
     failures += 1
     warn "guard_approval_canary: inline comment word is not an owner: exited #{status}: #{output}"
   end
@@ -504,7 +525,8 @@ Dir.mktmpdir("rafelo-guard-canary-") do |dir|
   git(dir, "commit", "-q", "-m", "docs nested file")
   cases += 1
   status, output = run_case(script, dir, "HEAD~1", empty, "pull_request", "outsider")
-  if status != 1
+  if status != 1 || !output.include?("without an approval") ||
+     !output.include?("docs/build-guide/troubleshooting.md")
     failures += 1
     warn "guard_approval_canary: docs/*/ guards docs/build-guide/...: exited #{status}: #{output}"
   end
@@ -567,6 +589,18 @@ Dir.mktmpdir("rafelo-guard-canary-") do |dir|
   if status != 1 || !output.include?("cannot list")
     failures += 1
     warn "guard_approval_canary: failed CODEOWNERS list: exited #{status}: #{output}"
+  end
+
+  # A Ruby exception also exits 1. The runner turns it into 2 so a case that
+  # only compares the status cannot pass a crash (#1962, TS-07).
+  cases += 1
+  broken_reviews = File.join(dir, "broken-reviews.json")
+  File.write(broken_reviews, "{not json")
+  status, output = run_case(script, dir, "HEAD~1", broken_reviews, "pull_request", "outsider")
+  if status != 2 || !output.include?("no guard_approval message")
+    failures += 1
+    warn "guard_approval_canary: a crash was not distinguished from a guard failure: " \
+         "exited #{status}: #{output}"
   end
 end
 
@@ -787,7 +821,7 @@ Dir.mktmpdir("rafelo-guard-root-") do |root_dir|
   ])
   cases += 1
   status, output = run_case(script, root_dir, "HEAD~1", root_empty, "pull_request", "outsider")
-  if status != 1
+  if status != 1 || !output.include?("without an approval") || !output.include?("script/ci/guard")
     failures += 1
     warn "guard_approval_canary: root-only CODEOWNERS: exited #{status}: #{output}"
   end
