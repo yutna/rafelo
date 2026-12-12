@@ -310,7 +310,10 @@ For each upstream, the client owns:
   `max_concurrent_calls`, and a pool spec records it;
   the pool
   hands back the connection just returned first, so one client's sequential
-  calls reuse one socket. The adapter is pinned (WF-06) and must apply
+  calls reuse one socket. A connection whose call did not finish normally (an
+  exception, a throw, or a killed thread) is closed and replaced, never
+  handed back; a loopback spec proves each exit. The adapter is pinned
+  (WF-06) and must apply
   BE-16's per-call timeouts to each request
   without changing state that other threads share (verify when adopting);
   a client spec asserts that sequential calls open one connection;
