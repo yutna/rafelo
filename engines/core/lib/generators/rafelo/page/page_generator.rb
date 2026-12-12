@@ -236,7 +236,7 @@ module Rafelo
                   payload: form.payload, idempotency_key: idempotency_key
                 )
                 request.env["rafelo.audit.upstream_id"] = created.id.to_s if created.respond_to?(:id)
-                redirect_after_write(#{create_success_route}, notice: "Created.")
+                redirect_after_write(#{create_success_route}, notice: t("#{mod}.#{resource_plural}.created"))
               end
             rescue Rafelo::Core::ValidationFailed => error
               redirect_after_write(back, errors: form.translate(error.field_codes))
@@ -279,7 +279,7 @@ module Rafelo
                   idempotency_key: idempotency_key, if_match: form.version
                 )
                 request.env["rafelo.audit.upstream_id"] = updated.id.to_s if updated.respond_to?(:id)
-                redirect_after_write(#{update_success_route}, notice: "Updated.")
+                redirect_after_write(#{update_success_route}, notice: t("#{mod}.#{resource_plural}.updated"))
               end
             rescue Rafelo::Core::ValidationFailed => error
               redirect_after_write(back, errors: form.translate(error.field_codes))
@@ -1073,6 +1073,8 @@ module Rafelo
         entries["name"] = "Name" if effective_actions.include?("show") || write_actions?
         entries["create"] = "Create" if effective_actions.include?("create")
         entries["save"] = "Save" if effective_actions.include?("update")
+        entries["created"] = "Created." if effective_actions.include?("create")
+        entries["updated"] = "Updated." if effective_actions.include?("update")
         entries["back"] = "Back" if (effective_actions & %w[show new edit]).any?
         entries
       end
@@ -1210,6 +1212,7 @@ module Rafelo
 
               post "/\#{locale}/#{route_segment}/#{resource_plural}", params: { name: "Widget", token: token }, headers: headers
               expect(response).to have_http_status(:see_other)
+              expect(flash[:notice]).to eq(I18n.t("#{mod}.#{resource_plural}.created"))
               expect(response).to redirect_to("/\#{locale}/#{route_segment}/#{resource_plural}#{effective_actions.include?("index") ? "" : "/new"}")
 
               post "/\#{locale}/#{route_segment}/#{resource_plural}", params: { name: "Widget", token: token }, headers: headers
@@ -1259,6 +1262,7 @@ module Rafelo
 
               patch "/\#{locale}/#{route_segment}/#{resource_plural}/1", params: { name: "Widget", token: token, version: 1 }, headers: headers
               expect(response).to have_http_status(:see_other)
+              expect(flash[:notice]).to eq(I18n.t("#{mod}.#{resource_plural}.updated"))
               expect(response).to redirect_to("/\#{locale}/#{route_segment}/#{resource_plural}/1#{effective_actions.include?("show") ? "" : "/edit"}")
             end
 

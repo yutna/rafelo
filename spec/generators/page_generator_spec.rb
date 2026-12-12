@@ -405,8 +405,10 @@ RSpec.describe Rafelo::Generators::PageGenerator do
       %w[en th].each do |locale|
         copy = YAML.safe_load(root.join("engines/billing/config/locales/#{locale}.yml").read)
         expect(copy.dig(locale, "billing", "widgets").keys).to include(
-          "title", "new", "edit", "empty", "id", "name", "create", "save", "back"
+          "title", "new", "edit", "empty", "id", "name", "create", "save", "created", "updated", "back"
         )
+        expect(copy.dig(locale, "billing", "widgets", "created")).to eq(locale == "en" ? "Created." : "[th] Created.")
+        expect(copy.dig(locale, "billing", "widgets", "updated")).to eq(locale == "en" ? "Updated." : "[th] Updated.")
       end
     end
   end
@@ -440,6 +442,8 @@ RSpec.describe Rafelo::Generators::PageGenerator do
       expect(controller).to include("gateway(Rafelo::Billing::WidgetsGateway).update")
       expect(controller).to include("Rafelo::Core::ValidationFailed")
       expect(controller).to include("resource.conflict")
+      expect(controller).to include('notice: t("billing.widgets.created")')
+      expect(controller).to include('notice: t("billing.widgets.updated")')
 
       index_schema = root.join("engines/billing/app/frontend/pages/widgets/index.schema.ts").read
       expect(index_schema).to include('can: ["widget.create"] as const')
@@ -465,6 +469,8 @@ RSpec.describe Rafelo::Generators::PageGenerator do
       expect(request_spec).to include("updates through the gateway and redirects with 303")
       expect(request_spec).to include("upstream rejects the update")
       expect(request_spec).to include("a_request(:post")
+      expect(request_spec).to include('flash[:notice]).to eq(I18n.t("billing.widgets.created"))')
+      expect(request_spec).to include('flash[:notice]).to eq(I18n.t("billing.widgets.updated"))')
     end
   end
 end
