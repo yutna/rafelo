@@ -145,7 +145,8 @@ rescue ArgumentError
   []
 end
 
-def effective_user(dockerfile)
+def effective_user(dockerfile, target: nil, build_args: {})
+  build_args = build_args.to_h { |name, value| [ name.to_s, value.to_s ] }
   global_args = {}
   stages = []
   current = nil
@@ -177,10 +178,16 @@ def effective_user(dockerfile)
       name = match[1]
       value = match[2]
       if current.nil?
-        global_args[name] = docker_value(value) if value
+        if value
+          global_args[name] = build_args.fetch(name, docker_value(value))
+        elsif build_args.key?(name)
+          global_args[name] = build_args[name]
+        end
       elsif value
         vars = current[:args].merge(current[:env])
-        current[:args][name] = substitute_docker_vars(docker_value(value), vars)
+        current[:args][name] = build_args.fetch(name, substitute_docker_vars(docker_value(value), vars))
+      elsif build_args.key?(name)
+        current[:args][name] = build_args[name]
       elsif global_args.key?(name)
         current[:args][name] = global_args[name]
       end
@@ -196,6 +203,15 @@ def effective_user(dockerfile)
   end
   return nil if stages.empty?
 
+  target_name = target.to_s.strip.downcase
+  selected_index =
+    if target_name.empty?
+      stages.length - 1
+    else
+      stages.index { |stage| stage[:name] == target_name }
+    end
+  return :unknown_target if selected_index.nil?
+
   effective = []
   stages.each_with_index do |stage, index|
     parent_index =
@@ -207,7 +223,40 @@ def effective_user(dockerfile)
     inherited = parent_index ? effective[parent_index] : nil
     effective << (stage[:user] || inherited)
   end
-  effective.last
+  effective[selected_index]
+end
+
+# Kamal 2.12 builds the view's image from `builder.dockerfile` (default
+# `Dockerfile`, read from the repository root), at `builder.target` (default
+# the last stage), with each `builder.args` value replacing the default of the
+# ARG it names, as `--build-arg` does (OPS-06, SEC-07; U1, #2462).
+def builder_settings(profile)
+  builder = profile.data.is_a?(Hash) ? profile.data["builder"] : nil
+  builder = {} unless builder.is_a?(Hash)
+  dockerfile = builder["dockerfile"]
+  dockerfile = "Dockerfile" unless dockerfile.is_a?(String) && !dockerfile.strip.empty?
+  target = builder["target"]
+  target = nil unless target.is_a?(String) && !target.strip.empty?
+  args = builder["args"].is_a?(Hash) ? builder["args"].to_h { |name, value| [ name.to_s, value ] } : {}
+  [ dockerfile, target, args, builder.key?("pack") && builder["pack"] ? true : false ]
+end
+
+def check_dockerfile(profile, root, errors)
+  dockerfile, target, build_args, pack = profile ? builder_settings(profile) : [ "Dockerfile", nil, {}, false ]
+  label = profile&.name
+
+  if pack
+    fail_with(errors, "#{label}: builder.pack is set; a buildpack image has no Dockerfile to resolve")
+  elsif !File.file?(File.expand_path(dockerfile, root))
+    fail_with(errors, label ? "#{label}: builder.dockerfile #{dockerfile} is missing" : "Dockerfile is missing")
+  else
+    user = effective_user(File.read(File.expand_path(dockerfile, root)), target: target, build_args: build_args)
+    if user == :unknown_target
+      fail_with(errors, "#{label}: builder.target #{target} names no stage of #{dockerfile}")
+    elsif root_user?(user)
+      fail_with(errors, label ? "#{label}: the final image stage must run as a non-root user" : "the final image stage must run as a non-root user")
+    end
+  end
 end
 
 def root_user?(user)
@@ -1346,11 +1395,21 @@ if single
   end
 end
 
-dockerfile = File.file?("Dockerfile") ? File.read("Dockerfile") : ""
-if dockerfile.empty?
-  fail_with(errors, "Dockerfile is missing")
-elsif root_user?(effective_user(dockerfile))
-  fail_with(errors, "the final image stage must run as a non-root user")
+# U1 checks the image each checked view builds, not the root Dockerfile by
+# name: a view may name another file, another stage, and build args (#2462).
+docker_views = profiles.select { |profile| profile.loadable && !profile.data.empty? }
+if docker_views.empty?
+  check_dockerfile(nil, root, errors)
+else
+  seen_views = {}
+  docker_views.each do |profile|
+    settings = builder_settings(profile)
+    key = [ settings[0], settings[1], settings[2].sort, settings[3] ]
+    next if seen_views[key]
+
+    seen_views[key] = true
+    check_dockerfile(profile, root, errors)
+  end
 end
 
 if single
