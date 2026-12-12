@@ -483,12 +483,21 @@ RSpec.describe Rafelo::Generators::PageGenerator do
       expect(new_container).to include("focusFirstError")
       expect(new_container).to include("ref={formRef}")
       expect(new_container).to include("baseError={formErrors.base}")
-      expect(root.join("engines/billing/app/frontend/containers/widgets/new_container.test.tsx")).to exist
+      expect(new_container).to include("useUiState")
+      expect(new_container).to include("useEffect")
+      expect(new_container).to include('if (errorSignature !== "{}") focusFirstError')
+      new_container_test = root.join("engines/billing/app/frontend/containers/widgets/new_container.test.tsx").read
+      expect(new_container_test).to include("server 303 renders errors")
+      expect(new_container_test).not_to include("options.onError()")
 
       edit_container = root.join("engines/billing/app/frontend/containers/widgets/edit_container.tsx").read
       expect(edit_container).to include("focusFirstError")
       expect(edit_container).to include("baseError={formErrors.base}")
-      expect(root.join("engines/billing/app/frontend/containers/widgets/edit_container.test.tsx")).to exist
+      expect(edit_container).to include("useUiState")
+      expect(edit_container).to include("useEffect")
+      edit_container_test = root.join("engines/billing/app/frontend/containers/widgets/edit_container.test.tsx").read
+      expect(edit_container_test).to include("server 303 renders errors")
+      expect(edit_container_test).not_to include("options.onError()")
 
       form_component = root.join("engines/billing/app/frontend/components/widgets/form.tsx").read
       expect(form_component).to include("data-error-summary")
