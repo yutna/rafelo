@@ -160,8 +160,9 @@ if [ ! -f "$pids" ]; then
   fail "the hung runner did not record its pid"
 else
   while read -r pid; do
-    if kill -0 "$pid" 2>/dev/null; then
-      fail "the timed-out process group still has $pid"
+    state="$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ' || true)"
+    if [ -n "$state" ] && [[ "$state" != Z* ]]; then
+      fail "the timed-out process group still has $pid ($state)"
     fi
   done < "$pids"
 fi
