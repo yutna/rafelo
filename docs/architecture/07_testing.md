@@ -158,9 +158,10 @@ pages:
 ```
 
 An override names one of the engine's own pages and states its reason in the
-pull request that adds it. The number of overrides is ratcheted in the
-engine's own `config/ratchets.yml` (ARCH-11), so adding one raises a count,
-and a raise needs a person to approve it.
+pull request that adds it. Adding an override, or raising any value in one,
+needs a person to approve it: `engines/*/config/budgets.yml` is a guard file
+(code owners), and the number of overrides is ratcheted in the engine's own
+`config/ratchets.yml` (ARCH-11), so adding one also raises a count.
 
 ```ruby
 # engines/billing/spec/requests/invoices_index_spec.rb

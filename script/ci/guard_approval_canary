@@ -287,6 +287,27 @@ Dir.mktmpdir("rafelo-guard-canary-") do |dir|
     warn "guard_approval_canary: config/budgets.yml is a guard: exited #{status}: #{output}"
   end
 
+  # An engine's page budget override is a guard: a changed value needs an
+  # approval, not only a new entry (TS-02, #2483).
+  File.write(File.join(dir, ".github", "CODEOWNERS"),
+             "/engines/*/config/budgets.yml @owner @second\n/spec/enforcement/ @owner @second\n")
+  FileUtils.mkdir_p(File.join(dir, "engines", "billing", "config"))
+  File.write(File.join(dir, "engines", "billing", "config", "budgets.yml"),
+             "pages:\n  billing/invoices/index:\n    props_bytes: 98304\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "guard engine budgets")
+  engine_budget_base = git(dir, "rev-parse", "HEAD").strip
+  File.write(File.join(dir, "engines", "billing", "config", "budgets.yml"),
+             "pages:\n  billing/invoices/index:\n    props_bytes: 500000\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "raise an engine budget")
+  cases += 1
+  status, output = run_case(script, dir, engine_budget_base, empty, "pull_request", "outsider")
+  if status != 1 || !output.include?("without an approval") || !output.include?("engines/billing/config/budgets.yml")
+    failures += 1
+    warn "guard_approval_canary: an engine page budget is a guard: exited #{status}: #{output}"
+  end
+
   # A non-guard file changed passes.
   File.write(File.join(dir, "README.md"), "changed\n")
   git(dir, "add", ".")

@@ -110,7 +110,8 @@ ADR change; do not work around it.
 
 - Loosen a guard to make something pass: ESLint, RuboCop and custom cops,
   dependency-cruiser, Packwerk, a `package.yml` `dependencies:` list,
-  `config/budgets.yml`, any `ratchets.yml` count, canary fixtures,
+  `config/budgets.yml`, `engines/*/config/budgets.yml`, any `ratchets.yml`
+  count, canary fixtures,
   `config/production_routes.yml`, `lib/tasks/formats.rake`,
   `spec/tasks/formats_spec.rb`, `spec/config/formats_spec.rb`,
   `spec/fixtures/formats/`, `script/ci/`, `config/ci.rb`, `.github/` (CI
