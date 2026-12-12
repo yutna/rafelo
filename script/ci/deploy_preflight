@@ -98,24 +98,71 @@ def dig_hash(value, *keys)
   end
 end
 
-def effective_user(dockerfile)
-  stages = dockerfile.split(/^FROM\s+/i)
-  return nil if stages.length < 2
+# Docker resolves the final image's USER from the Dockerfile: a stage without
+# USER inherits its parent stage's, and ARG/ENV values are substituted as they
+# were set at that point (OPS-06, SEC-07; U1). A value that cannot be resolved
+# stays as written, and root_user? fails closed on it.
+def docker_value(value)
+  text = value.to_s.strip
+  return text unless text.length >= 2 && text[0] == text[-1] && [ '"', "'" ].include?(text[0])
 
-  stage = stages.last
-  args = {}
-  stage.scan(/^ARG\s+([A-Za-z_][A-Za-z0-9_]*)(?:=(\S+))?/) do |name, value|
-    args[name] = value if value
-  end
-  users = stage.scan(/^USER\s+(.+)$/).flatten.map(&:strip)
-  return nil if users.empty?
+  text[1..-2]
+end
 
-  user = users.last
-  user = user.gsub(/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}|\$([A-Za-z_][A-Za-z0-9_]*)/) do
+def substitute_docker_vars(value, vars)
+  value.to_s.gsub(/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}|\$([A-Za-z_][A-Za-z0-9_]*)/) do
     name = Regexp.last_match(1) || Regexp.last_match(3)
-    args[name] || Regexp.last_match(2) || ""
+    vars.fetch(name) { Regexp.last_match(2) || "$#{name}" }
   end
-  user
+end
+
+def effective_user(dockerfile)
+  global_args = {}
+  stages = []
+  current = nil
+  # A backslash-newline continues the instruction; a comment line is skipped.
+  dockerfile.gsub(/\\\r?\n/, " ").each_line do |line|
+    text = line.strip
+    next if text.empty? || text.start_with?("#")
+
+    if (match = text.match(/\AFROM\s+(?:--\S+\s+)*(\S+)(?:\s+[Aa][Ss]\s+(\S+))?\s*\z/))
+      current = { base: match[1].downcase, name: match[2]&.downcase, args: global_args.dup, env: {}, user: nil }
+      stages << current
+      next
+    end
+
+    if (match = text.match(/\AARG\s+([A-Za-z_][A-Za-z0-9_]*)(?:=(.*))?\s*\z/))
+      name = match[1]
+      value = match[2]
+      if current.nil?
+        global_args[name] = docker_value(value) if value
+      elsif value
+        current[:args][name] = docker_value(value)
+      elsif global_args.key?(name)
+        current[:args][name] = global_args[name]
+      end
+    elsif current && (match = text.match(/\AENV\s+([A-Za-z_][A-Za-z0-9_]*)(?:=|\s+)(.*)\z/))
+      vars = global_args.merge(current[:args]).merge(current[:env])
+      current[:env][match[1]] = substitute_docker_vars(docker_value(match[2]), vars)
+    elsif current && (match = text.match(/\AUSER\s+(.+)\z/))
+      vars = global_args.merge(current[:args]).merge(current[:env])
+      current[:user] = substitute_docker_vars(docker_value(match[1]), vars)
+    end
+  end
+  return nil if stages.empty?
+
+  effective = []
+  stages.each_with_index do |stage, index|
+    parent_index =
+      if stage[:base].match?(/\A\d+\z/)
+        stage[:base].to_i if stage[:base].to_i < index
+      else
+        stages[0...index].rindex { |candidate| candidate[:name] == stage[:base] }
+      end
+    inherited = parent_index ? effective[parent_index] : nil
+    effective << (stage[:user] || inherited)
+  end
+  effective.last
 end
 
 def root_user?(user)

@@ -1926,6 +1926,48 @@ USER $UID
 DOCKER
 expect_fail "ARG UID=0"
 
+# U1: Docker resolves the final stage's USER from its parent, ENV and global
+# ARG; a value that stays unresolved fails closed.
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim AS base
+USER 1000:1000
+FROM base
+DOCKER
+expect_pass "a final stage that inherits its parent's non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+ENV APP_UID=1000
+USER $APP_UID
+DOCKER
+expect_pass "a USER from ENV"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+ARG UID=1000
+FROM ruby:4.0.9-slim
+ARG UID
+USER $UID
+DOCKER
+expect_pass "a USER from a global ARG"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim AS base
+USER root
+FROM base
+DOCKER
+expect_fail "an inherited root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER $MISSING_UID
+DOCKER
+expect_fail "an unresolved USER"
+
 reset
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["env"]["clear"]["SOLID_QUEUE_IN_PUMA"] = true'
 expect_fail "multi-host with SOLID_QUEUE_IN_PUMA"
