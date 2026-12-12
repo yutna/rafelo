@@ -1843,7 +1843,7 @@ printf 'DB_USER= # note\n' >> "$tmp/.env.ci.production"
 expect_pass "an empty .env.ci.production value with a comment"
 
 reset
-printf 'DB_USER=acme # note\n' >> "$tmp/.env.ci.production"
+printf 'DB_USER=fixture_user # note\n' >> "$tmp/.env.ci.production"
 expect_pass "an unquoted .env.ci.production value with a comment"
 
 while IFS='|' read -r label line; do
