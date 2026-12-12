@@ -1124,7 +1124,12 @@ env_keys =
 
 Dir["config/deploy*.yml"].sort.each do |path|
   next unless File.file?(path)
-  next unless raw_names_secret_key_base?(File.read(path))
+
+  content = File.read(path)
+  # An invalid-encoding file is already a YAML message from the profile load;
+  # this raw scan must not become a backtrace.
+  next unless content.valid_encoding?
+  next unless raw_names_secret_key_base?(content)
 
   fail_with(errors, "#{path} must not name SECRET_KEY_BASE or SECRET_KEY_BASE_DUMMY")
 end

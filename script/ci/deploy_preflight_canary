@@ -770,6 +770,11 @@ reset
 printf 'service: [\n' > "$tmp/config/deploy-staging.yml"
 expect_fail_with "a malformed non-dotted profile" "config/deploy-staging.yml is not valid YAML"
 
+# L1: invalid bytes are a YAML message, not a backtrace from the raw scan.
+reset
+printf 'service: \xff\n' > "$tmp/config/deploy.yml"
+expect_fail_with "an invalid-encoding deploy profile" "config/deploy.yml"
+
 reset
 cat > "$tmp/config/deploy.production.yml" <<'YAML'
 servers:
