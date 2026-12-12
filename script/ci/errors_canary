@@ -135,4 +135,70 @@ write_legal "$missing"
 rm -f "$missing/engines/core/app/frontend/errors.generated.ts"
 expect_failure "a missing generated file" "$missing" "errors.generated.ts is missing"
 
+# 10. A non-integer status is not an in-range integer.
+nonint="$work/non-integer"
+write_legal "$nonint" request.bad 400.5 false
+expect_failure "a non-integer status" "$nonint" "status must be an integer 400..599"
+
+# 11. The entry key set is exactly status, i18n_key, retryable.
+keys="$work/keys"
+write_legal "$keys"
+cat > "$keys/config/errors.yml" <<'YAML'
+request.bad:
+  status: 400
+  i18n_key: errors.bad
+YAML
+expect_failure "a missing entry key" "$keys" "has keys i18n_key, status"
+
+# 12. A code in two engine catalogs whose prefixes overlap (a. and a.b.).
+crossduplicate="$work/cross-duplicate"
+write_legal "$crossduplicate"
+mkdir -p "$crossduplicate/engines/a/config" "$crossduplicate/engines/a.b/config"
+cat > "$crossduplicate/engines/a/config/errors.yml" <<'YAML'
+a.b.dup:
+  status: 400
+  i18n_key: errors.dup
+  retryable: false
+YAML
+cat > "$crossduplicate/engines/a.b/config/errors.yml" <<'YAML'
+a.b.dup:
+  status: 401
+  i18n_key: errors.dup
+  retryable: true
+YAML
+expect_failure "a cross-catalog duplicate" "$crossduplicate" "is defined in engines/a"
+
+# 13. An engine catalog without its generated TypeScript file.
+enginegen="$work/engine-generated"
+write_legal "$enginegen"
+mkdir -p "$enginegen/engines/billing/config"
+cat > "$enginegen/engines/billing/config/errors.yml" <<'YAML'
+billing.missing:
+  status: 404
+  i18n_key: errors.missing
+  retryable: false
+YAML
+expect_failure "an engine catalog without a generated file" "$enginegen" "engines/billing/app/frontend/errors.generated.ts is missing"
+
+# 14. A generated TypeScript file for an engine without a catalog.
+ghostgen="$work/ghost-generated"
+write_legal "$ghostgen"
+mkdir -p "$ghostgen/engines/ghost/app/frontend"
+printf '// Generated from config/errors.yml; do not edit.\nexport const errors = {} as const;\n' \
+  > "$ghostgen/engines/ghost/app/frontend/errors.generated.ts"
+expect_failure "a generated file without a catalog" "$ghostgen" "has no error catalog"
+
+# 15. An existing root without engines/ names the missing directory.
+noengines="$work/no-engines"
+mkdir -p "$noengines"
+expect_failure "a root without engines" "$noengines" "no engines directory under"
+
+# 16. A root with engines/ but no catalogs reports the empty root and count.
+empty="$work/empty"
+mkdir -p "$empty/engines"
+expect_failure "an empty root" "$empty" "config/errors.yml is missing under"
+
+# 17. A root that does not exist names the missing root and count.
+expect_failure "a missing root" "$work/missing-root" "root does not exist"
+
 echo "errors_canary: checked ${cases} case(s)"
