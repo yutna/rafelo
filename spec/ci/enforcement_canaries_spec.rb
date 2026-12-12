@@ -106,7 +106,9 @@ RSpec.describe "enforcement_canaries" do
       ))
       output, status = run_meta(directory, script)
       expect(status.exitstatus).to eq(1), output
-      expect(output).to include("canary script not wired into config/ci.rb: apply_check_canary")
+      expect(output).to include(
+        "canary for guard is present but not wired into config/ci.rb: apply_check=apply_check_canary"
+      )
       FileUtils.cp(File.join(root, "config", "ci.rb"), ci_config)
 
       eslint_config = File.join(directory, "eslint.config.mjs")
@@ -149,6 +151,32 @@ RSpec.describe "enforcement_canaries" do
         "  step \"Audit: guard canary\", \"script/ci/audit_guard_canary\"\n"
       ))
       output, status = run_meta(directory, script)
+      expect(status.exitstatus).to eq(0), output
+
+      # #2043: the plural `_canaries` spelling is found by the same list the
+      # wiring check reads, so a plural canary cannot sit outside it.
+      FileUtils.mv(File.join(directory, "script", "ci", "audit_guard_canary"),
+                   File.join(directory, "script", "ci", "audit_guard_canaries"))
+      File.write(ci_config, File.read(ci_config).sub(
+        "  step \"Audit: guard canary\", \"script/ci/audit_guard_canary\"\n", ""
+      ))
+      meta = File.join(directory, "script", "ci", "enforcement_canaries")
+      File.write(meta, File.read(meta).sub(
+        %(  "ratchet_ci" => "ratchet_canary",\n),
+        %(  "ratchet_ci" => "ratchet_canary",\n  "audit_guard" => "audit_guard_canaries",\n)
+      ))
+      output, status = run_meta(directory, meta)
+      expect(status.exitstatus).to eq(1), output
+      expect(output).to include(
+        "canary for guard is present but not wired into config/ci.rb: audit_guard=audit_guard_canaries"
+      )
+
+      File.write(ci_config, File.read(ci_config).sub(
+        "  step \"Audit: guard\", \"script/ci/audit_guard\"\n",
+        "  step \"Audit: guard\", \"script/ci/audit_guard\"\n" \
+        "  step \"Audit: guard canary\", \"script/ci/audit_guard_canaries\"\n"
+      ))
+      output, status = run_meta(directory, meta)
       expect(status.exitstatus).to eq(0), output
     end
 
