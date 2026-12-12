@@ -19,6 +19,7 @@ module JobConditions
     "test" => "needs.affected.outputs.mode != 'lockfile'",
     "guards" => nil,
     "canaries" => nil,
+    "deploy-preflight" => nil,
     "concurrency" => "needs.affected.outputs.mode != 'lockfile'",
     "e2e" => "needs.affected.outputs.mode != 'lockfile'",
     "examples-removable" => "needs.affected.outputs.mode != 'lockfile' && #{READY}",
