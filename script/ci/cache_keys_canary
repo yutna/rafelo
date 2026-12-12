@@ -1672,7 +1672,8 @@ YAML
 if crossworkflowout=$("$root/script/ci/cache_keys" --root "$crossworkflow" 2>&1); then
   fail "a workflow env value reading a job env passed"
 fi
-printf '%s\n' "$crossworkflowout" | grep -q "must use hashFiles()" || fail "a workflow env value reading a job env failed for another reason"
+printf '%s\n' "$crossworkflowout" | grep -q "uses the env context" || fail "a workflow env value reading a job env failed for another reason"
+printf '%s\n' "$crossworkflowout" | grep -q "must use hashFiles()" || fail "a workflow env value reading a job env lost the downstream hash check"
 cases=$((cases + 1))
 
 # 6af. A job env value cannot read a step env value (F-04).
@@ -1700,7 +1701,8 @@ YAML
 if crossstepout=$("$root/script/ci/cache_keys" --root "$crossstep" 2>&1); then
   fail "a job env value reading a step env passed"
 fi
-printf '%s\n' "$crossstepout" | grep -q "must use hashFiles()" || fail "a job env value reading a step env failed for another reason"
+printf '%s\n' "$crossstepout" | grep -q "uses the env context" || fail "a job env value reading a step env failed for another reason"
+printf '%s\n' "$crossstepout" | grep -q "must use hashFiles()" || fail "a job env value reading a step env lost the downstream hash check"
 cases=$((cases + 1))
 
 # 6ag. A step env value can read a job env value.
@@ -1808,7 +1810,7 @@ YAML
 if hashjobout=$("$root/script/ci/cache_keys" --root "$hashjob" 2>&1); then
   fail "a job env value calling hashFiles passed"
 fi
-printf '%s\n' "$hashjobout" | grep -q "hashFiles()" || fail "a job env value calling hashFiles failed for another reason"
+printf '%s\n' "$hashjobout" | grep -qF "calls hashFiles(), which is only available in a step" || fail "a job env value calling hashFiles failed for another reason"
 cases=$((cases + 1))
 
 # 6ai4. matrix.os is allowed in a job env value: the job has the matrix
