@@ -10,7 +10,7 @@ module Rafelo
       token :viewer
 
       def find(id)
-        payload = parse(client.get("customers/#{id}").body).fetch("data")
+        payload = parse(client.get("customers/#{ERB::Util.url_encode(id)}").body).fetch("data")
         Customer.new(id: payload.fetch("id").to_s, name: payload.fetch("name"), tier: payload.fetch("tier"))
       end
 

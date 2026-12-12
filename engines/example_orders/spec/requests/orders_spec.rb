@@ -53,6 +53,29 @@ RSpec.describe "Example orders", type: :request do
     expect(response).to match_policy_capabilities("example_orders/orders/show")
   end
 
+  it "answers 404 for a show id with an encoded delimiter and calls no upstream" do
+    [ "order-1%2Fnotes", "order-1%3Fx%3Dy" ].each do |id|
+      get "/en/example_orders/orders/#{id}", headers: headers
+      expect(response).to have_http_status(:not_found)
+    end
+    expect(a_request(:any, /%2F|%3F/i)).not_to have_been_made
+  end
+
+  it "answers 404 for an update id with an encoded delimiter and calls no upstream" do
+    stub_order_upstream(:get, "/orders/order-1", "show.json")
+    get "/en/example_orders/orders/order-1/edit", headers: headers
+    token = page_body.dig("props", "meta", "formToken")
+    version = page_body.dig("props", "data", "order", "version")
+
+    [ "order-1%2Fnotes", "order-1%3Fx%3Dy" ].each do |id|
+      patch "/en/example_orders/orders/#{id}",
+            params: { customerName: "Ada", status: "paid", version: version, token: token },
+            headers: headers
+      expect(response).to have_http_status(:not_found)
+    end
+    expect(a_request(:any, /%2F|%3F/i)).not_to have_been_made
+  end
+
   it "renders new and edit with the form token and the full page contract" do
     expect { get "/en/example_orders/orders/new", headers: headers }
       .to within_budgets("example_orders/orders/new")

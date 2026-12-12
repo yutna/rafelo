@@ -354,7 +354,7 @@ module Rafelo
         if (effective_actions & %w[show edit]).any?
           methods << <<~RUBY
             def find(id:)
-              response = client.get("#{resource_plural}/\#{id}")
+              response = client.get("#{resource_plural}/\#{ERB::Util.url_encode(id)}")
               record(parse(response.body).fetch("data"), etag: response.headers["ETag"])
             end
           RUBY
@@ -371,7 +371,7 @@ module Rafelo
         if effective_actions.include?("update")
           methods << <<~RUBY
             def update(id:, payload:, idempotency_key:, if_match:)
-              client.patch("#{resource_plural}/\#{id}", body: payload.to_json,
+              client.patch("#{resource_plural}/\#{ERB::Util.url_encode(id)}", body: payload.to_json,
                            headers: { "Content-Type" => "application/json" },
                            idempotency_key: idempotency_key,
                            if_match: if_match)
@@ -1487,6 +1487,15 @@ module Rafelo
               expect(response).to have_resolvable_hrefs("#{page_key_base}/show")
               expect(response).to match_policy_capabilities("#{page_key_base}/show")
             end
+
+            it "answers 404 for a show id with an encoded delimiter and calls no upstream" do
+              headers = sign_in_with([ #{grants_literal} ])
+              [ "1%2Fnotes", "1%3Fx%3Dy" ].each do |id|
+                get "/\#{locale}/#{route_segment}/#{resource_plural}/\#{id}", headers: headers
+                expect(response).to have_http_status(:not_found)
+              end
+              expect(a_request(:any, /%2F|%3F/i)).not_to have_been_made
+            end
           RUBY
         end
         if effective_actions.include?("new")
@@ -1594,6 +1603,25 @@ module Rafelo
               expect(response).to have_http_status(:see_other)
               expect(flash[:notice]).to eq(I18n.t("#{mod}.#{resource_plural}.updated"))
               expect(response).to redirect_to("/\#{locale}/#{route_segment}/#{resource_plural}/1#{effective_actions.include?("show") ? "" : "/edit"}")
+            end
+
+            it "answers 404 for an update id with an encoded delimiter and calls no upstream" do
+              headers = sign_in_with([ #{grants_literal} ])
+              record = JSON.parse(
+                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{resource_plural}/show.json").read
+              ).fetch("data")
+              stub_request(:get, "\#{upstream_base_url}/#{resource_plural}/1")
+                .to_return(status: 200, body: { data: record }.to_json,
+                           headers: { "Content-Type" => "application/json" })
+
+              [ "1%2Fnotes", "1%3Fx%3Dy" ].each do |id|
+                token = form_token(headers, "/\#{locale}/#{route_segment}/#{resource_plural}/1/edit")
+                patch "/\#{locale}/#{route_segment}/#{resource_plural}/\#{id}",
+                      params: { name: "Widget", token: token, version: record.fetch("version") },
+                      headers: headers
+                expect(response).to have_http_status(:not_found)
+              end
+              expect(a_request(:any, /%2F|%3F/i)).not_to have_been_made
             end
 
             it "redirects back with errors when update params are invalid" do

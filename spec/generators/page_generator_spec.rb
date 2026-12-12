@@ -427,11 +427,12 @@ RSpec.describe Rafelo::Generators::PageGenerator do
 
       gateway = root.join("engines/billing/app/gateways/rafelo/billing/widgets_gateway.rb").read
       expect(gateway).to include("def find(id:)")
+      expect(gateway).to include('client.get("widgets/#{ERB::Util.url_encode(id)}")')
       expect(gateway).to include("Page.new(items: items, total: total.to_i)")
       expect(gateway).to include("def create(payload:, idempotency_key:)")
       expect(gateway).to include("def update(id:, payload:, idempotency_key:, if_match:)")
       expect(gateway).to include('client.post("widgets"')
-      expect(gateway).to include('client.patch("widgets/#{id}"')
+      expect(gateway).to include('client.patch("widgets/#{ERB::Util.url_encode(id)}"')
       expect(gateway).to include("if_match: if_match")
 
       form = root.join("engines/billing/app/forms/rafelo/billing/widget_form.rb").read
