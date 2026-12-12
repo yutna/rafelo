@@ -5,13 +5,18 @@ import { parseDocument } from "yaml";
 const rootArg = process.argv.indexOf("--root");
 const root = rootArg >= 0 ? resolve(process.argv[rootArg + 1]) : process.cwd();
 const check = process.argv.includes("--check");
-if (!existsSync(root) || !existsSync(join(root, "engines"))) {
-  console.error(`errors: root does not exist: ${root}`);
+if (!existsSync(root)) {
+  console.error(`errors: root does not exist: ${root}; checked 0 (TS-07)`);
+  process.exit(1);
+}
+const enginesDir = join(root, "engines");
+if (!existsSync(enginesDir)) {
+  console.error(`errors: no engines directory under ${root}; checked 0 (TS-07)`);
   process.exit(1);
 }
 const codePattern = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/;
 const entryKeys = new Set(["status", "i18n_key", "retryable"]);
-const engines = readdirSync(join(root, "engines"), { withFileTypes: true })
+const engines = readdirSync(enginesDir, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
   .sort();
@@ -66,7 +71,12 @@ function readCatalog(path: string, engine: string | null) {
   catalogs.push({ path, engine, codes: data });
 }
 
-readCatalog(join(root, "config/errors.yml"), null);
+const rootCatalog = join(root, "config/errors.yml");
+if (!existsSync(rootCatalog)) {
+  console.error(`errors: config/errors.yml is missing under ${root}; checked 0 (TS-07)`);
+  process.exit(1);
+}
+readCatalog(rootCatalog, null);
 for (const engine of engines) {
   const path = join(root, "engines", engine, "config/errors.yml");
   if (existsSync(path)) {
@@ -87,7 +97,7 @@ for (const catalog of catalogs) {
 }
 
 if (catalogs.length === 0) {
-  fail("no error catalogs found");
+  fail("no error catalogs found; checked 0 (TS-07)");
 }
 
 const groups = new Map<string, Catalog>();
