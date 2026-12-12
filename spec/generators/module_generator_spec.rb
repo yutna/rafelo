@@ -98,7 +98,7 @@ RSpec.describe Rafelo::Generators::ModuleGenerator do
       generator = described_class.new([ "billing_probe" ], {}, destination_root: dir)
 
       expect {
-        generator.send(:with_rollback) do
+        generator.send(:with_rollback, root: generator.send(:root_path)) do
           FileUtils.mkdir_p(generator.send(:root_path).join("engines/billing_probe"))
           Rafelo::Generators::GrantCatalog.sync(generator.send(:root_path))
           synced = File.read(grants)
