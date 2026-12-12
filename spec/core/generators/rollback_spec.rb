@@ -43,7 +43,7 @@ RSpec.describe "GEN-09 generator post-write order and rollback" do
     File.write(root.join("engines/existing/package.yml"), YAML.dump("enforce_dependencies" => "strict", "dependencies" => []))
   end
 
-  def run_until_failure(generator_class, arguments, root, failed_step, real_steps: [])
+  def run_until_failure(generator_class, arguments, root, failed_step, real_steps: [], on_failure: nil)
     commands = []
     failing = Class.new(generator_class) do
       define_method(:run_post_write_step) do |command|
@@ -53,6 +53,7 @@ RSpec.describe "GEN-09 generator post-write order and rollback" do
           true
         else
           failed = failed_step.start_with?(FORMATTER) ? command.start_with?(FORMATTER) : command == failed_step
+          on_failure&.call if failed
           !failed
         end
       end
@@ -74,7 +75,7 @@ RSpec.describe "GEN-09 generator post-write order and rollback" do
     [ commands, error ]
   end
 
-  def expect_rollback(generator_class, arguments, fixture, failed_step, real_steps: [])
+  def expect_rollback(generator_class, arguments, fixture, failed_step, real_steps: [], removed_engine: nil, after: nil)
     Dir.mktmpdir do |dir|
       root = Pathname(dir)
       fixture.call(root)
@@ -92,6 +93,8 @@ RSpec.describe "GEN-09 generator post-write order and rollback" do
       expect(commands.length).to eq(step_index + 1)
       expect(git_repository?(root)).to be(true), "the rollback left no git repository"
       expect(git_status(root)).to be_empty, "tree dirty after #{failed_step}:\n#{git_status(root)}"
+      expect(root.join("engines", removed_engine)).not_to exist if removed_engine
+      after&.call(root)
     end
   end
 
@@ -124,6 +127,22 @@ RSpec.describe "GEN-09 generator post-write order and rollback" do
     RUBY
     File.write(engine.join("config/permissions.yml"), YAML.dump("billing" => { "widgets" => [ "read" ] }))
     File.write(engine.join("lib/rafelo/billing/engine.rb"), "module Rafelo::Billing; class Engine < Rails::Engine; end; end\n")
+    # A long-lived checkout has run bin/check, which leaves an ignored Vite
+    # cache in the engine. A failed rename must still move it back.
+    FileUtils.mkdir_p(engine.join("node_modules/.vite"))
+    File.write(engine.join("node_modules/.vite/deps.json"), "vite-cache\n")
+    # A nested log/ or tmp/ is source, not build output, and must be restored.
+    FileUtils.mkdir_p(engine.join("app/frontend/components/log"))
+    File.write(engine.join("app/frontend/components/log/entry_row.tsx"), "Rafelo::Billing::LogRow\n")
+    FileUtils.mkdir_p(engine.join("app/frontend/tmp"))
+    File.write(engine.join("app/frontend/tmp/notes.tsx"), "Rafelo::Billing::Notes\n")
+    File.write(root.join(".gitignore"), "/engines/*/node_modules/\n")
+  end
+
+  def expect_rename_restored(root)
+    expect(File.read(root.join("engines/billing/node_modules/.vite/deps.json"))).to eq("vite-cache\n")
+    expect(File.read(root.join("engines/billing/app/frontend/components/log/entry_row.tsx"))).to eq("Rafelo::Billing::LogRow\n")
+    expect(File.read(root.join("engines/billing/app/frontend/tmp/notes.tsx"))).to eq("Rafelo::Billing::Notes\n")
   end
 
   def move_fixture(root)
@@ -174,11 +193,17 @@ RSpec.describe "GEN-09 generator post-write order and rollback" do
 
   [ Rafelo::Generators::PostWrite::STEPS, FORMATTER ].flatten.each do |step|
     it "rolls the module generator back when #{step} fails" do
-      expect_rollback(Rafelo::Generators::ModuleGenerator, [ "rollback_probe" ], method(:write_grants), step)
+      expect_rollback(
+        Rafelo::Generators::ModuleGenerator, [ "rollback_probe" ], method(:write_grants), step,
+        removed_engine: "rollback_probe"
+      )
     end
 
     it "rolls the domain generator back when #{step} fails" do
-      expect_rollback(Rafelo::Generators::DomainGenerator, [ "rollback_domain" ], method(:write_grants), step)
+      expect_rollback(
+        Rafelo::Generators::DomainGenerator, [ "rollback_domain" ], method(:write_grants), step,
+        removed_engine: "rollback_domain"
+      )
     end
 
     it "rolls the page generator back when #{step} fails" do
@@ -186,7 +211,10 @@ RSpec.describe "GEN-09 generator post-write order and rollback" do
     end
 
     it "rolls the rename generator back when #{step} fails" do
-      expect_rollback(Rafelo::Generators::RenameModuleGenerator, [ "billing", "invoicing" ], method(:rename_fixture), step)
+      expect_rollback(
+        Rafelo::Generators::RenameModuleGenerator, [ "billing", "invoicing" ], method(:rename_fixture), step,
+        removed_engine: "invoicing", after: method(:expect_rename_restored)
+      )
     end
 
     it "rolls the move generator back when #{step} fails" do
@@ -206,6 +234,33 @@ RSpec.describe "GEN-09 generator post-write order and rollback" do
         generator_class, arguments, method(fixture_method), "npm run aliases:generate",
         real_steps: [ "script/ci/engine_graph" ]
       )
+    end
+  end
+
+  {
+    "module" => [ Rafelo::Generators::ModuleGenerator, "rollback_probe" ],
+    "domain" => [ Rafelo::Generators::DomainGenerator, "rollback_domain" ]
+  }.each do |label, (generator_class, engine)|
+    it "removes the #{label} generator's ignored trees under the new engine on a rollback" do
+      Dir.mktmpdir do |dir|
+        root = Pathname(dir)
+        write_grants(root)
+        File.write(root.join(".gitignore"), "/engines/*/node_modules/\n")
+        init_repository(root)
+        on_failure = lambda do
+          FileUtils.mkdir_p(root.join("engines", engine, "node_modules/.vite"))
+          File.write(root.join("engines", engine, "node_modules/.vite/cache"), "cache\n")
+          File.write(root.join("engines", engine, "tmp/notes.md"), "scratch\n")
+        end
+
+        _commands, error = run_until_failure(
+          generator_class, [ engine ], root, "npm run contracts:generate", on_failure: on_failure
+        )
+
+        expect(error).to be_present
+        expect(root.join("engines", engine)).not_to exist
+        expect(git_status(root)).to be_empty
+      end
     end
   end
 end

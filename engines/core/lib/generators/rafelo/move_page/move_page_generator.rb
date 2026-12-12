@@ -142,7 +142,7 @@ module Rafelo
         return unless File.exist?(from)
 
         FileUtils.mkdir_p(File.dirname(to))
-        FileUtils.mv(from, to)
+        move_path(from, to)
       end
 
       def move_engine_files(from_dir_rel, to_dir_rel)
@@ -167,7 +167,7 @@ module Rafelo
         return [] if files.empty?
 
         FileUtils.mkdir_p(to_dir)
-        files.each { |path| FileUtils.mv(path, to_dir.join(File.basename(path))) }
+        files.each { |path| move_path(path, to_dir.join(File.basename(path))) }
         files
       end
 
