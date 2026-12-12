@@ -560,5 +560,10 @@ generator restores the tree to its state before the first write: every file
 it or a post-write step created, changed, or deleted, wherever it lies
 (`Gemfile.lock`, the generated tsconfig files and dependency-cruiser rules,
 alias, permission, error, locale, and contract outputs included), and removes
-the directories it added. It then exits non-zero and names the failed step. A generator spec injects a failure into each step
-and asserts a clean `git status` afterwards.
+the directories it added. A generator that moves a tree moves it back,
+including build trees such as an engine's ignored `node_modules` that it does
+not copy. A nested `log/` or `tmp/` is source and is restored; only the
+repository root's `tmp/` and `log/` are build output. It then exits non-zero
+and names the failed step. A generator spec injects a failure into each step
+and asserts a clean `git status`, the restored ignored trees, and that a newly
+created engine is gone.

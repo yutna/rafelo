@@ -10,7 +10,11 @@ module Rafelo
     # the files and directories the run added and restores the ones it changed
     # or deleted, without touching anything that existed before the run.
     class TreeSnapshot
-      EXCLUDED_TREES = %w[.git node_modules tmp log].freeze
+      # `.git` and `node_modules` hold no source at any depth. `tmp` and `log`
+      # are build output only at the repository root: a nested `log/` or `tmp/`
+      # is a source directory a generator may rewrite.
+      EXCLUDED_ANY_DEPTH = %w[.git node_modules].freeze
+      EXCLUDED_AT_ROOT = %w[tmp log].freeze
 
       Entry = Struct.new(:type, :content)
 
@@ -96,7 +100,9 @@ module Rafelo
 
       def excluded?(path)
         relative = path.delete_prefix("#{@root}/")
-        relative.split(File::SEPARATOR).any? { |segment| EXCLUDED_TREES.include?(segment) }
+        segments = relative.split(File::SEPARATOR)
+        segments.any? { |segment| EXCLUDED_ANY_DEPTH.include?(segment) } ||
+          EXCLUDED_AT_ROOT.include?(segments.first)
       end
     end
   end

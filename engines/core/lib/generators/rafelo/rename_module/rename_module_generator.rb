@@ -74,7 +74,7 @@ module Rafelo
       def perform_rename
         source = root.join("engines", @source_name)
         target = root.join("engines", @destination_name)
-        FileUtils.mv(source, target)
+        move_path(source, target)
 
         rename_engine_entry_points(target)
         move_namespaced_directories(target)
@@ -115,7 +115,7 @@ module Rafelo
         ].each do |base|
           from = target.join(base, @source_name)
           to = target.join(base, @destination_name)
-          FileUtils.mv(from, to) if Dir.exist?(from)
+          move_path(from, to) if Dir.exist?(from)
         end
       end
 
@@ -183,7 +183,7 @@ module Rafelo
         return unless Dir.exist?(from)
 
         FileUtils.mkdir_p(to.dirname)
-        FileUtils.mv(from, to)
+        move_path(from, to)
         Dir[to.join("**/*")].select { |path| File.file?(path) }.each do |path|
           body = File.read(path)
           # URLs and permission keys stay stable on rename (GEN-06); page keys
@@ -201,7 +201,7 @@ module Rafelo
         to = root.join("e2e", @destination_name)
         return unless Dir.exist?(from)
 
-        FileUtils.mv(from, to)
+        move_path(from, to)
         Dir[to.join("**/*")].select { |path| File.file?(path) }.each do |path|
           rewrite_file(path)
         end
@@ -286,7 +286,7 @@ module Rafelo
       end
 
       def rename_if_exists(from, to)
-        FileUtils.mv(from, to) if File.exist?(from)
+        move_path(from, to) if File.exist?(from)
       end
 
       def post_write
