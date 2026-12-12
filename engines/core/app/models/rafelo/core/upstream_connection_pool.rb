@@ -7,7 +7,9 @@ module Rafelo
     # call and returns it afterwards, so its Net::HTTP::Persistent socket is
     # reused across calls and never used by two threads at once; a download
     # holds one for the stream. The pool hands back the connection just
-    # returned first, so one client's sequential calls reuse one socket.
+    # returned first, so one client's sequential calls reuse one socket. A
+    # call that did not finish normally closes its connection instead, so an
+    # unread body can never become the next call's response (BE-05).
     #
     # `UpstreamClient` supplies the factory, so only that class names Faraday
     # (ARCH-01).
@@ -67,6 +69,7 @@ module Rafelo
       def initialize(size:, name: nil, &factory)
         @size = size
         @name = name
+        @factory = factory
         @available = Array.new(size) { factory.call }
         @mutex = Mutex.new
         @condition = ConditionVariable.new
@@ -77,10 +80,13 @@ module Rafelo
       def with(deadline:)
         connection, waited = borrow(deadline)
         Metrics.upstream_pool_wait(@name, waited) if @name && waited.positive?
+        completed = false
         begin
-          yield connection
+          result = yield connection
+          completed = true
+          result
         ensure
-          release(connection)
+          completed ? release(connection) : replace(connection)
         end
       end
 
@@ -107,6 +113,25 @@ module Rafelo
           @available.push(connection)
           @condition.signal
         end
+      end
+
+      # A connection whose call did not finish normally can still hold an
+      # unread body. Handing it back would let the next call read that body as
+      # its own response, so close it and put a fresh connection from the
+      # factory in its place; the pool keeps its size (BE-05).
+      def replace(connection)
+        close(connection)
+        fresh = @factory.call
+        @mutex.synchronize do
+          @available.push(fresh)
+          @condition.signal
+        end
+      end
+
+      def close(connection)
+        connection.close
+      rescue StandardError
+        nil
       end
 
       def clock

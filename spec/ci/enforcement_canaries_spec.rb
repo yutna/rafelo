@@ -8,7 +8,6 @@ require "tmpdir"
 RSpec.describe "enforcement_canaries" do
   root = File.expand_path("../..", __dir__)
   script = File.join(root, "script", "ci", "enforcement_canaries")
-  real_engines = Dir.glob(File.join(root, "engines", "**", "*"), File::FNM_DOTMATCH).sort
 
   def run_meta(root, script)
     Open3.capture2e(RbConfig.ruby, script, "--root", root)
@@ -37,6 +36,8 @@ RSpec.describe "enforcement_canaries" do
   it "passes on the real root and fails closed on broken meta inputs" do
     output, status = run_meta(root, script)
     expect(status.exitstatus).to eq(0), output
+
+    real_engines = Dir.glob(File.join(root, "engines", "**", "*"), File::FNM_DOTMATCH).sort
 
     Dir.mktmpdir("rafelo-meta-canary-") do |directory|
       prepare(root, directory)
@@ -198,7 +199,10 @@ RSpec.describe "enforcement_canaries" do
       expect(status.exitstatus).to eq(0), output
 
       # #2051: the writable engine fixtures stayed in the temp root.
-      expect(Dir.glob(File.join(root, "engines", "**", "*"), File::FNM_DOTMATCH).sort).to eq(real_engines)
+      after_engines = Dir.glob(File.join(root, "engines", "**", "*"), File::FNM_DOTMATCH).sort
+      expect(after_engines).to eq(real_engines),
+                               "added: #{(after_engines - real_engines).inspect}; " \
+                               "removed: #{(real_engines - after_engines).inspect}"
     end
 
     Dir.mktmpdir("rafelo-meta-empty-") do |directory|
