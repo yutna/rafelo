@@ -24,7 +24,7 @@ module Rafelo
       end
 
       def find(id)
-        order(parse(client.get("orders/#{id}").body).fetch("data"))
+        order(parse(client.get("orders/#{ERB::Util.url_encode(id)}").body).fetch("data"))
       end
 
       def create(payload:, idempotency_key:)
@@ -39,7 +39,7 @@ module Rafelo
 
       def update(id:, payload:, idempotency_key:, if_match:)
         response = client.patch(
-          "orders/#{id}",
+          "orders/#{ERB::Util.url_encode(id)}",
           body: payload.to_json,
           headers: { "Content-Type" => "application/json" },
           idempotency_key: idempotency_key,
