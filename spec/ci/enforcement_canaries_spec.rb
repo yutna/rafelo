@@ -111,6 +111,18 @@ RSpec.describe "enforcement_canaries" do
       )
       FileUtils.cp(File.join(root, "config", "ci.rb"), ci_config)
 
+      # #2044: a COVERED_BY key whose step disappears is stale coverage; the
+      # branch is explicit, carries TS-07, and reports that nothing ran.
+      File.write(ci_config, File.read(ci_config).sub(
+        /^\s*step .*?"script\/ci\/ratchet_ci"\n/, ""
+      ))
+      output, status = run_meta(directory, script)
+      expect(status.exitstatus).to eq(1), output
+      expect(output).to include(
+        "coverage names a script not in config/ci.rb: ratchet_ci (TS-07); checked 0"
+      )
+      FileUtils.cp(File.join(root, "config", "ci.rb"), ci_config)
+
       eslint_config = File.join(directory, "eslint.config.mjs")
       File.write(eslint_config, File.read(eslint_config).sub(%(      "react/no-danger": "error",\n), ""))
       output, status = run_meta(directory, script)
