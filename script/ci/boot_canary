@@ -73,13 +73,98 @@ elif [[ "$message" != *"cannot run bin/rails"* ]]; then
   fail "the non-executable runner did not name the failure: $message"
 fi
 
-# An empty root is a finding, not a green check (TS-07).
+# A root with a config but no bin/rails is a finding, not a green check
+# (TS-07). A truly empty root is the next case.
 cases=$((cases + 1))
-empty="$(root_for empty 2 no)"
-if message="$("$boot" --root "$empty" 2>&1)"; then
-  fail "the empty root passed"
+no_runner="$(root_for no_runner 2 no)"
+if message="$("$boot" --root "$no_runner" 2>&1)"; then
+  fail "the no-runner root passed"
 elif [[ "$message" != *"no bin/rails"* ]]; then
-  fail "the empty root did not name the missing runner: $message"
+  fail "the no-runner root did not name the missing runner: $message"
+fi
+
+# A missing config file is a finding, not a silent default (#1853).
+cases=$((cases + 1))
+no_config="$(root_for no_config "" yes)"
+if message="$("$boot" --root "$no_config" 2>&1)"; then
+  fail "the no-config root passed"
+elif [[ "$message" != *"no config/budgets.yml"* ]]; then
+  fail "the no-config root did not name the file: $message"
+fi
+
+# defaults: [] is a finding, not a lookup crash (#1853).
+cases=$((cases + 1))
+empty_defaults="$(root_for empty_defaults "" yes)"
+printf 'defaults: []\n' > "$empty_defaults/config/budgets.yml"
+if message="$("$boot" --root "$empty_defaults" 2>&1)"; then
+  fail "the defaults-array root passed"
+elif [[ "$message" != *"no defaults mapping"* ]]; then
+  fail "the defaults-array root did not name the mapping: $message"
+fi
+
+# A zero or negative budget is a finding, not "over the 0s budget" (#1853).
+cases=$((cases + 1))
+zero="$(root_for zero 0 yes)"
+if message="$("$boot" --root "$zero" 2>&1)"; then
+  fail "the zero-budget root passed"
+elif [[ "$message" != *"positive integer"* ]]; then
+  fail "the zero-budget root did not name the key: $message"
+fi
+cases=$((cases + 1))
+negative="$(root_for negative -1 yes)"
+if message="$("$boot" --root "$negative" 2>&1)"; then
+  fail "the negative-budget root passed"
+elif [[ "$message" != *"positive integer"* ]]; then
+  fail "the negative-budget root did not name the key: $message"
+fi
+
+# A nonexistent --root and a truly empty root are clean aborts (#1853).
+cases=$((cases + 1))
+if message="$("$boot" --root "$tmp/nope" 2>&1)"; then
+  fail "the nonexistent root passed"
+elif [[ "$message" != *"root does not exist"* ]]; then
+  fail "the nonexistent root did not name the root: $message"
+fi
+cases=$((cases + 1))
+truly_empty="$tmp/truly_empty"
+mkdir -p "$truly_empty"
+if message="$("$boot" --root "$truly_empty" 2>&1)"; then
+  fail "the truly empty root passed"
+elif [[ "$message" != *"no config/budgets.yml"* ]]; then
+  fail "the truly empty root did not name the file: $message"
+fi
+
+# A hung runner is killed at the deadline, with its process group, and the
+# message names the timeout (#1853).
+cases=$((cases + 1))
+hung="$(root_for hung 1 yes)"
+cat > "$hung/bin/rails" <<'SH'
+#!/usr/bin/env bash
+[ "${1:-}" = "runner" ] && [ "${2:-}" = "nil" ] || exit 2
+echo "$$" > "$BOOT_CANARY_PIDS"
+sleep 30 &
+echo "$!" >> "$BOOT_CANARY_PIDS"
+wait
+SH
+chmod +x "$hung/bin/rails"
+pids="$tmp/hung.pids"
+export BOOT_CANARY_PIDS="$pids"
+if message="$("$boot" --root "$hung" --timeout 1 2>&1)"; then
+  fail "the hung runner passed"
+elif [[ "$message" != *"did not finish within 1s"* ]]; then
+  fail "the hung runner did not name the timeout: $message"
+fi
+unset BOOT_CANARY_PIDS
+sleep 0.5
+if [ ! -f "$pids" ]; then
+  fail "the hung runner did not record its pid"
+else
+  while read -r pid; do
+    state="$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ' || true)"
+    if [ -n "$state" ] && [[ "$state" != Z* ]]; then
+      fail "the timed-out process group still has $pid ($state)"
+    fi
+  done < "$pids"
 fi
 
 # A missing budget is a finding, not a silent default.

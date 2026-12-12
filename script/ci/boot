@@ -8,10 +8,13 @@ require "yaml"
 # TS-09: boot time is the floor of every Ruby test run and grows with every
 # engine. Time `bin/rails runner nil` in the test environment, with bootsnap
 # on, and fail over `defaults.boot_seconds` in config/budgets.yml.
-options = { root: Dir.pwd }
+options = { root: Dir.pwd, timeout: nil }
 OptionParser.new do |parser|
-  parser.banner = "Usage: script/ci/boot [--root DIR]"
+  parser.banner = "Usage: script/ci/boot [--root DIR] [--timeout SECONDS]"
   parser.on("--root DIR") { |value| options[:root] = value }
+  # The default margin is the budget plus 30 s; --timeout lets the canary
+  # exercise the kill path without waiting the full margin (#1853).
+  parser.on("--timeout SECONDS", Integer) { |value| options[:timeout] = value }
 end.parse!
 
 root = File.expand_path(options[:root])
@@ -34,14 +37,25 @@ unless budget.is_a?(Integer) && budget.positive?
   abort "boot: defaults.boot_seconds must be a positive integer, got #{budget.inspect}"
 end
 
+timeout = options[:timeout] || budget + 30
+unless timeout.is_a?(Integer) && timeout.positive?
+  abort "boot: --timeout must be a positive integer, got #{timeout.inspect}"
+end
+
 rails = File.join(root, "bin", "rails")
 abort "boot: no bin/rails under #{root}" unless File.file?(rails)
 
 def stop(pid)
   begin
-    Process.kill("TERM", pid)
+    # The runner is a process-group leader (pgroup: true), so the TERM also
+    # reaches the children a wrapper script spawned (#1853).
+    Process.kill("TERM", -pid)
   rescue Errno::ESRCH
-    nil
+    begin
+      Process.kill("TERM", pid)
+    rescue Errno::ESRCH
+      nil
+    end
   end
   deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 5
   loop do
@@ -74,12 +88,12 @@ Tempfile.create("boot-log") do |log|
   begin
     pid = Process.spawn(
       { "RAILS_ENV" => "test" }, rails, "runner", "nil",
-      chdir: root, out: log, err: log
+      chdir: root, out: log, err: log, pgroup: true
     )
   rescue SystemCallError => error
     abort "boot: cannot run bin/rails: #{error.message}"
   end
-  deadline = started + budget + 30
+  deadline = started + timeout
   status = nil
   loop do
     begin
@@ -91,7 +105,7 @@ Tempfile.create("boot-log") do |log|
 
     if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
       stop(pid)
-      abort "boot: bin/rails runner nil did not finish within #{budget + 30}s"
+      abort "boot: bin/rails runner nil did not finish within #{timeout}s"
     end
     sleep 0.05
   end
