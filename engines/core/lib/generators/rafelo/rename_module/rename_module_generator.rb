@@ -5,11 +5,13 @@ require "json"
 require "yaml"
 require_relative "../base/grant_catalog"
 require_relative "../base/post_write"
+require_relative "../base/rollback"
 
 module Rafelo
   module Generators
     class RenameModuleGenerator < Rails::Generators::Base
       include PostWrite
+      include Rollback
 
       argument :old_name, type: :string
       argument :target_name, type: :string
@@ -20,13 +22,11 @@ module Rafelo
         @destination_name = target_name.to_s.underscore
         @root = Pathname.new(destination_root || Dir.pwd)
         validate!
-        @snapshot = snapshot
-        perform_rename
-        post_write unless options[:skip_post_write]
-        say "Renamed #{@source_name} to #{@destination_name}.", :green
-      rescue StandardError => e
-        restore_snapshot(@snapshot) if defined?(@snapshot)
-        raise Thor::Error, "generator rolled back after: #{e.message}"
+        with_rollback(root: root) do
+          perform_rename
+          post_write unless options[:skip_post_write]
+          say "Renamed #{@source_name} to #{@destination_name}.", :green
+        end
       end
 
       private
@@ -302,30 +302,6 @@ module Rafelo
           .map(&:to_s)
           .reject { |p| p.end_with?(".generated.ts") || p.end_with?(".generated.tsx") || p.include?("/app/frontend/locales/") }
         files.uniq
-      end
-
-      def tree_files
-        Dir.glob(root.join("**/*"), File::FNM_DOTMATCH).select { |p| File.file?(p) }
-      end
-
-      def snapshot
-        tree_files.to_h { |p| [ p, File.binread(p) ] }
-      end
-
-      def restore_snapshot(before)
-        after = tree_files
-        (after - before.keys).each { |p| FileUtils.rm_f(p) }
-        before.each do |p, content|
-          FileUtils.mkdir_p(File.dirname(p))
-          File.binwrite(p, content) unless File.file?(p) && File.binread(p) == content
-        end
-        Dir.glob(root.join("**/*"), File::FNM_DOTMATCH).select { |p| File.directory?(p) }.sort_by(&:length).reverse_each do |dir|
-          Dir.rmdir(dir) if (Dir.entries(dir) - %w[. ..]).empty?
-        rescue StandardError
-          nil
-        end
-      rescue StandardError
-        nil
       end
     end
   end

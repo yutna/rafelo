@@ -13,7 +13,7 @@ module Rafelo
         validate_name!
         raise Thor::Error, "icon must be one of #{icon_names.join(", ")}" unless icon_names.include?(options[:icon])
 
-        with_rollback do
+        with_rollback(root: root_path) do
           write_engine
           write_package
           write_guides
