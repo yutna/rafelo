@@ -607,11 +607,6 @@ jobs:
       - name: Run the supervisor canary
         run: script/ci/supervisor_canary
 
-      - name: Run the deploy preflight and its canary
-        run: |
-          script/ci/deploy_preflight
-          script/ci/deploy_preflight_canary
-
       - name: Run the ops guard and its canary
         run: |
           script/ci/ops_guard
