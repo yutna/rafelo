@@ -2057,6 +2057,51 @@ expect_pass "a legacy ENV value is read"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER \
+#0
+0
+DOCKER
+expect_fail "a comment inside a USER continuation is root"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER \
+# comment
+1000
+DOCKER
+expect_pass "a comment inside a USER continuation is skipped"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+ARG BASE_UID=1000
+ARG APP_UID=$BASE_UID
+USER $APP_UID
+DOCKER
+expect_pass "an ARG default expands an earlier ARG"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+ENV BASE_UID=1000
+ARG APP_UID=$BASE_UID
+USER $APP_UID
+DOCKER
+expect_pass "an ARG default expands an ENV"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+from ruby:4.0.9-slim as base
+env APP_UID=1000
+from base
+user $APP_UID
+DOCKER
+expect_pass "lowercase from, as, env and user are read"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
 ARG APP_UID=1000
 FROM ruby:4.0.9-slim
 USER $APP_UID

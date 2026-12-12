@@ -149,10 +149,13 @@ def effective_user(dockerfile)
   global_args = {}
   stages = []
   current = nil
-  # A backslash-newline continues the instruction; a comment line is skipped.
-  dockerfile.gsub(/\\\r?\n/, "").each_line do |line|
+  # Docker removes a comment line before it joins a continuation, so a
+  # comment inside a continued USER is not part of the value. A backslash-
+  # newline then continues the instruction.
+  lines = dockerfile.each_line.reject { |line| line.strip.start_with?("#") }
+  lines.join.gsub(/\\\r?\n/, "").each_line do |line|
     text = line.strip
-    next if text.empty? || text.start_with?("#")
+    next if text.empty?
 
     if (match = text.match(/\AFROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?\s*\z/i))
       base = match[1].downcase
@@ -176,7 +179,8 @@ def effective_user(dockerfile)
       if current.nil?
         global_args[name] = docker_value(value) if value
       elsif value
-        current[:args][name] = docker_value(value)
+        vars = current[:args].merge(current[:env])
+        current[:args][name] = substitute_docker_vars(docker_value(value), vars)
       elsif global_args.key?(name)
         current[:args][name] = global_args[name]
       end
