@@ -399,13 +399,14 @@ RSpec.describe Rafelo::Generators::PageGenerator do
       expect(form_component).to include('t("widgets.name")')
 
       props = root.join("engines/billing/app/props/rafelo/billing/widgets_index_props.rb").read
-      expect(props).to include('row["id"].to_s')
+      expect(props).to include("row.id.to_s")
       expect(props).not_to include("@items = items")
 
       %w[en th].each do |locale|
         copy = YAML.safe_load(root.join("engines/billing/config/locales/#{locale}.yml").read)
         expect(copy.dig(locale, "billing", "widgets").keys).to include(
-          "title", "new", "edit", "empty", "id", "name", "create", "save", "created", "updated", "back"
+          "title", "new", "edit", "empty", "id", "name", "create", "save", "created", "updated", "back",
+          "pagination", "previous", "next"
         )
         expect(copy.dig(locale, "billing", "widgets", "created")).to eq(locale == "en" ? "Created." : "[th] Created.")
         expect(copy.dig(locale, "billing", "widgets", "updated")).to eq(locale == "en" ? "Updated." : "[th] Updated.")
@@ -425,6 +426,8 @@ RSpec.describe Rafelo::Generators::PageGenerator do
       generator_class.start([ "billing", "widgets", "--actions=index,new,edit" ], destination_root: dir)
 
       gateway = root.join("engines/billing/app/gateways/rafelo/billing/widgets_gateway.rb").read
+      expect(gateway).to include("def find(id:)")
+      expect(gateway).to include("Page.new(items: items, total: total.to_i)")
       expect(gateway).to include("def create(payload:, idempotency_key:)")
       expect(gateway).to include("def update(id:, payload:, idempotency_key:, if_match:)")
       expect(gateway).to include('client.post("widgets"')
@@ -451,8 +454,11 @@ RSpec.describe Rafelo::Generators::PageGenerator do
       expect(index_schema).not_to include("paginated: false")
       index_props = root.join("engines/billing/app/props/rafelo/billing/widgets_index_props.rb").read
       expect(index_props).to include("perPage: @query.per_page")
+      expect(index_props).to include("@total = total.to_i")
       fixture = JSON.parse(root.join("engines/billing/spec/fixtures/upstream/widgets/index.json").read)
       expect(fixture.fetch("items").length).to eq(Rafelo::Core::ListQuery.max_per_page)
+      expect(fixture.dig("pagination", "total")).to be > Rafelo::Core::ListQuery.max_per_page
+      expect(root.join("engines/billing/spec/fixtures/upstream/widgets/show.json")).to exist
       index_container = root.join("engines/billing/app/frontend/containers/widgets/index_container.tsx").read
       expect(index_container).to include('can["widget.create"]?.allowed')
 
@@ -461,12 +467,12 @@ RSpec.describe Rafelo::Generators::PageGenerator do
       expect(request_spec).to include("Rails.application.config.x.upstreams.fetch(:api).base_url")
       expect(request_spec).not_to include("/en/")
       expect(request_spec).not_to include("localhost:4000")
-      expect(request_spec).to include("version: 1")
+      expect(request_spec).to include('version: record.fetch("version")')
       expect(root.join("engines/billing/app/frontend/components/widgets/list.test.tsx")).to exist
       expect(root.join("engines/billing/app/frontend/components/widgets/form.test.tsx")).to exist
       expect(request_spec).to include("creates through the gateway, redirects with 303, and replays without a second call")
       expect(request_spec).to include("upstream rejects the create")
-      expect(request_spec).to include("updates through the gateway and redirects with 303")
+      expect(request_spec).to include("updates through the gateway")
       expect(request_spec).to include("upstream rejects the update")
       expect(request_spec).to include("a_request(:post")
       expect(request_spec).to include('flash[:notice]).to eq(I18n.t("billing.widgets.created"))')

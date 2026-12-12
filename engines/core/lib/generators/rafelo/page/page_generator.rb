@@ -189,11 +189,11 @@ module Rafelo
             def index
               authorize :#{resource_singular}, :index?, policy_class: #{module_class}::#{resource_singular.camelize}Policy
               query = Rafelo::Core::ListQuery.from(params, sort: %w[id label], filters: {})
-              items = gateway(#{module_class}::#{resource_plural.camelize}Gateway).list(
+              page = gateway(#{module_class}::#{resource_plural.camelize}Gateway).list(
                 page: query.page, per_page: query.per_page
               )
               render_page "#{page_key_base}/index", props: #{module_class}::#{resource_plural.camelize}IndexProps.new(
-                context: page_context, items: items, query: query
+                context: page_context, items: page.items, total: page.total, query: query
               )
             end
           RUBY
@@ -202,7 +202,8 @@ module Rafelo
           methods << <<~RUBY
             def show
               authorize :#{resource_singular}, :show?, policy_class: #{module_class}::#{resource_singular.camelize}Policy
-              render_page "#{page_key_base}/show", props: #{module_class}::#{resource_plural.camelize}ShowProps.new(context: page_context, id: params[:id].to_s)
+              record = gateway(#{module_class}::#{resource_plural.camelize}Gateway).find(id: params[:id].to_s)
+              render_page "#{page_key_base}/show", props: #{module_class}::#{resource_plural.camelize}ShowProps.new(context: page_context, record: record)
             end
           RUBY
         end
@@ -251,7 +252,8 @@ module Rafelo
           methods << <<~RUBY
             def edit
               authorize :#{resource_singular}, :edit?, policy_class: #{module_class}::#{resource_singular.camelize}Policy
-              render_page "#{page_key_base}/edit", props: #{module_class}::#{resource_plural.camelize}EditProps.new(context: page_context, id: params[:id].to_s)
+              record = gateway(#{module_class}::#{resource_plural.camelize}Gateway).find(id: params[:id].to_s)
+              render_page "#{page_key_base}/edit", props: #{module_class}::#{resource_plural.camelize}EditProps.new(context: page_context, record: record)
             end
           RUBY
         end
@@ -337,14 +339,23 @@ module Rafelo
 
       def write_gateway
         upstream = selected_upstream
+        reads = effective_actions & %w[index show edit]
         methods = []
         if effective_actions.include?("index")
           methods << <<~RUBY
             def list(page:, per_page:)
-              payload = JSON.parse(client.get("#{resource_plural}", params: { page: page, per_page: per_page }).body)
-              Array(payload["items"] || payload.dig("data", "items"))
-            rescue JSON::ParserError
-              raise Rafelo::Core::ApplicationError.new("unexpected", "Upstream returned malformed JSON")
+              payload = parse(client.get("#{resource_plural}", params: { page: page, per_page: per_page }).body)
+              items = Array(payload["items"] || payload.dig("data", "items")).map { |row| record(row) }
+              total = payload.dig("pagination", "total") || payload.dig("meta", "total") || payload["total"] || items.length
+              Page.new(items: items, total: total.to_i)
+            end
+          RUBY
+        end
+        if (effective_actions & %w[show edit]).any?
+          methods << <<~RUBY
+            def find(id:)
+              response = client.get("#{resource_plural}/\#{id}")
+              record(parse(response.body).fetch("data"), etag: response.headers["ETag"])
             end
           RUBY
         end
@@ -367,6 +378,27 @@ module Rafelo
             end
           RUBY
         end
+        declarations = []
+        declarations << "    Record = Data.define(:id, :name, :version)" if reads.any?
+        declarations << "    Page = Data.define(:items, :total)" if effective_actions.include?("index")
+        helpers = if reads.any?
+          <<~RUBY
+
+                  private
+
+                  def parse(body)
+                    JSON.parse(body.to_s)
+                  rescue JSON::ParserError, TypeError
+                    raise Rafelo::Core::ApplicationError.new("unexpected", "Upstream returned malformed JSON")
+                  end
+
+                  def record(row, etag: nil)
+                    Record.new(id: row.fetch("id").to_s, name: row.fetch("name").to_s, version: (row["version"] || etag).to_s)
+                  end
+          RUBY
+        else
+          ""
+        end
         create_managed engine_file("app/gateways/#{app_ns_underscore}/#{mod}/#{resource_plural}_gateway.rb"), <<~RUBY
           # frozen_string_literal: true
 
@@ -374,8 +406,9 @@ module Rafelo
             class #{resource_plural.camelize}Gateway < Rafelo::Core::Gateway
               upstream :#{upstream}
               token :viewer
-
+          #{declarations.empty? ? "" : "\n#{declarations.join("\n")}\n"}
           #{methods.map { |method| method.rstrip }.join("\n\n")}
+          #{helpers.rstrip}
             end
           end
         RUBY
@@ -396,28 +429,42 @@ module Rafelo
             ""
           end
 
+          show_href = effective_actions.include?("show") ? "context.urls.route(:#{mod}, :#{resource_singular}, id: row.id)" : "nil"
+          edit_href = effective_actions.include?("edit") ? "context.urls.route(:#{mod}, :edit_#{resource_singular}, id: row.id)" : "nil"
           create_managed engine_file("app/props/#{app_ns_underscore}/#{mod}/#{resource_plural}_index_props.rb"), <<~RUBY
             # frozen_string_literal: true
 
             module #{module_class}
               class #{resource_plural.camelize}IndexProps < Rafelo::Core::PageProps
-            #{policy_decl}      def initialize(context:, items:, query:)
+            #{policy_decl}      def initialize(context:, items:, total:, query:)
                   super(context: context)
-                  @items = Array(items).map { |row| { "id" => row["id"].to_s, "label" => row["label"].to_s } }
+                  @items = Array(items).map do |row|
+                    {
+                      "id" => row.id.to_s,
+                      "label" => row.name.to_s,
+                      "showHref" => #{show_href},
+                      "editHref" => #{edit_href}
+                    }
+                  end
+                  @total = total.to_i
                   @query = query
                 end
 
                 def envelope
                   {
-                    data: { items: @items, newHref: #{effective_actions.include?("new") ? "context.urls.route(:#{mod}, :new_#{resource_singular})" : "nil"} },
+                    data: {
+                      items: @items,
+                      indexHref: context.urls.route(:#{mod}, :#{resource_plural}),
+                      newHref: #{effective_actions.include?("new") ? "context.urls.route(:#{mod}, :new_#{resource_singular})" : "nil"}
+                    },
                     meta: {},
                     query: {},
                     pagination: {
                       kind: "offset",
                       page: @query.page,
                       perPage: @query.per_page,
-                      total: @items.length,
-                      pageCount: (@items.length.to_f / @query.per_page).ceil
+                      total: @total,
+                      pageCount: @total.zero? ? 0 : (@total.to_f / @query.per_page).ceil
                     },
                     #{index_can_hash}
                   }
@@ -433,15 +480,15 @@ module Rafelo
 
             module #{module_class}
               class #{resource_plural.camelize}ShowProps < Rafelo::Core::PageProps
-                def initialize(context:, id:)
+                def initialize(context:, record:)
                   super(context: context)
-                  @id = id
+                  @record = record
                 end
 
                 def envelope
                   {
                     data: {
-                      #{resource_singular}: { id: @id, name: @id },
+                      #{resource_singular}: { id: @record.id, name: @record.name },
                       indexHref: #{effective_actions.include?("index") ? "context.urls.route(:#{mod}, :#{resource_plural})" : "nil"}
                     },
                     meta: {},
@@ -484,17 +531,17 @@ module Rafelo
 
             module #{module_class}
               class #{resource_plural.camelize}EditProps < Rafelo::Core::PageProps
-                def initialize(context:, id:)
+                def initialize(context:, record:)
                   super(context: context)
-                  @id = id
+                  @record = record
                 end
 
                 def envelope
                   {
                     data: {
-                      #{resource_singular}: { id: @id, name: @id, version: 1 },
-                      updateHref: context.urls.route(:#{mod}, :#{resource_singular}, id: @id),
-                      showHref: #{effective_actions.include?("show") ? "context.urls.route(:#{mod}, :#{resource_singular}, id: @id)" : "nil"}
+                      #{resource_singular}: { id: @record.id, name: @record.name, version: @record.version },
+                      updateHref: context.urls.route(:#{mod}, :#{resource_singular}, id: @record.id),
+                      showHref: #{effective_actions.include?("show") ? "context.urls.route(:#{mod}, :#{resource_singular}, id: @record.id)" : "nil"}
                     },
                     meta: { formToken: Rafelo::Core::FormToken.issue(session_id: context.session_id) },
                     query: {},
@@ -564,19 +611,24 @@ module Rafelo
 
       def write_index_frontend
         can_keys = effective_actions.include?("new") ? "[\"#{capability_key(permission_create)}\"] as const" : "[] as const"
-        data_props = if effective_actions.include?("new")
-          "z.object({ items: z.array(z.object({ id: z.string(), label: z.string() })), newHref: hrefSchema.nullable() })"
-        else
-          "z.object({ items: z.array(z.object({ id: z.string(), label: z.string() })) })"
-        end
-        index_schema_import = if effective_actions.include?("new")
-          "import { hrefSchema } from \"@design_system/safe_url\";\n"
-        else
-          ""
-        end
+        data_props = <<~TS.chomp
+          z.object({
+              items: z.array(
+                z.object({
+                  id: z.string(),
+                  label: z.string(),
+                  showHref: hrefSchema.nullable(),
+                  editHref: hrefSchema.nullable(),
+                }),
+              ),
+              indexHref: hrefSchema,
+              newHref: hrefSchema.nullable(),
+            })
+        TS
         create_managed engine_file("app/frontend/pages/#{resource_plural}/index.schema.ts"), <<~TS
           import { definePage } from "@core/contracts/page_props.schema";
-          #{index_schema_import}import { z } from "zod";
+          import { hrefSchema } from "@design_system/safe_url";
+          import { z } from "zod";
 
           export const pageSchema = definePage({
             data: #{data_props},
@@ -602,7 +654,7 @@ module Rafelo
             return (
               <>
                 <Head title={t("#{plural}.title")} />
-                <#{resource_plural.camelize}IndexScreen {...page.data} can={page.can} />
+                <#{resource_plural.camelize}IndexScreen {...page.data} pagination={page.pagination} can={page.can} />
               </>
             );
           }
@@ -616,14 +668,9 @@ module Rafelo
             return <#{resource_plural.camelize}IndexContainer {...props} />;
           }
         TSX
-        container_props = if effective_actions.include?("new")
-          "  items: { id: string; label: string }[];\n  newHref: Href | null;\n  can: Record<string, { allowed: boolean; reason: string | null }>;"
-        else
-          "  items: { id: string; label: string }[];\n  can: Record<string, { allowed: boolean; reason: string | null }>;"
-        end
-        container_args = effective_actions.include?("new") ? "items, newHref, can" : "items, can"
         container_imports = import_lines(
-          effective_actions.include?("new") ? 'import { Link, type Href } from "@design_system/public";' : nil,
+          "import { router } from \"@inertiajs/react\";",
+          'import { Link, Pagination, type Href } from "@design_system/public";',
           "import { #{resource_plural.camelize}List } from \"#{engine_alias}/components/#{resource_plural}/list\";",
           "import { #{translation_hook} } from \"#{engine_alias}/i18n\";"
         )
@@ -641,11 +688,41 @@ module Rafelo
         create_managed engine_file("app/frontend/containers/#{resource_plural}/index_container.tsx"), <<~TSX
           #{container_imports}
 
+          type PaginationData =
+            | {
+                kind: "offset";
+                page: number;
+                perPage: number;
+                total: number;
+                pageCount: number;
+              }
+            | {
+                kind: "cursor";
+                perPage: number;
+                next: string | null;
+                prev: string | null;
+              };
+
           type Props = {
-          #{container_props}
+            items: {
+              id: string;
+              label: string;
+              showHref: Href | null;
+              editHref: Href | null;
+            }[];
+            indexHref: Href;
+            newHref: Href | null;
+            pagination: PaginationData | null;
+            can: Record<string, { allowed: boolean; reason: string | null }>;
           };
 
-          export function #{resource_plural.camelize}IndexContainer({ #{container_args} }: Props) {
+          export function #{resource_plural.camelize}IndexContainer({
+            items,
+            indexHref,
+            newHref,
+            pagination,
+            can,
+          }: Props) {
             const t = #{translation_hook}();
             return (
               <section className="mx-auto max-w-3xl px-6 py-16">
@@ -655,20 +732,45 @@ module Rafelo
                   </h1>
           #{new_link}
                 </div>
-                <#{resource_plural.camelize}List items={items} emptyLabel={t("#{plural}.empty")} />
+                <#{resource_plural.camelize}List
+                  items={items}
+                  emptyLabel={t("#{plural}.empty")}
+                  editLabel={t("#{plural}.edit")}
+                />
+                {pagination?.kind === "offset" && pagination.pageCount > 1 ? (
+                  <Pagination
+                    testId="#{mod}.#{resource_plural}.index.pagination"
+                    page={pagination.page}
+                    perPage={pagination.perPage}
+                    total={pagination.total}
+                    label={t("#{plural}.pagination")}
+                    previousLabel={t("#{plural}.previous")}
+                    nextLabel={t("#{plural}.next")}
+                    onPageChange={(page) => router.get(indexHref, { page })}
+                  />
+                ) : null}
               </section>
             );
           }
         TSX
         create_managed engine_file("app/frontend/components/#{resource_plural}/list.tsx"), <<~TSX
-          import { EmptyState } from "@design_system/public";
+          import { EmptyState, Link, type Href } from "@design_system/public";
+
+          type Item = {
+            id: string;
+            label: string;
+            showHref: Href | null;
+            editHref: Href | null;
+          };
 
           export function #{resource_plural.camelize}List({
             items,
             emptyLabel,
+            editLabel,
           }: {
-            items: { id: string; label: string }[];
+            items: Item[];
             emptyLabel: string;
+            editLabel: string;
           }) {
             if (items.length === 0) {
               return <EmptyState testId="#{mod}.#{resource_plural}.index.empty" title={emptyLabel} />;
@@ -676,8 +778,23 @@ module Rafelo
             return (
               <ul className="mt-4 space-y-2" data-testid="#{mod}.#{resource_plural}.index.list">
                 {items.map((item) => (
-                  <li key={item.id} data-testid={`#{mod}.#{resource_plural}.index.row.${item.id}`}>
-                    {item.label}
+                  <li
+                    key={item.id}
+                    data-testid={`#{mod}.#{resource_plural}.index.row.${item.id}`}
+                    className="flex items-center gap-3"
+                  >
+                    {item.showHref ? (
+                      <Link testId={`#{mod}.#{resource_plural}.index.row.${item.id}.show`} href={item.showHref}>
+                        {item.label}
+                      </Link>
+                    ) : (
+                      item.label
+                    )}
+                    {item.editHref ? (
+                      <Link testId={`#{mod}.#{resource_plural}.index.row.${item.id}.edit`} href={item.editHref}>
+                        {editLabel}
+                      </Link>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -692,14 +809,21 @@ module Rafelo
           import { #{resource_plural.camelize}List } from "./list";
 
           describe("#{resource_plural.camelize}List", () => {
-            it("renders a row with its test id", () => {
-              render(<#{resource_plural.camelize}List items={[{ id: "1", label: "Widget" }]} emptyLabel="No widgets" />);
+            it("renders a row and its show link", () => {
+              render(
+                <#{resource_plural.camelize}List
+                  items={[{ id: "1", label: "Widget", showHref: "/widgets/1", editHref: null }]}
+                  emptyLabel="No widgets"
+                  editLabel="Edit"
+                />,
+              );
 
               expect(screen.getByTestId("#{mod}.#{resource_plural}.index.row.1")).toHaveTextContent("Widget");
+              expect(screen.getByTestId("#{mod}.#{resource_plural}.index.row.1.show")).toHaveAttribute("href", "/widgets/1");
             });
 
             it("renders the empty state with the translated label", () => {
-              render(<#{resource_plural.camelize}List items={[]} emptyLabel="No widgets" />);
+              render(<#{resource_plural.camelize}List items={[]} emptyLabel="No widgets" editLabel="Edit" />);
 
               expect(screen.getByTestId("#{mod}.#{resource_plural}.index.empty")).toHaveTextContent("No widgets");
             });
@@ -978,7 +1102,7 @@ module Rafelo
 
           export const pageSchema = definePage({
             data: z.object({
-              #{resource_singular}: z.object({ id: z.string(), name: z.string(), version: z.number().int() }),
+              #{resource_singular}: z.object({ id: z.string(), name: z.string(), version: z.string() }),
               updateHref: hrefSchema,
               showHref: hrefSchema.nullable(),
             }),
@@ -1027,7 +1151,7 @@ module Rafelo
           )}
 
           type Props = {
-            #{resource_singular}: { id: string; name: string; version: number };
+            #{resource_singular}: { id: string; name: string; version: string };
             updateHref: Href;
             showHref: Href | null;
             meta: { formToken: string };
@@ -1183,7 +1307,7 @@ module Rafelo
             function renderContainer(errors: Record<string, string>) {
               render(
                 <#{resource_plural.camelize}EditContainer
-                  #{resource_singular}={{ id: "1", name: "Widget", version: 1 }}
+                  #{resource_singular}={{ id: "1", name: "Widget", version: "1" }}
                   updateHref="/update/1"
                   showHref={null}
                   meta={{ formToken: "token" }}
@@ -1238,7 +1362,12 @@ module Rafelo
         entries = { "title" => resource_plural.humanize }
         entries["new"] = "New #{resource_singular.humanize}" if effective_actions.include?("new")
         entries["edit"] = "Edit #{resource_singular.humanize}" if effective_actions.include?("edit")
-        entries["empty"] = "No #{resource_plural.humanize.downcase} yet." if effective_actions.include?("index")
+        if effective_actions.include?("index")
+          entries["empty"] = "No #{resource_plural.humanize.downcase} yet."
+          entries["pagination"] = "Pagination"
+          entries["previous"] = "Previous"
+          entries["next"] = "Next"
+        end
         entries["id"] = "ID" if effective_actions.include?("show")
         entries["name"] = "Name" if effective_actions.include?("show") || write_actions?
         entries["create"] = "Create" if effective_actions.include?("create")
@@ -1272,11 +1401,18 @@ module Rafelo
       def write_fixtures
         dir = root.join(engine_file("spec/fixtures/upstream/#{resource_plural}"))
         FileUtils.mkdir_p(dir)
-        items = Array.new(Rafelo::Core::ListQuery.max_per_page) do |index|
-          { "id" => index.to_s, "label" => "Item #{index}" }
+        if effective_actions.include?("index")
+          items = Array.new(Rafelo::Core::ListQuery.max_per_page) do |index|
+            { "id" => index.to_s, "name" => "Item #{index}", "version" => 1 }
+          end
+          total = items.length + 25
+          create_managed engine_file("spec/fixtures/upstream/#{resource_plural}/index.json"),
+                         JSON.pretty_generate({ "items" => items, "pagination" => { "total" => total } }) + "\n"
         end
-        create_managed engine_file("spec/fixtures/upstream/#{resource_plural}/index.json"),
-                       JSON.pretty_generate({ "items" => items }) + "\n"
+        return unless (effective_actions & %w[show edit]).any?
+
+        create_managed engine_file("spec/fixtures/upstream/#{resource_plural}/show.json"),
+                       JSON.pretty_generate({ "data" => { "id" => "1", "name" => "Item 1", "version" => 7 } }) + "\n"
       end
 
       def write_tests
@@ -1312,12 +1448,14 @@ module Rafelo
 
             it "renders the index page contract at the maximum page size" do
               headers = sign_in_with([ #{grants_literal} ])
-              items = JSON.parse(
+              fixture = JSON.parse(
                 Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{resource_plural}/index.json").read
-              ).fetch("items")
+              )
+              items = fixture.fetch("items")
+              total = fixture.dig("pagination", "total")
               stub_request(:get, "\#{upstream_base_url}/#{resource_plural}")
                 .with(query: { page: "1", per_page: Rafelo::Core::ListQuery.max_per_page.to_s })
-                .to_return(status: 200, body: { items: items }.to_json,
+                .to_return(status: 200, body: { items: items, pagination: { total: total } }.to_json,
                            headers: { "Content-Type" => "application/json" })
 
               expect { get "/\#{locale}/#{route_segment}/#{resource_plural}?per_page=\#{Rafelo::Core::ListQuery.max_per_page}", headers: headers }.to within_budgets("#{page_key_base}/index")
@@ -1326,6 +1464,7 @@ module Rafelo
               expect(response).to be_within_props_budget("#{page_key_base}/index")
               expect(response).to have_resolvable_hrefs("#{page_key_base}/index")
               expect(response).to match_policy_capabilities("#{page_key_base}/index")
+              expect(PageMatchers.page_of(response).dig("props", "pagination", "total")).to eq(total)
             end
           RUBY
         end
@@ -1334,6 +1473,13 @@ module Rafelo
 
             it "renders the show page contract" do
               headers = sign_in_with([ #{grants_literal} ])
+              record = JSON.parse(
+                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{resource_plural}/show.json").read
+              ).fetch("data")
+              stub_request(:get, "\#{upstream_base_url}/#{resource_plural}/1")
+                .to_return(status: 200, body: { data: record }.to_json,
+                           headers: { "Content-Type" => "application/json" })
+
               expect { get "/\#{locale}/#{route_segment}/#{resource_plural}/1", headers: headers }.to within_budgets("#{page_key_base}/show")
               expect(response).to have_http_status(:ok)
               expect(response).to match_page_schema("#{page_key_base}/show")
@@ -1362,6 +1508,13 @@ module Rafelo
 
             it "renders the edit page contract" do
               headers = sign_in_with([ #{grants_literal} ])
+              record = JSON.parse(
+                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{resource_plural}/show.json").read
+              ).fetch("data")
+              stub_request(:get, "\#{upstream_base_url}/#{resource_plural}/1")
+                .to_return(status: 200, body: { data: record }.to_json,
+                           headers: { "Content-Type" => "application/json" })
+
               expect { get "/\#{locale}/#{route_segment}/#{resource_plural}/1/edit", headers: headers }.to within_budgets("#{page_key_base}/edit")
               expect(response).to have_http_status(:ok)
               expect(response).to match_page_schema("#{page_key_base}/edit")
@@ -1424,13 +1577,20 @@ module Rafelo
         if effective_actions.include?("update")
           spec << <<~RUBY
 
-            it "updates through the gateway and redirects with 303" do
+            it "updates through the gateway with the record version and redirects with 303" do
               headers = sign_in_with([ #{grants_literal} ])
+              record = JSON.parse(
+                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{resource_plural}/show.json").read
+              ).fetch("data")
+              stub_request(:get, "\#{upstream_base_url}/#{resource_plural}/1")
+                .to_return(status: 200, body: { data: record }.to_json,
+                           headers: { "Content-Type" => "application/json" })
               token = form_token(headers, "/\#{locale}/#{route_segment}/#{resource_plural}/1/edit")
               stub_request(:patch, "\#{upstream_base_url}/#{resource_plural}/1")
+                .with(headers: { "If-Match" => record.fetch("version").to_s })
                 .to_return(status: 200, body: "{}", headers: { "Content-Type" => "application/json" })
 
-              patch "/\#{locale}/#{route_segment}/#{resource_plural}/1", params: { name: "Widget", token: token, version: 1 }, headers: headers
+              patch "/\#{locale}/#{route_segment}/#{resource_plural}/1", params: { name: "Widget", token: token, version: record.fetch("version") }, headers: headers
               expect(response).to have_http_status(:see_other)
               expect(flash[:notice]).to eq(I18n.t("#{mod}.#{resource_plural}.updated"))
               expect(response).to redirect_to("/\#{locale}/#{route_segment}/#{resource_plural}/1#{effective_actions.include?("show") ? "" : "/edit"}")
@@ -1445,6 +1605,12 @@ module Rafelo
 
             it "redirects back when the edit version is missing" do
               headers = sign_in_with([ #{grants_literal} ])
+              record = JSON.parse(
+                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{resource_plural}/show.json").read
+              ).fetch("data")
+              stub_request(:get, "\#{upstream_base_url}/#{resource_plural}/1")
+                .to_return(status: 200, body: { data: record }.to_json,
+                           headers: { "Content-Type" => "application/json" })
               token = form_token(headers, "/\#{locale}/#{route_segment}/#{resource_plural}/1/edit")
               patch "/\#{locale}/#{route_segment}/#{resource_plural}/1", params: { name: "Widget", token: token }, headers: headers
               expect(response).to have_http_status(:see_other)
@@ -1453,11 +1619,17 @@ module Rafelo
 
             it "redirects back with a conflict when the upstream rejects the update" do
               headers = sign_in_with([ #{grants_literal} ])
+              record = JSON.parse(
+                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{resource_plural}/show.json").read
+              ).fetch("data")
+              stub_request(:get, "\#{upstream_base_url}/#{resource_plural}/1")
+                .to_return(status: 200, body: { data: record }.to_json,
+                           headers: { "Content-Type" => "application/json" })
               token = form_token(headers, "/\#{locale}/#{route_segment}/#{resource_plural}/1/edit")
               stub_request(:patch, "\#{upstream_base_url}/#{resource_plural}/1")
                 .to_return(status: 409, body: "{}", headers: { "Content-Type" => "application/json" })
 
-              patch "/\#{locale}/#{route_segment}/#{resource_plural}/1", params: { name: "Widget", token: token, version: 1 }, headers: headers
+              patch "/\#{locale}/#{route_segment}/#{resource_plural}/1", params: { name: "Widget", token: token, version: record.fetch("version") }, headers: headers
               expect(response).to have_http_status(:see_other)
               expect(response).to redirect_to("/\#{locale}/#{route_segment}/#{resource_plural}/1/edit")
             end
