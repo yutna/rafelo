@@ -2049,6 +2049,14 @@ expect_pass "an empty ARG uses the :- default"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+ENV APP_UID 1000
+USER $APP_UID
+DOCKER
+expect_pass "a legacy ENV value is read"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
 ARG APP_UID=1000
 FROM ruby:4.0.9-slim
 USER $APP_UID
