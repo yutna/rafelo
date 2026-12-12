@@ -13,6 +13,7 @@
 
 # Configuration guards
 /config/budgets.yml                      @OWNER
+/engines/*/config/budgets.yml            @OWNER
 /config/check_cache.yml                  @OWNER
 /config/ci.rb                            @OWNER
 /config/ci_time.yml                      @OWNER
