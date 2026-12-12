@@ -24,7 +24,9 @@ files.each do |path|
   end
 end
 
-ratchet = YAML.load_file(File.join(root, "config/ratchets.yml"))
+ratchet_path = File.join(root, "config/ratchets.yml")
+abort "frontend_state: missing config/ratchets.yml under #{root}" unless File.file?(ratchet_path)
+ratchet = YAML.load_file(ratchet_path)
 no_memo = files.sum { |path| File.read(path).scan(/"use no memo"/).length }
 disables = files.sum { |path| File.read(path).scan(/eslint-disable/).length }
 errors << "no-memo count #{no_memo} exceeds ratchet #{ratchet.fetch('use_no_memo')}" if no_memo > ratchet.fetch("use_no_memo")

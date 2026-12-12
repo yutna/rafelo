@@ -32,8 +32,26 @@ case "$message" in
     ;;
 esac
 
+# A wrong root can contain frontend files and no config/ratchets.yml; that is
+# a clean abort, not a YAML/ENOENT backtrace (#1846).
+missing="$(mktemp -d)"
+trap 'rm -rf "$tmp" "$empty" "$missing" "$legal"' EXIT
+mkdir -p "$missing/app/frontend"
+echo 'export const value = 1;' > "$missing/app/frontend/legal.ts"
+if message="$("$root/script/ci/frontend_state" "$missing" 2>&1)"; then
+  echo "frontend_state_canary: a root without config/ratchets.yml passed" >&2
+  exit 1
+fi
+case "$message" in
+  *"missing config/ratchets.yml"*) ;;
+  *)
+    echo "frontend_state_canary: a missing ratchet did not name the file: $message" >&2
+    exit 1
+    ;;
+esac
+
 legal="$(mktemp -d)"
-trap 'rm -rf "$tmp" "$empty" "$legal"' EXIT
+trap 'rm -rf "$tmp" "$empty" "$missing" "$legal"' EXIT
 mkdir -p "$legal/app/frontend" "$legal/config"
 cp "$tmp/config/ratchets.yml" "$legal/config/ratchets.yml"
 echo 'export const value = 1;' > "$legal/app/frontend/legal.ts"
@@ -42,4 +60,4 @@ if ! "$root/script/ci/frontend_state" "$legal" >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "frontend_state_canary: checked 3 cases"
+echo "frontend_state_canary: checked 4 cases"
