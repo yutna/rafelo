@@ -1,0 +1,7 @@
+name: test
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    uses: owner/repo/.github/workflows/ci.yml@v1
