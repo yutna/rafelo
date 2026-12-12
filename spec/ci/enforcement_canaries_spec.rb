@@ -176,6 +176,8 @@ RSpec.describe "enforcement_canaries" do
       # wiring check reads, so a plural canary cannot sit outside it.
       FileUtils.mv(File.join(directory, "script", "ci", "audit_guard_canary"),
                    File.join(directory, "script", "ci", "audit_guard_canaries"))
+      File.write(File.join(directory, "script", "ci", "audit_guard_canaries"),
+                 "#!/usr/bin/env ruby\nputs \"audit_guard\" if ARGV.include?(\"--covered\")\n")
       File.write(ci_config, File.read(ci_config).sub(
         "  step \"Audit: guard canary\", \"script/ci/audit_guard_canary\"\n", ""
       ))
