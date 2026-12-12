@@ -8,21 +8,21 @@ Rule statuses use the four in `09_enforcement.md`: **enforced** (a tool fails th
 
 The Evidence column names the command; this table names the `.github/workflows/ci.yml` job that runs it. A bare `bin/ci` step runs inside `gate`, and the same step is available locally through `bin/ci`.
 
-| Job                            | Runs                                                                                                |
-| ------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `lint`                         | Ruby, ESLint, Prettier, @apply, and their canaries                                                  |
-| `test`                         | contracts, docs, release check, frontend build/tests, RSpec, engine specs, page matchers            |
-| `guards`                       | pins, workflow policy, production routes, Packwerk/graph/growth/clone canaries                      |
-| `canaries`                     | enforcement, title/ratchet/guard/repo/release, supervisor, deploy preflight, skips, selectors, cops |
-| `concurrency`                  | concurrency lane                                                                                    |
-| `e2e`                          | Playwright smoke and the design_system visual suite                                                 |
-| `gate`                         | the full `bin/ci`                                                                                   |
-| `examples-removable`           | example-removal gate                                                                                |
-| `generator-smoke`              | generator smoke                                                                                     |
-| `adoption` / `adoption-update` | template adoption and the N-1 update                                                                |
-| `production-image`             | production image build and boot                                                                     |
-| `lockfile`                     | reduced lockfile-only lane                                                                          |
-| `pr-check / check`             | title, ratchet, and guard approval                                                                  |
+| Job                            | Runs                                                                                     |
+| ------------------------------ | ---------------------------------------------------------------------------------------- |
+| `lint`                         | Ruby, ESLint, Prettier, @apply, and their canaries                                       |
+| `test`                         | contracts, docs, release check, frontend build/tests, RSpec, engine specs, page matchers |
+| `guards`                       | pins, workflow policy, production routes, Packwerk/graph/growth/clone canaries           |
+| `canaries`                     | enforcement, title/ratchet/guard/repo/release, supervisor, skips, selectors, cops        |
+| `concurrency`                  | concurrency lane                                                                         |
+| `e2e`                          | Playwright smoke and the design_system visual suite                                      |
+| `gate`                         | the full `bin/ci`, including the deploy preflight and its canary                         |
+| `examples-removable`           | example-removal gate                                                                     |
+| `generator-smoke`              | generator smoke                                                                          |
+| `adoption` / `adoption-update` | template adoption and the N-1 update                                                     |
+| `production-image`             | production image build and boot                                                          |
+| `lockfile`                     | reduced lockfile-only lane                                                               |
+| `pr-check / check`             | title, ratchet, and guard approval                                                       |
 
 ## Rules
 
