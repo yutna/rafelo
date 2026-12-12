@@ -145,6 +145,33 @@ security), plus:
     pull request redesigns that component from its rule, and the gate issue
     records why. Count findings per component in the gate issue so the loop
     is visible.
+  - Plan the redesign before code (owner decision 2026-12-12, #2396). A
+    loop-rule redesign starts from a case table. The table lists every input
+    shape the component sees, the result it must give, and the source for
+    that result: the tool's own documentation or code at the pinned version,
+    or the rule. Each row has one canary. The spec owner approves the table
+    in a spec pull request that writes it into the component's rule in
+    `docs/architecture/`, before any code. The redesign is then one pull
+    request that implements every row, adds one canary per row, and closes
+    every open finding of that component. Until the table merges, those
+    findings stay `blocked`, and no per-shape fix to the component merges.
+    A later finding of the component is a missing or wrong row: fix the
+    table first, then the code.
+- Triage before the gate passes (owner decision 2026-12-12, #2396). The gate
+  does not pass while an open issue that has no `priority:` label names code
+  that the milestone changed (a path in the milestone's diff, or one of its
+  pull requests). Triage it first: set its severity and priority from its
+  failure scenario, and plan it by section 4. v0.86.0 shipped two findings
+  that no one had triaged yet (#2381, #2374), while its gate reported no open
+  S1 or S2.
+- Trials at a feature gate (owner decision 2026-12-12, #2376). When the
+  milestone's diff changes an AI file or a generator (the paths listed in
+  section 9's trials rule), the gate reruns all trials on its candidate, in a
+  freshly adopted app in yutna/rafelo-trials, under section 9's trials rule
+  and pass rule, and records them in `docs/development/ai-workflow-trials.md`.
+  A failed trial is a finding of this gate. This keeps 14's promise that the
+  maintainers run the trials before a release that changes an AI file or a
+  generator.
 - Then the release PR sets VERSION, merge, close the milestone, confirm the
   release, start the next milestone.
 
