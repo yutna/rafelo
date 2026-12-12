@@ -482,6 +482,46 @@ Dir.mktmpdir("rafelo-eslint-branches-") do |dir|
       warn "eslint_canary: check_config #{name}: #{status&.exitstatus}: #{output.lines.last}"
     end
   end
+
+  # #2054: an unreadable non-ignored directory names the directory in the
+  # message. A runner that can read mode 000 (root) skips the case cleanly.
+  locked = File.join(dir, "locked")
+  FileUtils.mkdir_p(File.join(locked, "app", "locked"))
+  File.write(File.join(locked, "app", "y.ts"), "export const y = 1;\n")
+  File.write(File.join(locked, "app", "locked", "x.ts"), "export const x = 1;\n")
+  File.write(File.join(locked, "eslint.config.mjs"),
+             "export default [{ files: [\"**/*.ts\"], rules: {} }];\n")
+  FileUtils.chmod(0o000, File.join(locked, "app", "locked"))
+  begin
+    if File.readable?(File.join(locked, "app", "locked"))
+      warn "eslint_canary: skipping the unreadable-directory case; the runner can read mode 000"
+    else
+      checks += 1
+      output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+                                       "--root", locked, chdir: root)
+      unless status&.exitstatus == 1 && output.include?("cannot read app/locked") &&
+             output.include?("checked 0 (TS-07)")
+        failures += 1
+        warn "eslint_canary: check_config unreadable directory: #{status&.exitstatus}: #{output.lines.last}"
+      end
+    end
+  ensure
+    FileUtils.chmod(0o755, File.join(locked, "app", "locked"))
+  end
+
+  # #2054: a config that throws names the root and TS-07, without a stack.
+  throwing = File.join(dir, "throwing")
+  FileUtils.mkdir_p(File.join(throwing, "app"))
+  File.write(File.join(throwing, "app", "x.ts"), "export const x = 1;\n")
+  File.write(File.join(throwing, "eslint.config.mjs"), "throw new Error(\"config boom\");\n")
+  checks += 1
+  output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+                                   "--root", throwing, chdir: root)
+  unless status&.exitstatus == 1 && output.include?("config boom") &&
+         output.include?("checked 0 (TS-07)")
+    failures += 1
+    warn "eslint_canary: check_config throwing config: #{status&.exitstatus}: #{output.lines.last}"
+  end
 end
 
 # Only a resolved file and its scope count, not the ignored engine's (#1166).
