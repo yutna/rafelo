@@ -26,6 +26,7 @@ jobs:
   test: 720
   guards: 280
   canaries: 400
+  deploy-preflight: 300
   concurrency: 300
   e2e: 300
   examples-removable: 1150

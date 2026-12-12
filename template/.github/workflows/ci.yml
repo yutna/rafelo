@@ -603,11 +603,6 @@ jobs:
           script/ci/repo_rules_canary
           script/ci/release_canary
 
-      - name: Run the deploy preflight and its canary
-        run: |
-          script/ci/deploy_preflight
-          script/ci/deploy_preflight_canary
-
       - name: Check test skips
         run: script/ci/skips
 
@@ -634,6 +629,38 @@ jobs:
       - name: Record the CI time
         if: always()
         run: script/ci/ci_time finish canaries
+
+  deploy-preflight:
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    needs: image
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ needs.image.outputs.ref }}
+      options: --user root
+    timeout-minutes: 8
+    steps:
+      - name: Mark the CI time start
+        run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install gems
+        run: bundle check || bundle install
+
+      - name: Run the deploy preflight
+        run: script/ci/deploy_preflight
+
+      - name: Run the deploy preflight canary
+        run: script/ci/deploy_preflight_canary
+
+      - name: Record the CI time
+        if: always()
+        run: script/ci/ci_time finish deploy-preflight
 
   concurrency:
     defaults:
@@ -1500,6 +1527,7 @@ jobs:
         lint,
         guards,
         canaries,
+        deploy-preflight,
         test,
         gate,
         examples-removable,
