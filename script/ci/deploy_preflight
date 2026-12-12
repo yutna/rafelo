@@ -112,7 +112,13 @@ end
 def substitute_docker_vars(value, vars)
   value.to_s.gsub(/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}|\$([A-Za-z_][A-Za-z0-9_]*)/) do
     name = Regexp.last_match(1) || Regexp.last_match(3)
-    vars.fetch(name) { Regexp.last_match(2) || "$#{name}" }
+    default = Regexp.last_match(2)
+    resolved = vars[name]
+    if default
+      resolved.nil? || resolved.empty? ? default : resolved
+    else
+      resolved.nil? ? "$#{name}" : resolved
+    end
   end
 end
 
@@ -144,11 +150,11 @@ def effective_user(dockerfile)
   stages = []
   current = nil
   # A backslash-newline continues the instruction; a comment line is skipped.
-  dockerfile.gsub(/\\\r?\n/, " ").each_line do |line|
+  dockerfile.gsub(/\\\r?\n/, "").each_line do |line|
     text = line.strip
     next if text.empty? || text.start_with?("#")
 
-    if (match = text.match(/\AFROM\s+(?:--\S+\s+)*(\S+)(?:\s+[Aa][Ss]\s+(\S+))?\s*\z/))
+    if (match = text.match(/\AFROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?\s*\z/i))
       base = match[1].downcase
       parent_index =
         if base.match?(/\A\d+\z/)
@@ -157,12 +163,14 @@ def effective_user(dockerfile)
           stages.rindex { |stage| stage[:name] == base }
         end
       inherited_env = parent_index ? stages[parent_index][:env].dup : {}
-      current = { base: base, name: match[2]&.downcase, args: global_args.dup, env: inherited_env, user: nil }
+      # A global ARG is not visible in a stage until the stage declares it
+      # again, so the stage starts with no ARGs of its own (Docker's rule).
+      current = { base: base, name: match[2]&.downcase, args: {}, env: inherited_env, user: nil }
       stages << current
       next
     end
 
-    if (match = text.match(/\AARG\s+([A-Za-z_][A-Za-z0-9_]*)(?:=(.*))?\s*\z/))
+    if (match = text.match(/\AARG\s+([A-Za-z_][A-Za-z0-9_]*)(?:=(.*))?\s*\z/i))
       name = match[1]
       value = match[2]
       if current.nil?
@@ -172,13 +180,13 @@ def effective_user(dockerfile)
       elsif global_args.key?(name)
         current[:args][name] = global_args[name]
       end
-    elsif current && (match = text.match(/\AENV\s+(.+)\z/))
-      vars = global_args.merge(current[:args]).merge(current[:env])
+    elsif current && (match = text.match(/\AENV\s+(.+)\z/i))
+      vars = current[:args].merge(current[:env])
       docker_env_pairs(match[1]).each do |name, value|
         current[:env][name] = substitute_docker_vars(value, vars)
       end
-    elsif current && (match = text.match(/\AUSER\s+(.+)\z/))
-      vars = global_args.merge(current[:args]).merge(current[:env])
+    elsif current && (match = text.match(/\AUSER\s+(.+)\z/i))
+      vars = current[:args].merge(current[:env])
       current[:user] = substitute_docker_vars(docker_value(match[1]), vars)
     end
   end
@@ -201,7 +209,8 @@ end
 def root_user?(user)
   return true if user.nil? || user.empty? || user.include?("$") || user.match?(/\s/)
 
-  user.split(":").first.to_s.downcase.match?(/\A(?:root|0+)\z/)
+  uid = user.split(":").first.to_s
+  uid.empty? || uid.downcase == "root" || uid.match?(/\A[+-]?0+\z/)
 end
 
 def flatten_paths(value, prefix = [])

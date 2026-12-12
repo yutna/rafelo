@@ -2011,6 +2011,80 @@ USER $APP_UID
 DOCKER
 expect_fail "a child stage inherits a root ENV"
 
+# U1, round 3: Docker instructions are case-insensitive, and ${VAR:-d} uses
+# the default when VAR is set but empty (#2438).
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim AS build
+USER 1000
+from ruby:4.0.9-slim
+RUN true
+DOCKER
+expect_fail "a lowercase final from is root"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+from ruby:4.0.9-slim
+arg APP_UID=1000
+env APP_UID=$APP_UID
+user $APP_UID
+DOCKER
+expect_pass "lowercase instructions are read"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000
+user root
+DOCKER
+expect_fail "a lowercase user root after a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+ARG UID=
+USER ${UID:-1000}
+DOCKER
+expect_pass "an empty ARG uses the :- default"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+ARG APP_UID=1000
+FROM ruby:4.0.9-slim
+USER $APP_UID
+DOCKER
+expect_fail "a global ARG without a stage redeclaration is root"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER :1000
+DOCKER
+expect_fail "an empty user id with a gid is root"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER +0
+DOCKER
+expect_fail "a signed zero user id is root"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000\
+:1000
+DOCKER
+expect_pass "a continued USER value is read"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+ENV APP_UID="0 APP_GID=0"
+USER $APP_UID
+DOCKER
+expect_fail "a USER with whitespace fails closed"
+
 reset
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["env"]["clear"]["SOLID_QUEUE_IN_PUMA"] = true'
 expect_fail "multi-host with SOLID_QUEUE_IN_PUMA"
