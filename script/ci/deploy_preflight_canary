@@ -1974,6 +1974,43 @@ USER $MISSING_UID
 DOCKER
 expect_fail "an unresolved USER"
 
+# U1, round 2: Docker's ENV has multiple NAME=value pairs and a child stage
+# inherits its parent's ENV. A multi-variable value must not smuggle a root UID
+# past the root check, and the valid forms must pass (#2458).
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+ENV APP_UID=0 APP_GID=0
+USER $APP_UID
+DOCKER
+expect_fail "a multi-variable ENV that resolves to root"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+ENV APP_UID=1000 APP_GID=1000
+USER $APP_UID:$APP_GID
+DOCKER
+expect_pass "a multi-variable ENV non-root user:group"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim AS base
+ENV APP_UID=1000
+FROM base
+USER $APP_UID
+DOCKER
+expect_pass "a child stage inherits its parent's ENV"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim AS base
+ENV APP_UID=root
+FROM base
+USER $APP_UID
+DOCKER
+expect_fail "a child stage inherits a root ENV"
+
 reset
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["env"]["clear"]["SOLID_QUEUE_IN_PUMA"] = true'
 expect_fail "multi-host with SOLID_QUEUE_IN_PUMA"

@@ -116,6 +116,29 @@ def substitute_docker_vars(value, vars)
   end
 end
 
+# Docker's ENV has two forms: NAME=value [NAME=value ...] (quotes are allowed
+# in the values) and the legacy NAME value. Shellwords splits both as Docker
+# does; a multi-variable line sets every pair, not one value.
+def docker_env_pairs(body)
+  tokens = Shellwords.split(body)
+  return [] if tokens.empty?
+
+  if tokens.first.include?("=")
+    tokens.filter_map do |token|
+      name, value = token.split("=", 2)
+      next unless name&.match?(/\A[A-Za-z_][A-Za-z0-9_]*\z/)
+
+      [ name, value.to_s ]
+    end
+  elsif tokens.length >= 2
+    [ [ tokens.first, tokens[1..].join(" ") ] ]
+  else
+    []
+  end
+rescue ArgumentError
+  []
+end
+
 def effective_user(dockerfile)
   global_args = {}
   stages = []
@@ -126,7 +149,15 @@ def effective_user(dockerfile)
     next if text.empty? || text.start_with?("#")
 
     if (match = text.match(/\AFROM\s+(?:--\S+\s+)*(\S+)(?:\s+[Aa][Ss]\s+(\S+))?\s*\z/))
-      current = { base: match[1].downcase, name: match[2]&.downcase, args: global_args.dup, env: {}, user: nil }
+      base = match[1].downcase
+      parent_index =
+        if base.match?(/\A\d+\z/)
+          base.to_i if base.to_i < stages.length
+        else
+          stages.rindex { |stage| stage[:name] == base }
+        end
+      inherited_env = parent_index ? stages[parent_index][:env].dup : {}
+      current = { base: base, name: match[2]&.downcase, args: global_args.dup, env: inherited_env, user: nil }
       stages << current
       next
     end
@@ -141,9 +172,11 @@ def effective_user(dockerfile)
       elsif global_args.key?(name)
         current[:args][name] = global_args[name]
       end
-    elsif current && (match = text.match(/\AENV\s+([A-Za-z_][A-Za-z0-9_]*)(?:=|\s+)(.*)\z/))
+    elsif current && (match = text.match(/\AENV\s+(.+)\z/))
       vars = global_args.merge(current[:args]).merge(current[:env])
-      current[:env][match[1]] = substitute_docker_vars(docker_value(match[2]), vars)
+      docker_env_pairs(match[1]).each do |name, value|
+        current[:env][name] = substitute_docker_vars(value, vars)
+      end
     elsif current && (match = text.match(/\AUSER\s+(.+)\z/))
       vars = global_args.merge(current[:args]).merge(current[:env])
       current[:user] = substitute_docker_vars(docker_value(match[1]), vars)
@@ -166,7 +199,7 @@ def effective_user(dockerfile)
 end
 
 def root_user?(user)
-  return true if user.nil? || user.empty? || user.include?("$")
+  return true if user.nil? || user.empty? || user.include?("$") || user.match?(/\s/)
 
   user.split(":").first.to_s.downcase.match?(/\A(?:root|0+)\z/)
 end
