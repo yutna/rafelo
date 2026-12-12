@@ -43,62 +43,62 @@ end
 
 # The production-image decision skips only when every changed path is on the
 # non-image allowlist; an empty set, a lockfile, or a new path is a run.
-check_file(failures, path_match, "a documentation-only change skips",
+failures = check_file(failures, path_match, "a documentation-only change skips",
   "docs/readme.md\n", %w[--list production_image_skip --all], true)
 cases += 1
-check_file(failures, path_match, "docs and specs together skip",
+failures = check_file(failures, path_match, "docs and specs together skip",
   "docs/readme.md\nspec/foo_spec.rb\n", %w[--list production_image_skip --all], true)
 cases += 1
-check_file(failures, path_match, "docs plus an app path runs",
+failures = check_file(failures, path_match, "docs plus an app path runs",
   "docs/readme.md\napp/models/user.rb\n", %w[--list production_image_skip --all], false)
 cases += 1
-check_file(failures, path_match, "an empty change set runs",
+failures = check_file(failures, path_match, "an empty change set runs",
   "", %w[--list production_image_skip --all], false)
 cases += 1
-check_file(failures, path_match, "a lockfile runs",
+failures = check_file(failures, path_match, "a lockfile runs",
   "Gemfile.lock\n", %w[--list production_image_skip --all], false)
 cases += 1
-check_file(failures, path_match, "a non-ASCII app path runs",
+failures = check_file(failures, path_match, "a non-ASCII app path runs",
   "app/frontend/pages/สวัสดี.tsx\n", %w[--list production_image_skip --all], false)
 cases += 1
-check_file(failures, path_match, "a non-ASCII docs path skips",
+failures = check_file(failures, path_match, "a non-ASCII docs path skips",
   "docs/สวัสดี.md\n", %w[--list production_image_skip --all], true)
 cases += 1
-check_file(failures, path_match, "a literal quoted path runs",
+failures = check_file(failures, path_match, "a literal quoted path runs",
   "\"Dockerfile\"\n", %w[--list production_image_skip --all], false)
 cases += 1
 
 # NUL-separated input keeps git's raw bytes; the workflow uses it so a
 # non-ASCII path is not C-quoted.
-check_file(failures, path_match, "NUL docs plus an app path runs",
+failures = check_file(failures, path_match, "NUL docs plus an app path runs",
   "docs/readme.md\0app/models/user.rb\0", %w[--list production_image_skip --all --null], false)
 cases += 1
-check_file(failures, path_match, "NUL docs only skips",
+failures = check_file(failures, path_match, "NUL docs only skips",
   "docs/readme.md\0", %w[--list production_image_skip --all --null], true)
 cases += 1
 
 # The generator decision keeps its positive list, read from raw bytes.
-check_file(failures, path_match, "a normal generator input matches",
+failures = check_file(failures, path_match, "a normal generator input matches",
   "engines/core/lib/generators/foo.rb\n", %w[--list generator_smoke], true)
 cases += 1
-check_file(failures, path_match, "a leading-space generator path does not match",
+failures = check_file(failures, path_match, "a leading-space generator path does not match",
   " engines/core/lib/generators/foo.rb\n", %w[--list generator_smoke], false)
 cases += 1
-check_file(failures, path_match, "a non-ASCII generator path matches",
+failures = check_file(failures, path_match, "a non-ASCII generator path matches",
   "engines/core/lib/generators/สวัสดี.rb\n", %w[--list generator_smoke], true)
 cases += 1
-check_file(failures, path_match, "NUL non-ASCII generator path matches",
+failures = check_file(failures, path_match, "NUL non-ASCII generator path matches",
   "engines/core/lib/generators/สวัสดี.rb\0", %w[--list generator_smoke --null], true)
 cases += 1
-check_file(failures, path_match, "NUL app path is not a generator input",
+failures = check_file(failures, path_match, "NUL app path is not a generator input",
   "app/models/user.rb\0", %w[--list generator_smoke --null], false)
 cases += 1
 
 # A raw invalid byte is matched as bytes; it cannot raise an encoding error.
-check_file(failures, path_match, "an invalid byte in an app path runs",
+failures = check_file(failures, path_match, "an invalid byte in an app path runs",
   "app/bad\xFF.txt\0", %w[--list production_image_skip --all --null], false)
 cases += 1
-check_file(failures, path_match, "an invalid byte in a docs path skips",
+failures = check_file(failures, path_match, "an invalid byte in a docs path skips",
   "docs/bad\xFF.md\0", %w[--list production_image_skip --all --null], true)
 cases += 1
 
@@ -107,6 +107,33 @@ _output, status = run(path_match, %w[--list production_image_skip --all --null],
   stdin: "docs/readme.md\0app/models/user.rb\0")
 cases += 1
 failures = check(failures, "stdin NUL docs plus an app path runs", status, false)
+
+# The valid list contract: exit 0 for a match, 1 for no match, 2 for an
+# error. The generator decision runs the smoke on 0 and 2, skips on 1.
+_output, status = run(path_match, %w[--list generator_smoke], stdin: "engines/core/lib/generators/foo.rb\n")
+cases += 1
+failures = check_exit(failures, "a generator match exits 0", status, 0)
+_output, status = run(path_match, %w[--list generator_smoke], stdin: "app/models/user.rb\n")
+cases += 1
+failures = check_exit(failures, "a generator miss exits 1", status, 1)
+
+# A file-mode case must be able to fail the run: a stub matcher that exits 2
+# for every path must increment the counter. Discarding check_file's return
+# (the #1854 regression) leaves the count unchanged.
+Tempfile.create("path-match-stub") do |stub|
+  stub.write("#!/usr/bin/env ruby\nexit 2\n")
+  stub.close
+  File.chmod(0o755, stub.path)
+  cases += 1
+  before = failures
+  after = check_file(failures, stub.path, "the self-test stub", "app/models/user.rb\n", [], true)
+  if after == before + 1
+    failures = before # the expected failure proves the counter, it is not a finding
+  else
+    warn "path_match_canary: the self-test did not increment the failure count"
+    failures = before + 1
+  end
+end
 
 # Bad invocations are clean aborts with exit 2, not backtraces; the
 # generator decision runs the smoke on any status other than 1.
