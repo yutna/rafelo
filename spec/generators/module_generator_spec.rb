@@ -10,7 +10,12 @@ RSpec.describe Rafelo::Generators::ModuleGenerator do
       Rails::Generators.invoke("rafelo:module", [ "billing_probe", "--icon", "receipt", "--skip-post-write" ], destination_root: dir)
 
       root = Pathname(dir)
-      expect(root.join("engines/billing_probe/rafelo_billing_probe.gemspec")).to exist
+      gemspec = root.join("engines/billing_probe/rafelo_billing_probe.gemspec")
+      expect(gemspec).to exist
+      expect(gemspec.read).to include('spec.authors = [ "Rafelo" ]')
+      expect(gemspec.read).to include('spec.summary = "The billing_probe product module of Rafelo"')
+      expect(gemspec.read).not_to include("Yutthana")
+      expect(gemspec.read).not_to include("spec.license")
       expect(root.join("engines/billing_probe/config/module.rb").read).to include("Rafelo::Core::Modules.register")
       expect(root.join("engines/billing_probe/config/locales/en.yml")).to exist
       engine_source = File.read(root.join("engines/billing_probe/lib/rafelo/billing_probe/engine.rb"))

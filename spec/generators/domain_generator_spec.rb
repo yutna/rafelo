@@ -10,7 +10,12 @@ RSpec.describe Rafelo::Generators::DomainGenerator do
       Rails::Generators.invoke("rafelo:domain", [ "customers_probe", "--skip-post-write" ], destination_root: dir)
 
       root = Pathname(dir)
-      expect(root.join("engines/customers_probe/rafelo_customers_probe.gemspec")).to exist
+      gemspec = root.join("engines/customers_probe/rafelo_customers_probe.gemspec")
+      expect(gemspec).to exist
+      expect(gemspec.read).to include('spec.authors = [ "Rafelo" ]')
+      expect(gemspec.read).to include('spec.summary = "The customers_probe domain engine of Rafelo"')
+      expect(gemspec.read).not_to include("Yutthana")
+      expect(gemspec.read).not_to include("spec.license")
       expect(root.join("engines/customers_probe/app/frontend/domain/skeleton.test.ts")).to exist
       expect(root.join("engines/customers_probe/app/frontend/forms")).to exist
       expect(root.join("engines/customers_probe/app/frontend/hooks")).to exist
