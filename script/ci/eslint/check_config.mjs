@@ -62,7 +62,9 @@ let filePath = null;
 const args = process.argv.slice(2);
 function valueFor(option, index) {
   const value = args[index + 1];
-  if (value === undefined || value.startsWith("--")) fail(`${option} needs a value`);
+  if (value === undefined || value.startsWith("--") || value.trim() === "") {
+    fail(`${option} needs a value`);
+  }
   return value;
 }
 for (let index = 0; index < args.length; index += 1) {
