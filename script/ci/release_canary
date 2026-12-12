@@ -6,6 +6,12 @@ require "open3"
 require "tmpdir"
 require "yaml"
 
+# The meta-check asks which guard this canary exercises (#2049).
+if ARGV.delete("--covered")
+  puts "release_check"
+  exit 0
+end
+
 root = File.expand_path("../..", __dir__)
 script = File.join(root, "script", "ci", "release")
 failures = 0

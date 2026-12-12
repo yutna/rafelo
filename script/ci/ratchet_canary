@@ -10,6 +10,12 @@ require "yaml"
 
 require_relative "ratchet_counts"
 
+# The meta-check asks which guard this canary exercises (#2049).
+if ARGV.delete("--covered")
+  puts "ratchet_ci"
+  exit 0
+end
+
 root = File.expand_path("../..", __dir__)
 script = File.join(root, "script", "ci", "ratchet")
 failures = 0

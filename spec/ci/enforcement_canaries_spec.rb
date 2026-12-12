@@ -176,6 +176,8 @@ RSpec.describe "enforcement_canaries" do
       # wiring check reads, so a plural canary cannot sit outside it.
       FileUtils.mv(File.join(directory, "script", "ci", "audit_guard_canary"),
                    File.join(directory, "script", "ci", "audit_guard_canaries"))
+      File.write(File.join(directory, "script", "ci", "audit_guard_canaries"),
+                 "#!/usr/bin/env ruby\nputs \"audit_guard\" if ARGV.include?(\"--covered\")\n")
       File.write(ci_config, File.read(ci_config).sub(
         "  step \"Audit: guard canary\", \"script/ci/audit_guard_canary\"\n", ""
       ))
@@ -197,6 +199,19 @@ RSpec.describe "enforcement_canaries" do
       ))
       output, status = run_meta(directory, meta)
       expect(status.exitstatus).to eq(0), output
+
+      # #2049: a claim must match what the canary exercises. This script's
+      # table claims actions_pinned/page_props/pins; another canary prints its
+      # own list with --covered, so a wrong map entry fails.
+      File.write(meta, File.read(meta).sub(
+        %(  "ratchet_ci" => "ratchet_canary",\n),
+        %(  "ratchet_ci" => "release_canary",\n)
+      ))
+      output, status = run_meta(directory, meta)
+      expect(status.exitstatus).to eq(1), output
+      expect(output).to include(
+        "canary claim does not name the covered guard: ratchet_ci (claimed by release_canary)"
+      )
 
       # #2051: the writable engine fixtures stayed in the temp root.
       after_engines = Dir.glob(File.join(root, "engines", "**", "*"), File::FNM_DOTMATCH).sort
