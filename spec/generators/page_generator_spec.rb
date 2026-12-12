@@ -471,6 +471,23 @@ RSpec.describe Rafelo::Generators::PageGenerator do
       expect(request_spec).to include("a_request(:post")
       expect(request_spec).to include('flash[:notice]).to eq(I18n.t("billing.widgets.created"))')
       expect(request_spec).to include('flash[:notice]).to eq(I18n.t("billing.widgets.updated"))')
+
+      new_container = root.join("engines/billing/app/frontend/containers/widgets/new_container.tsx").read
+      expect(new_container).to include("focusFirstError")
+      expect(new_container).to include("ref={formRef}")
+      expect(new_container).to include("baseError={formErrors.base}")
+      expect(root.join("engines/billing/app/frontend/containers/widgets/new_container.test.tsx")).to exist
+
+      edit_container = root.join("engines/billing/app/frontend/containers/widgets/edit_container.tsx").read
+      expect(edit_container).to include("focusFirstError")
+      expect(edit_container).to include("baseError={formErrors.base}")
+      expect(root.join("engines/billing/app/frontend/containers/widgets/edit_container.test.tsx")).to exist
+
+      form_component = root.join("engines/billing/app/frontend/components/widgets/form.tsx").read
+      expect(form_component).to include("data-error-summary")
+      expect(root.join("engines/billing/app/frontend/components/widgets/form.test.tsx").read).to include(
+        "form.base-error",
+      )
     end
   end
 end
