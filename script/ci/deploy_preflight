@@ -154,6 +154,46 @@ def names_secret_key_base?(value)
     flatten_values(value).values.any? { |entry| entry.to_s.match?(/\bSECRET_KEY_BASE(?:_DUMMY)?\b/) }
 end
 
+# The parsed check cannot see a name that only appears in ERB code, because
+# rendering replaces it with its value. Match the raw text too (#1836); a YAML
+# comment does not deploy, so it is ignored: a line whose first non-blank
+# character is `#`, or the rest of a line after a ` #` outside quotes and
+# outside an ERB tag.
+def raw_names_secret_key_base?(content)
+  content.each_line.any? do |line|
+    text = line.chomp
+    next false if text.lstrip.start_with?("#")
+
+    quote = nil
+    erb = false
+    index = 0
+    comment_at = nil
+    while index < text.length
+      char = text[index]
+      if !erb && char == "<" && text[index + 1] == "%"
+        erb = true
+        index += 2
+        next
+      elsif erb && char == "%" && text[index + 1] == ">"
+        erb = false
+        index += 2
+        next
+      end
+      unless erb
+        if char == "'" || char == '"'
+          quote = quote == char ? nil : (quote.nil? ? char : quote)
+        elsif char == "#" && quote.nil? && (index.zero? || text[index - 1].match?(/\s/))
+          comment_at = index
+          break
+        end
+      end
+      index += 1
+    end
+    body = comment_at ? text[0...comment_at] : text
+    body.match?(/\bSECRET_KEY_BASE(?:_DUMMY)?\b/)
+  end
+end
+
 tracked = IO.popen(%w[git ls-files], err: File::NULL, &:read)
 abort "deploy_preflight: git ls-files failed" unless $?.success?
 tracked_paths = tracked.lines(chomp: true)
@@ -214,8 +254,8 @@ end
 # another command (`op run`, `op inject`) or takes a file (`file://`, `@path`,
 # `--file`, `--out-file`, `--data-file`, `--cli-input-json file://…`) reads
 # it even inside a manager command (#2336, #2358). The value is parsed as the
-# shell would, so quoted and escaped spellings are classified too. The scan
-# never executes the value.
+# shell would, so quoted, escaped, brace, ANSI-C and `env -S` spellings are
+# classified too (#2373, #2374). The scan never executes the value.
 PASSWORD_MANAGER_READERS = {
   "op" => [ %w[read] ],
   "bw" => [ %w[get] ],
@@ -247,6 +287,142 @@ def file_reference?(token, next_token = nil)
   false
 end
 
+# Dotenv removes a matching outer quote pair before it runs the deploy (#2411).
+def dotenv_value(value)
+  text = value.to_s
+  return text unless text.length >= 2 && text[0] == text[-1] && [ '"', "'" ].include?(text[0])
+
+  text[1..-2]
+end
+
+# `$NAME` and `${NAME}` from earlier assignments in the same sources, as Dotenv
+# substitutes them before it runs a command. An unassigned name stays as
+# written; single quotes do not expand.
+def expand_secret_variables(text, assignments)
+  out = +""
+  quote = nil
+  index = 0
+  while index < text.length
+    char = text[index]
+    if char == "\\" && quote != "'"
+      out << char << text[index + 1].to_s
+      index += 2
+    elsif char == "'"
+      quote = quote == "'" ? nil : (quote.nil? ? "'" : quote)
+      out << char
+      index += 1
+    elsif char == '"'
+      quote = quote == '"' ? nil : (quote.nil? ? '"' : quote)
+      out << char
+      index += 1
+    elsif char == "$" && quote != "'"
+      match = /\A\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/.match(text[index..])
+      if match
+        name = match[1] || match[2]
+        out << assignments.fetch(name) { match[0] }
+        index += match[0].length
+      else
+        out << char
+        index += 1
+      end
+    else
+      out << char
+      index += 1
+    end
+  end
+  out
+end
+
+# `$'…'` is ANSI-C quoting: the shell decodes its escapes and keeps it one
+# word. Decode it before the words are split (#2373).
+def decode_ansi_c(text)
+  out = +""
+  index = 0
+  while index < text.length
+    if text[index] == "$" && text[index + 1] == "'" && (index.zero? || text[index - 1] != "\\")
+      close = text.index("'", index + 2)
+      return out << text[index..] unless close
+
+      out << decode_ansi_c_body(text[(index + 2)...close])
+      index = close + 1
+    else
+      out << text[index]
+      index += 1
+    end
+  end
+  out
+end
+
+def decode_ansi_c_body(body)
+  body.gsub(/\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|[0-7]{1,3}|.)/) do
+    escape = Regexp.last_match(1)
+    case escape
+    when /\Ax(.+)\z/ then Regexp.last_match(1).hex.chr(Encoding::UTF_8)
+    when /\Au(.+)\z/ then Regexp.last_match(1).hex.chr(Encoding::UTF_8)
+    when /\A[0-7]+\z/ then escape.to_i(8).chr(Encoding::UTF_8)
+    when "n" then "\n"
+    when "t" then "\t"
+    when "r" then "\r"
+    when "a" then "\a"
+    when "b" then "\b"
+    when "e" then "\e"
+    when "f" then "\f"
+    when "v" then "\v"
+    else escape
+    end
+  end
+end
+
+# Brace expansion applies to unquoted parts of a word only. One group per
+# variant, so `config/master{.key,}` becomes both spellings (#2373).
+def brace_variants(text)
+  quote = nil
+  index = 0
+  while index < text.length
+    char = text[index]
+    if char == "\\" && quote != "'"
+      index += 2
+      next
+    elsif char == "'"
+      quote = quote == "'" ? nil : (quote.nil? ? "'" : quote)
+    elsif char == '"'
+      quote = quote == '"' ? nil : (quote.nil? ? '"' : quote)
+    elsif char == "{" && quote.nil?
+      close = matching_brace(text, index)
+      if close
+        body = text[(index + 1)...close]
+        if body.include?(",") && !body.include?("{") && !body.include?("}")
+          return body.split(",", -1).flat_map do |part|
+            brace_variants(text[0...index] + part + text[(close + 1)..])
+          end
+        end
+      end
+    end
+    index += 1
+  end
+  [ text ]
+end
+
+def matching_brace(text, open)
+  depth = 0
+  (open...text.length).each do |index|
+    case text[index]
+    when "{" then depth += 1
+    when "}"
+      depth -= 1
+      return index if depth.zero?
+    end
+  end
+  nil
+end
+
+def secret_variants(value, assignments)
+  text = dotenv_value(value)
+  text = expand_secret_variables(text, assignments)
+  text = decode_ansi_c(text)
+  brace_variants(text)
+end
+
 # Resolve a shell word as a path before comparing it to the key paths, so a
 # quoted, escaped, `./`- or `//`-spelled path is still the key file (#2363).
 def key_path_token?(token)
@@ -263,65 +439,107 @@ rescue ArgumentError
   false
 end
 
-def command_tokens(value)
-  text = value.to_s.strip
-  inner = text.start_with?("$(") && text.end_with?(")") ? text[2...-1] : text
-  Shellwords.split(inner)
-rescue ArgumentError
-  []
-end
-
-def names_key_path?(value)
-  value.to_s.match?(KEY_PATH) || command_tokens(value).any? { |token| key_path_token?(token) }
-end
-
-def password_manager_reference?(value)
-  text = value.to_s.strip
-  return false unless text.start_with?("$(") && text.end_with?(")")
-  return false if text.match?(SUBSTITUTION_BREAKS)
-  return false unless text.scan("$(").length == 1
-
-  command = text[2...-1].strip
-  return false if command.include?(")")
-
-  tokens = Shellwords.split(command)
-  # An absolute command path and leading `VAR=value` assignments are the same
-  # manager invocation, not a new manager (#2358).
-  tokens.shift while tokens.first&.match?(/\A[A-Za-z_][A-Za-z0-9_]*=/)
-  # A standard `env [-i|-u NAME|--] VAR=value manager …` wrapper is the same
-  # invocation.
-  if tokens.first && File.basename(tokens.first) == "env"
-    tokens.shift
-    loop do
-      option = tokens.first
-      break unless option&.start_with?("-") && option != "-"
-
-      tokens.shift
-      tokens.shift if %w[-u --unset -C --chdir].include?(option) && tokens.first
-      break if option == "--"
-    end
-    tokens.shift while tokens.first&.match?(/\A[A-Za-z_][A-Za-z0-9_]*=/)
+def names_key_path?(value, assignments = {})
+  secret_variants(value, assignments).any? do |text|
+    text.match?(KEY_PATH) ||
+      Shellwords.split(text.sub(/\A\$\((.*)\)\z/m, '\1')).any? { |token| key_path_token?(token) }
+  rescue ArgumentError
+    false
   end
-  return false if tokens.empty?
-  return false if tokens.each_with_index.any? { |token, index| file_reference?(token, tokens[index + 1]) }
-
-  manager = File.basename(tokens.shift.to_s)
-  readers = PASSWORD_MANAGER_READERS[manager]
-  return false unless readers
-
-  readers.any? { |reader| tokens.first(reader.length) == reader }
-rescue ArgumentError
-  false
 end
 
-def secret_leak?(path, errors)
+# Drop leading `VAR=value` words and an `env` wrapper. `-S`/`--split-string`
+# is split again with Shellwords, as env runs it (#2374).
+def env_command_tokens(tokens)
+  tokens = tokens.dup
+  tokens.shift while tokens.first&.match?(/\A[A-Za-z_][A-Za-z0-9_]*=/)
+  return tokens unless tokens.first && File.basename(tokens.first) == "env"
+
+  tokens.shift
+  expanded = []
+  loop do
+    token = tokens.first
+    break unless token&.start_with?("-") && token != "-"
+
+    tokens.shift
+    case token
+    when "--"
+      break
+    when "-i", "--ignore-environment"
+      next
+    when "-S", "--split-string"
+      expanded.concat(Shellwords.split(tokens.shift.to_s))
+    when /\A--split-string=(.*)\z/m
+      expanded.concat(Shellwords.split(Regexp.last_match(1)))
+    when "-u", "--unset", "-C", "--chdir"
+      tokens.shift
+    when /\A-u.+\z/m, /\A--unset=.*\z/m, /\A--chdir=.*\z/m
+      nil
+    else
+      next unless token.match?(/\A-[^-]/)
+
+      flags = token[1..]
+      while flags.length.positive?
+        flag = flags[0]
+        flags = flags[1..]
+        case flag
+        when "i"
+          next
+        when "u"
+          if flags.empty?
+            tokens.shift
+          else
+            flags = ""
+          end
+        when "S"
+          string = flags.empty? ? tokens.shift : flags
+          expanded.concat(Shellwords.split(string.to_s))
+          flags = ""
+        else
+          flags = ""
+        end
+      end
+    end
+  end
+  result = expanded + tokens
+  result.shift while result.first&.match?(/\A[A-Za-z_][A-Za-z0-9_]*=/)
+  result
+end
+
+def password_manager_reference?(value, assignments = {})
+  secret_variants(value, assignments).all? do |text|
+    text = text.strip
+    next false unless text.start_with?("$(") && text.end_with?(")")
+    next false if text.match?(SUBSTITUTION_BREAKS)
+    next false unless text.scan("$(").length == 1
+
+    command = text[2...-1].strip
+    next false if command.include?(")")
+
+    tokens = env_command_tokens(Shellwords.split(command))
+    next false if tokens.empty?
+    next false if tokens.each_with_index.any? { |token, index| file_reference?(token, tokens[index + 1]) }
+
+    manager = File.basename(tokens.shift.to_s)
+    readers = PASSWORD_MANAGER_READERS[manager]
+    next false unless readers
+
+    readers.any? { |reader| tokens.first(reader.length) == reader }
+  rescue ArgumentError
+    false
+  end
+end
+
+def secret_leak?(path, errors, assignments = {})
   content = read_secrets(path, errors)
   return false unless content
 
   content.gsub(/\r\n?/, "\n").scan(Dotenv::Parser::LINE).any? do |_export, key, value|
-    key == "RAILS_MASTER_KEY" &&
-      names_key_path?(value) &&
-      !password_manager_reference?(value)
+    leak = key == "RAILS_MASTER_KEY" &&
+      names_key_path?(value, assignments) &&
+      !password_manager_reference?(value, assignments)
+    assignments[key] = expand_secret_variables(dotenv_value(value), assignments) if key
+    leak
   end
 end
 
@@ -356,7 +574,8 @@ end
 # `Kamal::Configuration` builds it, not when it happens to pass the preflight's
 # own checks: a refused profile still runs every later check, so one finding
 # never hides the rest.
-Profile = Struct.new(:name, :path, :data, :hosts, :secrets_path, :loadable, :built, :image, :load_error, keyword_init: true)
+Profile = Struct.new(:name, :path, :data, :hosts, :secrets_path, :loadable, :built, :image,
+                      :load_error, :destination, :topology, keyword_init: true)
 
 def stringify_keys(value)
   case value
@@ -390,16 +609,21 @@ end
 DEPLOY_ONLY_ERB_VALUE = "rafelo-deploy-only-env-value"
 
 module DeployOnlyErb
+  # Only the lookup that failed keeps the placeholder: an `ENV.fetch` without
+  # a default of an unset variable. `ENV[...]`, `key?`, a set variable and a
+  # `fetch` with a default or a block read the real environment, so a tunable
+  # beside a deploy-only registry host renders as it would at deploy (#2411).
   class Environment
-    def fetch(_name, *default, &block)
+    def fetch(name, *default, &block)
+      return ::ENV.fetch(name, *default, &block) if ::ENV.key?(name)
       return block.call if block
       return default.first unless default.empty?
 
       DEPLOY_ONLY_ERB_VALUE
     end
 
-    def [](_name) = DEPLOY_ONLY_ERB_VALUE
-    def key?(_name) = true
+    def [](name) = ::ENV[name]
+    def key?(name) = ::ENV.key?(name)
     alias include? key?
     alias has_key? key?
   end
@@ -467,7 +691,7 @@ rescue StandardError => error
   nil
 end
 
-def build_profile_from_raw(name, path, raw, destination)
+def build_profile_from_raw(name, path, raw, destination, topology: false)
   profile_errors = []
   data = stringify_keys(raw)
   scan_hosts(raw[:servers], name, profile_errors)
@@ -493,24 +717,28 @@ def build_profile_from_raw(name, path, raw, destination)
       loadable: true,
       built: !config.nil?,
       image: config&.image,
-      load_error: nil
+      load_error: nil,
+      destination: destination,
+      topology: topology
     ),
     profile_errors
   ]
 end
 
-def build_profile(name, path, destination, allow_deploy_only_erb: false)
+def build_profile(name, path, destination, allow_deploy_only_erb: false, topology: false)
   profile_errors = []
   raw, load_error = load_raw_profile(path, destination, profile_errors, allow_deploy_only_erb: allow_deploy_only_erb)
   unless raw
     profile_errors << "#{path} is missing" if load_error == :missing
     return [
-      Profile.new(name: name, path: path, data: {}, hosts: nil, secrets_path: ".kamal/secrets", loadable: false, built: false, load_error: load_error),
+      Profile.new(name: name, path: path, data: {}, hosts: nil, secrets_path: ".kamal/secrets",
+                  loadable: false, built: false, load_error: load_error, destination: destination,
+                  topology: topology),
       profile_errors
     ]
   end
 
-  profile, later_errors = build_profile_from_raw(name, path, raw, destination)
+  profile, later_errors = build_profile_from_raw(name, path, raw, destination, topology: topology)
   [ profile, profile_errors + later_errors ]
 end
 
@@ -525,58 +753,118 @@ def profile_name_for(path)
   name.empty? ? File.basename(path, ".yml") : name
 end
 
-# Kamal reads `config/deploy.<name>.yml` as the destination overlay of
-# `config/deploy.yml`, and `config/deploy.multi.<name>.yml` as the overlay of
-# `config/deploy.multi.yml` (Configuration.destination_config_file). The pair
-# below names the base and the destination, so a discovered dotted file is
-# checked the way `kamal deploy -d <name>` reads it (#2381). `deploy.multi.yml`
-# is a documented profile, not a dotted file.
-def destination_overlay_pair(path)
-  basename = File.basename(path)
-  match = basename.match(/\Adeploy\.(.+)\.yml\z/)
-  return nil unless match
-
-  name = match[1]
-  base_name, destination =
-    if name.start_with?("multi.")
-      [ "deploy.multi.yml", name.delete_prefix("multi.") ]
-    else
-      [ "deploy.yml", name ]
-    end
-  [ File.join(File.dirname(path), base_name), destination ]
+# Kamal reads `-c FILE` as FILE plus `FILE.<d>.yml` under `-d <d>`, for every
+# config file (`configuration.rb` `destination_config_file`). The longest
+# profile whose stem is a prefix of a dotted file is its base (F3, F4); a
+# dotted file with no base is a profile of its own (F7).
+def deploy_config_files
+  Dir["config/deploy*.yml"].sort
 end
 
-# Check every other config/deploy*.yml. A dotted file is Kamal's destination
-# overlay, so it is merged into its base with that destination and every check
-# runs on the merged view. A file that cannot be read is skipped only when it
-# contains ERB (it may need deploy-time variables); an ERB-free one is
-# reported, because no destination can load it (#2381). A non-dotted file is
-# a profile of its own.
-def discover_profile(path, allow_deploy_only_erb: false)
-  pair = destination_overlay_pair(path)
-  return build_profile(profile_name_for(path), path, nil, allow_deploy_only_erb: allow_deploy_only_erb) if pair.nil?
+def deploy_stem(path)
+  File.basename(path, ".yml")
+end
 
-  base, overlay_destination = pair
-  # The documented profile reports a missing base itself.
-  return [ nil, [] ] unless File.file?(base)
+def longest_profile_base(stem, profile_stems)
+  profile_stems.keys.sort_by { |base| -base.length }.find do |base|
+    stem.length > base.length + 1 && stem.start_with?("#{base}.")
+  end
+end
 
-  overlay_errors = []
-  overlay, = load_raw_profile(path, nil, overlay_errors)
-  if overlay.nil?
-    return [ nil, [] ] if File.read(path).include?("<%")
+# The documented profiles are profiles even when their file is missing (F9).
+# Every other deploy file is a profile (F7) until a profile base makes it a
+# destination overlay (F3, F4); recompute until the set is stable.
+def deploy_profile_stems(files)
+  documented = DEFAULT_PROFILES.values.map { |path| [ deploy_stem(path), path ] }.to_h
+  stems = documented.dup
+  loop do
+    next_stems = documented.dup
+    files.each do |path|
+      next if documented.value?(path)
+      next if longest_profile_base(deploy_stem(path), stems)
 
-    return [ nil, overlay_errors ]
+      next_stems[deploy_stem(path)] = path
+    end
+    break if next_stems == stems
+
+    stems = next_stems
+  end
+  stems
+end
+
+def builds_alone?(raw)
+  Kamal::Configuration.new(raw, destination: nil)
+  true
+rescue StandardError, ScriptError, SystemExit
+  false
+end
+
+# F1/F2/F7: every profile is checked alone, with no destination. F3/F4: every
+# other file is the destination overlay of the longest profile base, merged
+# and checked. F5 adds the alone view when Kamal builds the overlay alone; F6
+# keeps a partial overlay merged only. F9: an overlay of a missing documented
+# profile adds no error; that profile reports its own missing file.
+def discover_profiles(destination:, allow_deploy_only_erb:)
+  files = deploy_config_files
+  stems = deploy_profile_stems(files)
+  profiles = []
+  discovery_errors = []
+
+  stems.each_value do |path|
+    name = DEFAULT_PROFILES.key(path) || profile_name_for(path)
+    profile, profile_errors = build_profile(name, path, nil,
+                                            allow_deploy_only_erb: allow_deploy_only_erb,
+                                            topology: true)
+    profiles << profile
+    discovery_errors.concat(profile_errors)
   end
 
-  base_raw, = load_raw_profile(base, nil, [])
-  # A base that cannot be read has already been reported by its own build.
-  return [ nil, [] ] if base_raw.nil?
+  files.each do |path|
+    next if stems.value?(path)
 
-  merge_errors = []
-  raw, = load_raw_profile(base, overlay_destination, merge_errors, allow_deploy_only_erb: allow_deploy_only_erb)
-  return [ nil, merge_errors ] if raw.nil?
+    base_stem = longest_profile_base(deploy_stem(path), stems)
+    next unless base_stem
 
-  build_profile_from_raw(profile_name_for(path), path, raw, overlay_destination)
+    base = stems[base_stem]
+    next unless File.file?(base)
+
+    overlay_destination = deploy_stem(path)[(base_stem.length + 1)..]
+    overlay_errors = []
+    overlay, = load_raw_profile(path, nil, overlay_errors)
+    if overlay.nil?
+      if File.read(path).include?("<%")
+        # L2: an ERB overlay may need deploy-time variables. It is checked only
+        # when the hook's destination selects it, as the merged view below.
+        next unless destination == overlay_destination
+      else
+        discovery_errors.concat(overlay_errors)
+        next
+      end
+    end
+
+    base_raw, = load_raw_profile(base, nil, [])
+    next if base_raw.nil?
+
+    merge_errors = []
+    raw, = load_raw_profile(base, overlay_destination, merge_errors,
+                            allow_deploy_only_erb: allow_deploy_only_erb)
+    if raw.nil?
+      discovery_errors.concat(merge_errors)
+      next
+    end
+
+    merged, merged_errors = build_profile_from_raw(profile_name_for(path), path, raw, overlay_destination)
+    profiles << merged
+    discovery_errors.concat(merged_errors)
+
+    next unless overlay && builds_alone?(overlay)
+
+    alone, alone_errors = build_profile_from_raw(profile_name_for(path), path, overlay, nil)
+    profiles << alone
+    discovery_errors.concat(alone_errors)
+  end
+
+  [ profiles, discovery_errors ]
 end
 
 # Resolve `-c` spellings to the physical file, so `./`, an absolute path and a
@@ -587,53 +875,59 @@ rescue SystemCallError
   File.expand_path(value, root)
 end
 
-profiles = {}
+profiles = []
 if config_file
   # `./config/deploy.yml` and an absolute path name the same documented
   # profile, so the single-host/multi-host checks still run (#2362).
   selected_absolute = resolved_file_path(config_file, root)
   name = DEFAULT_PROFILES.find { |_name, path| resolved_file_path(path, root) == selected_absolute }&.first || "custom"
-  profile, profile_errors = build_profile(name, config_file, destination, allow_deploy_only_erb: !deploy)
-  profiles[config_file] = profile
+  profile, profile_errors = build_profile(name, config_file, destination,
+                                          allow_deploy_only_erb: !deploy,
+                                          topology: destination.nil?)
+  profiles << profile
   errors.concat(profile_errors)
+  # F12: Kamal requires FILE.<d>.yml for `-c FILE -d <d>`.
+  if destination
+    overlay = destination_overlay_path(config_file, destination)
+    if File.file?(File.expand_path(config_file, root)) && !File.file?(File.expand_path(overlay, root))
+      fail_with(errors, "OPS-06/SEC-07: #{overlay} is missing; Kamal requires the #{destination} destination overlay of #{config_file}")
+    end
+  end
 else
-  DEFAULT_PROFILES.each do |name, path|
-    profile, profile_errors = build_profile(name, path, destination, allow_deploy_only_erb: !deploy)
-    profiles[path] = profile
-    errors.concat(profile_errors)
-  end
-  # Every other profile is checked too, so `kamal -c` and the hook see the
-  # same set without anyone having to pass the flag twice (OPS-06, #1816).
-  # A dotted file is a destination overlay merged into its base and checked as
-  # the merged view; a non-dotted file is a profile of its own (#2381). A
-  # scalar `hosts` value is not rewritten: Kamal 2.12 refuses it, so the
-  # preflight reports it (#2360).
-  active_overlays = DEFAULT_PROFILES.values.filter_map { |path| destination_overlay_path(path, destination) }
-  (Dir["config/deploy*.yml"].sort - DEFAULT_PROFILES.values - active_overlays).each do |path|
-    profile, profile_errors = discover_profile(path, allow_deploy_only_erb: !deploy)
-    errors.concat(profile_errors)
-    next if profile.nil?
-
-    profiles[path] = profile
+  profiles, discovery_errors = discover_profiles(destination: destination, allow_deploy_only_erb: !deploy)
+  errors.concat(discovery_errors)
+  # F10/F11: the hook cannot name the selected file, so the destination overlay
+  # of one profile is enough; only when no profile has it is the deployed file
+  # outside config/deploy*.yml (or the deploy fails in Kamal before the hook).
+  if destination
+    bases = profiles.select { |profile| profile.topology && File.file?(profile.path) }.map(&:path).uniq
+    missing = bases.map { |base| destination_overlay_path(base, destination) }
+                   .reject { |overlay| File.file?(overlay) }
+    if bases.any? && missing.length == bases.length
+      missing.each do |overlay|
+        fail_with(errors, "OPS-06/SEC-07: #{overlay} is missing; Kamal requires the #{destination} destination overlay of the selected config file")
+      end
+    end
   end
 end
 
-# Kamal's loader requires the destination overlay of the config file it is
-# given, so a missing one is a preflight message rather than a deploy-time
-# surprise (#1825). Only the selected file is checked: without `-c` that is
-# Kamal's default `config/deploy.yml`, so a single-host-only destination does
-# not demand a multi-host overlay the deploy never reads.
-if destination
-  selected = config_file || "config/deploy.yml"
-  overlay = destination_overlay_path(selected, destination)
-  if File.file?(File.expand_path(selected, root)) && !File.file?(File.expand_path(overlay, root))
-    fail_with(errors, "OPS-06/SEC-07: #{overlay} is missing; Kamal requires the #{destination} destination overlay of #{selected}")
+# X2 compares the profiles as the current run reads them: the destination
+# views when a destination is selected (one overlay is enough, F11), and the
+# profile alone otherwise. Structural alone views and overlays for another
+# destination do not add a second path.
+effective_profiles =
+  if destination
+    active = profiles.select { |profile| profile.destination == destination }
+    active_base_paths = active.map do |profile|
+      profile.path.sub(/\.#{Regexp.escape(destination)}\.yml\z/, ".yml")
+    end
+    profiles.select { |profile| profile.topology && !active_base_paths.include?(profile.path) } + active
+  else
+    profiles
   end
-end
-
-resolved_secrets_paths = profiles.values.map(&:secrets_path).compact.uniq
+resolved_secrets_paths = effective_profiles.map(&:secrets_path).compact.uniq
 if resolved_secrets_paths.length > 1
-  errors << "OPS-06/SEC-07: profiles must use one secrets_path; found #{profiles.values.map { |profile| "#{profile.path}=#{profile.secrets_path}" }.join(", ")}"
+  errors << "OPS-06/SEC-07: profiles must use one secrets_path; found #{effective_profiles.map { |profile| "#{profile.path}=#{profile.secrets_path}" }.join(", ")}"
 end
 secrets_path = resolved_secrets_paths.first || ".kamal/secrets"
 # The default example is documentation for every profile, and a custom path has
@@ -702,9 +996,16 @@ end
 if deploy && ENV["RAILS_MASTER_KEY"].to_s.strip.empty?
   fail_with(errors, "OPS-06/SEC-07: RAILS_MASTER_KEY must be set for a deploy; Kamal passes the resolved value to this hook")
 end
-[ *secret_sources, *example_paths ].each do |path|
+secret_assignments = {}
+secret_sources.each do |path|
   next unless File.file?(path)
-  next unless secret_leak?(path, errors)
+  next unless secret_leak?(path, errors, secret_assignments)
+
+  fail_with(errors, "#{path} must read RAILS_MASTER_KEY from the deploy environment or a password manager, never config/master.key or a production key")
+end
+example_paths.each do |path|
+  next unless File.file?(path)
+  next unless secret_leak?(path, errors, {})
 
   fail_with(errors, "#{path} must read RAILS_MASTER_KEY from the deploy environment or a password manager, never config/master.key or a production key")
 end
@@ -727,26 +1028,81 @@ if File.file?(audit_workflow) && !File.read(audit_workflow).match?(/^\s*schedule
   fail_with(errors, "the daily advisory workflow is not scheduled")
 end
 
-# The Dockerfile sources `.env.ci.production` with `set -a`, so a line the
-# shell does not assign would be silently different from the Dotenv reading
-# used here. Refuse the forms where the two grammars disagree: spaces around
-# `=`, a bare key, a space after `=`, and a UTF-8 BOM before the first key
-# (#1830). Quoted values and CRLF agree and stay accepted.
+# The Dockerfile sources `.env.ci.production` with `set -a` in its POSIX
+# shell. One allow-list rule covers every form the shell and Dotenv read
+# differently (#2398): each non-blank, non-comment line is one assignment, and
+# its value is a shell word Dotenv reads the same way. Anything else fails with
+# the line number and never the line text. CRLF fails: the shell keeps the CR
+# in the value.
 def env_file_shell_form_errors(content)
   form_errors = []
   form_errors << "a UTF-8 BOM before the first key is not a shell assignment" if content.start_with?("\uFEFF")
   content.each_line.with_index(1) do |line, number|
-    next if line.strip.empty? || line.lstrip.start_with?("#")
-
-    if line.match?(/\A\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s+=/)
-      form_errors << "line #{number}: spaces around `=` do not assign in a shell"
-    elsif line.match?(/\A\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*\z/)
-      form_errors << "line #{number}: a bare key is not a shell assignment"
-    elsif line.match?(/\A\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*=\s+\S/)
-      form_errors << "line #{number}: a space after `=` starts a command in a shell"
+    if line.end_with?("\r\n") || line.end_with?("\r")
+      form_errors << "line #{number}: CRLF keeps the carriage return in the value in a shell"
+      next
     end
+    text = line.chomp
+    next if text.strip.empty? || text.lstrip.start_with?("#")
+
+    if text.match?(/\A\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s+=/)
+      form_errors << "line #{number}: spaces around `=` do not assign in a shell"
+      next
+    end
+    if text.match?(/\A\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*\z/)
+      form_errors << "line #{number}: a bare key is not a shell assignment"
+      next
+    end
+
+    match = text.match(/\A[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)\z/m)
+    unless match
+      form_errors << "line #{number}: not an assignment the shell and Dotenv read the same way"
+      next
+    end
+
+    reason = env_value_error(match[2])
+    form_errors << "line #{number}: #{reason}" if reason
   end
   form_errors
+end
+
+def env_value_error(value)
+  return nil if value.empty?
+
+  if value.start_with?("'")
+    close = value.index("'", 1)
+    return "a single-quoted value needs a closing quote" unless close
+
+    inner = value[1...close]
+    return "a single-quoted value cannot contain a backslash" if inner.include?("\\")
+
+    env_trailing_error(value[(close + 1)..])
+  elsif value.start_with?('"')
+    close = value.index('"', 1)
+    return "a double-quoted value needs a closing quote" unless close
+
+    inner = value[1...close]
+    return "a double-quoted value cannot contain $, a backtick, a quote, or a backslash" if inner.match?(/[`$"\\]/)
+
+    env_trailing_error(value[(close + 1)..])
+  else
+    head, rest = value.match(/\A([^ \t]*)(.*)\z/m).captures
+    unless head.match?(%r{\A[A-Za-z0-9_./:@%+,=-]*\z})
+      return "an unquoted value may use only A-Z a-z 0-9 _ . / : @ % + , = -"
+    end
+    if head.empty? && rest.match?(/\A[ \t]+\S/) && !rest.match?(/\A[ \t]+#/)
+      return "a space after `=` starts a command in a shell"
+    end
+
+    env_trailing_error(rest)
+  end
+end
+
+def env_trailing_error(rest)
+  return nil if rest.empty?
+  return nil if rest.match?(/\A[ \t]+#/)
+
+  "only whitespace and a `#` comment may follow the value"
 end
 
 env_file = ".env.ci.production"
@@ -766,7 +1122,14 @@ env_keys =
     end
   end
 
-profiles.each_value do |profile|
+Dir["config/deploy*.yml"].sort.each do |path|
+  next unless File.file?(path)
+  next unless raw_names_secret_key_base?(File.read(path))
+
+  fail_with(errors, "#{path} must not name SECRET_KEY_BASE or SECRET_KEY_BASE_DUMMY")
+end
+
+profiles.each do |profile|
   next unless profile.loadable
 
   name = profile.name
@@ -808,7 +1171,7 @@ profiles.each_value do |profile|
   end
   missing = env_keys - clear.keys
   fail_with(errors, "OPS-06/SEC-07: #{name}: env.clear is missing #{missing.join(", ")}") if missing.any?
-  if clear.key?("SOLID_QUEUE_IN_PUMA") && name == "multi-host"
+  if clear.key?("SOLID_QUEUE_IN_PUMA") && profile.topology && name == "multi-host"
     fail_with(errors, "#{name}: SOLID_QUEUE_IN_PUMA must be absent when a job role runs")
   end
 
@@ -816,10 +1179,10 @@ profiles.each_value do |profile|
     if hosts > 1 && dig_hash(data, "boot", "limit") != 1
       fail_with(errors, "#{name}: more than one host needs boot.limit: 1")
     end
-    if name == "single-host" && hosts != 1
+    if profile.topology && name == "single-host" && hosts != 1
       fail_with(errors, "#{name}: config/deploy.yml must list exactly one host")
     end
-    if name == "multi-host" && hosts < 2
+    if profile.topology && name == "multi-host" && hosts < 2
       fail_with(errors, "#{name}: config/deploy.multi.yml must list more than one host")
     end
   end
@@ -828,12 +1191,12 @@ profiles.each_value do |profile|
   unless %w[local amazon].include?(storage)
     fail_with(errors, "#{name}: ACTIVE_STORAGE_SERVICE must be local or amazon")
   end
-  if name == "single-host"
+  if profile.topology && name == "single-host"
     fail_with(errors, "#{name}: ACTIVE_STORAGE_SERVICE must be local") unless storage == "local"
     unless Array(data["volumes"]).any? { |volume| volume.to_s.include?("/rails/storage") }
       fail_with(errors, "#{name}: Disk Active Storage needs the /rails/storage volume")
     end
-  elsif name == "multi-host"
+  elsif profile.topology && name == "multi-host"
     fail_with(errors, "#{name}: ACTIVE_STORAGE_SERVICE must be amazon") unless storage == "amazon"
     fail_with(errors, "#{name}: managed Active Storage must not mount a host volume") if data.key?("volumes")
     fail_with(errors, "#{name}: managed PostgreSQL must not use an accessory") if data.key?("accessories")
@@ -844,8 +1207,8 @@ profiles.each_value do |profile|
   end
 end
 
-single_profile = profiles.values.find { |profile| profile.name == "single-host" && profile.loadable }
-multi_profile = profiles.values.find { |profile| profile.name == "multi-host" && profile.loadable }
+single_profile = profiles.find { |profile| profile.name == "single-host" && profile.loadable && profile.topology }
+multi_profile = profiles.find { |profile| profile.name == "multi-host" && profile.loadable && profile.topology }
 single = single_profile&.data
 multi = multi_profile&.data
 single = nil if single&.empty?

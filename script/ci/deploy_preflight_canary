@@ -277,6 +277,16 @@ expect_pass_with_config() {
   fi
 }
 
+expect_pass_with_config_destination() {
+  bump
+  local name="$1" config="$2" destination="$3"
+  if ! KAMAL_DESTINATION="$destination" "$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" >/dev/null 2>&1; then
+    echo "deploy_preflight_canary: $name failed" >&2
+    KAMAL_DESTINATION="$destination" "$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" >&2 || true
+    exit 1
+  fi
+}
+
 expect_fail_with_config() {
   bump
   local name="$1" config="$2" expected="$3" output
@@ -767,6 +777,7 @@ servers:
     - <%= ENV.fetch("STAGING_HOST") %>
 YAML
 expect_pass "a deploy-only ERB overlay with the destination unset"
+expect_pass_with_destination "a deploy-only ERB overlay is checked on its destination" "production"
 
 # A destination overlay may rename the service for its environment. Kamal
 # merges it into the base under `-d staging`; checking it as a complete
@@ -850,6 +861,95 @@ expect_fail_with "a third profile's env.secret is checked without -c" "staging: 
 reset
 printf 'env:\n  clear:\n    RAILS_HOSTS: overlay.example.com\n' > "$tmp/config/deploy.production.yml"
 expect_pass "a partial destination overlay is not a profile"
+
+# F3/F4: a dashed base's destination overlay is merged, not read as a profile
+# of its own (#2409).
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy-eu.yml"
+cat > "$tmp/config/deploy-eu.staging.yml" <<'YAML'
+service: rafelo-eu-staging
+servers:
+  web:
+    - 192.168.0.9
+YAML
+expect_pass "a partial deploy-eu.staging.yml over a complete deploy-eu.yml passes on discovery"
+
+# F5: an overlay that builds alone is checked alone too, so a key the base
+# provides is not silently inherited on a standalone deploy (#2396).
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
+edit_yaml "$tmp/config/deploy.staging.yml" 'config.delete("deploy_timeout")'
+expect_fail_with "a complete dotted profile without deploy_timeout fails alone on discovery" "staging: deploy_timeout must be a positive integer"
+expect_fail_with_config "the same profile fails alone through -c" "config/deploy.staging.yml" "deploy_timeout must be a positive integer"
+
+# F9: an overlay of a missing documented base adds no error; the documented
+# profile reports its own missing file.
+reset
+rm "$tmp/config/deploy.yml"
+cat > "$tmp/config/deploy.staging.yml" <<'YAML'
+service: rafelo-staging
+servers:
+  web:
+    - 192.168.0.9
+YAML
+bump
+missing_base_output=$("$root/script/ci/deploy_preflight" "$tmp" 2>&1 || true)
+if [[ "$missing_base_output" != *"config/deploy.yml is missing"* ]]; then
+  echo "deploy_preflight_canary: a missing documented base was not reported" >&2
+  echo "$missing_base_output" >&2
+  exit 1
+fi
+if [[ "$missing_base_output" == *"staging:"* ]]; then
+  echo "deploy_preflight_canary: an overlay of a missing base added an error" >&2
+  echo "$missing_base_output" >&2
+  exit 1
+fi
+
+# F11: the hook cannot name the selected file, so one profile's overlay is
+# enough; Kamal refuses a missing overlay before the hook runs (#2397).
+reset
+cat > "$tmp/config/deploy.multi.staging.yml" <<'YAML'
+servers:
+  web:
+    hosts:
+      - 192.168.0.9
+      - 192.168.0.10
+YAML
+expect_pass_with_destination "the hook path of a multi-host destination overlay passes" "staging"
+expect_pass_with_config_destination "the -c path of a multi-host destination overlay passes" "config/deploy.multi.yml" "staging"
+
+# X1: the documented profiles are compared on their base files; an overlay may
+# rename the service for its environment (#2382).
+reset
+cat > "$tmp/config/deploy.staging.yml" <<'YAML'
+service: rafelo-staging
+servers:
+  web:
+    - 192.168.0.9
+YAML
+expect_pass_with_destination "a service-renaming staging overlay passes on the hook path" "staging"
+expect_pass_with_config_destination "a service-renaming staging overlay passes through -c" "config/deploy.yml" "staging"
+
+# P11: the topology checks run on the documented profile alone, never on a
+# destination view that stores files in S3 and uses a managed database (#2408).
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
+edit_yaml "$tmp/config/deploy.staging.yml" 'config["env"]["clear"]["ACTIVE_STORAGE_SERVICE"] = "amazon"; config.delete("volumes"); config.delete("accessories")'
+expect_pass "a staging overlay of the single-host profile with amazon storage passes in CI"
+expect_pass_with_destination "the same overlay passes on the hook path" "staging"
+
+# P1, P5, P10: the generic profile checks.
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config.delete("service")'
+expect_fail_with "a profile without service" "service is required"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["proxy"]["buffering"].delete("max_request_body")'
+expect_fail_with "a missing max_request_body" "proxy.buffering.max_request_body is missing"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["env"]["clear"]["ACTIVE_STORAGE_SERVICE"] = "gcs"'
+expect_fail_with "an unknown Active Storage service" "ACTIVE_STORAGE_SERVICE must be local or amazon"
 
 # A dotted file that names service and image is a profile, even when the host
 # scan refuses it: the later checks must still run, so one error never hides
@@ -990,6 +1090,19 @@ expect_fail_with_deploy_env "a deploy-only ERB env value still fails without the
 reset
 sed -i 's#^image: rafelo$#image: <%= ENV.fetch("KAMAL_REGISTRY_USER") %>/app#' "$tmp/config/deploy.yml" "$tmp/config/deploy.multi.yml"
 expect_pass "a deploy-only ERB image passes in CI"
+
+# L4 (#2411): only the lookup that failed keeps the placeholder. A tunable
+# beside a deploy-only fetch renders as it would at deploy, and a set variable
+# keeps its value; the old blanket environment turned both into a placeholder.
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["deploy_timeout"] = %q{<%= ENV["DEPLOY_TIMEOUT"] || 120 %>}; config["image"] = %q{<%= ENV.fetch("DEPLOY_IMAGE") %>}'
+edit_yaml "$tmp/config/deploy.multi.yml" 'config["deploy_timeout"] = %q{<%= ENV["DEPLOY_TIMEOUT"] || 120 %>}; config["image"] = %q{<%= ENV.fetch("DEPLOY_IMAGE") %>}'
+expect_pass "a tunable beside a deploy-only fetch passes in CI"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["deploy_timeout"] = %q{<%= ENV["DEPLOY_TIMEOUT"] || 120 %>}; config["image"] = %q{<%= ENV.fetch("DEPLOY_IMAGE") %>}'
+edit_yaml "$tmp/config/deploy.multi.yml" 'config["deploy_timeout"] = %q{<%= ENV["DEPLOY_TIMEOUT"] || 120 %>}; config["image"] = %q{<%= ENV.fetch("DEPLOY_IMAGE") %>}'
+DEPLOY_TIMEOUT=180 expect_pass "a set variable keeps its value in the permissive render"
 
 reset
 sed -i 's#asset_path: /rails/public/vite#asset_path: <%= ENV.fetch("ASSET_PATH") %>#' "$tmp/config/deploy.yml"
@@ -1185,6 +1298,47 @@ env wrapper op|$(env OP_SESSION_TOKEN=x op read op://Vault/config/master.key)
 env -i op|$(env -i op read op://Vault/config/master.key)
 op force flag|$(op read -f op://Vault/config/master.key)
 CASES
+
+# M1/M2/M3/M8 (#2373, #2374): the key-path scan normalizes the shell's
+# quoting, braces, ANSI-C quoting, variables and env -S before it classifies
+# the command. A form that reads a key file fails; the manager read passes.
+while IFS='|' read -r label value; do
+  reset
+  cat > "$tmp/.kamal/secrets.example" <<SECRETS
+RAILS_MASTER_KEY=$value
+POSTGRES_PASSWORD=\$POSTGRES_PASSWORD
+SECRETS
+  expect_fail_with "$label" "never config/master.key"
+done <<'CASES'
+an env -S cat over the key path|$(env -S'cat config/master.key' op read op://Vault/x)
+an env --split-string cat over the key path|$(env --split-string='cat config/master.key' op read x)
+an env -iS cat over the key path|$(env -iS'cat config/master.key' op read x)
+an env -uX -S cat over the key path|$(env -uX -S'cat config/master.key' op read x)
+a brace spelling of the key path|$(cat config/master{.key,})
+an ANSI-C file reference to the key path|$(op read $'file://config/master.key')
+CASES
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+KEY_FILE=config/master.key
+RAILS_MASTER_KEY=$(cat $KEY_FILE)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a key path held in an earlier assignment" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(env -S 'op read op://Vault/config/master.key')
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "an env -S password-manager read"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(aws secretsmanager get-secret-value --cli-input-json '{"SecretId":"config/master.key","VersionStage":"AWSCURRENT"}')
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "an inline cli-input-json manager read that names the key"
 
 # A manager command that runs another command or takes a file is not a read
 # from the manager's store, even without a separator (SEC-07, OPS-06, #2336).
@@ -1644,14 +1798,15 @@ printf 'export UNSET_KEY\n' >> "$tmp/.env.ci.production"
 git -C "$tmp" add -A
 expect_fail_with "a malformed .env.ci.production line" "is not a valid env file"
 
-# A quoted value and CRLF agree between Dotenv and the shell (#1831).
+# CRLF flips to fail: the shell keeps the CR in the value, Dotenv does not
+# (#2398). A quoted value agrees.
 reset
 sed -i 's#RAILS_HOSTS=example.com#RAILS_HOSTS="example.com"#' "$tmp/.env.ci.production"
 expect_pass "a quoted value in .env.ci.production"
 
 reset
 sed -i 's/$/\r/' "$tmp/.env.ci.production"
-expect_pass "a CRLF .env.ci.production"
+expect_fail_with "a CRLF .env.ci.production" "CRLF keeps the carriage return"
 
 # The Dockerfile sources the file, so the forms where the shell and Dotenv
 # disagree are refused with a message that names the reading (#1830).
@@ -1671,6 +1826,40 @@ reset
 printf '\xEF\xBB\xBFRAFELO_API_BASE_URL=https://api.example.com\n' > "$tmp/.env.ci.production"
 expect_fail_with "a UTF-8 BOM in .env.ci.production" "a UTF-8 BOM before the first key is not a shell assignment"
 
+# V1: a missing file fails.
+reset
+rm -f "$tmp/.env.ci.production"
+expect_fail_with "a missing .env.ci.production" ".env.ci.production is missing"
+
+# V2: one allow-list rule for every form the shell and Dotenv read differently
+# (#2398). A comment after the value is fine, and the value may be empty.
+reset
+printf 'DB_USER= # note\n' >> "$tmp/.env.ci.production"
+expect_pass "an empty .env.ci.production value with a comment"
+
+reset
+printf 'DB_USER=acme # note\n' >> "$tmp/.env.ci.production"
+expect_pass "an unquoted .env.ci.production value with a comment"
+
+while IFS='|' read -r label line; do
+  reset
+  printf '%s\n' "$line" >> "$tmp/.env.ci.production"
+  expect_fail_with "$label" "line 3:"
+done <<'CASES'
+an unquoted # in .env.ci.production|DB_USER=a#b
+a quote inside an unquoted .env.ci.production value|DB_USER=a"b"
+a tilde in .env.ci.production|DB_USER=~/x
+a backslash in a single-quoted .env.ci.production value|DB_USER='a\'b'
+a backslash in a double-quoted .env.ci.production value|DB_USER="a\b"
+a # after a quoted .env.ci.production value|DB_USER="x"#c
+a colon assignment in .env.ci.production|DB_USER: yaml
+an unquoted space in .env.ci.production|DB_USER=a b
+a command substitution in .env.ci.production|DB_USER=$(id)
+a backtick in .env.ci.production|DB_USER=`id`
+a ; in .env.ci.production|DB_USER=a;b
+a > in .env.ci.production|DB_USER=a>b
+CASES
+
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"]["secret"] << "OTHER_SECRET"'
 expect_fail "second app env.secret"
@@ -1689,6 +1878,12 @@ reset
 printf '\n# SECRET_KEY_BASE is set by the deploy environment, not here\n' >> "$tmp/config/deploy.yml"
 expect_pass "a comment naming SECRET_KEY_BASE passes"
 
+# The raw ERB code is checked too: rendering replaces the name with its value,
+# so a renamed key would otherwise hide it (#1836).
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["env"]["clear"]["APP_SECRET"] = %q{<%= ENV["SECRET_KEY_BASE"] %>}'
+expect_fail "a renamed key whose ERB reads SECRET_KEY_BASE"
+
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["asset_path"] = "/rails/public/assets"'
 expect_fail "generated asset_path"
@@ -1698,6 +1893,10 @@ cat > "$tmp/Dockerfile" <<'DOCKER'
 FROM ruby:4.0.9-slim AS base
 DOCKER
 expect_fail "final stage without USER"
+
+reset
+rm -f "$tmp/Dockerfile"
+expect_fail "a missing Dockerfile"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
@@ -1737,6 +1936,16 @@ expect_fail "multi-host without a job role"
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["accessories"]["db"]["image"] = "postgres:18.6"'
 expect_fail "unpinned PostgreSQL accessory"
+
+# P11: the accessory's major matches the Dev Container image, and its secrets
+# are in the sources (or the example when no source exists).
+reset
+edit_yaml "$tmp/config/deploy.yml" "config[\"accessories\"][\"db\"][\"image\"] = \"postgres:17.6@sha256:$digest\""
+expect_fail_with "the PostgreSQL major must match the Dev Container" "does not match the Dev Container major"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["accessories"]["db"]["env"]["secret"] << "MISSING_ACCESSORY_SECRET"'
+expect_fail_with "the accessory secrets must be in the sources" "database accessory secrets are missing from the secrets sources: MISSING_ACCESSORY_SECRET"
 
 reset
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["image"] = "other"'
@@ -1898,6 +2107,23 @@ expect_fail_with_deploy "a blank production credential" "blank values: database.
 reset
 write_production_credentials "$(non_dummy_credentials_yaml)"
 expect_pass_with_deploy "complete non-dummy production credentials at deploy"
+
+# C3: a production key without its credentials file, the dummy files, or a
+# readable file fails.
+reset
+write_production_credentials "$(non_dummy_credentials_yaml)"
+rm -f "$tmp/config/credentials/production.yml.enc"
+expect_fail_with "a production key without its credentials file" "config/credentials/production.yml.enc is missing"
+
+reset
+write_production_credentials "$(non_dummy_credentials_yaml)"
+rm -f "$tmp/config/credentials/dummy.yml.enc"
+expect_fail_with "a production key without the dummy credentials" "the dummy credentials are missing"
+
+reset
+write_production_credentials "$(non_dummy_credentials_yaml)"
+printf 'not encrypted' > "$tmp/config/credentials/production.yml.enc"
+expect_fail_with "unreadable production credentials" "production credentials could not be read"
 
 reset
 rm -f "$tmp/.github/workflows/audits.yml"
