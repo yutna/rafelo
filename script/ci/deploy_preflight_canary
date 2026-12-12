@@ -2517,6 +2517,24 @@ YAML
 rm -f "$tmp/.kamal/secrets"
 expect_fail_with_deploy_destination "a deploy without its destination source" "production" "a deploy needs .kamal/secrets-common or .kamal/secrets.production"
 
+# P11 through -c with a destination: the single-host topology checks stay off
+# the destination view, including on the selected-file path (#2451).
+reset
+cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
+edit_yaml "$tmp/config/deploy.staging.yml" 'config["env"]["clear"]["ACTIVE_STORAGE_SERVICE"] = "amazon"; config.delete("volumes"); config.delete("accessories")'
+expect_pass_with_config_destination "a staging overlay of the single-host profile passes through -c" "config/deploy.yml" "staging"
+
+# L2: an ERB overlay that does not load alone is still checked when the hook's
+# destination selects it (#2451).
+reset
+cat > "$tmp/config/deploy.production.yml" <<'YAML'
+deploy_timeout: 0
+servers:
+  web:
+    - <%= ENV.fetch("STAGING_HOST") %>
+YAML
+expect_fail_with_destination "a selected deploy-only ERB overlay is checked" "production" "deploy_timeout must be a positive integer"
+
 # The count comes from bump(), so it is the number of assertions that ran,
 # including one inside a condition, and a new case cannot leave a
 # hand-maintained number behind (TS-07, #1820).
