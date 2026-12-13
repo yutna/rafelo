@@ -1,6 +1,8 @@
-import type { Href } from "@design_system/public";
+import type { Href } from "@design_system/safe_url";
 
-import { Link, formatDate, formatMoney, useLocale } from "@design_system/public";
+import { formatDate, formatMoney } from "@design_system/formatters";
+import { useLocale } from "@design_system/i18n_provider";
+import { Link } from "@design_system/link";
 import { CustomerBadge } from "@example_customers/public/customer_badge";
 import { useOrdersTranslation } from "@example_orders/i18n";
 

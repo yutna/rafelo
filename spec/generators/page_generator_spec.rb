@@ -389,6 +389,9 @@ RSpec.describe Rafelo::Generators::PageGenerator do
       expect(container).to include("useBillingTranslation")
       expect(container).to include("Link")
       expect(container).not_to include("useForm")
+      expect(container).to include('"@design_system/link"')
+      expect(container).to include('"@design_system/pagination"')
+      expect(container).not_to include('"@design_system/public"')
 
       new_container = root.join("engines/billing/app/frontend/containers/widgets/new_container.tsx").read
       expect(new_container).to include("useForm")
@@ -397,6 +400,8 @@ RSpec.describe Rafelo::Generators::PageGenerator do
       form_component = root.join("engines/billing/app/frontend/components/widgets/form.tsx").read
       expect(form_component).to include("TextField")
       expect(form_component).to include('t("widgets.name")')
+      expect(form_component).to include('"@design_system/text_field"')
+      expect(form_component).not_to include('"@design_system/public"')
 
       props = root.join("engines/billing/app/props/rafelo/billing/widgets_index_props.rb").read
       expect(props).to include("row.id.to_s")
@@ -483,6 +488,9 @@ RSpec.describe Rafelo::Generators::PageGenerator do
       expect(new_container).to include("focusFirstError")
       expect(new_container).to include("ref={formRef}")
       expect(new_container).to include("baseError={formErrors.base}")
+      expect(new_container).to include('"@design_system/button"')
+      expect(new_container).to include('"@design_system/focus_first_error"')
+      expect(new_container).not_to include('"@design_system/public"')
       expect(new_container).to include("useUiState")
       expect(new_container).to include("useEffect")
       expect(new_container).to include('if (errorSignature !== "{}") focusFirstError')

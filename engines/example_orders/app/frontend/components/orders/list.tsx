@@ -1,4 +1,6 @@
-import { Link, formatMoney, useLocale } from "@design_system/public";
+import { formatMoney } from "@design_system/formatters";
+import { useLocale } from "@design_system/i18n_provider";
+import { Link } from "@design_system/link";
 
 import type { OrderListRow } from "./list.types";
 

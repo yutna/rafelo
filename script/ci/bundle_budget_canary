@@ -78,4 +78,71 @@ if "$root/script/ci/bundle_budget" "$tmp" >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "bundle_budget_canary: checked 5 cases"
+
+# 6. An engine page is a page chunk: a 70 KB engine page fails the 60 KB page
+# budget, not the 100 KB lazy budget.
+printf 'entry' > "$tmp/public/vite/entry.js"
+printf 'page' > "$tmp/public/vite/page.js"
+head -c 70000 /dev/urandom > "$tmp/public/vite/engine-page.js"
+cat > "$tmp/public/vite/.vite/manifest.json" <<'JSON'
+{
+  "entrypoints/application.tsx": { "file": "entry.js", "imports": [] },
+  "pages/index.tsx": { "file": "page.js", "imports": [] },
+  "../../engines/billing/app/frontend/pages/invoices/index.tsx": { "file": "engine-page.js", "imports": [] }
+}
+JSON
+if "$root/script/ci/bundle_budget" "$tmp" >/dev/null 2>&1; then
+  echo "bundle_budget_canary: an over-budget engine page passed" >&2
+  exit 1
+fi
+
+# 7. An engine page test file is refused like an app page test file.
+cat > "$tmp/public/vite/.vite/manifest.json" <<'JSON'
+{
+  "entrypoints/application.tsx": { "file": "entry.js", "imports": [] },
+  "pages/index.tsx": { "file": "page.js", "imports": [] },
+  "../../engines/billing/app/frontend/pages/invoices/index.test.tsx": { "file": "engine-page.js", "imports": [] }
+}
+JSON
+if "$root/script/ci/bundle_budget" "$tmp" >/dev/null 2>&1; then
+  echo "bundle_budget_canary: an engine page test file in the manifest passed" >&2
+  exit 1
+fi
+
+# 8. A page's static shared chunk counts toward its page budget: a 1 KB page
+# plus a 70 KB shared chunk fails the 60 KB page budget.
+printf 'page' > "$tmp/public/vite/page.js"
+printf 'engine' > "$tmp/public/vite/engine-page.js"
+head -c 70000 /dev/urandom > "$tmp/public/vite/shared.js"
+cat > "$tmp/public/vite/.vite/manifest.json" <<'JSON'
+{
+  "entrypoints/application.tsx": { "file": "entry.js", "imports": [] },
+  "pages/index.tsx": { "file": "page.js", "imports": [] },
+  "../../engines/billing/app/frontend/pages/invoices/index.tsx": { "file": "engine-page.js", "isDynamicEntry": true, "imports": ["shared.tsx"] },
+  "shared.tsx": { "file": "shared.js", "imports": [] }
+}
+JSON
+if "$root/script/ci/bundle_budget" "$tmp" >/dev/null 2>&1; then
+  echo "bundle_budget_canary: an engine page with a shared chunk passed as lazy" >&2
+  exit 1
+fi
+
+# 9. A lazy chunk that does not import the entry is measured by its own
+# closure: 140 KB over the 100 KB lazy budget fails, not a clamped negative.
+head -c 70000 /dev/urandom > "$tmp/public/vite/entry.js"
+printf 'lazy' > "$tmp/public/vite/lazy.js"
+head -c 140000 /dev/urandom > "$tmp/public/vite/big.js"
+cat > "$tmp/public/vite/.vite/manifest.json" <<'JSON'
+{
+  "entrypoints/application.tsx": { "file": "entry.js", "imports": [] },
+  "pages/index.tsx": { "file": "page.js", "imports": [] },
+  "chart.tsx": { "file": "lazy.js", "isDynamicEntry": true, "imports": ["big.tsx"] },
+  "big.tsx": { "file": "big.js", "imports": [] }
+}
+JSON
+if "$root/script/ci/bundle_budget" "$tmp" >/dev/null 2>&1; then
+  echo "bundle_budget_canary: a lazy chunk that does not import the entry passed clamped" >&2
+  exit 1
+fi
+
+echo "bundle_budget_canary: checked 9 cases"

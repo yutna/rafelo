@@ -1,7 +1,7 @@
-import type { Href } from "@design_system/public";
+import type { Href } from "@design_system/safe_url";
 
 import { useUiState } from "@core/lib/use_ui_state";
-import { focusFirstError } from "@design_system/public";
+import { focusFirstError } from "@design_system/focus_first_error";
 import {
   initialOrderForm,
   orderFormPayload,
