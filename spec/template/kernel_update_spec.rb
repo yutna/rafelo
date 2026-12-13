@@ -1883,9 +1883,20 @@ RSpec.describe "bin/kernel_update" do
       export function Custom() { return null; }
     TSX
     hand_written = <<~'TSX'
-      import { Link } from "@design_system/public";
+      import { Icon, Link } from "@design_system/public";
 
       export function HandWritten() { return null; }
+    TSX
+    app_hand_written = <<~'TSX'
+      import { Link } from "@design_system/public";
+
+      export function AppHandWritten() { return null; }
+    TSX
+    customized_generated = <<~'TSX'
+      import { Icon } from "@design_system/icon";
+      import { Link, type Href } from "@design_system/public";
+
+      export function Customized() { return null; }
     TSX
     files = {
       "engines/core/app/models/core_file.rb" => "core\n",
@@ -1893,7 +1904,9 @@ RSpec.describe "bin/kernel_update" do
       "engines/legacy/app/frontend/containers/widgets/new_container.tsx" => generated_container,
       "engines/legacy/app/frontend/components/widgets/list.tsx" => generated_list,
       "engines/legacy/app/frontend/components/widgets/custom.tsx" => unknown_import,
-      "app/frontend/pages/home/index.tsx" => hand_written
+      "engines/legacy/app/frontend/components/widgets/hand_written.tsx" => hand_written,
+      "engines/legacy/app/frontend/components/widgets/customized.tsx" => customized_generated,
+      "app/frontend/pages/home/index.tsx" => app_hand_written
     }
     Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
       Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
@@ -1932,8 +1945,12 @@ RSpec.describe "bin/kernel_update" do
 
           custom = File.read(File.join(app_root, "engines/legacy/app/frontend/components/widgets/custom.tsx"))
           expect(custom).to eq(unknown_import)
+          hand = File.read(File.join(app_root, "engines/legacy/app/frontend/components/widgets/hand_written.tsx"))
+          expect(hand).to eq(hand_written)
+          customized = File.read(File.join(app_root, "engines/legacy/app/frontend/components/widgets/customized.tsx"))
+          expect(customized).to eq(customized_generated)
           home = File.read(File.join(app_root, "app/frontend/pages/home/index.tsx"))
-          expect(home).to eq(hand_written)
+          expect(home).to eq(app_hand_written)
         end
       end
     end
