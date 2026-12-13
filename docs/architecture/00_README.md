@@ -434,7 +434,8 @@ included.
   the same `--include` folders, where `<previous>` is the version
   `KERNEL_VERSION` named before the first pass; it is the only step that
   applies the app-owned files the template renders with your namespace and
-  migrates the old generated props and controllers, whatever the first pass
+  migrates the old generated props and controllers and the older page slice's
+  `@design_system/public` imports to component paths, whatever the first pass
   changed. The version-equal run only regenerates the tables; it refuses
   `--app-owned`, `--include`, or `--migrate-generated` without
   `--base-version`, because `KERNEL_VERSION` no longer records the base.

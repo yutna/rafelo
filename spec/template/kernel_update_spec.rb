@@ -1853,6 +1853,109 @@ RSpec.describe "bin/kernel_update" do
     end
   end
 
+  it "migrates the generated page slice from the design_system barrel to component imports" do
+    generated_page = <<~'TSX'
+      import type { LayoutName } from "@core/contracts/layout.types";
+      import { Link, type Href } from "@design_system/public";
+      import { WidgetsNewScreen } from "@legacy/screens/widgets/new_screen";
+      import { pageSchema } from "./new.schema";
+
+      export default function WidgetNew(props: Record<string, unknown>) {
+        const page = pageSchema.parse(props);
+        return <WidgetsNewScreen {...page.data} />;
+      }
+    TSX
+    generated_container = <<~'TSX'
+      import { Button, Link, focusFirstError, type Href } from "@design_system/public";
+      import { WidgetForm } from "@legacy/components/widgets/form";
+      import { useForm } from "@inertiajs/react";
+
+      export function WidgetNewContainer() { return null; }
+    TSX
+    generated_list = <<~'TSX'
+      import { EmptyState } from "@design_system/public";
+
+      export function WidgetsList() { return null; }
+    TSX
+    unknown_import = <<~'TSX'
+      import { CustomThing } from "@design_system/public";
+
+      export function Custom() { return null; }
+    TSX
+    hand_written = <<~'TSX'
+      import { Icon, Link } from "@design_system/public";
+
+      export function HandWritten() { return null; }
+    TSX
+    app_hand_written = <<~'TSX'
+      import { Link } from "@design_system/public";
+
+      export function AppHandWritten() { return null; }
+    TSX
+    customized_generated = <<~'TSX'
+      import { Icon } from "@design_system/icon";
+      import { Link, type Href } from "@design_system/public";
+
+      export function Customized() { return null; }
+    TSX
+    files = {
+      "engines/core/app/models/core_file.rb" => "core\n",
+      "engines/legacy/app/frontend/pages/widgets/new.tsx" => generated_page,
+      "engines/legacy/app/frontend/containers/widgets/new_container.tsx" => generated_container,
+      "engines/legacy/app/frontend/components/widgets/list.tsx" => generated_list,
+      "engines/legacy/app/frontend/components/widgets/custom.tsx" => unknown_import,
+      "engines/legacy/app/frontend/components/widgets/hand_written.tsx" => hand_written,
+      "engines/legacy/app/frontend/components/widgets/customized.tsx" => customized_generated,
+      "app/frontend/pages/home/index.tsx" => app_hand_written
+    }
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: files)
+          write_release(target_root, version: "0.2.0", files: files)
+          write_app(app_root, version: "0.1.0", files: files)
+
+          _out, err, status = run_update("0.2.0", "--root", app_root, "--base-source", base_root,
+                                         "--source", target_root, "--migrate-generated")
+
+          expect(status).to be_success, err
+          page = File.read(File.join(app_root, "engines/legacy/app/frontend/pages/widgets/new.tsx"))
+          expect(page).to include(
+            "import type { LayoutName } from \"@core/contracts/layout.types\";\n" \
+            "import type { Href } from \"@design_system/safe_url\";\n\n" \
+            "import { Link } from \"@design_system/link\";\n" \
+            "import { WidgetsNewScreen } from \"@legacy/screens/widgets/new_screen\";"
+          )
+          expect(page).not_to include("@design_system/public")
+
+          container = File.read(
+            File.join(app_root, "engines/legacy/app/frontend/containers/widgets/new_container.tsx")
+          )
+          expect(container).to include(
+            "import type { Href } from \"@design_system/safe_url\";\n\n" \
+            "import { Button } from \"@design_system/button\";\n" \
+            "import { focusFirstError } from \"@design_system/focus_first_error\";\n" \
+            "import { Link } from \"@design_system/link\";\n"
+          )
+          expect(container).not_to include("@design_system/public")
+
+          list = File.read(File.join(app_root, "engines/legacy/app/frontend/components/widgets/list.tsx"))
+          expect(list).to eq("import { EmptyState } from \"@design_system/empty_state\";\n\n" \
+                             "export function WidgetsList() { return null; }\n")
+
+          custom = File.read(File.join(app_root, "engines/legacy/app/frontend/components/widgets/custom.tsx"))
+          expect(custom).to eq(unknown_import)
+          hand = File.read(File.join(app_root, "engines/legacy/app/frontend/components/widgets/hand_written.tsx"))
+          expect(hand).to eq(hand_written)
+          customized = File.read(File.join(app_root, "engines/legacy/app/frontend/components/widgets/customized.tsx"))
+          expect(customized).to eq(customized_generated)
+          home = File.read(File.join(app_root, "app/frontend/pages/home/index.tsx"))
+          expect(home).to eq(app_hand_written)
+        end
+      end
+    end
+  end
+
   it "keeps a bootstrapped updater that already matches the target release" do
     Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
       Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
