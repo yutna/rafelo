@@ -4,6 +4,7 @@
 require "json"
 require "open3"
 require "optparse"
+require "yaml"
 
 root = Dir.pwd
 check = false
@@ -71,12 +72,34 @@ def higher?(left, right)
   (left <=> right) == 1
 end
 
+# The configured locales, not a two-letter guess: ARCH-07 says every
+# locale-related check derives from config/locales.yml, and a configured
+# `pt-BR`, `zh-Hant` or `fil` placeholder must fail like `th` does (#2492).
+def locale_placeholder_pattern(root)
+  path = File.join(root, "config", "locales.yml")
+  abort "release: config/locales.yml is missing; cannot check locale placeholders" unless File.file?(path)
+
+  config = YAML.safe_load(File.read(path), aliases: false) || {}
+  available = config["available"]
+  unless available.is_a?(Array) && available.any?
+    abort "release: config/locales.yml has no available locales; cannot check locale placeholders"
+  end
+
+  default = config["default"].to_s
+  locales = available.map(&:to_s).reject { |locale| locale == default }
+  locales << "<locale>"
+  /\[(?:#{locales.map { |locale| Regexp.escape(locale) }.join("|")})\]\s/
+rescue Psych::SyntaxError => error
+  abort "release: config/locales.yml cannot be read: #{error.message}"
+end
+
 def locale_placeholders(root)
+  pattern = locale_placeholder_pattern(root)
   Dir[
     File.join(root, "config", "locales", "**", "*.yml"),
-    File.join(root, "engines", "*", "config", "locales", "*.yml"),
+    File.join(root, "engines", "*", "config", "locales", "**", "*.yml"),
     File.join(root, "app", "frontend", "locales", "*.json")
-  ].select { |path| File.read(path).match?(/\[(?:<locale>|[a-z]{2})\]\s/) }
+  ].select { |path| File.read(path).match?(pattern) }
 end
 
 known_tags = tags(root, tag_list_file).filter_map { |tag| [ tag, semver(tag) ] }.to_h

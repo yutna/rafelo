@@ -24,6 +24,12 @@ def git(dir, *args)
   output
 end
 
+def write_locales(dir)
+  FileUtils.mkdir_p(File.join(dir, "config"))
+  File.write(File.join(dir, "config", "locales.yml"),
+             "available: [en, th]\ndefault: en\nsegment_pattern: \"[a-z]{2}\"\n")
+end
+
 def run_case(script, dir, version, tags, arguments, env = {})
   File.write(File.join(dir, "VERSION"), version)
   tag_file = File.join(dir, "tags.txt")
@@ -70,6 +76,8 @@ Dir.mktmpdir("rafelo-release-canary-") do |dir|
   FileUtils.mkdir_p(File.join(dir, "spec", "fixtures", "formats", "v0.20.0"))
   FileUtils.mkdir_p(File.join(dir, "config", "locales"))
   File.write(File.join(dir, "config", "locales", "en.yml"), "en:\n  invoices: Invoices\n")
+  File.write(File.join(dir, "config", "locales.yml"),
+             "available: [en, th]\ndefault: en\nsegment_pattern: \"[a-z]{2}\"\n")
 
   tags = [ "v0.18.0", "v0.19.0" ]
 
@@ -131,12 +139,37 @@ Dir.mktmpdir("rafelo-release-canary-") do |dir|
   cases += 1
   status, output = run_case(script, dir, "0.20.0", tags, [ "--check" ])
   cases, failures = expect("locale placeholder check", cases - 1, failures, status, 1, output, /locale placeholders/)
+
+  # A configured locale outside [a-z]{2} is scanned too; the pattern comes from
+  # config/locales.yml (#2492).
+  File.write(File.join(dir, "config", "locales.yml"),
+             "available: [en, pt-BR]\ndefault: en\nsegment_pattern: \"[a-z]{2}(?:-[A-Z]{2})?\"\n")
+  File.write(File.join(dir, "config", "locales", "pt-BR.yml"), "pt-BR:\n  invoices: \"[pt-BR] Invoices\"\n")
+  cases += 1
+  status, output = run_case(script, dir, "0.20.0", tags, [ "--check" ])
+  cases, failures = expect("pt-BR locale placeholder", cases - 1, failures, status, 1, output, /locale placeholders/)
+  cases += 1
+  status, output = run_case(script, dir, "0.20.0", tags, [ "--release-exists", "no", "--dry-run" ])
+  cases, failures = expect("pt-BR placeholder on the release path", cases - 1, failures, status, 1,
+                           output, /locale placeholders/)
+  FileUtils.rm_f(File.join(dir, "config", "locales", "pt-BR.yml"))
+  File.write(File.join(dir, "config", "locales.yml"),
+             "available: [en, th]\ndefault: en\nsegment_pattern: \"[a-z]{2}\"\n")
+
+  # Fail closed when the file that defines the locales is missing.
+  FileUtils.mv(File.join(dir, "config", "locales.yml"), File.join(dir, "config", "locales.yml.bak"))
+  cases += 1
+  status, output = run_case(script, dir, "0.20.0", tags, [ "--check" ])
+  cases, failures = expect("missing locales.yml", cases - 1, failures, status, 1,
+                           output, /config\/locales\.yml is missing/)
+  FileUtils.mv(File.join(dir, "config", "locales.yml.bak"), File.join(dir, "config", "locales.yml"))
 end
 
 # The pull request reading (WF-05): CI reads a pull request's changes from the
 # tested merge commit against its first parent; a release bump the base already
 # carries reads as unchanged.
 Dir.mktmpdir("rafelo-release_check-merge-canary-") do |dir|
+  write_locales(dir)
   check = File.join(root, "script", "ci", "release_check")
 
   git(dir, "init", "-q")
@@ -181,6 +214,7 @@ end
 # diff. The check validates VERSION as a release (fail-closed) instead of
 # aborting; a version that is not a valid release still fails.
 Dir.mktmpdir("rafelo-release_check-first-push-canary-") do |dir|
+  write_locales(dir)
   check = File.join(root, "script", "ci", "release_check")
 
   git(dir, "init", "-q")
@@ -206,6 +240,7 @@ end
 # fallback HEAD~1 cannot be diffed either, so the same release validation
 # runs and the README's "the untouched template is green" holds.
 Dir.mktmpdir("rafelo-release_check-one-commit-canary-") do |dir|
+  write_locales(dir)
   check = File.join(root, "script", "ci", "release_check")
 
   git(dir, "init", "-q")
@@ -224,6 +259,7 @@ end
 # The release commit's push CI: the milestone-close caller already created
 # the tag, so the check accepts it when it points at HEAD.
 Dir.mktmpdir("rafelo-release-check-") do |dir|
+  write_locales(dir)
   check = File.join(root, "script", "ci", "release_check")
 
   git(dir, "init", "-q")
