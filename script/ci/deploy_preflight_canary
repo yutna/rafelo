@@ -2355,6 +2355,126 @@ USER root
 DOCKER
 expect_fail "a later USER root after a here-string is read"
 
+# U1: Docker's heredoc word rule (#2528). A delimiter is the shell word after
+# `<<`, with its quotes removed; `<<->` may not have whitespace; a `<<` later
+# in a word, an assignment word and arithmetic `$((...))` are not heredocs.
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN cat <<$EOF
+USER root
+$EOF
+DOCKER
+expect_pass "a variable delimiter keeps its text and its body is skipped"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN cat <<'one two'
+USER root
+one two
+USER root
+DOCKER
+expect_fail_with "a quoted delimiter with a space ends at its terminator" \
+  "the final image stage must run as a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN cat <<eo'f'
+USER root
+eof
+USER root
+DOCKER
+expect_fail_with "a mixed-quoted delimiter ends at its unquoted terminator" \
+  "the final image stage must run as a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN let x=1<<2
+USER root
+DOCKER
+expect_fail_with "an assignment word with << is not a heredoc" \
+  "the final image stage must run as a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN (( x = 1 << 2 ))
+2
+USER root
+DOCKER
+expect_fail_with "an arithmetic command with << is a heredoc" \
+  "the final image stage must run as a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN echo "a\"b" <<EOF
+USER root
+EOF
+DOCKER
+expect_pass "an escaped quote before << does not hide the heredoc"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN cat <<- EOF
+USER root
+EOF
+DOCKER
+expect_fail_with "a space after <<- is not a heredoc" \
+  "the final image stage must run as a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN cat 3<<EOF
+USER root
+EOF
+DOCKER
+expect_pass "a file-descriptor heredoc is a heredoc"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN cat 1<<2
+2
+USER root
+DOCKER
+expect_fail_with "a numeric file-descriptor heredoc ends at its word" \
+  "the final image stage must run as a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN cat <<$'one two'
+USER root
+one two
+DOCKER
+expect_fail_with "an ANSI-C quoted delimiter fails closed" \
+  "the final image stage must run as a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN echo \\
+USER root
+DOCKER
+expect_fail "a doubled backslash does not continue the line"
+
 
 reset
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["env"]["clear"]["SOLID_QUEUE_IN_PUMA"] = true'

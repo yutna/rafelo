@@ -186,8 +186,7 @@ end
 
 # A RUN/COPY/ADD heredoc's body is not an instruction: Docker reads it up to
 # the terminator line (`<<-` allows leading tabs), quoted or not, opened on the
-# joined instruction, outside a shell quote, with optional whitespace after
-# `<<` (#2463, #2511).
+# joined instruction where a shell word starts (U1b-U1d; #2463, #2511, #2528).
 def strip_heredocs(dockerfile)
   lines = dockerfile.each_line.to_a
   result = []
@@ -214,69 +213,131 @@ def strip_heredocs(dockerfile)
   result
 end
 
-# The delimiters Docker's parser sees: `<<WORD`/`<<-WORD` outside a shell
-# quote, with optional whitespace after `<<` and an optional quoted word. A
-# `<<` inside `"..."` or `'...'` is literal, not a heredoc.
+# The delimiters Docker's parser sees. BuildKit lexes the instruction into
+# shell words and treats a word that starts with `^(\d*)<<(-?)` as the heredoc
+# operator (`frontend/dockerfile/parser/parser.go` `heredocsFromLine` and
+# `ParseHeredoc`, `frontend/dockerfile/shell/lex.go` `processPossibleHeredoc`
+# in Docker 29.1.3, the version the gate probes). So `x=1<<2`, `$((1<<2))` and
+# `"1"<<EOF` are not
+# heredocs, `1<<2` and `(( x = 1 << 2 ))` are, and `<<<` is a here-string.
+# Quotes and backslashes follow shell rules; a `<<` inside a quote is literal.
 def heredoc_delimiters(instruction)
   delimiters = []
   index = 0
+  word_start = 0
   quote = nil
   while index < instruction.length
     char = instruction[index]
     if quote
-      quote = nil if char == quote
-      index += 1
+      if char == "\\" && quote == '"'
+        index += 2
+      elsif char == quote
+        quote = nil
+        index += 1
+      else
+        index += 1
+      end
       next
     end
+
     if char == "'" || char == '"'
       quote = char
       index += 1
       next
     end
 
-    # `$((1<<2))` is arithmetic, not a heredoc; skip the whole expression.
-    if instruction[index, 3] == "$(("
-      depth = 1
-      index += 3
-      while index < instruction.length && depth.positive?
-        if instruction[index, 2] == "(("
-          depth += 1
-          index += 2
-        elsif instruction[index, 2] == "))"
-          depth -= 1
-          index += 2
-        else
-          index += 1
-        end
-      end
+    if char == "\\"
+      index += 2
       next
     end
 
-    # `<<<` is a here-string; the delimiter starts after the third `<`.
-    if instruction[index, 3] == "<<<"
-      index += 3
+    if char == " " || char == "\t"
+      index += 1
+      word_start = index
       next
     end
 
-    if instruction[index, 2] == "<<"
-      tabs = instruction[index, 3] == "<<-"
-      cursor = index + (tabs ? 3 : 2)
-      cursor += 1 while instruction[cursor] == " " || instruction[cursor] == "\t"
-      word_quote = [ "'", '"' ].include?(instruction[cursor]) ? instruction[cursor] : nil
-      cursor += 1 if word_quote
-      start = cursor
-      cursor += 1 while cursor < instruction.length && instruction[cursor].match?(/[A-Za-z0-9_.-]/)
-      word = instruction[start...cursor]
-      if word && !word.empty?
-        delimiters << { word: word, tabs: tabs }
-        index = cursor
-        index += 1 if word_quote && instruction[index] == word_quote
+    # `<<` opens a heredoc only where the current shell word begins with it,
+    # after an optional leading file descriptor (BuildKit's word regexp).
+    if instruction[index, 2] == "<<" && instruction[word_start...index].match?(/\A\d*\z/)
+      delimiter, finish = heredoc_delimiter(instruction, index + 2)
+      if delimiter
+        delimiters << delimiter
+        index = finish
         next
       end
     end
     index += 1
   end
   delimiters
+end
+
+# The heredoc word after `<<`: optional `-` (no whitespace after it, because
+# Docker's lexer ends the word there), optional spaces or tabs after a plain
+# `<<`, then one shell word with its quotes removed. Docker keeps an unset
+# `$NAME`/`${NAME}`/`$1` literal, so they are read as written. A word this
+# scanner cannot model (an unbalanced quote, ANSI-C quoting, a backtick, `<`)
+# is treated as no heredoc, so the body is read as instructions and the guard
+# fails closed.
+def heredoc_delimiter(instruction, index)
+  tabs = instruction[index] == "-"
+  index += 1 if tabs
+  index += 1 while !tabs && (instruction[index] == " " || instruction[index] == "\t")
+
+  word = +""
+  quote = nil
+  while index < instruction.length
+    char = instruction[index]
+    if quote == "'"
+      if char == "'"
+        quote = nil
+      else
+        word << char
+      end
+      index += 1
+      next
+    end
+    if quote == '"'
+      if char == "\\"
+        return nil if index + 1 >= instruction.length
+
+        word << instruction[index + 1]
+        index += 2
+      elsif char == '"'
+        quote = nil
+        index += 1
+      else
+        word << char
+        index += 1
+      end
+      next
+    end
+
+    # ANSI-C quoting (`$'...'`) is a word shape this scanner does not model.
+    return nil if char == "$" && [ "'", '"' ].include?(instruction[index + 1])
+
+    case char
+    when "'", '"'
+      quote = char
+      index += 1
+    when "\\"
+      return nil if index + 1 >= instruction.length
+
+      word << instruction[index + 1]
+      index += 2
+    when " ", "\t"
+      break
+    when "<", "`"
+      return nil
+    else
+      word << char
+      index += 1
+    end
+  end
+
+  return nil if quote || word.empty?
+
+  [ { word: word, tabs: tabs }, index ]
 end
 
 def effective_user(dockerfile, target: nil, build_args: {})
