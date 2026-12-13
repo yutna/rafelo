@@ -145,6 +145,30 @@ rescue ArgumentError
   []
 end
 
+# A RUN/COPY/ADD heredoc's body is not an instruction: Docker reads it up to
+# the terminator line (`<<-` allows leading tabs), quoted or not (#2463).
+def strip_heredocs(dockerfile)
+  result = []
+  pending = []
+  dockerfile.each_line do |line|
+    if pending.any?
+      terminator = pending.first
+      candidate = terminator[:tabs] ? line.sub(/\A\t+/, "") : line
+      pending.shift if candidate.chomp == terminator[:word]
+      next
+    end
+
+    result << line
+    text = line.strip
+    next unless text.match?(/\A(?:RUN|COPY|ADD)\b/i)
+
+    text.scan(/(<<-?)(['"]?)([A-Za-z0-9_.-]+)/) do |operator, _quote, word|
+      pending << { word: word, tabs: operator == "<<-" }
+    end
+  end
+  result
+end
+
 def effective_user(dockerfile, target: nil, build_args: {})
   build_args = build_args.to_h { |name, value| [ name.to_s, value.to_s ] }
   global_args = {}
@@ -153,7 +177,7 @@ def effective_user(dockerfile, target: nil, build_args: {})
   # Docker removes a comment line before it joins a continuation, so a
   # comment inside a continued USER is not part of the value. A backslash-
   # newline then continues the instruction.
-  lines = dockerfile.each_line.reject { |line| line.strip.start_with?("#") }
+  lines = strip_heredocs(dockerfile).reject { |line| line.strip.start_with?("#") }
   lines.join.gsub(/\\\r?\n/, "").each_line do |line|
     text = line.strip
     next if text.empty?
