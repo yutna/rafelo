@@ -5,6 +5,15 @@ RSpec.describe "Page matchers", type: :request do
   FakeRequest = Struct.new(:env)
   FakeResponse = Struct.new(:body, :request)
 
+  # ARCH-11: the root file holds the defaults; a page override lives in its
+  # engine's config/budgets.yml, so the root file must have no `pages:` key.
+  describe "the root budgets file" do
+    it "has no pages key" do
+      budgets = YAML.load_file(Rails.root.join("config", "budgets.yml"))
+      expect(budgets).not_to have_key("pages")
+    end
+  end
+
   # The app's routes and locale middleware were wired from the real
   # config/locales.yml at boot, so this request spec uses its default locale
   # rather than the canonical stub the other core examples get.
