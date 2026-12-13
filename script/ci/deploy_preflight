@@ -260,12 +260,29 @@ def heredoc_delimiters(instruction)
     # `<<` opens a heredoc only where the current shell word begins with it,
     # after an optional leading file descriptor (BuildKit's word regexp).
     if instruction[index, 2] == "<<" && instruction[word_start...index].match?(/\A\d*\z/)
+      # A here-string is one shell word, not a heredoc; skip all three `<` so
+      # the second one is not read as a new `<<` (#2528).
+      if instruction[index, 3] == "<<<"
+        index += 3
+        next
+      end
+
       delimiter, finish = heredoc_delimiter(instruction, index + 2)
       if delimiter
         delimiters << delimiter
         index = finish
         next
       end
+    end
+
+    # A shell metacharacter ends the current word and starts the next, so a
+    # second `<<` after `;` (with no space) is a second heredoc (#2541).
+    # Parentheses are not boundaries here: `$((1<<2))` is arithmetic, not a
+    # heredoc word.
+    if ";|&<>".include?(char)
+      index += 1
+      word_start = index
+      next
     end
     index += 1
   end
@@ -276,9 +293,10 @@ end
 # Docker's lexer ends the word there), optional spaces or tabs after a plain
 # `<<`, then one shell word with its quotes removed. Docker keeps an unset
 # `$NAME`/`${NAME}`/`$1` literal, so they are read as written. A word this
-# scanner cannot model (an unbalanced quote, ANSI-C quoting, a backtick, `<`)
-# is treated as no heredoc, so the body is read as instructions and the guard
-# fails closed.
+# scanner cannot model (an unbalanced quote, ANSI-C quoting, a backtick) is
+# treated as no heredoc, so the body is read as instructions and the guard
+# fails closed. The word ends at a shell metacharacter (`;`, `|`, `&`, `>`,
+# `<`, `(`, `)`), as the shell lexer does (#2541).
 def heredoc_delimiter(instruction, index)
   tabs = instruction[index] == "-"
   index += 1 if tabs
@@ -325,9 +343,9 @@ def heredoc_delimiter(instruction, index)
 
       word << instruction[index + 1]
       index += 2
-    when " ", "\t"
+    when " ", "\t", ";", "|", "&", ">", "<", "(", ")"
       break
-    when "<", "`"
+    when "`"
       return nil
     else
       word << char
