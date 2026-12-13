@@ -85,6 +85,7 @@ CI.run do
   step "Frontend: design-system API", "npm run api:check"
   step "Frontend: design-system API canary", "script/ci/design_system_api_canary"
   step "Frontend: Test", "npm test"
+  step "Frontend: e2e update canary", "script/ci/snapshot_update_canary"
   step "Tests: RSpec", "script/ci/rspec"
   step "Boot: budget", "script/ci/boot"
   step "Boot: budget canary", "script/ci/boot_canary"
