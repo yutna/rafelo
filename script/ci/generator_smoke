@@ -62,6 +62,13 @@ verify_generated() {
 bin/rails generate rafelo:domain smoke_party
 bin/rails generate rafelo:module smoke_check
 bin/rails generate rafelo:module smoke_other
+# The synthetic drift grants use a prefix no module can take, so a module
+# generator can never drop them by owning that prefix (GEN-01, GEN-04).
+grep -q 'drift:invoice:read' config/grants.json
+if bin/rails generate rafelo:module drift >/dev/null 2>&1; then
+  echo "the drift fixture prefix is not reserved (GEN-01)" >&2
+  exit 1
+fi
 bin/rails generate rafelo:page smoke_check widgets --actions=index,new,edit
 # The generated slice meets CT-08, FE-07, FE-01, and CT-10 (E6).
 for file in \

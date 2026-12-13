@@ -22,6 +22,6 @@ RSpec.describe "Upstream fixtures" do
   it "has a synthetic grant catalog for drift checks" do
     grants = JSON.parse(File.read(Rails.root.join("config/grants.json"))).fetch("grants")
 
-    expect(grants).to include("billing:invoice:read")
+    expect(grants).to include("drift:invoice:read")
   end
 end
