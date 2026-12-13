@@ -164,3 +164,9 @@ if grep -R -q -E 'smoke_other/widgets|smoke_other\.' \
 fi
 verify_generated smoke_check smoke_renamed
 RAILS_ENV=test bundle exec rspec spec/upstream/drift_spec.rb spec/upstream/fixtures_spec.rb
+
+# The generated page slice stays inside the FE-16 page budget: each page
+# imports the design_system controls it uses, never the public barrel, which
+# statically pulls every control (#2524).
+npm run build >/dev/null
+script/ci/bundle_budget
