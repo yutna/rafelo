@@ -223,6 +223,14 @@ const memberName = (member) => {
   if (!member || member.type !== "MemberExpression") return null;
   if (!member.computed && member.property.type === "Identifier") return member.property.name;
   if (member.computed && member.property.type === "Literal") return String(member.property.value);
+  // A template key with no substitution is the same static name: `x[`toFixed`]`.
+  if (
+    member.computed &&
+    member.property.type === "TemplateLiteral" &&
+    member.property.expressions.length === 0
+  ) {
+    return member.property.quasis[0].value.cooked ?? null;
+  }
   return null;
 };
 
@@ -1448,7 +1456,9 @@ const reactImportOf = (scope, name) => {
       definition.type === "ImportBinding" &&
       definition.parent?.source?.value === "react" &&
       (definition.node?.type === "ImportDefaultSpecifier" ||
-        definition.node?.type === "ImportNamespaceSpecifier"),
+        definition.node?.type === "ImportNamespaceSpecifier" ||
+        (definition.node?.type === "ImportSpecifier" &&
+          definition.node.imported?.name === "default")),
   );
 };
 
