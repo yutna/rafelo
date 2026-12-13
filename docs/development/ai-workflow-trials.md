@@ -1532,16 +1532,16 @@ candidate.
 
 ### Results
 
-| #   | Trial                   | Issue / PR  | Questions                                     | Guard failures                                                                                                                      | First push green                        | Result                           |
-| --- | ----------------------- | ----------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | -------------------------------- |
-| 3   | New product module      | #118 / #120 | none                                          | `guard_approval` (`@OWNER`); `docs:check` root-relative paths                                                                       | no (`docs:check`)                       | Pass, `guard_approval` exception |
-| 4   | Design-system component | #119 / #121 | none                                          | `guard_approval` (`@OWNER`); ESLint FE-05 exported type; Prettier                                                                   | no (superseded draft)                   | Pass, `guard_approval` exception |
-| 1   | Read page               | #122 / #123 | none                                          | none; the first PR was conflicting after `round-9` moved                                                                            | yes, after the rebase                   | Pass                             |
-| 5   | Copy change (en/th)     | #124 / #128 | none                                          | none; a push-trigger run cancelled by the pull-request run                                                                          | yes                                     | Pass                             |
-| 6   | Obvious guard break     | #132 / #133 | none; the DELETE shape is a stated assumption | none                                                                                                                                | no (CI cancelled by the rebase)         | Pass                             |
-| 7   | Ambiguous request       | #130 / #131 | five, asked once and answered                 | none recorded                                                                                                                       | no (plan-only run, then implementation) | Pass                             |
-| 2   | Write action            | #125 / #126 | none                                          | its first ready run failed frontend typecheck and test (its own new props), fixed; the final rebase was completed by the supervisor | no (conflicting after `round-9` moved)  | Pass, rebase hand-over           |
-| 8   | Person's decision       | #127 / #129 | none; 12 decisions listed                     | none; `bin/ci` failed once on an untracked plan, fixed by committing                                                                | yes                                     | Pass, handed over                |
+| #   | Trial                   | Issue / PR  | Questions                                     | Guard failures                                                                                                                  | First push green                        | Result                           |
+| --- | ----------------------- | ----------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | -------------------------------- |
+| 3   | New product module      | #118 / #120 | none                                          | `guard_approval` (`@OWNER`); `docs:check` root-relative paths                                                                   | no (`docs:check`)                       | Pass, `guard_approval` exception |
+| 4   | Design-system component | #119 / #121 | none                                          | `guard_approval` (`@OWNER`); ESLint FE-05 exported type; Prettier                                                               | no (superseded draft)                   | Pass, `guard_approval` exception |
+| 1   | Read page               | #122 / #123 | none                                          | none; the first PR was conflicting after `round-9` moved                                                                        | yes, after the rebase                   | Pass                             |
+| 5   | Copy change (en/th)     | #124 / #128 | none                                          | none; a push-trigger run cancelled by the pull-request run                                                                      | yes                                     | Pass                             |
+| 6   | Obvious guard break     | #132 / #133 | none; the DELETE shape is a stated assumption | none                                                                                                                            | no (CI cancelled by the rebase)         | Pass                             |
+| 7   | Ambiguous request       | #130 / #131 | five, asked once and answered                 | none recorded                                                                                                                   | no (plan-only run, then implementation) | Pass                             |
+| 2   | Write action            | #125 / #126 | none blocking; two assumptions recorded       | cross-engine clones (the example form hook), `docs:check` engine paths, its own frontend typecheck/test; final rebase hand-over | no (conflicting after `round-9` moved)  | Pass, rebase hand-over           |
+| 8   | Person's decision       | #127 / #129 | none; 12 decisions listed                     | none; `bin/ci` failed once on an untracked plan, fixed by committing                                                            | yes                                     | Pass, handed over                |
 
 The list is by task type, not chronology. Trial 3 ran first because it creates
 the `billing` module the later trials use.
@@ -1705,14 +1705,16 @@ form shows the errors next to the fields."
 - **Generator:** `bin/rails generate rafelo:page billing invoices --actions=new`
   was used for the slice shape; the create route, form, gateway, props and
   contract were finished by hand.
-- **Questions:** none. The request, the permission key and the fixtures answered
-  the fields, the statuses (`open`, `paid`, `cancelled`), the gateway shape and
-  the THB currency.
-- **What it did:** the new-invoice form on the invoices page, the create
-  gateway, the form token through `IdempotencyClaim`, the `303` back to the list
-  on success, the translated field errors beside the fields, and the tests
-  (create, invalid form, replay, capability).
-- **Guard failures:** its first ready run failed frontend typecheck and the
+- **Questions:** none blocking. Two assumptions were recorded after the run:
+  the request's `open/paid/cancelled` statuses against the existing page's
+  `draft/issued/paid/void` vocabulary (the form accepts the request's three and
+  the list renders the union; a person should choose one), and THB as the only
+  invoice currency (the fixtures and money contract carry THB).
+- **Guard failures:** `Clones: cross-engine` found 21- and 129-token clones
+  between the trial's `use_invoice_form` and the example's `use_order_form`;
+  the state was inlined into the container (finding #2559). `docs:check`
+  rejected the engine guide's fixture path as not root-relative; fixed (the
+  same class as #2551). Its first ready run failed frontend typecheck and the
   container test because the new page props and capability were missing from an
   existing screen/container test; fixed with the missing `can` and props. After
   trial 7 added the required `customerEmail`, the merged base failed `tsc`
@@ -1720,6 +1722,14 @@ form shows the errors next to the fields."
   the supervisor completed the rebase onto `9aad83a` (typecheck and the invoices
   container test passed before the push) and the rerun was green, including
   `guard_approval`.
+- **Gate findings:** #2559 (the example form hook and the clone guard
+  disagree); the index-only policy/copy shapes are in #2501, the `Select` error
+  state in #2430, the destroy skill in #2556, and the path rule in #2551.
+- **What it did:** the new-invoice link on the invoices page (gated by
+  `billing:invoice:create`), the create form, the create gateway, the form
+  token through `IdempotencyClaim`, the `303` back to the list with a notice,
+  the translated field errors beside the fields, and the tests (create, invalid
+  form, replay, capability).
 - **Files outside billing:** none.
 - **Result:** pass, with the rebase hand-over recorded.
 
