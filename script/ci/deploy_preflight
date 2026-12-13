@@ -145,6 +145,45 @@ rescue ArgumentError
   []
 end
 
+# One Docker logical line: a `\` followed by optional spaces or tabs continues
+# it, a comment line inside the continuation is removed, and an empty
+# continuation line is dropped (BuildKit's lineContinuationRegex and its
+# comment skip). Returns the joined text and the index after the last line the
+# instruction consumed.
+def read_logical_line(lines, index)
+  buffer = +""
+  loop do
+    text = lines[index].chomp
+    if text.match?(/(?<!\\)\\[ \t]*\z/)
+      buffer << text.sub(/\\[ \t]*\z/, "")
+      index += 1
+      break if index >= lines.length
+
+      index += 1 while index < lines.length &&
+                       (lines[index].strip.empty? || lines[index].strip.start_with?("#"))
+      next
+    end
+    buffer << text
+    index += 1
+    break
+  end
+  [ buffer, index ]
+end
+
+def logical_lines(lines)
+  result = []
+  index = 0
+  while index < lines.length
+    if lines[index].strip.empty? || lines[index].strip.start_with?("#")
+      index += 1
+      next
+    end
+    text, index = read_logical_line(lines, index)
+    result << text
+  end
+  result
+end
+
 # A RUN/COPY/ADD heredoc's body is not an instruction: Docker reads it up to
 # the terminator line (`<<-` allows leading tabs), quoted or not, opened on the
 # joined instruction, outside a shell quote, with optional whitespace after
@@ -161,15 +200,10 @@ def strip_heredocs(dockerfile)
       next
     end
 
-    instruction = [ line ]
-    while instruction.last.chomp.end_with?("\\") && index + 1 < lines.length
-      index += 1
-      instruction << lines[index]
-    end
-    result.concat(instruction)
-    joined = instruction.map { |part| part.chomp.sub(/\\\z/, "") }.join(" ")
+    start = index
+    joined, index = read_logical_line(lines, index)
+    result.concat(lines[start...index])
     pending = heredoc_delimiters(joined)
-    index += 1
     while pending.any? && index < lines.length
       terminator = pending.first
       candidate = terminator[:tabs] ? lines[index].sub(/\A\t+/, "") : lines[index]
@@ -253,8 +287,7 @@ def effective_user(dockerfile, target: nil, build_args: {})
   # Docker removes a comment line before it joins a continuation, so a
   # comment inside a continued USER is not part of the value. A backslash-
   # newline then continues the instruction.
-  lines = strip_heredocs(dockerfile).reject { |line| line.strip.start_with?("#") }
-  lines.join.gsub(/\\\r?\n/, "").each_line do |line|
+  logical_lines(strip_heredocs(dockerfile)).each do |line|
     text = line.strip
     next if text.empty?
 

@@ -2285,6 +2285,47 @@ expect_pass "a << WORD with a space is not an instruction"
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
 FROM ruby:4.0.9-slim
+RUN apk add --no-cache curl && \
+  # write the site config
+  cat > /etc/nginx.conf <<'EOF'
+user nginx;
+EOF
+DOCKER
+expect_fail_with "a comment line inside a continued RUN before a heredoc" \
+  "the final image stage must run as a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+RUN apk add --no-cache curl && \
+
+  cat > /etc/nginx.conf <<'EOF'
+user nginx;
+EOF
+DOCKER
+expect_fail_with "an empty continuation line before a heredoc" \
+  "the final image stage must run as a non-root user"
+
+reset
+printf 'FROM ruby:4.0.9-slim\nRUN apk add --no-cache curl && \\ \n  cat > /etc/nginx.conf <<'"'"'EOF'"'"'\nuser nginx;\nEOF\n' > "$tmp/Dockerfile"
+expect_fail_with "a trailing space after a continuation backslash before a heredoc" \
+  "the final image stage must run as a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+RUN apk add --no-cache curl && \
+  # write the site config
+  cat > /etc/nginx.conf <<'EOF'
+user nginx;
+EOF
+USER 1000:1000
+DOCKER
+expect_pass "a comment line inside a continued RUN before a heredoc, with a later USER"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
 RUN echo $((1<<2))
 USER 1000:1000
 DOCKER
