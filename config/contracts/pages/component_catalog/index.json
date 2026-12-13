@@ -19,7 +19,14 @@
     },
     "data": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "downloadHref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "downloadHref"
+      ],
       "additionalProperties": false
     },
     "meta": {

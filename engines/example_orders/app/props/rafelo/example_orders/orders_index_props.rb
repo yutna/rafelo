@@ -7,10 +7,11 @@ module Rafelo
       capability Rafelo::ExampleOrders::Permissions::ORDER_CREATE, :create?
       capability Rafelo::ExampleOrders::Permissions::ORDER_EXPORT, :export?
 
-      def initialize(context:, page:, query:)
+      def initialize(context:, page:, query:, exports:)
         super(context: context)
         @page = page
         @query = query
+        @exports = exports
       end
 
       def envelope
@@ -20,6 +21,7 @@ module Rafelo
             items: @page.items.map { |order| row(order) },
             newHref: context.urls.route(:example_orders, :new_order),
             exportHref: context.urls.route(:example_orders, :export_orders, status: @query.filters["status"]),
+            exports: @exports.map { |export| export_row(export) },
             filterHrefs: filter_hrefs,
             previousHref: page_href([ @query.page - 1, 1 ].max),
             nextHref: @query.page < page_count ? page_href(@query.page + 1) : nil,
@@ -52,6 +54,14 @@ module Rafelo
           total: Rafelo::Core::Money.wire(order.total_minor, order.currency),
           issuedOn: order.issued_on,
           href: context.urls.route(:example_orders, :order, id: order.id)
+        }
+      end
+
+      def export_row(export)
+        {
+          id: export.id.to_s,
+          filename: export.filename,
+          href: context.urls.route(:example_orders, :order_export, id: export.id)
         }
       end
 

@@ -1,10 +1,12 @@
 import type { DataTableColumn, DataTableSort } from "@design_system/data_table.types";
+import type { Href } from "@design_system/safe_url";
 
 import { useUiState } from "@core/lib/use_ui_state";
 import { Button } from "@design_system/button";
 import { Chart } from "@design_system/chart";
 import { DataTable } from "@design_system/data_table";
 import { Dialog } from "@design_system/dialog";
+import { DownloadLink } from "@design_system/download_link";
 import { Icon } from "@design_system/icon";
 import { Pagination } from "@design_system/pagination";
 import { Skeleton } from "@design_system/skeleton";
@@ -24,7 +26,7 @@ const ComponentCatalogPrimitives = lazy(() =>
   })),
 );
 
-export function ComponentCatalogContainer() {
+export function ComponentCatalogContainer({ downloadHref }: { downloadHref: Href }) {
   const [menu, setMenu] = useUiState({ open: false });
   const [pagination, setPagination] = useUiState({ page: 1 });
   const [sort, setSort] = useUiState<{ sort: DataTableSort }>({ sort: null });
@@ -38,9 +40,14 @@ export function ComponentCatalogContainer() {
       <h1 className="text-display font-semibold">{t("app:catalog.title")}</h1>
       <section className="space-y-4">
         <h2 className="text-xl font-semibold">{t("app:catalog.controls")}</h2>
-        <Button testId="catalog-button" onPress={() => setMenu({ open: true })}>
-          {t("app:catalog.open_dialog")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button testId="catalog-button" onPress={() => setMenu({ open: true })}>
+            {t("app:catalog.open_dialog")}
+          </Button>
+          <DownloadLink testId="catalog-download" href={downloadHref} download="icon.svg">
+            {t("app:catalog.download")}
+          </DownloadLink>
+        </div>
         <TextField
           testId="catalog-field"
           label={t("app:catalog.name")}

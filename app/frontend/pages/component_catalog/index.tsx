@@ -8,12 +8,12 @@ import { ComponentCatalogScreen } from "@/screens/component_catalog/component_ca
 import { pageSchema } from "./index.schema";
 
 export default function ComponentCatalogIndex(props: Record<string, unknown>) {
-  pageSchema.parse(props);
+  const page = pageSchema.parse(props);
 
   return (
     <>
       <Head title={t("app:catalog.title")} />
-      <ComponentCatalogScreen />
+      <ComponentCatalogScreen downloadHref={page.data.downloadHref} />
     </>
   );
 }

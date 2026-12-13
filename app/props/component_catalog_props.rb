@@ -2,6 +2,12 @@
 
 class ComponentCatalogProps < Rafelo::Core::PageProps
   def envelope
-    { data: {}, meta: {}, query: {}, pagination: nil, can: {} }
+    {
+      data: { downloadHref: context.urls.app_path("/icon.svg") },
+      meta: {},
+      query: {},
+      pagination: nil,
+      can: {}
+    }
   end
 end

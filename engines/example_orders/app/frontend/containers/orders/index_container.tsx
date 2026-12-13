@@ -6,6 +6,7 @@ import type { z } from "zod";
 import { Button } from "@design_system/button";
 import { Chart } from "@design_system/chart";
 import { Deferred } from "@design_system/deferred";
+import { DownloadLink } from "@design_system/download_link";
 import { Link } from "@design_system/link";
 import { Skeleton } from "@design_system/skeleton";
 import { OrdersList } from "@example_orders/components/orders/list";
@@ -18,6 +19,7 @@ type Props = {
   items: OrderListRow[];
   newHref: Href | null;
   exportHref: Href;
+  exports: { id: string; filename: string; href: Href }[];
   filterHrefs: { key: string; label: string; href: Href; current: boolean }[];
   previousHref: Href | null;
   nextHref: Href | null;
@@ -30,6 +32,7 @@ export function OrdersIndexContainer({
   items,
   newHref,
   exportHref,
+  exports,
   filterHrefs,
   previousHref,
   nextHref,
@@ -72,6 +75,26 @@ export function OrdersIndexContainer({
           ) : null}
         </div>
       </div>
+
+      {exports.length > 0 ? (
+        <section className="mt-6" aria-label={t("orders.exports")}>
+          <h2 className="font-semibold" data-testid="example_orders.orders.index.exports.title">
+            {t("orders.exports")}
+          </h2>
+          <ul className="mt-2 space-y-1">
+            {exports.map((item) => (
+              <li key={item.id}>
+                <DownloadLink
+                  testId={`example_orders.orders.index.download.${item.id}`}
+                  href={item.href}
+                >
+                  {t("orders.download", { filename: item.filename })}
+                </DownloadLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <nav aria-label={t("orders.filter")} className="mt-6 flex flex-wrap gap-2">
         {filterHrefs.map((filter) => (

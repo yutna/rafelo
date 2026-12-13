@@ -26,6 +26,7 @@ export {
   isValidIsoDate,
 } from "./formatters";
 export { Link } from "./link";
+export { DownloadLink } from "./download_link";
 export { Image } from "./image";
 export { Deferred } from "./deferred";
 export { Chart } from "./chart";

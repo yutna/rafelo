@@ -246,6 +246,20 @@ declare module "@design_system/dialog" {
   export {};
 }
 
+declare module "@design_system/download_link" {
+  import type { ReactNode } from "react";
+  import type { Href } from "@design_system/safe_url";
+  type DownloadLinkProps = {
+      testId: string;
+      href: Href;
+      children: ReactNode;
+      download?: string;
+      className?: string;
+  };
+  export function DownloadLink({ testId, href, children, download, className }: DownloadLinkProps): import("react").JSX.Element;
+  export {};
+}
+
 declare module "@design_system/empty_state" {
   import type { ReactNode } from "react";
   type EmptyStateProps = {
@@ -395,6 +409,7 @@ declare module "@design_system/index" {
   export type { Href } from "@design_system/safe_url";
   export { calendarFor, formatDate, formatDateTime, formatMoney, formatNumber, isValidIsoDate, } from "@design_system/formatters";
   export { Link } from "@design_system/link";
+  export { DownloadLink } from "@design_system/download_link";
   export { Image } from "@design_system/image";
   export { Deferred } from "@design_system/deferred";
   export { Chart } from "@design_system/chart";
@@ -480,6 +495,7 @@ declare module "@design_system/public" {
   export type { Href } from "@design_system/safe_url";
   export { calendarFor, formatDate, formatDateTime, formatMoney, formatNumber, isValidIsoDate, } from "@design_system/formatters";
   export { Link } from "@design_system/link";
+  export { DownloadLink } from "@design_system/download_link";
   export { Image } from "@design_system/image";
   export { Deferred } from "@design_system/deferred";
   export { Chart } from "@design_system/chart";

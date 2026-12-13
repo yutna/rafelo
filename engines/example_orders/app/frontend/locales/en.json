@@ -31,6 +31,8 @@
     "export": "Export",
     "created": "Order {{number}} created.",
     "updated": "Order {{number}} updated.",
+    "exports": "Exports",
+    "download": "Download {{filename}}",
     "export_queued": "Export queued.",
     "conflict": "The order changed since you opened it."
   }

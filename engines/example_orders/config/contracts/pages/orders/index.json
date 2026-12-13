@@ -108,6 +108,29 @@
         "exportHref": {
           "type": "string"
         },
+        "exports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "filename": {
+                "type": "string"
+              },
+              "href": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "filename",
+              "href"
+            ],
+            "additionalProperties": false
+          }
+        },
         "filterHrefs": {
           "type": "array",
           "items": {
@@ -210,6 +233,7 @@
         "items",
         "newHref",
         "exportHref",
+        "exports",
         "filterHrefs",
         "previousHref",
         "nextHref"

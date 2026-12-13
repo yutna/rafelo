@@ -12,11 +12,18 @@ const orderSchema = z.object({
   href: hrefSchema,
 });
 
+const exportSchema = z.object({
+  id: z.string(),
+  filename: z.string(),
+  href: hrefSchema,
+});
+
 export const pageSchema = definePage({
   data: z.object({
     items: z.array(orderSchema),
     newHref: hrefSchema.nullable(),
     exportHref: hrefSchema,
+    exports: z.array(exportSchema),
     filterHrefs: z.array(
       z.object({ key: z.string(), label: z.string(), href: hrefSchema, current: z.boolean() }),
     ),
