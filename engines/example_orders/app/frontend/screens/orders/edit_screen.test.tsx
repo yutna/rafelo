@@ -4,37 +4,26 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const inertia = vi.hoisted(() => ({
-  errors: {} as Record<string, string>,
   patch: vi.fn(),
   processing: false,
   setData: vi.fn(),
 }));
 
-vi.mock("@inertiajs/react", async () => {
-  const { useUiState } = await import("@core/lib/use_ui_state");
-
-  return {
-    Link: ({ href, children }: { href: string; children: React.ReactNode }) => (
-      <a href={href}>{children}</a>
-    ),
-    useForm: (data: Record<string, string>) => {
-      const [state, updateErrors] = useUiState({ errors: {} as Record<string, string> });
-
-      return {
-        data,
-        errors: state.errors,
-        processing: inertia.processing,
-        setData: inertia.setData,
-        transform: () => undefined,
-        patch: (_url: string, options?: { onError?: (errors: Record<string, string>) => void }) => {
-          inertia.patch(_url, options);
-          updateErrors({ errors: { ...inertia.errors } });
-          options?.onError?.(inertia.errors);
-        },
-      };
+vi.mock("@inertiajs/react", () => ({
+  Link: ({ href, children }: { href: string; children: React.ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
+  useForm: (data: Record<string, string>) => ({
+    data,
+    errors: {},
+    processing: inertia.processing,
+    setData: inertia.setData,
+    transform: () => undefined,
+    patch: (_url: string, options?: { onError?: (errors: Record<string, string>) => void }) => {
+      inertia.patch(_url, options);
     },
-  };
-});
+  }),
+}));
 
 import { OrdersEditScreen } from "./edit_screen";
 
@@ -46,8 +35,8 @@ const order = {
   version: 2,
 };
 
-function renderScreen(errors: Record<string, string> = {}) {
-  render(
+function screenElement(errors: Record<string, string>) {
+  return (
     <I18nProvider locale="en" timeZone="UTC">
       <OrdersEditScreen
         order={order}
@@ -56,8 +45,12 @@ function renderScreen(errors: Record<string, string> = {}) {
         meta={{ formToken: "token" }}
         errors={errors}
       />
-    </I18nProvider>,
+    </I18nProvider>
   );
+}
+
+function renderScreen(errors: Record<string, string> = {}) {
+  return render(screenElement(errors));
 }
 
 function submit() {
@@ -66,14 +59,12 @@ function submit() {
 
 describe("OrdersEditScreen", () => {
   beforeEach(() => {
-    inertia.errors = {};
     inertia.patch.mockClear();
     inertia.setData.mockClear();
   });
 
-  it("patches the edit and focuses the base error from form.errors", async () => {
-    renderScreen();
-    inertia.errors = { base: "The order changed since you opened it." };
+  it("patches the edit and focuses the base error from the server 303", async () => {
+    const view = renderScreen();
 
     expect(screen.queryByTestId("example_orders.orders.form.base-error")).not.toBeInTheDocument();
     submit();
@@ -82,6 +73,7 @@ describe("OrdersEditScreen", () => {
       "/en/example_orders/orders/order-1",
       expect.objectContaining({ onError: expect.any(Function) }),
     );
+    view.rerender(screenElement({ base: "The order changed since you opened it." }));
     await waitFor(() =>
       expect(screen.getByTestId("example_orders.orders.form.base-error")).toHaveFocus(),
     );
@@ -90,15 +82,15 @@ describe("OrdersEditScreen", () => {
     );
   });
 
-  it("focuses the first invalid field from form.errors", async () => {
-    renderScreen();
-    inertia.errors = { customerName: "can't be blank" };
+  it("focuses the first invalid field from the server 303", async () => {
+    const view = renderScreen();
 
     expect(
       screen.queryByTestId("example_orders.orders.form.customer.error"),
     ).not.toBeInTheDocument();
     submit();
 
+    view.rerender(screenElement({ customerName: "can't be blank" }));
     await waitFor(() =>
       expect(screen.getByTestId("example_orders.orders.form.customer")).toHaveFocus(),
     );

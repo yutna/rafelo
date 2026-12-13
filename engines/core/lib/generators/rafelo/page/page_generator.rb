@@ -1041,8 +1041,9 @@ module Rafelo
             'import { Button, Link, focusFirstError, type Href } from "@design_system/public";',
             "import { #{resource_singular.camelize}FormFields } from \"#{engine_alias}/components/#{resource_plural}/form\";",
             "import { #{translation_hook} } from \"#{engine_alias}/i18n\";",
+            'import { useUiState } from "@core/lib/use_ui_state";',
             'import { useForm } from "@inertiajs/react";',
-            'import { useRef } from "react";'
+            'import { useEffect, useRef } from "react";'
           )}
 
           type Props = {
@@ -1057,6 +1058,12 @@ module Rafelo
             const form = useForm({ name: "" });
             const formErrors: Record<string, string> = { ...errors, ...form.errors };
             const formRef = useRef<HTMLFormElement>(null);
+            const errorSignature = JSON.stringify(formErrors);
+            const [submitState, setSubmitState] = useUiState({ attempt: 0 });
+
+            useEffect(() => {
+              if (errorSignature !== "{}") focusFirstError(formRef.current ?? undefined);
+            }, [errorSignature, submitState.attempt]);
 
             return (
               <section className="mx-auto max-w-3xl px-6 py-16">
@@ -1065,6 +1072,7 @@ module Rafelo
                   ref={formRef}
                   onSubmit={(event) => {
                     event.preventDefault();
+                    setSubmitState({ attempt: submitState.attempt + 1 });
                     form.transform((data) => ({ ...data, token: meta.formToken }));
                     form.post(createHref, {
                       onError: () => setTimeout(() => focusFirstError(formRef.current ?? undefined), 0),
@@ -1146,8 +1154,9 @@ module Rafelo
             'import { Button, Link, focusFirstError, type Href } from "@design_system/public";',
             "import { #{resource_singular.camelize}FormFields } from \"#{engine_alias}/components/#{resource_plural}/form\";",
             "import { #{translation_hook} } from \"#{engine_alias}/i18n\";",
+            'import { useUiState } from "@core/lib/use_ui_state";',
             'import { useForm } from "@inertiajs/react";',
-            'import { useRef } from "react";'
+            'import { useEffect, useRef } from "react";'
           )}
 
           type Props = {
@@ -1169,6 +1178,12 @@ module Rafelo
             const form = useForm({ name: #{resource_singular}.name ?? "" });
             const formErrors: Record<string, string> = { ...errors, ...form.errors };
             const formRef = useRef<HTMLFormElement>(null);
+            const errorSignature = JSON.stringify(formErrors);
+            const [submitState, setSubmitState] = useUiState({ attempt: 0 });
+
+            useEffect(() => {
+              if (errorSignature !== "{}") focusFirstError(formRef.current ?? undefined);
+            }, [errorSignature, submitState.attempt]);
 
             return (
               <section className="mx-auto max-w-3xl px-6 py-16">
@@ -1177,6 +1192,7 @@ module Rafelo
                   ref={formRef}
                   onSubmit={(event) => {
                     event.preventDefault();
+                    setSubmitState({ attempt: submitState.attempt + 1 });
                     form.transform((data) => ({
                       ...data,
                       token: meta.formToken,
@@ -1213,7 +1229,7 @@ module Rafelo
       def write_new_container_test
         create_managed engine_file("app/frontend/containers/#{resource_plural}/new_container.test.tsx"), <<~TSX
           import "@testing-library/jest-dom/vitest";
-          import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+          import { fireEvent, render, screen, waitFor } from "@testing-library/react";
           import { beforeEach, describe, expect, it, vi } from "vitest";
 
           const inertia = vi.hoisted(() => ({ post: vi.fn(), patch: vi.fn(), transform: vi.fn() }));
@@ -1241,32 +1257,32 @@ module Rafelo
               inertia.transform.mockClear();
             });
 
-            function renderContainer(errors: Record<string, string>) {
-              render(
+            function container(errors: Record<string, string>) {
+              return (
                 <#{resource_plural.camelize}NewContainer
                   createHref="/create"
                   indexHref={null}
                   meta={{ formToken: "token" }}
                   errors={errors}
-                />,
+                />
               );
             }
 
             function submit() {
               fireEvent.submit(screen.getByTestId("#{mod}.#{resource_plural}.new.submit").closest("form")!);
-              const options = inertia.post.mock.calls[0]?.[1] as { onError: () => void };
-              act(() => options.onError());
             }
 
-            it("focuses the first invalid field after a failed submit", async () => {
-              renderContainer({ name: "can't be blank" });
+            it("focuses the first invalid field when the server 303 renders errors", async () => {
+              const view = render(container({}));
               submit();
+              view.rerender(container({ name: "can't be blank" }));
               await waitFor(() => expect(screen.getByTestId("#{mod}.#{resource_plural}.form.name")).toHaveFocus());
             });
 
             it("focuses the error summary when only the base error is set", async () => {
-              renderContainer({ base: "The record changed since you opened it." });
+              const view = render(container({}));
               submit();
+              view.rerender(container({ base: "The record changed since you opened it." }));
               await waitFor(() => expect(screen.getByTestId("#{mod}.#{resource_plural}.form.base-error")).toHaveFocus());
             });
           });
@@ -1276,7 +1292,7 @@ module Rafelo
       def write_edit_container_test
         create_managed engine_file("app/frontend/containers/#{resource_plural}/edit_container.test.tsx"), <<~TSX
           import "@testing-library/jest-dom/vitest";
-          import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+          import { fireEvent, render, screen, waitFor } from "@testing-library/react";
           import { beforeEach, describe, expect, it, vi } from "vitest";
 
           const inertia = vi.hoisted(() => ({ post: vi.fn(), patch: vi.fn(), transform: vi.fn() }));
@@ -1304,33 +1320,33 @@ module Rafelo
               inertia.transform.mockClear();
             });
 
-            function renderContainer(errors: Record<string, string>) {
-              render(
+            function container(errors: Record<string, string>) {
+              return (
                 <#{resource_plural.camelize}EditContainer
                   #{resource_singular}={{ id: "1", name: "Widget", version: "1" }}
                   updateHref="/update/1"
                   showHref={null}
                   meta={{ formToken: "token" }}
                   errors={errors}
-                />,
+                />
               );
             }
 
             function submit() {
               fireEvent.submit(screen.getByTestId("#{mod}.#{resource_plural}.edit.submit").closest("form")!);
-              const options = inertia.patch.mock.calls[0]?.[1] as { onError: () => void };
-              act(() => options.onError());
             }
 
-            it("focuses the first invalid field after a failed submit", async () => {
-              renderContainer({ name: "can't be blank" });
+            it("focuses the first invalid field when the server 303 renders errors", async () => {
+              const view = render(container({}));
               submit();
+              view.rerender(container({ name: "can't be blank" }));
               await waitFor(() => expect(screen.getByTestId("#{mod}.#{resource_plural}.form.name")).toHaveFocus());
             });
 
             it("focuses the error summary when only the base error is set", async () => {
-              renderContainer({ base: "The record changed since you opened it." });
+              const view = render(container({}));
               submit();
+              view.rerender(container({ base: "The record changed since you opened it." }));
               await waitFor(() => expect(screen.getByTestId("#{mod}.#{resource_plural}.form.base-error")).toHaveFocus());
             });
           });

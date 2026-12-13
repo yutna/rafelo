@@ -18,17 +18,16 @@ vi.mock("@inertiajs/react", () => ({
     processing: false,
     setData: inertia.setData,
     transform: () => undefined,
-    post: (_url: string, options?: { onError?: (errors: Record<string, string>) => void }) => {
+    post: (_url: string) => {
       inertia.post(_url);
-      options?.onError?.({});
     },
   }),
 }));
 
 import { OrdersNewScreen } from "./new_screen";
 
-function renderScreen(errors: Record<string, string>) {
-  render(
+function screenElement(errors: Record<string, string>) {
+  return (
     <I18nProvider locale="en" timeZone="UTC">
       <OrdersNewScreen
         createHref="/en/orders"
@@ -36,8 +35,12 @@ function renderScreen(errors: Record<string, string>) {
         meta={{ formToken: "token" }}
         errors={errors}
       />
-    </I18nProvider>,
+    </I18nProvider>
   );
+}
+
+function renderScreen(errors: Record<string, string> = {}) {
+  return render(screenElement(errors));
 }
 
 function submit() {
@@ -45,21 +48,23 @@ function submit() {
 }
 
 describe("OrdersNewScreen", () => {
-  it("focuses the base error summary after a failed submit", async () => {
-    renderScreen({ base: "The order could not be saved." });
-
+  it("focuses the base error summary when the server 303 renders errors", async () => {
+    const view = renderScreen();
     submit();
 
     expect(inertia.post).toHaveBeenCalled();
+    view.rerender(screenElement({ base: "The order could not be saved." }));
+
     await waitFor(() =>
       expect(screen.getByTestId("example_orders.orders.form.base-error")).toHaveFocus(),
     );
   });
 
-  it("focuses the first invalid field after a failed submit", async () => {
-    renderScreen({ customerName: "can't be blank" });
-
+  it("focuses the first invalid field when the server 303 renders errors", async () => {
+    const view = renderScreen();
     submit();
+
+    view.rerender(screenElement({ customerName: "can't be blank" }));
 
     await waitFor(() =>
       expect(screen.getByTestId("example_orders.orders.form.customer")).toHaveFocus(),
