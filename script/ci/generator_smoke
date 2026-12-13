@@ -191,5 +191,10 @@ RAILS_ENV=test bundle exec rspec spec/upstream/drift_spec.rb spec/upstream/fixtu
 # statically pulls every control (#2524). The job sets RAILS_ENV=test, so the
 # build is pinned to production and writes public/vite, the path
 # script/ci/bundle_budget reads.
+#
+# This is a second Vite build after `bin/ci`'s Frontend: Build on purpose: the
+# smoke has just generated a module into the tree, so the earlier build did not
+# contain its pages, and sharing that build would measure a tree without the
+# generated slice (#2533). 09's GEN-04 and FE-16 rows name this step.
 RAILS_ENV=production npm run build >/dev/null
 script/ci/bundle_budget
