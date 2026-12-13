@@ -145,28 +145,138 @@ rescue ArgumentError
   []
 end
 
-# A RUN/COPY/ADD heredoc's body is not an instruction: Docker reads it up to
-# the terminator line (`<<-` allows leading tabs), quoted or not (#2463).
-def strip_heredocs(dockerfile)
+# One Docker logical line: a `\` followed by optional spaces or tabs continues
+# it, a comment line inside the continuation is removed, and an empty
+# continuation line is dropped (BuildKit's lineContinuationRegex and its
+# comment skip). Returns the joined text and the index after the last line the
+# instruction consumed.
+def read_logical_line(lines, index)
+  buffer = +""
+  loop do
+    text = lines[index].chomp
+    if text.match?(/(?<!\\)\\[ \t]*\z/)
+      buffer << text.sub(/\\[ \t]*\z/, "")
+      index += 1
+      break if index >= lines.length
+
+      index += 1 while index < lines.length &&
+                       (lines[index].strip.empty? || lines[index].strip.start_with?("#"))
+      next
+    end
+    buffer << text
+    index += 1
+    break
+  end
+  [ buffer, index ]
+end
+
+def logical_lines(lines)
   result = []
-  pending = []
-  dockerfile.each_line do |line|
-    if pending.any?
-      terminator = pending.first
-      candidate = terminator[:tabs] ? line.sub(/\A\t+/, "") : line
-      pending.shift if candidate.chomp == terminator[:word]
+  index = 0
+  while index < lines.length
+    if lines[index].strip.empty? || lines[index].strip.start_with?("#")
+      index += 1
+      next
+    end
+    text, index = read_logical_line(lines, index)
+    result << text
+  end
+  result
+end
+
+# A RUN/COPY/ADD heredoc's body is not an instruction: Docker reads it up to
+# the terminator line (`<<-` allows leading tabs), quoted or not, opened on the
+# joined instruction, outside a shell quote, with optional whitespace after
+# `<<` (#2463, #2511).
+def strip_heredocs(dockerfile)
+  lines = dockerfile.each_line.to_a
+  result = []
+  index = 0
+  while index < lines.length
+    line = lines[index]
+    unless line.strip.match?(/\A(?:RUN|COPY|ADD)\b/i)
+      result << line
+      index += 1
       next
     end
 
-    result << line
-    text = line.strip
-    next unless text.match?(/\A(?:RUN|COPY|ADD)\b/i)
-
-    text.scan(/(<<-?)(['"]?)([A-Za-z0-9_.-]+)/) do |operator, _quote, word|
-      pending << { word: word, tabs: operator == "<<-" }
+    start = index
+    joined, index = read_logical_line(lines, index)
+    result.concat(lines[start...index])
+    pending = heredoc_delimiters(joined)
+    while pending.any? && index < lines.length
+      terminator = pending.first
+      candidate = terminator[:tabs] ? lines[index].sub(/\A\t+/, "") : lines[index]
+      pending.shift if candidate.chomp == terminator[:word]
+      index += 1
     end
   end
   result
+end
+
+# The delimiters Docker's parser sees: `<<WORD`/`<<-WORD` outside a shell
+# quote, with optional whitespace after `<<` and an optional quoted word. A
+# `<<` inside `"..."` or `'...'` is literal, not a heredoc.
+def heredoc_delimiters(instruction)
+  delimiters = []
+  index = 0
+  quote = nil
+  while index < instruction.length
+    char = instruction[index]
+    if quote
+      quote = nil if char == quote
+      index += 1
+      next
+    end
+    if char == "'" || char == '"'
+      quote = char
+      index += 1
+      next
+    end
+
+    # `$((1<<2))` is arithmetic, not a heredoc; skip the whole expression.
+    if instruction[index, 3] == "$(("
+      depth = 1
+      index += 3
+      while index < instruction.length && depth.positive?
+        if instruction[index, 2] == "(("
+          depth += 1
+          index += 2
+        elsif instruction[index, 2] == "))"
+          depth -= 1
+          index += 2
+        else
+          index += 1
+        end
+      end
+      next
+    end
+
+    # `<<<` is a here-string; the delimiter starts after the third `<`.
+    if instruction[index, 3] == "<<<"
+      index += 3
+      next
+    end
+
+    if instruction[index, 2] == "<<"
+      tabs = instruction[index, 3] == "<<-"
+      cursor = index + (tabs ? 3 : 2)
+      cursor += 1 while instruction[cursor] == " " || instruction[cursor] == "\t"
+      word_quote = [ "'", '"' ].include?(instruction[cursor]) ? instruction[cursor] : nil
+      cursor += 1 if word_quote
+      start = cursor
+      cursor += 1 while cursor < instruction.length && instruction[cursor].match?(/[A-Za-z0-9_.-]/)
+      word = instruction[start...cursor]
+      if word && !word.empty?
+        delimiters << { word: word, tabs: tabs }
+        index = cursor
+        index += 1 if word_quote && instruction[index] == word_quote
+        next
+      end
+    end
+    index += 1
+  end
+  delimiters
 end
 
 def effective_user(dockerfile, target: nil, build_args: {})
@@ -177,8 +287,7 @@ def effective_user(dockerfile, target: nil, build_args: {})
   # Docker removes a comment line before it joins a continuation, so a
   # comment inside a continued USER is not part of the value. A backslash-
   # newline then continues the instruction.
-  lines = strip_heredocs(dockerfile).reject { |line| line.strip.start_with?("#") }
-  lines.join.gsub(/\\\r?\n/, "").each_line do |line|
+  logical_lines(strip_heredocs(dockerfile)).each do |line|
     text = line.strip
     next if text.empty?
 

@@ -373,6 +373,7 @@ module KernelUpdate
       if @migrate_generated
         migrate_generated_props
         migrate_generated_controllers
+        migrate_generated_frontend_imports
       end
       self
     end
@@ -432,6 +433,124 @@ module KernelUpdate
         File.write(path, migrated)
         results << Result.new(relative: relative, status: "migrated")
       end
+    end
+
+    # v0.89.0's page generator imports design_system controls by their own
+    # path; a page that imports the public barrel loads every control it
+    # re-exports (tabs, toast, text field), which breaks the FE-16 page budget
+    # (#2524). Generated frontend files from earlier releases are rewritten to
+    # the same per-component imports; an import with a name this map does not
+    # know is left alone.
+    DESIGN_SYSTEM_PUBLIC_IMPORTS = {
+      "Button" => "@design_system/button",
+      "ComboBox" => "@design_system/combobox",
+      "ConfirmDialog" => "@design_system/confirm_dialog",
+      "DataTable" => "@design_system/data_table",
+      "DateField" => "@design_system/date_field",
+      "Deferred" => "@design_system/deferred",
+      "Dialog" => "@design_system/dialog",
+      "EmptyState" => "@design_system/empty_state",
+      "ErrorBoundary" => "@design_system/error_boundary",
+      "FilterBar" => "@design_system/filter_bar",
+      "HiddenField" => "@design_system/hidden_field",
+      "Icon" => "@design_system/icon",
+      "Image" => "@design_system/image",
+      "Menu" => "@design_system/menu",
+      "Pagination" => "@design_system/pagination",
+      "Select" => "@design_system/select",
+      "Skeleton" => "@design_system/skeleton",
+      "Tabs" => "@design_system/tabs",
+      "TextField" => "@design_system/text_field",
+      "Toast" => "@design_system/toast",
+      "Chart" => "@design_system/chart",
+      "I18nProvider" => "@design_system/i18n_provider",
+      "useLocale" => "@design_system/i18n_provider",
+      "hrefSchema" => "@design_system/safe_url",
+      "isAppPath" => "@design_system/safe_url",
+      "isSafeUrl" => "@design_system/safe_url",
+      "calendarFor" => "@design_system/formatters",
+      "formatDate" => "@design_system/formatters",
+      "formatDateTime" => "@design_system/formatters",
+      "formatMoney" => "@design_system/formatters",
+      "formatNumber" => "@design_system/formatters",
+      "isValidIsoDate" => "@design_system/formatters",
+      "Link" => "@design_system/link",
+      "focusFirstError" => "@design_system/focus_first_error"
+    }.freeze
+    DESIGN_SYSTEM_PUBLIC_TYPES = {
+      "Href" => "@design_system/safe_url",
+      "ChartOption" => "@design_system/chart.types"
+    }.freeze
+    # Only the import statements the v0.87.0/v0.88.0 page generator wrote are
+    # rewritten. A hand-written or customized file keeps its own barrel import:
+    # rewriting it could reorder its design_system imports and break
+    # perfectionist/sort-imports in an app the updater must not edit (#2526
+    # audit round 3).
+    GENERATED_PUBLIC_IMPORTS = [
+      { values: %w[Link], types: %w[Href] },
+      { values: %w[EmptyState], types: [] },
+      { values: %w[TextField], types: [] },
+      { values: %w[Button Link focusFirstError], types: %w[Href] },
+      { values: %w[Button Link], types: %w[Href] }
+    ].freeze
+
+    def migrate_generated_frontend_imports
+      Dir[File.join(@root, "engines", "*", "app", "frontend",
+                    "{pages,screens,containers,components}", "**", "*.{ts,tsx}")].sort.each do |found|
+        relative = found.delete_prefix("#{@root}/")
+        next if KernelUpdate.untouched?(relative)
+
+        path = @tree.path(relative)
+        body = File.read(path)
+        next unless body.include?('"@design_system/public"')
+        next if body.match?(%r{from "@design_system/(?!public")})
+
+        migrated = rewrite_generated_frontend_imports(body)
+        next if migrated == body
+
+        File.write(path, migrated)
+        results << Result.new(relative: relative, status: "migrated")
+      end
+    end
+
+    def rewrite_generated_frontend_imports(body)
+      type_lines = []
+      rewritten = body.gsub(/^import\s*\{([^}]*)\}\s*from\s*"@design_system\/public";\n/) do
+        names = Regexp.last_match(1).split(",").map(&:strip).reject(&:empty?)
+        values, types = names.partition { |name| !name.start_with?("type ") }
+        types = types.map { |name| name.delete_prefix("type ").strip }
+        next Regexp.last_match(0) unless generated_public_import?(values, types)
+
+        mapped_values = values.map { |name| [ name, DESIGN_SYSTEM_PUBLIC_IMPORTS[name] ] }
+        mapped_types = types.map { |name| [ name, DESIGN_SYSTEM_PUBLIC_TYPES[name] ] }
+        if mapped_values.any? { |_, source| source.nil? } || mapped_types.any? { |_, source| source.nil? }
+          Regexp.last_match(0)
+        else
+          mapped_types.group_by { |_, source| source }.sort.each do |source, group|
+            type_lines << "import type { #{group.map(&:first).join(', ')} } from \"#{source}\";"
+          end
+          mapped_values.group_by { |_, source| source }.sort.map do |source, group|
+            "import { #{group.map(&:first).join(', ')} } from \"#{source}\";"
+          end.join("\n") + "\n"
+        end
+      end
+      rewritten = insert_type_imports(rewritten, type_lines) if type_lines.any?
+      rewritten
+    end
+
+    def generated_public_import?(values, types)
+      GENERATED_PUBLIC_IMPORTS.any? do |set|
+        values.sort == set[:values].sort && types.sort == set[:types].sort
+      end
+    end
+
+    # The type imports lead the file's import block, sorted by module path the
+    # way perfectionist/sort-imports orders them.
+    def insert_type_imports(body, lines)
+      existing = body[/\A(?:import type [^\n]*;\n)+\n?/]
+      block = existing.to_s.lines.map(&:chomp).reject(&:empty?)
+      block = (block + lines).uniq.sort_by { |line| line[/from "([^"]+)"/, 1].to_s }
+      "#{block.join("\n")}\n\n#{body.delete_prefix(existing.to_s)}"
     end
 
     def generated_props?(body, path)
