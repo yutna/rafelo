@@ -5,13 +5,13 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-tmp="$root/tmp/e2e_update_canary"
+tmp="$root/tmp/snapshot_update_canary"
 trap 'rm -rf "$tmp"' EXIT
 
 cd "$root"
 update_command="$(node -e 'process.stdout.write(require("./package.json").scripts["e2e:update"] || "")')"
 if [[ "$update_command" != *"--update-snapshots=all"* ]]; then
-  echo "e2e_update_canary: package.json e2e:update must pass --update-snapshots=all (got: ${update_command})" >&2
+  echo "snapshot_update_canary: package.json e2e:update must pass --update-snapshots=all (got: ${update_command})" >&2
   exit 1
 fi
 
@@ -60,7 +60,7 @@ write_page ""
 npx playwright test --config "$tmp/playwright.config.ts" --update-snapshots=all >/dev/null
 baseline="$(snapshot_file)"
 if [[ -z "$baseline" ]]; then
-  echo "e2e_update_canary: the first run wrote no baseline" >&2
+  echo "snapshot_update_canary: the first run wrote no baseline" >&2
   exit 1
 fi
 before="$(sha256sum "$baseline" | cut -d' ' -f1)"
@@ -68,7 +68,7 @@ before="$(sha256sum "$baseline" | cut -d' ' -f1)"
 # Four changed pixels in a 64x64 screenshot: well under the 2% tolerance.
 write_page '<div style="position:absolute;left:8px;top:8px;width:2px;height:2px;background:#000"></div>'
 if ! npx playwright test --config "$tmp/playwright.config.ts" >"$tmp/pass.log" 2>&1; then
-  echo "e2e_update_canary: the sub-threshold change did not pass the normal run" >&2
+  echo "snapshot_update_canary: the sub-threshold change did not pass the normal run" >&2
   cat "$tmp/pass.log" >&2
   exit 1
 fi
@@ -76,13 +76,13 @@ fi
 npx playwright test --config "$tmp/playwright.config.ts" --update-snapshots=all >/dev/null
 after="$(sha256sum "$baseline" | cut -d' ' -f1)"
 if [[ "$before" == "$after" ]]; then
-  echo "e2e_update_canary: --update-snapshots=all did not rewrite a sub-threshold change" >&2
+  echo "snapshot_update_canary: --update-snapshots=all did not rewrite a sub-threshold change" >&2
   exit 1
 fi
 
 if ! npx playwright test --config "$tmp/playwright.config.ts" >/dev/null 2>&1; then
-  echo "e2e_update_canary: the rewritten baseline does not pass the normal run" >&2
+  echo "snapshot_update_canary: the rewritten baseline does not pass the normal run" >&2
   exit 1
 fi
 
-echo "e2e_update_canary: the documented update rewrites a sub-threshold change"
+echo "snapshot_update_canary: the documented update rewrites a sub-threshold change"
