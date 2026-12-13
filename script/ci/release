@@ -74,7 +74,9 @@ end
 
 # The configured locales, not a two-letter guess: ARCH-07 says every
 # locale-related check derives from config/locales.yml, and a configured
-# `pt-BR`, `zh-Hant` or `fil` placeholder must fail like `th` does (#2492).
+# `pt-BR`, `zh-Hant` or `fil` placeholder must fail like `th` does. The
+# default is a configured locale too: changing it must not hide the
+# placeholders it inherited (#2492, #2544).
 def locale_placeholder_pattern(root)
   path = File.join(root, "config", "locales.yml")
   abort "release: config/locales.yml is missing; cannot check locale placeholders" unless File.file?(path)
@@ -85,8 +87,7 @@ def locale_placeholder_pattern(root)
     abort "release: config/locales.yml has no available locales; cannot check locale placeholders"
   end
 
-  default = config["default"].to_s
-  locales = available.map(&:to_s).reject { |locale| locale == default }
+  locales = available.map(&:to_s)
   locales << "<locale>"
   /\[(?:#{locales.map { |locale| Regexp.escape(locale) }.join("|")})\]\s/
 rescue Psych::SyntaxError => error
