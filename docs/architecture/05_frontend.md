@@ -174,9 +174,10 @@ own hooks:
   `useOptimistic` in core, the engines, and the app, except in the two
   wrapper files. The ban also covers the same hooks reached through a
   namespace or default import of `react` (`React.useState` and the like,
-  ESLint `rafelo/no-state-hooks`). design_system, a leaf that holds no
-  domain state and cannot import core, may use React's state hooks inside its
-  widgets for their own presentation state (FE-07).
+  ESLint `rafelo/no-state-hooks`). The banned-forms table below lists every
+  import and member spelling the two rules match. design_system, a leaf that
+  holds no domain state and cannot import core, may use React's state hooks
+  inside its widgets for their own presentation state (FE-07).
 - Forms and server-backed optimistic updates use Inertia's `useForm` and
   router. A purely local optimistic change uses `useDomainReducer` with an
   explicit rollback event. Server-issued values that change between submits
@@ -291,6 +292,39 @@ export function useUiState<T extends object>(initial: T) {
   return [state, update] as const;
 }
 ```
+
+#### The banned-forms table (FE-04, FE-11, FE-20)
+
+The state-hook ban above, and the formatting and date bans under FE-11 and
+FE-20, match the rows below. `script/ci/eslint_canary` has one case per row.
+"Reported" names the rule that reports it. A "not reported" row is a
+deliberate limit of a static check, not a gap: the rule names an import or an
+API at its static spelling, and a key built at runtime carries neither.
+
+| Row | Input the rule sees                                                                                               | Result                                                                                         | Source                                                                     |
+| --- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| I1  | `import { useState } from "react"` (or `useReducer`, `useActionState`, `useOptimistic`)                            | reported by `no-restricted-imports`                                                           | FE-04; the named import is the state hook                                  |
+| I2  | `import React from "react"`; `React.useState`                                                                     | reported by `rafelo/no-state-hooks`                                                           | FE-04; React's default export                                              |
+| I3  | `import * as React from "react"`; `React.useState`                                                                | reported (the import by `no-restricted-imports`, the member by `rafelo/no-state-hooks`)       | FE-04; React's namespace                                                   |
+| I4  | `import * as R from "react"`; `R.useState`                                                                        | reported                                                                                      | FE-04; the local name is the import                                        |
+| I5  | `import { default as React } from "react"`; `React.useState`                                                      | reported                                                                                      | FE-04; `default` is React's default export                                 |
+| I6  | `const { useState } = React`                                                                                      | reported                                                                                      | FE-04; destructuring the React import                                      |
+| I7  | `React?.useState?.()`                                                                                             | reported                                                                                      | FE-04; optional chaining keeps the member                                  |
+| I8  | `React["useState"]`, ``React[`useState`]``                                                                        | reported                                                                                      | FE-04; computed access with a static key                                   |
+| I9  | ``React[`use${"State"}`]``, `const key = "useState"; React[key]`                                                  | not reported                                                                                  | the key is a runtime value, not the hook's static name                     |
+| I10 | `carrier.useState` (not a `react` import)                                                                         | not reported                                                                                  | FE-04 names the React import, so a same-named member is not the hook       |
+| I11 | `import React = require("react")`, `const React = require("react")`                                               | reported by `@typescript-eslint/no-require-imports`                                           | `tsconfig` `module: ESNext`; the require ban covers this import form       |
+| M1  | `amount.toFixed(2)`                                                                                               | reported                                                                                      | FE-11                                                                      |
+| M2  | `amount["toFixed"](2)`, ``amount[`toFixed`](2)``                                                                  | reported                                                                                      | FE-11; computed access with a static key                                   |
+| M3  | `amount?.toFixed(2)`                                                                                              | reported                                                                                      | FE-11; optional chaining keeps the member                                  |
+| M4  | `Intl.NumberFormat`, `Intl.DateTimeFormat`, `Intl.RelativeTimeFormat`                                             | reported                                                                                      | FE-11, FE-20                                                               |
+| M5  | `Intl["NumberFormat"]`, ``Intl[`DateTimeFormat`]``, the same for `RelativeTimeFormat`                             | reported                                                                                      | FE-11, FE-20; computed access with a static key                            |
+| M6  | `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString`, dot or static computed                              | reported                                                                                      | FE-20                                                                      |
+| M7  | `getFullYear`, `getUTCFullYear`, `getMonth`, `getDate`, dot or static computed, in presentation code             | reported                                                                                      | FE-20                                                                      |
+| M8  | the M1–M7 members through a dynamic or variable key                                                               | not reported                                                                                  | the key is a runtime value, not the API's static name                      |
+| M9  | the date getters in `domain/`, `forms/`, or `@design_system/formatters`                                           | not reported                                                                                  | FE-20 exempts computing with dates there; OOP-04 still forbids formatting |
+| M10 | `Intl.NumberFormat`, `Intl.DateTimeFormat`, `toFixed`, and the `toLocale*` members in `@design_system/formatters` | not reported                                                                                  | FE-11 and FE-20 keep formatting in that module                             |
+| M11 | a same-named member on an unrelated receiver (`db.getDate()`)                                                     | reported                                                                                      | the bans name the member, not a type; ESLint has no type information       |
 
 ### FE-05 — Imports, files, and names (MUST · ADR-13)
 
@@ -660,7 +694,8 @@ export default defineConfig({
 - Dates, times, numbers, and money are formatted only by
   `@design_system/formatters`, built on `Intl` with the current locale, an
   explicit calendar (FE-20), and the display time zone (FE-14). The ESLint
-  bans listed under FE-20 cover numbers and money as well as dates.
+  bans listed under FE-20 cover numbers and money as well as dates; the M rows
+  of the banned-forms table under FE-04 list every spelling they match.
 - Thai text needs room: body line-height between 1.5 and 1.75, no letter
   spacing, no forced uppercase. When Thai is configured (as in the default
   configuration), the font stack includes a Thai face with a system fallback
@@ -995,7 +1030,8 @@ tables, charts, date fields, flash messages, and exports.
   `Intl.RelativeTimeFormat`, `toLocaleDateString`, `toLocaleTimeString`,
   `toLocaleString`, and `toFixed` (the usual way money gets formatted by hand)
   outside `@design_system/formatters`, and `@internationalized/date` outside
-  design_system. It bans the date getters `getFullYear`, `getUTCFullYear`,
+  design_system. The M rows of the banned-forms table under FE-04 list every
+  spelling they match. It bans the date getters `getFullYear`, `getUTCFullYear`,
   `getMonth`, and `getDate` in presentation code (pages, screens, containers,
   components, hooks, layouts) and everywhere else outside the formatters,
   `domain/`, and `forms/`.
