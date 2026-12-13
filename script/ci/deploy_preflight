@@ -299,10 +299,18 @@ def heredoc_delimiter(instruction, index)
     end
     if quote == '"'
       if char == "\\"
-        return nil if index + 1 >= instruction.length
+        following = instruction[index + 1]
+        return nil if following.nil?
 
-        word << instruction[index + 1]
-        index += 2
+        # BuildKit's processDoubleQuote keeps the backslash unless it precedes
+        # `"`, `$`, `\` or a newline.
+        if [ '"', "$", "\\", "\n" ].include?(following)
+          word << following
+          index += 2
+        else
+          word << char
+          index += 1
+        end
       elsif char == '"'
         quote = nil
         index += 1
