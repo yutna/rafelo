@@ -1540,7 +1540,10 @@ jobs:
         touch-rate,
       ]
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    # 5 minutes covers the container image pull, which happens before the
+    # job's own timeout clock starts the CI time marker; the measured job body
+    # stays under the ci-ok budget of config/ci_time.yml (#2510).
+    timeout-minutes: 5
     steps:
       - name: Mark the CI time start
         run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
