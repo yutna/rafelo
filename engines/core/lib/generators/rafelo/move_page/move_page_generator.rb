@@ -174,21 +174,36 @@ module Rafelo
       def move_page_budgets
         src_path = root.join("engines", @source, "config/budgets.yml")
         tgt_path = root.join("engines", @target, "config/budgets.yml")
-        return unless File.file?(src_path) && File.file?(tgt_path)
+        return unless File.file?(src_path)
 
         src = YAML.safe_load(File.read(src_path), aliases: false) || {}
-        tgt = YAML.safe_load(File.read(tgt_path), aliases: false) || {}
-        src_pages = src["pages"] || {}
-        tgt_pages = tgt["pages"] || {}
+        src_pages = src["pages"].is_a?(Hash) ? src["pages"] : {}
         prefix = "#{@source}/#{plural}/"
         moved = src_pages.keys.select { |key| key.start_with?(prefix) }
         return if moved.empty?
 
+        tgt = File.file?(tgt_path) ? YAML.safe_load(File.read(tgt_path), aliases: false) || {} : {}
+        tgt_pages = tgt["pages"].is_a?(Hash) ? tgt["pages"] : {}
         moved.each { |key| tgt_pages[key.sub(prefix, "#{@target}/#{plural}/")] = src_pages.delete(key) }
         src["pages"] = src_pages
         tgt["pages"] = tgt_pages
+        FileUtils.mkdir_p(tgt_path.dirname)
         File.write(src_path, YAML.dump(src))
         File.write(tgt_path, YAML.dump(tgt))
+        # The two engines' ratchet ceilings follow the real counts: a move is
+        # one slice move, so the source falls and the target rises together
+        # (#2496, ARCH-11).
+        update_page_budget_ratchet(@source, src_pages.length)
+        update_page_budget_ratchet(@target, tgt_pages.length)
+      end
+
+      def update_page_budget_ratchet(engine, count)
+        path = root.join("engines", engine, "config/ratchets.yml")
+        return unless File.file?(path)
+
+        data = YAML.safe_load(File.read(path), aliases: false) || {}
+        data["page_budget_overrides"] = count
+        File.write(path, YAML.dump(data))
       end
 
       def move_copy

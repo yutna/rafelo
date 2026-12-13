@@ -218,7 +218,8 @@ RSpec.describe Rafelo::Generators::MovePageGenerator do
       write_file(root, "engines/payments/config/budgets.yml", YAML.dump("pages" => {}))
       write_file(root, "engines/billing/package.yml", YAML.dump("dependencies" => []))
       write_file(root, "engines/payments/package.yml", YAML.dump("dependencies" => []))
-      write_file(root, "engines/payments/config/ratchets.yml", YAML.dump("legacy_table_prefixes" => 0))
+      write_file(root, "engines/billing/config/ratchets.yml", YAML.dump("page_budget_overrides" => 1))
+      write_file(root, "engines/payments/config/ratchets.yml", YAML.dump("legacy_table_prefixes" => 0, "page_budget_overrides" => 0))
       write_file(root, "engines/billing/db/migrate/20260101000000_create_widgets.rb", "# frozen_string_literal: true\n")
 
       engine_slice = {
@@ -297,7 +298,71 @@ RSpec.describe Rafelo::Generators::MovePageGenerator do
       expect(permissions.dig("payments", "widgets")).to be_nil
       package = YAML.safe_load(File.read(root.join("engines/payments/package.yml")))
       expect(package.dig("metadata", "legacy_table_prefix")).to eq("billing")
-      expect(YAML.safe_load(File.read(root.join("engines/payments/config/ratchets.yml")))["legacy_table_prefixes"]).to eq(1)
+      target_ratchets = YAML.safe_load(File.read(root.join("engines/payments/config/ratchets.yml")))
+      expect(target_ratchets["legacy_table_prefixes"]).to eq(1)
+      expect(target_ratchets["page_budget_overrides"]).to eq(1)
+      expect(YAML.safe_load(File.read(root.join("engines/billing/config/ratchets.yml")))["page_budget_overrides"]).to eq(0)
+    end
+  end
+
+  it "creates the target budgets file and updates both page-budget ratchets" do
+    Dir.mktmpdir do |dir|
+      root = Pathname(dir)
+      write_engine(root, "billing",
+        path: "/billing",
+        routes: "Rafelo::Billing::Engine.routes.draw do\n  resources :widgets\nend\n",
+        permissions: { "billing" => { "widgets" => [ "read" ] } })
+      write_engine(root, "payments",
+        path: "/payments",
+        routes: "Rafelo::Payments::Engine.routes.draw do\nend\n",
+        permissions: { "payments" => {} })
+      FileUtils.mkdir_p(root.join("engines/billing/app/frontend/pages/widgets"))
+      File.write(root.join("engines/billing/app/frontend/pages/widgets/index.tsx"), 'export default "billing/widgets"')
+      write_file(root, "engines/billing/config/budgets.yml",
+                 YAML.dump("pages" => { "billing/widgets/index" => { "sql_queries_per_request" => 2 } }))
+      write_file(root, "engines/billing/config/ratchets.yml", YAML.dump("page_budget_overrides" => 1))
+      write_file(root, "engines/payments/config/ratchets.yml", YAML.dump("page_budget_overrides" => 0))
+
+      described_class.start([ "billing", "payments", "widgets", "--skip-post-write" ], destination_root: dir)
+
+      target_budgets = YAML.safe_load(File.read(root.join("engines/payments/config/budgets.yml")))
+      expect(target_budgets.dig("pages", "payments/widgets/index", "sql_queries_per_request")).to eq(2)
+      source_budgets = YAML.safe_load(File.read(root.join("engines/billing/config/budgets.yml")))
+      expect(source_budgets["pages"]).to eq({})
+      expect(YAML.safe_load(File.read(root.join("engines/payments/config/ratchets.yml")))["page_budget_overrides"]).to eq(1)
+      expect(YAML.safe_load(File.read(root.join("engines/billing/config/ratchets.yml")))["page_budget_overrides"]).to eq(0)
+    end
+  end
+
+  it "restores both budgets and ratchets when a later step fails" do
+    Dir.mktmpdir do |dir|
+      root = Pathname(dir)
+      write_engine(root, "billing",
+        path: "/billing",
+        routes: "Rafelo::Billing::Engine.routes.draw do\n  resources :widgets\nend\n",
+        permissions: { "billing" => { "widgets" => [ "read" ] } })
+      write_engine(root, "payments",
+        path: "/payments",
+        routes: "Rafelo::Payments::Engine.routes.draw do\nend\n",
+        permissions: { "payments" => {} })
+      FileUtils.mkdir_p(root.join("engines/billing/app/frontend/pages/widgets"))
+      File.write(root.join("engines/billing/app/frontend/pages/widgets/index.tsx"), 'export default "billing/widgets"')
+      source_budgets = YAML.dump("pages" => { "billing/widgets/index" => { "sql_queries_per_request" => 2 } })
+      target_budgets = YAML.dump("pages" => {})
+      write_file(root, "engines/billing/config/budgets.yml", source_budgets)
+      write_file(root, "engines/payments/config/budgets.yml", target_budgets)
+      write_file(root, "engines/billing/config/ratchets.yml", YAML.dump("page_budget_overrides" => 1))
+      write_file(root, "engines/payments/config/ratchets.yml", YAML.dump("page_budget_overrides" => 0))
+      File.write(root.join("engines/payments/config/permissions.yml"), "payments: [unclosed\n")
+
+      expect do
+        described_class.new([ "billing", "payments", "widgets" ], {}, destination_root: dir).move
+      end.to raise_error(Thor::Error, /generator rolled back after/)
+
+      expect(File.read(root.join("engines/billing/config/budgets.yml"))).to eq(source_budgets)
+      expect(File.read(root.join("engines/payments/config/budgets.yml"))).to eq(target_budgets)
+      expect(YAML.safe_load(File.read(root.join("engines/billing/config/ratchets.yml")))["page_budget_overrides"]).to eq(1)
+      expect(YAML.safe_load(File.read(root.join("engines/payments/config/ratchets.yml")))["page_budget_overrides"]).to eq(0)
     end
   end
 
