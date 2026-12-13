@@ -174,7 +174,7 @@ own hooks:
   `useOptimistic` in core, the engines, and the app, except in the two
   wrapper files. The ban also covers the same hooks reached through a
   namespace or default import of `react` (`React.useState` and the like,
-  ESLint `no-restricted-properties`). design_system, a leaf that holds no
+  ESLint `rafelo/no-state-hooks`). design_system, a leaf that holds no
   domain state and cannot import core, may use React's state hooks inside its
   widgets for their own presentation state (FE-07).
 - Forms and server-backed optimistic updates use Inertia's `useForm` and

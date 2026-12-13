@@ -161,9 +161,11 @@ print_config.each do |test|
     missing = names - import_names(config, name)
     problems << "#{name} lacks importNames #{missing.join(', ')}" if missing.any?
   end
-  case test[:properties]
-  when :on then problems << "no-restricted-properties is off" unless severity(config, "no-restricted-properties") == 2
-  when :off then problems << "no-restricted-properties is on" if severity(config, "no-restricted-properties") == 2
+  case test[:state_hooks]
+  when :on
+    problems << "rafelo/no-state-hooks is off" unless severity(config, "rafelo/no-state-hooks") == 2
+  when :off
+    problems << "rafelo/no-state-hooks is on" if severity(config, "rafelo/no-state-hooks") == 2
   end
   syntax = test[:syntax] || {}
   Array(syntax[:include]).each { |fragment| problems << "missing selector #{fragment}" unless selector?(config, fragment) }

@@ -12,7 +12,7 @@ module Rafelo
     # the requirement: removing one from eslint.config.mjs fails the meta-check
     # instead of silently dropping its canary (TS-07).
     RESTRICTIONS = %w[
-      no-restricted-imports no-restricted-properties no-restricted-syntax
+      no-restricted-imports no-restricted-syntax rafelo/no-state-hooks
       react/forbid-elements @typescript-eslint/prefer-readonly
       react/no-danger unicorn/filename-case perfectionist/sort-imports
       better-tailwindcss/no-unknown-classes

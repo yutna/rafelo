@@ -13,7 +13,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 import prettier from "eslint-config-prettier";
 
-import rafelo from "./script/ci/eslint/rafelo.mjs";
+import rafelo, { STATE_HOOKS, STATE_HOOKS_MESSAGE } from "./script/ci/eslint/rafelo.mjs";
 
 const DESIGN_SYSTEM = "engines/design_system/app/frontend";
 const ICON_MAP = `${DESIGN_SYSTEM}/icon.tsx`;
@@ -23,13 +23,14 @@ const PAGE_RESOLVER = "app/frontend/lib/page_resolver.tsx";
 const LAYOUTS = "app/frontend/layouts/**";
 const DOMAIN_CODE = ["**/app/frontend/domain/**", "**/app/frontend/forms/**"];
 const TESTS = ["e2e/**/*.ts", "engines/*/e2e/**/*.ts", "**/*.test.{ts,tsx}"];
-const DOMAIN_TESTS = ["**/app/frontend/domain/**/*.test.ts", "**/app/frontend/forms/**/*.test.ts"];
+const DOMAIN_TESTS = [
+  "**/app/frontend/domain/**/*.test.{ts,tsx}",
+  "**/app/frontend/forms/**/*.test.{ts,tsx}",
+];
 const STATE_WRAPPERS = [
   "engines/core/app/frontend/lib/use_domain_reducer.ts",
   "engines/core/app/frontend/lib/use_ui_state.ts",
 ];
-const STATE_HOOKS = ["useState", "useReducer", "useActionState", "useOptimistic"];
-const STATE_HOOKS_MESSAGE = "Use useDomainReducer or useUiState from @core/lib (FE-04).";
 const USE_PAGE_MESSAGE =
   "Pages parse their props and pass them down; only layouts and the page resolver call usePage (CT-04).";
 const SELECTOR_MESSAGE = "Select by role with an accessible name, or by test id (TS-04).";
@@ -112,15 +113,8 @@ const IMPORTS = {
   },
 };
 
-const PROPERTIES = {
-  // No `object`: a namespace alias (`import * as R from "react"`) and a
-  // destructured hook are React's hooks too (FE-04).
-  stateHooks: STATE_HOOKS.map((property) => ({
-    property,
-    message: STATE_HOOKS_MESSAGE,
-  })),
-};
-
+// The API, not a syntax form: a computed property (`amount["toFixed"]`,
+// `Intl["NumberFormat"]`) reaches the same banned member (#2530).
 const SYNTAX = {
   formatting: [
     {
@@ -129,17 +123,36 @@ const SYNTAX = {
       message: "Format dates, numbers, and money with @design_system/formatters (FE-11, FE-20).",
     },
     {
+      selector:
+        "MemberExpression[computed=true][object.name='Intl'][property.value=/^(DateTimeFormat|NumberFormat|RelativeTimeFormat)$/]",
+      message: "Format dates, numbers, and money with @design_system/formatters (FE-11, FE-20).",
+    },
+    {
       selector: "MemberExpression[property.name=/^toLocale(Date|Time)?String$/]",
+      message: "Format with @design_system/formatters (FE-11, FE-20).",
+    },
+    {
+      selector: "MemberExpression[computed=true][property.value=/^toLocale(Date|Time)?String$/]",
       message: "Format with @design_system/formatters (FE-11, FE-20).",
     },
     {
       selector: "MemberExpression[property.name='toFixed']",
       message: "Format numbers and money with @design_system/formatters (FE-11).",
     },
+    {
+      selector: "MemberExpression[computed=true][property.value='toFixed']",
+      message: "Format numbers and money with @design_system/formatters (FE-11).",
+    },
   ],
   dateGetters: [
     {
       selector: "MemberExpression[property.name=/^(getFullYear|getUTCFullYear|getMonth|getDate)$/]",
+      message:
+        "Show calendar dates through @design_system/formatters; a Thai year is a Buddhist Era year (FE-20).",
+    },
+    {
+      selector:
+        "MemberExpression[computed=true][property.value=/^(getFullYear|getUTCFullYear|getMonth|getDate)$/]",
       message:
         "Show calendar dates through @design_system/formatters; a Thai year is a Buddhist Era year (FE-20).",
     },
@@ -190,7 +203,6 @@ const restrictImports = (...keys) => [
     patterns: keys.flatMap((key) => IMPORTS[key].patterns ?? []),
   },
 ];
-const restrictProperties = (...keys) => ["error", ...keys.flatMap((key) => PROPERTIES[key])];
 const restrictSyntax = (...keys) => ["error", ...keys.flatMap((key) => SYNTAX[key])];
 
 export default [
@@ -252,7 +264,7 @@ export default [
         "designSystemLibraries",
         "icons",
       ),
-      "no-restricted-properties": restrictProperties("stateHooks"),
+      "rafelo/no-state-hooks": "error",
       "no-restricted-syntax": restrictSyntax(
         "formatting",
         "dateGetters",
@@ -291,14 +303,14 @@ export default [
     ignores: [ICON_MAP],
     rules: {
       "no-restricted-imports": restrictImports("base", "engines", "icons", "designSystemInertia"),
-      "no-restricted-properties": "off",
+      "rafelo/no-state-hooks": "off",
     },
   },
   {
     files: [ICON_MAP],
     rules: {
       "no-restricted-imports": restrictImports("base", "engines", "designSystemInertia"),
-      "no-restricted-properties": "off",
+      "rafelo/no-state-hooks": "off",
     },
   },
   {
@@ -311,7 +323,7 @@ export default [
         "designSystemLibraries",
         "icons",
       ),
-      "no-restricted-properties": "off",
+      "rafelo/no-state-hooks": "off",
     },
   },
   {
