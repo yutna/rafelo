@@ -135,14 +135,14 @@ must count 1.
 | FE-01 | dependency-cruiser `pages-render-screens` and `components-stay-presentational` (canaries) · `pages:check` | enforced |
 | FE-02 | dependency-cruiser `only-resolver-picks-layouts` (canary) · generated engine rules: no engine imports `app/` · every layout returns the shared `LayoutRoot` (layout test: an app → auth → app sequence keeps its node) | enforced |
 | FE-03 | ESLint `no-restricted-imports` for client routers, data caches, and stores · in design_system and its icon map, `designSystemInertia`: `Link` and `Deferred` from `@inertiajs/react`, nothing else from `@inertiajs/` (canary: `router`, `usePage`, a namespace import, and `@inertiajs/core` in a design_system component) | enforced |
-| FE-04 | ESLint: `useState`, `useReducer`, `useActionState`, and `useOptimistic` only in `use_domain_reducer.ts`, `use_ui_state.ts`, and design_system widgets, as named imports (`no-restricted-imports`) and as `React.useState` and the like through a namespace or default import of `react` (`no-restricted-properties`) · `tsc` (`useUiState` rejects primitives) · wrapper tests for the development plain-data assertion and deep freeze · core's `assertPlain` test: one row per kind OOP-05 refuses, the path in the message, a cycle ends | enforced |
+| FE-04 | ESLint: `useState`, `useReducer`, `useActionState`, and `useOptimistic` only in `use_domain_reducer.ts`, `use_ui_state.ts`, and design_system widgets, as named imports (`no-restricted-imports`) and as `React.useState` and the like, computed access included, through a namespace or default import of `react` (`rafelo/no-state-hooks`, scoped to the import) · `tsc` (`useUiState` rejects primitives) · wrapper tests for the development plain-data assertion and deep freeze · core's `assertPlain` test: one row per kind OOP-05 refuses, the path in the message, a cycle ends | enforced |
 | FE-05 | ESLint: `../` imports, `unicorn/filename-case`, `perfectionist/sort-imports`, `no-restricted-syntax` `typeExports` for exported types in `.tsx` files only (canary: one in a `.tsx` file, the same in a `.ts` file not reported) · TypeScript and Vite aliases generated from the engine list (`npm run aliases:check`) | enforced (type-export selector: verify when adopting) |
 | FE-06 | `better-tailwindcss/no-unknown-classes` (4.10.0; reports "Unknown class detected") with `entryPoint` set to the v4 CSS entry that imports the design_system theme by relative path (canary: a misspelled class) · `prettier-plugin-tailwindcss` with `tailwindStylesheet` on the same entry (`format:check` fails when it cannot resolve the theme) · `@apply` only in design_system CSS (`script/ci/apply_check`) · design_system test: each custom non-color theme token merged with a semantic color of the same prefix keeps both (one `extendTailwindMerge` instance) · design_system components build variants with design_system's own `tv` (`@design_system/internal/tailwind`) | enforced (design_system's own `tv`: review) |
 | FE-07 | ESLint `react/forbid-elements` outside `engines/design_system` (eslint-plugin-react 7.37.5 reports `button`, `input`, `select`, `textarea`; canary at an engine page path) | enforced |
 | FE-08 | ESLint: `echarts`, `@tanstack/react-table`, `react-aria-components`, `@internationalized/date`, `tailwind-variants`, `tailwind-merge` only inside `engines/design_system` · wrapper tests (`AriaComponent` registered, aria on with the translated description, container never `aria-hidden`, "show as table" toggle) · browser test: `role="img"` and a translated `aria-label` on a `th` chart · test that the chart and table wrappers load through `React.lazy` · `th` chart axis test (FE-20) · wrapper test: `init` once per mount (again only after a failure, when a new series arrives; never per change), `setOption` with `notMerge: true`, every theme color non-empty and parseable · oklch-to-hex converter unit test against known Tailwind values · DataTable tests: `getRowId` row test ids, `aria-sort` from the `sort` prop | enforced (within design_system: review) |
 | FE-09 | `tsc` (required `testId` prop) · design_system tests | enforced |
 | FE-10 | `react-hooks` recommended rules · `@eslint-community/eslint-comments/require-description` · React Compiler via `@rolldown/plugin-babel` + `reactCompilerPreset` · Vitest compiles with the same `reactPlugins()`, proven by a render-count test · ratchets on `eslint-disable` and `"use no memo"`; design_system's count is zero, because v9 `useTable` needs no `react-hooks/incompatible-library` disable | enforced |
-| FE-11 | ESLint `react/jsx-no-literals` in feature folders · i18n checks · formatting only in `@design_system/formatters`: ESLint bans `Intl.NumberFormat`, `Intl.RelativeTimeFormat`, and `toFixed` (the usual hand-formatting of money) outside it, alongside FE-20's date bans · review of typography | enforced (formatting APIs) · verify when adopting (`jsx-no-literals` options) · review (typography) |
+| FE-11 | ESLint `react/jsx-no-literals` in feature folders · i18n checks · formatting only in `@design_system/formatters`: ESLint bans `Intl.NumberFormat`, `Intl.RelativeTimeFormat`, and `toFixed` (the usual hand-formatting of money) outside it, dot or computed access, alongside FE-20's date bans · review of typography | enforced (formatting APIs) · verify when adopting (`jsx-no-literals` options) · review (typography) |
 | FE-12 | ESLint `no-restricted-imports` for styled kits, CSS-in-JS, data caches, and stores · a new dependency needs an issue, and a new framework-level library an ADR (WF-06): review | enforced (new library approval: review) |
 | FE-13 | layout tests: every layout (`app`, `auth`, `bare`) renders the skip link (the first Tab focuses it; activating it focuses `<main>`) and `<main>`, and the one page announcer (`sr-only`) lives in the shared layout root, present from the first render, the same node across app → auth → app · announcement test: the first page of a full load is neither announced nor focused; after a visit the announcer holds the first `h1` in `<main>` while `document.title` still holds the old title; announced on `navigate` for invoice 1 → 2, back, and a create → show redirect, not for a filter · flash status test: a page with a notice, then one without, then Back: the container is empty after both (CT-07) · `Pagination` test: a `<nav>` with a translated label and a polite status ("Page 2 of 5") present from the first render, the status text after a page change · focus after a failed submit lands on the first invalid field or the error summary (design-system form test, each generated form's component test) · Playwright check in TS-08 | enforced |
 | FE-14 | layout test: a shell widget reads `th-TH-u-ca-buddhist` when `app.locale` is `th` · `I18nProvider` and formatter tests per configured locale, with explicit calendars · time zone tests · date field test submits Gregorian ISO | enforced |
@@ -151,7 +151,7 @@ must count 1.
 | FE-17 | ESLint: `lucide-react` and its subpaths only in `@design_system/icon` · registry icon spec | enforced |
 | FE-18 | ESLint `react/no-danger` · every URL in props validated by `z.string().refine(isSafeUrl)` in its page schema · `isSafeUrl` and `appPathSchema` tests read one shared fixture of hostile inputs by path, `spec/fixtures/hostile_urls.json`, shipped with the kernel (`javascript:`, `data:`, `//host`, `/\host`, a tab, a control character, surrounding whitespace); `isSafeUrl` accepts `mailto:` and `tel:`, `appPathSchema` and the image component reject them (tests) · TypeScript never builds URLs (ARCH-10's ESLint rule); links are server-built props (CT-02), proven by `have_resolvable_hrefs` · Brakeman | enforced |
 | FE-19 | `allow_browser versions: :modern, block: :render_unsupported_browser, unless: :browser_check_exempt?` in the base controller · request spec with an old user agent: a page gets `406` from core's `unsupported_browser` template (`Cache-Control: no-store`, which `render_unsupported_browser` sets itself; the CSP header's `style-src` nonce equals the `<style>` element's, no `<script>`, no `style` attribute; under `/th`, Thai text and `lang="th"`), `/core/client_errors`, `/core/csp_reports`, and `/core/ready` answer normally | enforced |
-| FE-20 | ESLint: `Intl.DateTimeFormat`, `toLocaleString`, `toLocaleDateString`, and `toLocaleTimeString` only in `@design_system/formatters`; `getFullYear`, `getUTCFullYear`, `getMonth`, and `getDate` banned in presentation code (pages, screens, containers, components, hooks, layouts) and everywhere else outside the formatters, `domain/`, and `forms/` (their tests included), which may compute with dates but never format them (OOP-04); `@internationalized/date` only in design_system (FE-08) · `Rafelo/DateFormatterOnly`: `strftime`, `I18n.l` and `l(`, `to_fs`, and `to_formatted_s` across runtime Ruby (BE-08's set) only in `Rafelo::Core::DateFormatter`; machine formats use `iso86ize` or `format` · exports through `Rafelo::Core::Export`, whose spec feeds a `Date` and asserts a Buddhist Era year in `th` · tests, the real guard: a `th` chart shows 2569; a `th` date field typed 2569 submits 2026-…; typed 2026 is refused; a `th` export contains 2569 · `DateFormatter` spec matches ICU's +543 rule · year arithmetic that no banned API sees, and `.to_s`, `.year`, or plain interpolation of a date in flash code: review | enforced (formatting APIs) · tested in kernel (exports) · review (year arithmetic, flash interpolation) |
+| FE-20 | ESLint: `Intl.DateTimeFormat`, `toLocaleString`, `toLocaleDateString`, and `toLocaleTimeString`, dot or computed access, only in `@design_system/formatters`; `getFullYear`, `getUTCFullYear`, `getMonth`, and `getDate` banned in presentation code (pages, screens, containers, components, hooks, layouts) and everywhere else outside the formatters, `domain/`, and `forms/` (their tests included), which may compute with dates but never format them (OOP-04); `@internationalized/date` only in design_system (FE-08) · `Rafelo/DateFormatterOnly`: `strftime`, `I18n.l` and `l(`, `to_fs`, and `to_formatted_s` across runtime Ruby (BE-08's set) only in `Rafelo::Core::DateFormatter`; machine formats use `iso86ize` or `format` · exports through `Rafelo::Core::Export`, whose spec feeds a `Date` and asserts a Buddhist Era year in `th` · tests, the real guard: a `th` chart shows 2569; a `th` date field typed 2569 submits 2026-…; typed 2026 is refused; a `th` export contains 2569 · `DateFormatter` spec matches ICU's +543 rule · year arithmetic that no banned API sees, and `.to_s`, `.year`, or plain interpolation of a date in flash code: review | enforced (formatting APIs) · tested in kernel (exports) · review (year arithmetic, flash interpolation) |
 | FE-21 | CI concatenates and sorts design_system's declaration output from `tsc -b`, leaving out `internal/**` and `**/*.test.d.ts`, into `engines/design_system/api.d.ts` and fails when it differs from the committed file · the same `npm run api:generate` writes the icon map `engines/design_system/config/icon_names.json` from the `IconName` union, read with the TypeScript AST, and `api:check` fails when the map is stale (canaries: a stale map, a quoted member, an unrelated object key) · an unchanged file narrows the parallel `test` and `e2e` lanes: `test` keeps running every Vitest project, `e2e` runs only the design_system project; the `gate` lane runs the complete `bin/ci` when the pull request is ready for review, in the merge queue, and on schedule (`11_workflow.md`), every module's RSpec suite included, while a draft runs the narrow lanes only and the narrowed `e2e` lane leaves module Playwright suites unrun; a changed file runs everything · visual regression on every design_system change (TS-11) · design_system export budget (ARCH-12) · a behaviour change behind an unchanged API: review (see `12_hardening.md`) | enforced (the API check runs in the gate on every non-lockfile run once ready; a draft runs the narrow lanes; the gate runs every module's RSpec; module Playwright is unrun; behaviour change behind an unchanged API: review) |
 
 ### Object-oriented domain
@@ -339,7 +339,7 @@ const LAYOUTS = "app/frontend/layouts/**";
 // domain/ and forms/ may compute with dates but never format them (FE-20, OOP-04).
 const DOMAIN_CODE = ["**/app/frontend/domain/**", "**/app/frontend/forms/**"];
 const TESTS = ["e2e/**/*.ts", "engines/*/e2e/**/*.ts", "**/*.test.{ts,tsx}"];
-const DOMAIN_TESTS = ["**/app/frontend/domain/**/*.test.ts", "**/app/frontend/forms/**/*.test.ts"];
+const DOMAIN_TESTS = ["**/app/frontend/domain/**/*.test.{ts,tsx}", "**/app/frontend/forms/**/*.test.{ts,tsx}"];
 const STATE_WRAPPERS = [
   "engines/core/app/frontend/lib/use_domain_reducer.ts",
   "engines/core/app/frontend/lib/use_ui_state.ts",
@@ -395,10 +395,10 @@ const IMPORTS = {
   },
 };
 
-const PROPERTIES = {
-  // React.useState and the like, through `import React from "react"` or `import * as React from "react"`.
-  stateHooks: STATE_HOOKS.map((property) => ({ object: "React", property, message: STATE_HOOKS_MESSAGE })),
-};
+// FE-04's member rule is the local `rafelo/no-state-hooks` (script/ci/eslint/rafelo.mjs):
+// it resolves the member's object through the scope to a namespace or default import of
+// `react`, so `React.useState`, `R.useState`, `React["useState"]`, and a destructuring of
+// the import are findings, and a same-named member on another object is not (#2530).
 
 const SYNTAX = {
   formatting: [
@@ -451,7 +451,6 @@ const restrictImports = (...keys) => ["error", {
   paths: keys.flatMap((key) => IMPORTS[key].paths ?? []),
   patterns: keys.flatMap((key) => IMPORTS[key].patterns ?? []),
 }];
-const restrictProperties = (...keys) => ["error", ...keys.flatMap((key) => PROPERTIES[key])];
 const restrictSyntax = (...keys) => ["error", ...keys.flatMap((key) => SYNTAX[key])];
 
 export default [
@@ -465,7 +464,7 @@ export default [
     rules: {
       "no-restricted-imports": restrictImports(
         "base", "stateHooks", "usePage", "engines", "designSystemLibraries", "icons"),
-      "no-restricted-properties": restrictProperties("stateHooks"),
+      "rafelo/no-state-hooks": "error",
       "no-restricted-syntax": restrictSyntax("formatting", "dateGetters", "glob", "classComponents"),
       // FE-18, ARCH-10: the one evaluated URL rule (script/ci/eslint/rafelo.mjs), a canary per class.
       "rafelo/no-built-url": "error",
@@ -486,21 +485,21 @@ export default [
     // design_system widgets may hold their own presentation state (FE-04)
     rules: {
       "no-restricted-imports": restrictImports("base", "engines", "icons", "designSystemInertia"),
-      "no-restricted-properties": "off",
+      "rafelo/no-state-hooks": "off",
     },
   },
   {
     files: [ICON_MAP],
     rules: {
       "no-restricted-imports": restrictImports("base", "engines", "designSystemInertia"),
-      "no-restricted-properties": "off",
+      "rafelo/no-state-hooks": "off",
     },
   },
   {
     files: STATE_WRAPPERS,
     rules: {
       "no-restricted-imports": restrictImports("base", "usePage", "engines", "designSystemLibraries", "icons"),
-      "no-restricted-properties": "off",
+      "rafelo/no-state-hooks": "off",
     },
   },
   {
@@ -569,8 +568,10 @@ The exemptions are exact files plus the design_system folder and
 `app/frontend/layouts/`. The two state
 wrappers and design_system widgets may use React's state hooks, whether
 imported by name or reached as `React.useState`. Test files inherit their
-folder's state-hook setting (the test blocks set no `no-restricted-properties`),
+folder's state-hook setting (the test blocks set no `rafelo/no-state-hooks`),
 so a design_system test may call `React.useState` and an engine test may not.
+`rafelo/no-state-hooks` resolves the object through the scope, so a member of
+the same name on another object is not a finding (#2530).
 The page resolver may use
 `@engines/` and `import.meta.glob`, and its glob keys look like paths, so the
 URL rule does not apply there. The formatters may use the `Intl` formatters,

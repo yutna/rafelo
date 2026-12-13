@@ -6,6 +6,12 @@ import { readFileSync } from "node:fs";
 
 import ts from "typescript";
 
+// FE-04: the React state hooks the two wrappers own. eslint.config.mjs imports
+// the list for the import ban, so the import rule and the member rule cannot
+// drift.
+export const STATE_HOOKS = ["useState", "useReducer", "useActionState", "useOptimistic"];
+export const STATE_HOOKS_MESSAGE = "Use useDomainReducer or useUiState from @core/lib (FE-04).";
+
 const SKIP_FORMS = JSON.parse(
   readFileSync(new URL("../skip_forms.json", import.meta.url), "utf8"),
 ).forms.map((form) => new RegExp(form.source, form.flags ?? ""));
@@ -1329,7 +1335,7 @@ const ROLE_NAME_MESSAGE =
 // binding model, and the form is rare (#1143 records the limit).
 const roleQuery = (node) => {
   if (node.type !== "CallExpression") return false;
-  const callee = unwrapRoleExpression(node.callee);
+  const callee = unwrapExpression(node.callee);
   if (callee.type === "Identifier") return ROLE_QUERY_NAME.test(callee.name);
   return ROLE_QUERY_NAME.test(memberName(callee) ?? "");
 };
@@ -1364,7 +1370,7 @@ const WRAPPER_TYPES = new Set([
   "ParenthesizedExpression",
 ]);
 
-const unwrapRoleExpression = (node) => {
+const unwrapExpression = (node) => {
   let current = node;
   while (current && WRAPPER_TYPES.has(current.type)) current = current.expression;
   return current;
@@ -1404,13 +1410,13 @@ const roleNameFromI18n = {
       });
     const i18nNameCall = (node) => {
       if (!node || node.type !== "CallExpression") return false;
-      const callee = unwrapRoleExpression(node.callee);
+      const callee = unwrapExpression(node.callee);
       if (callee.type === "Identifier") {
         const variable = findVariable(callee, callee.name);
         return Boolean(variable && helperImport(variable, false));
       }
       if (callee.type !== "MemberExpression" || memberName(callee) !== "i18nName") return false;
-      const object = unwrapRoleExpression(callee.object);
+      const object = unwrapExpression(callee.object);
       if (object.type !== "Identifier") return false;
       const variable = findVariable(object, object.name);
       return Boolean(variable && helperImport(variable, true));
@@ -1419,11 +1425,65 @@ const roleNameFromI18n = {
       CallExpression(node) {
         if (!roleQuery(node)) return;
         const options = node.arguments[1];
-        const value = unwrapRoleExpression(directNameValue(options));
+        const value = unwrapExpression(directNameValue(options));
         // No direct `name` (including a nested one) is the same finding as a
         // name that is not the helper: TS-04 requires the direct call.
         if (!value || !i18nNameCall(value)) {
           context.report({ node: value ?? options ?? node, messageId: "helper" });
+        }
+      },
+    };
+  },
+};
+
+// FE-04: a state hook reached through a namespace or default import of react,
+// `React.useState`, `R.useState`, `React["useState"]`, `React!.useState`, or a
+// destructuring of that import. 09 names the React import, not the member name
+// alone, so a same-named member on another object is not a finding (#2530).
+const reactImportOf = (scope, name) => {
+  const variable = findVariable(scope, name);
+  if (!variable) return false;
+  return variable.defs.some(
+    (definition) =>
+      definition.type === "ImportBinding" &&
+      definition.parent?.source?.value === "react" &&
+      (definition.node?.type === "ImportDefaultSpecifier" ||
+        definition.node?.type === "ImportNamespaceSpecifier"),
+  );
+};
+
+const noStateHooks = {
+  meta: {
+    type: "problem",
+    docs: {
+      description: "React state hooks go through @core's wrappers (FE-04).",
+    },
+    schema: [],
+    messages: { hook: STATE_HOOKS_MESSAGE },
+  },
+  create(context) {
+    const sourceCode = context.sourceCode ?? context.getSourceCode();
+    const reactMember = (node) => {
+      const object = unwrapExpression(node.object);
+      if (object?.type !== "Identifier" || !reactImportOf(sourceCode.getScope(node), object.name)) {
+        return null;
+      }
+      const name = memberName(node);
+      return name && STATE_HOOKS.includes(name) ? name : null;
+    };
+    return {
+      MemberExpression(node) {
+        if (reactMember(node)) context.report({ node, messageId: "hook" });
+      },
+      VariableDeclarator(node) {
+        if (node.id.type !== "ObjectPattern") return;
+        const source = unwrapExpression(node.init);
+        if (source?.type !== "Identifier") return;
+        if (!reactImportOf(sourceCode.getScope(node), source.name)) return;
+        for (const property of node.id.properties) {
+          if (property.type !== "Property") continue;
+          const name = property.key.type === "Identifier" ? property.key.name : property.key.value;
+          if (STATE_HOOKS.includes(name)) context.report({ node: property, messageId: "hook" });
         }
       },
     };
@@ -1436,5 +1496,6 @@ export default {
     "skip-needs-issue": skipNeedsIssue,
     "no-built-url": noBuiltUrl,
     "role-name-from-i18n": roleNameFromI18n,
+    "no-state-hooks": noStateHooks,
   },
 };
