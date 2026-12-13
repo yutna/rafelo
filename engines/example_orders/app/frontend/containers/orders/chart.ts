@@ -1,5 +1,5 @@
 import type { chartSchema } from "@core/contracts/page_props.schema";
-import type { ChartOption } from "@design_system/public";
+import type { ChartOption } from "@design_system/chart.types";
 import type { z } from "zod";
 
 type OrdersChart = z.infer<typeof chartSchema>;

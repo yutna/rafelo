@@ -670,7 +670,7 @@ module Rafelo
         TSX
         container_imports = import_lines(
           "import { router } from \"@inertiajs/react\";",
-          'import { Link, Pagination, type Href } from "@design_system/public";',
+          'import type { Href } from "@design_system/safe_url";', 'import { Link } from "@design_system/link";', 'import { Pagination } from "@design_system/pagination";',
           "import { #{resource_plural.camelize}List } from \"#{engine_alias}/components/#{resource_plural}/list\";",
           "import { #{translation_hook} } from \"#{engine_alias}/i18n\";"
         )
@@ -754,7 +754,10 @@ module Rafelo
           }
         TSX
         create_managed engine_file("app/frontend/components/#{resource_plural}/list.tsx"), <<~TSX
-          import { EmptyState, Link, type Href } from "@design_system/public";
+          import type { Href } from "@design_system/safe_url";
+
+import { EmptyState } from "@design_system/empty_state";
+import { Link } from "@design_system/link";
 
           type Item = {
             id: string;
@@ -875,7 +878,7 @@ module Rafelo
         TSX
         create_managed engine_file("app/frontend/containers/#{resource_plural}/show_container.tsx"), <<~TSX
           #{import_lines(
-            'import { Link, type Href } from "@design_system/public";',
+            'import type { Href } from "@design_system/safe_url";', 'import { Link } from "@design_system/link";',
             "import { #{translation_hook} } from \"#{engine_alias}/i18n\";"
           )}
 
@@ -914,7 +917,7 @@ module Rafelo
       def write_form_component
         create_managed engine_file("app/frontend/components/#{resource_plural}/form.tsx"), <<~TSX
           #{import_lines(
-            'import { TextField } from "@design_system/public";',
+            'import { TextField } from "@design_system/text_field";',
             "import { #{translation_hook} } from \"#{engine_alias}/i18n\";"
           )}
 
@@ -1038,7 +1041,7 @@ module Rafelo
         TSX
         create_managed engine_file("app/frontend/containers/#{resource_plural}/new_container.tsx"), <<~TSX
           #{import_lines(
-            'import { Button, Link, focusFirstError, type Href } from "@design_system/public";',
+            'import type { Href } from "@design_system/safe_url";', 'import { Button } from "@design_system/button";', 'import { Link } from "@design_system/link";', 'import { focusFirstError } from "@design_system/focus_first_error";',
             "import { #{resource_singular.camelize}FormFields } from \"#{engine_alias}/components/#{resource_plural}/form\";",
             "import { #{translation_hook} } from \"#{engine_alias}/i18n\";",
             'import { useUiState } from "@core/lib/use_ui_state";',
@@ -1151,7 +1154,7 @@ module Rafelo
         TSX
         create_managed engine_file("app/frontend/containers/#{resource_plural}/edit_container.tsx"), <<~TSX
           #{import_lines(
-            'import { Button, Link, focusFirstError, type Href } from "@design_system/public";',
+            'import type { Href } from "@design_system/safe_url";', 'import { Button } from "@design_system/button";', 'import { Link } from "@design_system/link";', 'import { focusFirstError } from "@design_system/focus_first_error";',
             "import { #{resource_singular.camelize}FormFields } from \"#{engine_alias}/components/#{resource_plural}/form\";",
             "import { #{translation_hook} } from \"#{engine_alias}/i18n\";",
             'import { useUiState } from "@core/lib/use_ui_state";',

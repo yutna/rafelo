@@ -1,6 +1,7 @@
-import type { Href } from "@design_system/public";
+import type { Href } from "@design_system/safe_url";
 
-import { Button, Link } from "@design_system/public";
+import { Button } from "@design_system/button";
+import { Link } from "@design_system/link";
 import { OrderFormFields } from "@example_orders/components/orders/form";
 import { useOrderForm } from "@example_orders/hooks/orders/use_order_form";
 import { useOrdersTranslation } from "@example_orders/i18n";

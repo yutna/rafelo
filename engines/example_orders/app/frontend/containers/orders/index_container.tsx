@@ -1,9 +1,13 @@
 import type { chartSchema } from "@core/contracts/page_props.schema";
-import type { Href } from "@design_system/public";
+import type { Href } from "@design_system/safe_url";
 import type { OrderListRow } from "@example_orders/components/orders/list.types";
 import type { z } from "zod";
 
-import { Button, Chart, Deferred, Link, Skeleton } from "@design_system/public";
+import { Button } from "@design_system/button";
+import { Chart } from "@design_system/chart";
+import { Deferred } from "@design_system/deferred";
+import { Link } from "@design_system/link";
+import { Skeleton } from "@design_system/skeleton";
 import { OrdersList } from "@example_orders/components/orders/list";
 import { useOrderExport } from "@example_orders/hooks/orders/use_order_export";
 import { useOrdersTranslation } from "@example_orders/i18n";

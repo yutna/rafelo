@@ -10,50 +10,65 @@ manifest_path = File.join(root, "public/vite/.vite/manifest.json")
 abort "bundle_budget: missing #{manifest_path}; run npm run build first" unless File.file?(manifest_path)
 
 manifest = JSON.parse(File.read(manifest_path))
-budgets = YAML.load_file(File.join(root, "config/budgets.yml")).fetch("defaults")
+budgets = YAML.load_file(File.join(root, "config", "budgets.yml")).fetch("defaults")
 
-def gzip_kb(root, manifest, key, seen = [])
-  return 0 if seen.include?(key)
+ENTRY = "entrypoints/application.tsx"
+# A page chunk is a page file's chunk (FE-01, FE-16): the app's `pages/` and
+# every engine's `app/frontend/pages/`. Vite keys engine pages relative to
+# `app/frontend`, so the engine key starts with `../../engines/`.
+PAGE_KEY = %r{\A(?:pages/|(?:\.\./)+engines/[^/]+/app/frontend/pages/)}
 
-  seen << key
-  entry = manifest.fetch(key)
-  path = File.join(root, "public/vite", entry.fetch("file"))
-  bytes = File.file?(path) ? Zlib.gzip(File.binread(path)).bytesize : 0
-  imports = Array(entry["imports"])
-  bytes + imports.sum { |child| gzip_kb(root, manifest, child, seen) }
+# Every manifest key reachable from `key` through static imports, including
+# `key` itself. The set is what the chunk actually loads.
+def closure(manifest, key, seen = {})
+  return seen if seen[key]
+
+  seen[key] = true
+  Array(manifest[key] && manifest[key]["imports"]).each { |child| closure(manifest, child, seen) }
+  seen
 end
 
-def kb(bytes) = (bytes / 1024.0).round(1)
+def gzip_kb(root, manifest, keys)
+  keys = keys.keys if keys.is_a?(Hash)
+  bytes = keys.sum do |key|
+    entry = manifest[key]
+    path = entry && File.join(root, "public/vite", entry.fetch("file"))
+    File.file?(path) ? Zlib.gzip(File.binread(path)).bytesize : 0
+  end
+  bytes / 1024.0
+end
 
-entry_key = "entrypoints/application.tsx"
-abort "bundle_budget: no application entry" unless manifest.key?(entry_key)
-page_keys = manifest.keys.select { |key| key.start_with?("pages/") }
+entry_keys = closure(manifest, ENTRY)
+page_keys = manifest.keys.select { |key| key.match?(PAGE_KEY) }
 test_keys = page_keys.select { |key| key.match?(/\.(?:test|spec)\.[jt]sx?$/) }
 abort "bundle_budget: page test files shipped as production chunks: #{test_keys.join(", ")}" if test_keys.any?
 abort "bundle_budget: no page chunks" if page_keys.empty?
 
 failures = []
-entry = kb(gzip_kb(root, manifest, entry_key))
+entry = gzip_kb(root, manifest, entry_keys).round(1)
 failures << "entry #{entry}KB > #{budgets['js_entry_gzip_kb']}KB" if entry > budgets["js_entry_gzip_kb"]
 
+# FE-16 measures a chunk as the files it loads that the entry does not already
+# load, so a shared chunk is counted once and a chunk that imports the entry
+# never goes negative.
 page_sizes = page_keys.to_h do |key|
-  bytes = gzip_kb(root, manifest, key) - gzip_kb(root, manifest, "entrypoints/application.tsx")
-  [ key, kb(bytes) ]
+  bytes = closure(manifest, key).reject { |loaded| entry_keys.key?(loaded) }
+  [ key, gzip_kb(root, manifest, bytes).round(1) ]
 end
 page_sizes.each do |key, size|
   failures << "#{key} #{size}KB > #{budgets['js_page_chunk_gzip_kb']}KB" if size > budgets["js_page_chunk_gzip_kb"]
 end
 
-lazy_sizes = manifest.select { |key, entry| entry["isDynamicEntry"] && !key.start_with?("pages/") }.to_h do |key, _entry|
-  bytes = gzip_kb(root, manifest, key) - gzip_kb(root, manifest, "entrypoints/application.tsx")
-  [ key, kb([ bytes, 0 ].max) ]
+lazy_sizes = manifest.select { |key, entry| entry["isDynamicEntry"] && !key.match?(PAGE_KEY) }.to_h do |key, _entry|
+  bytes = closure(manifest, key).reject { |loaded| entry_keys.key?(loaded) }
+  [ key, gzip_kb(root, manifest, bytes).round(1) ]
 end
 lazy_sizes.each do |key, size|
   failures << "#{key} #{size}KB > #{budgets['js_lazy_chunk_gzip_kb']}KB" if size > budgets["js_lazy_chunk_gzip_kb"]
 end
 
 smallest = page_sizes.values.min
-initial = entry + smallest
+initial = (entry + smallest).round(1)
 failures << "initial #{initial}KB > #{budgets['js_initial_gzip_kb']}KB" if initial > budgets["js_initial_gzip_kb"]
 
 if failures.any?

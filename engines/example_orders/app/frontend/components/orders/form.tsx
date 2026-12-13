@@ -1,4 +1,4 @@
-import { TextField } from "@design_system/public";
+import { TextField } from "@design_system/text_field";
 import { useOrdersTranslation } from "@example_orders/i18n";
 
 type Props = {
