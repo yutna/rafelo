@@ -125,6 +125,19 @@ verify_generated smoke_party smoke_check smoke_other
 RAILS_ENV=test bundle exec rspec spec/upstream/drift_spec.rb spec/upstream/fixtures_spec.rb engines/smoke_check/spec
 
 # Change: move the resource to the other module, then rename that module.
+# A page-budget override follows the slice, and both engines' ratchets follow
+# the real counts (GEN-02, ARCH-11, #2496).
+ruby -ryaml -e '
+  path = "engines/smoke_check/config/budgets.yml"
+  data = YAML.safe_load_file(path) || {}
+  data["pages"] ||= {}
+  data["pages"]["smoke_check/widgets/index"] = { "sql_queries_per_request" => 2 }
+  File.write(path, YAML.dump(data))
+  ratchet = "engines/smoke_check/config/ratchets.yml"
+  counters = YAML.safe_load_file(ratchet)
+  counters["page_budget_overrides"] = 1
+  File.write(ratchet, YAML.dump(counters))
+'
 bin/rails generate rafelo:move_page smoke_check smoke_other widgets
 # The move takes the whole slice with it (E5).
 test -d engines/smoke_other/app/frontend/pages/widgets
@@ -137,6 +150,14 @@ test -n "$(find engines/smoke_other/app/gateways -name widgets_gateway.rb -print
 test -z "$(find engines/smoke_check/app/gateways -name widgets_gateway.rb -print -quit)"
 test -f engines/smoke_other/spec/requests/widgets_spec.rb
 test ! -f engines/smoke_check/spec/requests/widgets_spec.rb
+ruby -ryaml -e '
+  target = YAML.safe_load_file("engines/smoke_other/config/budgets.yml")
+  source = YAML.safe_load_file("engines/smoke_check/config/budgets.yml")
+  abort "moved override missing" unless target.dig("pages", "smoke_other/widgets/index", "sql_queries_per_request") == 2
+  abort "source override kept" if source.fetch("pages", {}).key?("smoke_check/widgets/index")
+  abort "target ratchet not raised" unless YAML.safe_load_file("engines/smoke_other/config/ratchets.yml")["page_budget_overrides"] == 1
+  abort "source ratchet not fallen" unless YAML.safe_load_file("engines/smoke_check/config/ratchets.yml")["page_budget_overrides"] == 0
+'
 RAILS_ENV=test bundle exec rspec engines/smoke_other/spec/requests
 bin/rails generate rafelo:rename_module smoke_other smoke_renamed
 # The rename follows generated references but keeps URLs and permission keys (GEN-06).
