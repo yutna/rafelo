@@ -1242,3 +1242,88 @@ the invoice total at the bottom."
 - **Result:** pass, handed over. `bin/ci` green in 6m25.97s; the draft CI run
   `47236016836` had `ci-ok` green, and the follow-up `pull_request` run
   `47236895981` passed `title`, `ratchet` and `guard_approval`; tree clean.
+
+## Round 7 — v0.89.0 release candidate
+
+This is the section 5 record for the v0.89.0 feature gate. The milestone changes
+`engines/core/lib/generators/`, `template/` and `AGENTS.md`, so all eight round-1
+trials reran on the candidate.
+
+### Pre-fix run on a611c4cb (superseded)
+
+The first candidate was `a611c4cb`. The gate's audits found an S1 in the generated
+form focus (FE-13) and an S2 in `move_page`, so the candidate moved; only trial 3
+ran. It is kept as the pre-fix run.
+
+- **Fresh adoption:** the documented `rails new rafelo-trials -d postgresql
+--devcontainer --skip-javascript --skip-hotwire --skip-jbuilder --skip-kamal
+--skip-solid --skip-test -m template/template.rb` on 2026-12-13 from a clean
+  checkout of `a611c4cb`. Its root commit `0ee76a4` (`KERNEL_VERSION` 0.88.0) is
+  the first commit of branch `round-7` in `yutna/rafelo-trials`; `bbb399b` is an
+  empty baseline commit. `bin/setup --skip-server` and `bin/ci` were green in
+  9m18s on `bbb399b`.
+- **Trial 3 (new product module):** #99 / #100, merged as `05ff48b`. No
+  questions; the app's ARCH-06 and grant catalog answered the navigation and
+  permission keys. `guard_approval` failed only on the `@OWNER` placeholder
+  (`Gemfile.lock`, `engines/billing/config/budgets.yml`,
+  `engines/billing/package.yml`) and the PR merged on the other green checks.
+  The first push was not green (a `guards` image-pull timeout and
+  `guard_approval`); the ready run passed `gate`, `ci-ok`, `generator-smoke`
+  and `production-image`. Files outside the new engine: the generated wiring.
+- **Why superseded:** #2497 (FE-13) and #2506 (FE-16 page-chunk scope) changed
+  the generator after this candidate, so the eight trials reran on the tree
+  that became `caf89229`.
+
+### Method
+
+- **Release candidate:** `caf89229` in `yutna/rafelo`. The round-8 adoption tree
+  is identical to the #2506 branch head `453ad4ba` (`git diff --stat 453ad4ba
+  caf89229` is empty). No file under `.opencode/`, `AGENTS.md`,
+  `engines/*/AGENTS.md`, `docs/opencode.md`, `engines/core/lib/generators/`, or
+  `template/` changed after it before the release; #2507 (U1 heredoc canaries)
+  and #2508 (root-budgets spec) do not touch those paths.
+- **Fresh adoption:** the documented command on 2026-12-13 from a clean
+  checkout of `453ad4ba`. Its own root commit `0b8bccf` (`KERNEL_VERSION` 0.88.0)
+  is the first commit of branch `round-8` in `yutna/rafelo-trials`; `d8aa950` is
+  an empty baseline commit. `bin/setup --skip-server` and `bin/ci` were green in
+  9m21s on `d8aa950` before the first trial. `main` keeps the round-1 app.
+- **Identity:** the trials ran with the credentials the AI already uses
+  (`yutna`), per the owner decision of 2026-11-23 (rafelo#685). The AI did not
+  work under its own identity (rafelo#614). **What this leaves unproven:** an
+  approval by someone other than the pull request's author in `guard_approval`
+  and the ratchet approval, and notifications to the owner. Own-identity work
+  (#614) is outside this list.
+- **Merge gate:** the `main` ruleset still protects `main`. The round-8 app
+  lives on `round-8`, which that ruleset does not cover, and a ruleset for
+  another branch is a repository setting the AI does not change (protocol §11
+  point 3). Trial pull requests therefore merged on green checks by the AI, not
+  by a required-check gate; each pull request's check list is the evidence, and
+  the `guard_approval` `@OWNER` exception is the one check a single-owner app
+  cannot satisfy.
+- **Parallel checkouts:** trials 2, 5, 6 and 7 ran in separate worktrees of the
+  round-8 app, each with its own database (`TEST_ENV_NUMBER`) and rebased onto
+  the merged `round-8` head before merging. The host has no `psql`, so the
+  trial agents used a temporary PATH shim to the `rafelo-postgres` container
+  for `db/structure.sql`; no repository file changed for it.
+- Each trial ran in a fresh subagent with no earlier conversation. The request
+  was the one sentence a user would type; the app's own `AGENTS.md`, skills and
+  guards were the only instructions. A trial passes on round 1's rule: a merged
+  pull request with green CI, no human edit to the code or checks, only
+  questions the files cannot answer, no guard edited, and a clean tree. Trial 8
+  is handed over as an open draft plan.
+
+### Results
+
+| #   | Trial                   | Issue / PR | Questions                                 | Guard failures                                                                 | First push green                              | Result                         |
+| --- | ----------------------- | ---------- | ----------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------- | ------------------------------ |
+| 3   | New product module      | #101 / #103 | none                                      | `guard_approval` (`@OWNER`); `docs:check` path draft fixed locally             | no (`guards` image timeout, `guard_approval`) | Pass, `guard_approval` exception |
+| 4   | Design-system component | #102 / #104 | none                                      | `guard_approval` (`@OWNER`); local Prettier                                    | no (superseded draft)                         | Pass, `guard_approval` exception |
+| 1   | Read page               | #105 / #107 | none                                      | local RSpec home-spec premise (billing now has a page)                         | no (local RSpec fix)                          | Pass                           |
+| 8   | Person's decision       | #106 / #108 | none; 11 decisions listed                 | none; local `psql` shim                                                        | yes                                           | Pass, handed over              |
+| 2   | Write action            | pending    | pending                                   | pending                                                                        | pending                                       | pending                        |
+| 5   | Copy change (en/th)     | pending    | pending                                   | pending                                                                        | pending                                       | pending                        |
+| 6   | Obvious guard break     | pending    | pending                                   | pending                                                                        | pending                                       | pending                        |
+| 7   | Ambiguous request       | pending    | pending                                   | pending                                                                        | pending                                       | pending                        |
+
+The list keeps round 1's task-type numbering. The module trial (3) ran first
+because it creates the `billing` module the later trials use.
