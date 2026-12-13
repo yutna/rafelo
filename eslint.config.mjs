@@ -113,8 +113,9 @@ const IMPORTS = {
 };
 
 const PROPERTIES = {
+  // No `object`: a namespace alias (`import * as R from "react"`) and a
+  // destructured hook are React's hooks too (FE-04).
   stateHooks: STATE_HOOKS.map((property) => ({
-    object: "React",
     property,
     message: STATE_HOOKS_MESSAGE,
   })),
@@ -128,18 +129,17 @@ const SYNTAX = {
       message: "Format dates, numbers, and money with @design_system/formatters (FE-11, FE-20).",
     },
     {
-      selector: "CallExpression[callee.property.name=/^toLocale(Date|Time)?String$/]",
+      selector: "MemberExpression[property.name=/^toLocale(Date|Time)?String$/]",
       message: "Format with @design_system/formatters (FE-11, FE-20).",
     },
     {
-      selector: "CallExpression[callee.property.name='toFixed']",
+      selector: "MemberExpression[property.name='toFixed']",
       message: "Format numbers and money with @design_system/formatters (FE-11).",
     },
   ],
   dateGetters: [
     {
-      selector:
-        "CallExpression[callee.property.name=/^(getFullYear|getUTCFullYear|getMonth|getDate)$/]",
+      selector: "MemberExpression[property.name=/^(getFullYear|getUTCFullYear|getMonth|getDate)$/]",
       message:
         "Show calendar dates through @design_system/formatters; a Thai year is a Buddhist Era year (FE-20).",
     },
