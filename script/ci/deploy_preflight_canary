@@ -2466,6 +2466,71 @@ DOCKER
 expect_fail_with "an ANSI-C quoted delimiter fails closed" \
   "the final image stage must run as a non-root user"
 
+# U1c: the delimiter word ends at a shell metacharacter, as the shell lexer
+# does, so the terminator is still found and the instructions after it are
+# read (#2541).
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN cat <<EOF; echo done
+data
+EOF
+USER root
+DOCKER
+expect_fail_with "a delimiter word before a semicolon ends at the semicolon" \
+  "the final image stage must run as a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN cat <<EOF|tee /tmp/out
+data
+EOF
+USER root
+DOCKER
+expect_fail_with "a delimiter word before a pipe ends at the pipe" \
+  "the final image stage must run as a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN cat <<EOF> /tmp/out
+data
+EOF
+USER root
+DOCKER
+expect_fail_with "a delimiter word before a redirect ends at the redirect" \
+  "the final image stage must run as a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN cat <<EOF< /tmp/in
+data
+EOF
+USER root
+DOCKER
+expect_fail_with "a delimiter word before an input redirect ends at the redirect" \
+  "the final image stage must run as a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN cat <<A;cat <<B
+one
+A
+two
+B
+USER root
+DOCKER
+expect_fail_with "a second heredoc after a semicolon is read" \
+  "the final image stage must run as a non-root user"
+
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
 FROM ruby:4.0.9-slim
