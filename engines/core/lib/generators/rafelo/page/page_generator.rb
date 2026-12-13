@@ -755,6 +755,7 @@ module Rafelo
         TSX
         create_managed engine_file("app/frontend/components/#{resource_plural}/list.tsx"), <<~TSX
           import type { Href } from "@design_system/safe_url";
+
 import { EmptyState } from "@design_system/empty_state";
 import { Link } from "@design_system/link";
 
