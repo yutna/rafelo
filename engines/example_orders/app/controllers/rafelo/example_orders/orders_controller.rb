@@ -16,7 +16,9 @@ module Rafelo
         )
         page = gateway(OrdersGateway).list(query)
         render_page "example_orders/orders/index",
-                    props: OrdersIndexProps.new(context: page_context, page: page, query: query)
+                    props: OrdersIndexProps.new(
+                      context: page_context, page: page, query: query, exports: recent_exports
+                    )
       end
 
       def show
@@ -105,6 +107,20 @@ module Rafelo
           OrderExportJob.perform_later(Rafelo::Core::Current.session.id, export.id, params[:status].presence)
           redirect_after_write(back, notice: t("example_orders.orders.export_queued"))
         end
+      end
+
+      private
+
+      def recent_exports
+        viewer_id = Rafelo::Core::Current.viewer&.id.to_s
+        return [] if viewer_id.empty?
+
+        Rafelo::Core::Export.readable_format
+          .where(viewer_id: viewer_id)
+          .where("expires_at > ?", Time.current)
+          .joins(:file_attachment)
+          .order(created_at: :desc)
+          .limit(3)
       end
     end
   end

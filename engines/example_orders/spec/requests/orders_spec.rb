@@ -169,4 +169,34 @@ RSpec.describe "Example orders", type: :request do
   ensure
     ActiveJob::Base.queue_adapter.enqueued_jobs.clear
   end
+
+  it "lists a finished export as a plain download link and redirects it to a signed URL" do
+    finished = Rafelo::Core::Export.create!(
+      viewer_id: "7", status: "ready", filename: "orders.csv", expires_at: 1.hour.from_now
+    )
+    finished.file.attach(io: StringIO.new("number\n1\n"), filename: "orders.csv", content_type: "text/csv")
+    Rafelo::Core::Export.create!(
+      viewer_id: "7", status: "ready", filename: "pending.csv", expires_at: 1.hour.from_now
+    )
+    Rafelo::Core::Export.create!(
+      viewer_id: "7", status: "ready", filename: "old.csv", expires_at: 1.hour.ago
+    )
+    stub_order_upstream(:get, "/orders", "index.json")
+
+    get "/en/example_orders/orders", headers: headers
+
+    exports = page_body.dig("props", "data", "exports")
+    expect(exports).to eq(
+      [ {
+        "id" => finished.id.to_s,
+        "filename" => "orders.csv",
+        "href" => "/en/example_orders/orders/exports/#{finished.id}"
+      } ]
+    )
+
+    get exports.first.fetch("href"), headers: headers
+
+    expect(response).to have_http_status(:see_other)
+    expect(URI(response.location).path).to start_with("/core/exports/")
+  end
 end

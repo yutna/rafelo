@@ -30,5 +30,7 @@ th:
       export: "ส่งออก"
       created: "สร้างคำสั่งซื้อ %{number} แล้ว"
       updated: "แก้ไขคำสั่งซื้อ %{number} แล้ว"
+      exports: "ไฟล์ส่งออก"
+      download: "ดาวน์โหลด %{filename}"
       export_queued: "Queued export แล้ว"
       conflict: "คำสั่งซื้อถูกแก้ไขหลังคุณเปิดหน้านี้"
