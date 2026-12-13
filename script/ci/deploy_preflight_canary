@@ -2252,6 +2252,68 @@ reset
 printf 'FROM ruby:4.0.9-slim\nUSER 1000:1000\nRUN <<-EOF\n\tUSER root\n\tEOF\n' > "$tmp/Dockerfile"
 expect_pass "a <<- heredoc with an indented terminator is not an instruction"
 
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN echo "1<<2"
+USER root
+DOCKER
+expect_fail "a quoted << in a RUN argument does not start a heredoc"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN true \
+  <<EOF
+USER root
+EOF
+DOCKER
+expect_pass "a heredoc opened on a continued RUN line is not an instruction"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN << EOF
+USER root
+EOF
+DOCKER
+expect_pass "a << WORD with a space is not an instruction"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+RUN echo $((1<<2))
+USER 1000:1000
+DOCKER
+expect_pass "a << in arithmetic is not a heredoc"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+RUN echo $((1<<2))
+USER root
+DOCKER
+expect_fail "a later USER root after << arithmetic is read"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+RUN cat <<<file
+USER 1000:1000
+DOCKER
+expect_pass "a <<< here-string is not a heredoc"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+RUN cat <<<file
+USER root
+DOCKER
+expect_fail "a later USER root after a here-string is read"
+
 
 reset
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["env"]["clear"]["SOLID_QUEUE_IN_PUMA"] = true'
