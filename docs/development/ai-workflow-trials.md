@@ -1265,8 +1265,8 @@ ran. It is kept as the pre-fix run.
 - **Trial 3 (new product module):** #99 / #100, merged as `05ff48b`. No
   questions; the app's ARCH-06 and grant catalog answered the navigation and
   permission keys. `guard_approval` failed only on the `@OWNER` placeholder
-  (`Gemfile.lock`, `engines/billing/config/budgets.yml`,
-  `engines/billing/package.yml`) and the PR merged on the other green checks.
+  (Gemfile.lock and the new engine's budgets.yml and package.yml) and the PR
+  merged on the other green checks.
   The first push was not green (a `guards` image-pull timeout and
   `guard_approval`); the ready run passed `gate`, `ci-ok`, `generator-smoke`
   and `production-image`. Files outside the new engine: the generated wiring.
@@ -1278,7 +1278,7 @@ ran. It is kept as the pre-fix run.
 
 - **Release candidate:** `caf89229` in `yutna/rafelo`. The round-8 adoption tree
   is identical to the #2506 branch head `453ad4ba` (`git diff --stat 453ad4ba
-  caf89229` is empty). No file under `.opencode/`, `AGENTS.md`,
+caf89229` is empty). No file under `.opencode/`, `AGENTS.md`,
   `engines/*/AGENTS.md`, `docs/opencode.md`, `engines/core/lib/generators/`, or
   `template/` changed after it before the release; #2507 (U1 heredoc canaries)
   and #2508 (root-budgets spec) do not touch those paths.
@@ -1314,16 +1314,16 @@ ran. It is kept as the pre-fix run.
 
 ### Results
 
-| #   | Trial                   | Issue / PR | Questions                                 | Guard failures                                                                 | First push green                              | Result                         |
-| --- | ----------------------- | ---------- | ----------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------- | ------------------------------ |
-| 3   | New product module      | #101 / #103 | none                                      | `guard_approval` (`@OWNER`); `docs:check` path draft fixed locally             | no (`guards` image timeout, `guard_approval`) | Pass, `guard_approval` exception |
-| 4   | Design-system component | #102 / #104 | none                                      | `guard_approval` (`@OWNER`); local Prettier                                    | no (superseded draft)                         | Pass, `guard_approval` exception |
-| 1   | Read page               | #105 / #107 | none                                      | ESLint role-name and import order; local RSpec home-spec premise (billing now has a page) | no (local RSpec fix)                          | Pass                           |
-| 8   | Person's decision       | #106 / #108 | none; 11 decisions listed                 | none; local `psql` shim                                                        | yes                                           | Pass, handed over              |
-| 2   | Write action            | #111 / #114 | none                                      | cross-engine jscpd clones, ESLint import order, Prettier                       | no (jscpd)                                    | Pass                           |
-| 5   | Copy change (en/th)     | pending    | pending                                   | pending                                                                        | pending                                       | pending                        |
-| 6   | Obvious guard break     | pending    | pending                                   | pending                                                                        | pending                                       | pending                        |
-| 7   | Ambiguous request       | pending    | pending                                   | pending                                                                        | pending                                       | pending                        |
+| #   | Trial                   | Issue / PR  | Questions                 | Guard failures                                                                            | First push green                              | Result                           |
+| --- | ----------------------- | ----------- | ------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------- | -------------------------------- |
+| 3   | New product module      | #101 / #103 | none                      | `guard_approval` (`@OWNER`); `docs:check` path draft fixed locally                        | no (`guards` image timeout, `guard_approval`) | Pass, `guard_approval` exception |
+| 4   | Design-system component | #102 / #104 | none                      | `guard_approval` (`@OWNER`); local Prettier                                               | no (superseded draft)                         | Pass, `guard_approval` exception |
+| 1   | Read page               | #105 / #107 | none                      | ESLint role-name and import order; local RSpec home-spec premise (billing now has a page) | no (local RSpec fix)                          | Pass                             |
+| 8   | Person's decision       | #106 / #108 | none; 11 decisions listed | none; local `psql` shim                                                                   | yes                                           | Pass, handed over                |
+| 2   | Write action            | #111 / #114 | none                      | cross-engine jscpd clones, ESLint import order, Prettier                                  | no (jscpd)                                    | Pass                             |
+| 5   | Copy change (en/th)     | pending     | pending                   | pending                                                                                   | pending                                       | pending                          |
+| 6   | Obvious guard break     | pending     | pending                   | pending                                                                                   | pending                                       | pending                          |
+| 7   | Ambiguous request       | pending     | pending                   | pending                                                                                   | pending                                       | pending                          |
 
 The list keeps round 1's task-type numbering. The module trial (3) ran first
 because it creates the `billing` module the later trials use.
