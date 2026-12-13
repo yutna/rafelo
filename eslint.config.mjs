@@ -128,6 +128,11 @@ const SYNTAX = {
       message: "Format dates, numbers, and money with @design_system/formatters (FE-11, FE-20).",
     },
     {
+      selector:
+        "MemberExpression[computed=true][object.name='Intl'][property.type='TemplateLiteral'][property.expressions.length=0][property.quasis.0.value.cooked=/^(DateTimeFormat|NumberFormat|RelativeTimeFormat)$/]",
+      message: "Format dates, numbers, and money with @design_system/formatters (FE-11, FE-20).",
+    },
+    {
       selector: "MemberExpression[property.name=/^toLocale(Date|Time)?String$/]",
       message: "Format with @design_system/formatters (FE-11, FE-20).",
     },
@@ -136,11 +141,21 @@ const SYNTAX = {
       message: "Format with @design_system/formatters (FE-11, FE-20).",
     },
     {
+      selector:
+        "MemberExpression[computed=true][property.type='TemplateLiteral'][property.expressions.length=0][property.quasis.0.value.cooked=/^toLocale(Date|Time)?String$/]",
+      message: "Format with @design_system/formatters (FE-11, FE-20).",
+    },
+    {
       selector: "MemberExpression[property.name='toFixed']",
       message: "Format numbers and money with @design_system/formatters (FE-11).",
     },
     {
       selector: "MemberExpression[computed=true][property.value='toFixed']",
+      message: "Format numbers and money with @design_system/formatters (FE-11).",
+    },
+    {
+      selector:
+        "MemberExpression[computed=true][property.type='TemplateLiteral'][property.expressions.length=0][property.quasis.0.value.cooked='toFixed']",
       message: "Format numbers and money with @design_system/formatters (FE-11).",
     },
   ],
@@ -153,6 +168,12 @@ const SYNTAX = {
     {
       selector:
         "MemberExpression[computed=true][property.value=/^(getFullYear|getUTCFullYear|getMonth|getDate)$/]",
+      message:
+        "Show calendar dates through @design_system/formatters; a Thai year is a Buddhist Era year (FE-20).",
+    },
+    {
+      selector:
+        "MemberExpression[computed=true][property.type='TemplateLiteral'][property.expressions.length=0][property.quasis.0.value.cooked=/^(getFullYear|getUTCFullYear|getMonth|getDate)$/]",
       message:
         "Show calendar dates through @design_system/formatters; a Thai year is a Buddhist Era year (FE-20).",
     },
