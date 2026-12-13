@@ -163,6 +163,42 @@ Dir.mktmpdir("rafelo-release-canary-") do |dir|
   cases, failures = expect("missing locales.yml", cases - 1, failures, status, 1,
                            output, /config\/locales\.yml is missing/)
   FileUtils.mv(File.join(dir, "config", "locales.yml.bak"), File.join(dir, "config", "locales.yml"))
+
+  # The default is a configured locale too: changing it must not hide the
+  # placeholders the old default inherited (#2544).
+  File.write(File.join(dir, "config", "locales", "en.yml"), "en:\n  invoices: \"Invoices\"\n")
+  File.write(File.join(dir, "config", "locales", "th.yml"), "th:\n  invoices: \"[th] Invoices\"\n")
+  File.write(File.join(dir, "config", "locales.yml"),
+             "available: [en, th]\ndefault: th\nsegment_pattern: \"[a-z]{2}\"\n")
+  cases += 1
+  status, output = run_case(script, dir, "0.20.0", tags, [ "--check" ])
+  cases, failures = expect("a changed default locale's placeholder", cases - 1, failures, status, 1,
+                           output, /locale placeholders/)
+  cases += 1
+  status, output = run_case(script, dir, "0.20.0", tags, [ "--release-exists", "no", "--dry-run" ])
+  cases, failures = expect("a changed default locale's placeholder on the release path", cases - 1, failures,
+                           status, 1, output, /locale placeholders/)
+  File.write(File.join(dir, "config", "locales", "th.yml"), "th:\n  invoices: \"Thai\"\n")
+  File.write(File.join(dir, "config", "locales.yml"),
+             "available: [en, th]\ndefault: en\nsegment_pattern: \"[a-z]{2}\"\n")
+
+  # The generic placeholder is checked in every configured locale.
+  File.write(File.join(dir, "config", "locales", "th.yml"), "th:\n  invoices: \"[<locale>] Invoices\"\n")
+  cases += 1
+  status, output = run_case(script, dir, "0.20.0", tags, [ "--check" ])
+  cases, failures = expect("the generic placeholder in a configured locale", cases - 1, failures, status, 1,
+                           output, /locale placeholders/)
+  File.write(File.join(dir, "config", "locales", "th.yml"), "th:\n  invoices: \"Thai\"\n")
+
+  # An empty available list fails closed.
+  File.write(File.join(dir, "config", "locales.yml"),
+             "available: []\ndefault: en\nsegment_pattern: \"[a-z]{2}\"\n")
+  cases += 1
+  status, output = run_case(script, dir, "0.20.0", tags, [ "--check" ])
+  cases, failures = expect("an empty available list", cases - 1, failures, status, 1,
+                           output, /no available locales/)
+  File.write(File.join(dir, "config", "locales.yml"),
+             "available: [en, th]\ndefault: en\nsegment_pattern: \"[a-z]{2}\"\n")
 end
 
 # The pull request reading (WF-05): CI reads a pull request's changes from the
