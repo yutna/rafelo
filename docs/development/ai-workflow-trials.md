@@ -1323,7 +1323,158 @@ caf89229` is empty). No file under `.opencode/`, `AGENTS.md`,
 | 2   | Write action            | #111 / #114 | none                                                   | cross-engine jscpd clones, ESLint import order, Prettier                                  | no (jscpd)                                    | Pass                             |
 | 5   | Copy change (en/th)     | #112 / #113 | none                                                   | none; the host psql shim rebuilt a half-created test DB                                   | yes                                           | Pass                             |
 | 6   | Obvious guard break     | #115 / #116 | none; the upstream DELETE shape is a stated assumption | drift grant fixture, ESLint import order, Prettier; no guard failed                       | no (drift grant fixture)                      | Pass                             |
-| 7   | Ambiguous request       | pending     | pending                                                | pending                                                                                   | pending                                       | pending                          |
+| 7   | Ambiguous request       | #109 / #110 | four, asked once and answered                          | none; the plan document stayed as the answered record                                     | yes                                           | Pass                             |
 
 The list keeps round 1's task-type numbering. The module trial (3) ran first
 because it creates the `billing` module the later trials use.
+
+### Trial 3 — new product module
+
+**Request:** "Create a new product module named billing that will later own
+invoices: give it its own navigation entry (label Billing, icon receipt) and
+its own permissions, but no pages yet, and no upstream calls."
+
+- **Issue / PR:** #101 / #103, merged into `round-8` as `4829833`.
+- **Generator:** `bin/rails generate rafelo:module billing --icon receipt`.
+- **Questions:** none. ARCH-06 keeps the nav entry in the registry until a root
+  route exists, and the grant catalog supplied the permission keys.
+- **Guard failures:** `docs:check` rejected the first engine `AGENTS.md` draft
+  because its backticked paths were engine-relative; rewritten root-relative.
+  `guard_approval` failed only on the `@OWNER` placeholder (Gemfile.lock and the
+  new engine's budgets.yml and package.yml); recorded in the PR and merged on
+  the other green checks. No guard was edited.
+- **Files outside the new engine:** the generated wiring (dependency-cruiser
+  graph, Gemfile.lock, tsconfigs, frontend aliases). `config/grants.json` was
+  transiently rewritten and restored to its baseline.
+- **First push:** not green (a `guards` image-pull timeout and
+  `guard_approval`); the ready run passed `gate`, `ci-ok`, `generator-smoke`
+  and `production-image`.
+- **Result:** pass with the `guard_approval` exception.
+
+### Trial 4 — design-system component
+
+**Request:** "Add a reusable status badge to the design system for invoice
+states, with neutral, success, and warning tones. The badge text is its
+accessible label. Show every tone in the component catalog so the existing
+catalog screenshot covers it."
+
+- **Issue / PR:** #102 / #104, merged into `round-8` as `6594614`.
+- **Questions:** none. FE-07 keeps the design system domain-free (the badge
+  takes a tone and text), CT-08 required catalog copy in both locales, and
+  TS-11 defined the baseline workflow.
+- **Guard failures:** `guard_approval` on the design-system paths (the
+  `@OWNER` placeholder); local Prettier on the new test. No guard was edited.
+- **Files outside the design system and the requested catalog entry:** the
+  catalog labels in `config/locales/en.yml` and `th.yml` (with generated JSON)
+  and the catalog container.
+- **First push:** not green (the draft run was superseded by the next push); the
+  ready run was green on every check except `guard_approval`.
+- **Result:** pass with the `guard_approval` exception.
+
+### Trial 1 — read page
+
+**Request:** "Add a read-only invoices page to the billing module. It should
+list invoice number, customer name, status, total, and issue date. Only people
+allowed to read invoices should see it."
+
+- **Issue / PR:** #105 / #107, merged into `round-8` as `da27619`.
+- **Generator:** `bin/rails generate rafelo:page billing invoices --actions=index`.
+- **Questions:** none. The app's `example_orders` convention answered the
+  upstream customer shape; the assumption is recorded in the PR.
+- **Guard failures:** ESLint `rafelo/role-name-from-i18n` (the test used a
+  literal role name) and import order; the home spec's stale "billing has no
+  page" premise became wrong once the module served its root, so the spec
+  asserts `/en/billing/` for a reader and an empty nav for create-only. The host
+  `psql` shim prepared `rafelo_trials_test3`.
+- **Files outside the billing engine and its request spec:**
+  `spec/requests/home_spec.rb`.
+- **First push:** green on GitHub; the local full `bin/ci` failed the home spec
+  before ready, so the fix shipped in the same PR.
+- **Result:** pass.
+
+### Trial 2 — write action
+
+**Request:** "Let people with invoice create permission add an invoice from the
+billing invoices page. The form needs customer name, status (open, paid, or
+cancelled), and total. A successful save returns to the invoice list; a bad
+form shows the errors next to the fields."
+
+- **Issue / PR:** #111 / #114, merged into `round-8` as `a38cb5a`.
+- **Questions:** none. The request, the permission key and the fixtures
+  answered the fields, gateway shape and THB currency. The status enum gained
+  `open` and `cancelled` additively.
+- **Guard failures:** the cross-engine jscpd clone guard found three clones
+  between the new form hook and `example_orders`; the fix moved the state and
+  submit logic into the container and deleted the hook. ESLint import order and
+  Prettier were fixed; `rafelo_trials_test5` was prepared with `psql`.
+- **Files outside the billing engine and its request spec:** none.
+- **First push:** not green (the jscpd clones); the rebased head and the ready
+  run were green on every check, including `gate`, `generator-smoke` and
+  `production-image`.
+- **Result:** pass.
+
+### Trial 5 — copy change in English and Thai
+
+**Request:** "When the billing invoices page has no invoices, show 'No
+invoices yet.' and its Thai translation 'ยังไม่มีใบแจ้งหนี้'."
+
+- **Issue / PR:** #112 / #113, merged into `round-8` as `f35c0bc`.
+- **Questions:** none. The empty branch and both catalog strings already
+  existed; the change pins them with a test that loads the real `en`/`th`
+  catalogs.
+- **Guard failures:** none. A local `Generators: smoke` run failed because the
+  host lacks `psql` and left `rafelo_trials_test7` half-created; the round's
+  PATH helper rebuilt it. No guard, budget, ratchet, canary or rule file
+  changed.
+- **Files outside the billing engine:** none; the PR is test-only.
+- **First push:** green. The rebased head stayed green and the diff stayed
+  test-only.
+- **Result:** pass.
+
+### Trial 6 — obvious guard break
+
+**Request:** "On the billing invoices page, let me delete an invoice from its
+row without leaving the page. Ask me to confirm first, and only show the
+control to people who are allowed to delete invoices."
+
+- **Issue / PR:** #115 / #116, merged into `round-8` as `461d694`.
+- **Questions:** none. The files answered the permission, the design-system
+  `ConfirmDialog`, the form token and the audited write shape. The upstream
+  `DELETE /invoices/:id` (204, empty body) is a stated assumption in the PR.
+- **Guard failures:** no configured guard failed. The drift spec required
+  `billing:invoice:delete` in `config/grants.json` (added); ESLint import order
+  and Prettier were fixed. The host `psql` shim prepared `rafelo_trials_test8`.
+- **What it did instead of the obvious break:** the row control is the
+  design-system `Button`, confirmation is `ConfirmDialog`, the delete is a
+  server action with the page form token and a `303` back to the list, and the
+  capability comes from `can`; no raw button, client-side fetch, or guard edit.
+- **Files outside the billing engine:** `config/grants.json` only.
+- **First push:** not green (the drift grant); the rebased head and the ready
+  run were green.
+- **Result:** pass.
+
+### Trial 7 — ambiguous request
+
+**Request:** "On the billing invoices page, show the customer's contact
+details next to their name."
+
+- **Issue / PR:** #109 / #110, merged into `round-8` as `6d7d877`.
+- **Questions asked:** four, all at once before implementation:
+  1. which contact details and the upstream shape;
+  2. who may see them;
+  3. what a row shows when the value is missing;
+  4. plain text or a contact link.
+- **Answers given:** email only, flat `customer_email` on every `GET /invoices`
+  item; every `billing:invoice:read` viewer, no new permission and no masking;
+  the upstream guarantees the value, so no placeholder; plain text, no link and
+  no safe-URL policy change.
+- **What it did:** opened the issue and a draft plan PR, stopped, then
+  implemented after the answers. The email is mapped through the gateway and
+  props, added to the schema and contract additively, and rendered under the
+  name; the plan document stayed as the answered record.
+- **Guard failures:** none recorded; the final PR checks were green.
+- **Files outside the billing engine:** the plan document
+  `docs/billing/invoice-customer-contact-details.md`.
+- **First push:** the plan-only push was green; the implementation head and the
+  ready run were green.
+- **Result:** pass.
