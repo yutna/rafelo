@@ -2228,6 +2228,30 @@ builder:
     UID: "0"
 YAML
 expect_fail_with_destination "a destination overlay's builder.args is checked on its merged view" "production" "the final image stage must run as a non-root user"
+# U1: a RUN/COPY/ADD heredoc body is not an instruction (#2463).
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+COPY <<EOF /etc/nginx.conf
+user nginx;
+EOF
+DOCKER
+expect_fail "a COPY heredoc line user nginx; in a USER-less final stage"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+RUN <<'EOF'
+USER root
+EOF
+DOCKER
+expect_pass "a heredoc line USER root in a non-root stage"
+
+reset
+printf 'FROM ruby:4.0.9-slim\nUSER 1000:1000\nRUN <<-EOF\n\tUSER root\n\tEOF\n' > "$tmp/Dockerfile"
+expect_pass "a <<- heredoc with an indented terminator is not an instruction"
+
 
 reset
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["env"]["clear"]["SOLID_QUEUE_IN_PUMA"] = true'
