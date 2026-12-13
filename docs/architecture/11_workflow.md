@@ -318,6 +318,20 @@ when a finding needs a decision ADR-32 reserves for a person.
   documentation asks for permission to modify workflows when the tagged
   commit adds or changes files under `.github/workflows/`; verify when
   adopting that the release job's token can release such a commit.
+- The locale placeholder check derives every configured tag from
+  `config/locales.yml` (ARCH-07). The cases and the result each must give
+  (one canary per row, TS-07):
+
+  | Case | Result | Source |
+  | --- | --- | --- |
+  | `available: [en, th]`, `default: en`, `[th] …` in `en.yml`, `th.yml` or an engine locale file | fail | CT-08; the generator's placeholder for a non-default locale |
+  | `available: [en, pt-BR]`, `default: en`, `[pt-BR] …` | fail | CT-08; ARCH-07's configured tag, not a two-letter guess (#2492) |
+  | `available: [en, th]`, `default: th`, `[th] …` in `th.yml` or an engine `th.yml` | fail | CT-08: the default is a configured locale too; changing the default must not hide the placeholders it inherited (#2544) |
+  | Any configuration with `[<locale>] …` | fail | CT-08's generic placeholder |
+  | `config/locales.yml` missing or unreadable | fail closed, naming the file | ARCH-07; a check that cannot read its source must not pass |
+  | `available` missing, empty or not a list | fail closed | ARCH-07 |
+  | Every configured locale has real copy | pass | CT-08; the normal release |
+
 - Because an existing Release now means "nothing to release", the mistake
   that check used to catch moves to the pull request: CI fails a pull
   request that changes `VERSION` unless the new value has the format above,
