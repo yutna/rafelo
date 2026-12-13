@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Canary for `npm run e2e:update` (TS-11, #2543): a visual change under the
+# 2% tolerance passes the normal run and is still rewritten by the documented
+# update command, which must update every snapshot, not only a failing one.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+tmp="$root/tmp/e2e_update_canary"
+trap 'rm -rf "$tmp"' EXIT
+
+cd "$root"
+update_command="$(node -e 'process.stdout.write(require("./package.json").scripts["e2e:update"] || "")')"
+if [[ "$update_command" != *"--update-snapshots=all"* ]]; then
+  echo "e2e_update_canary: package.json e2e:update must pass --update-snapshots=all (got: ${update_command})" >&2
+  exit 1
+fi
+
+rm -rf "$tmp"
+mkdir -p "$tmp"
+
+cat > "$tmp/playwright.config.ts" <<'CONFIG'
+import { defineConfig, devices } from "@playwright/test";
+
+export default defineConfig({
+  testDir: ".",
+  reporter: "line",
+  use: { ...devices["Desktop Chrome"] },
+  expect: {
+    toHaveScreenshot: { maxDiffPixelRatio: 0.02, animations: "disabled" },
+  },
+});
+CONFIG
+
+cat > "$tmp/canary.spec.ts" <<'SPEC'
+import { expect, test } from "@playwright/test";
+import path from "node:path";
+
+test("screenshot", async ({ page }) => {
+  await page.goto(`file://${path.join(__dirname, "page.html")}`);
+  await expect(page).toHaveScreenshot("page.png");
+});
+SPEC
+
+write_page() {
+  cat > "$tmp/page.html" <<HTML
+<!doctype html>
+<html>
+  <body style="margin:0;background:#fff;width:64px;height:64px">
+    ${1}
+  </body>
+</html>
+HTML
+}
+
+snapshot_file() {
+  find "$tmp" -path '*-snapshots/*' -type f -name 'page*.png' -print -quit
+}
+
+write_page ""
+npx playwright test --config "$tmp/playwright.config.ts" --update-snapshots=all >/dev/null
+baseline="$(snapshot_file)"
+if [[ -z "$baseline" ]]; then
+  echo "e2e_update_canary: the first run wrote no baseline" >&2
+  exit 1
+fi
+before="$(sha256sum "$baseline" | cut -d' ' -f1)"
+
+# Four changed pixels in a 64x64 screenshot: well under the 2% tolerance.
+write_page '<div style="position:absolute;left:8px;top:8px;width:2px;height:2px;background:#000"></div>'
+if ! npx playwright test --config "$tmp/playwright.config.ts" >"$tmp/pass.log" 2>&1; then
+  echo "e2e_update_canary: the sub-threshold change did not pass the normal run" >&2
+  cat "$tmp/pass.log" >&2
+  exit 1
+fi
+
+npx playwright test --config "$tmp/playwright.config.ts" --update-snapshots=all >/dev/null
+after="$(sha256sum "$baseline" | cut -d' ' -f1)"
+if [[ "$before" == "$after" ]]; then
+  echo "e2e_update_canary: --update-snapshots=all did not rewrite a sub-threshold change" >&2
+  exit 1
+fi
+
+if ! npx playwright test --config "$tmp/playwright.config.ts" >/dev/null 2>&1; then
+  echo "e2e_update_canary: the rewritten baseline does not pass the normal run" >&2
+  exit 1
+fi
+
+echo "e2e_update_canary: the documented update rewrites a sub-threshold change"
