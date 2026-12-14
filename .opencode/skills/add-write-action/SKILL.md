@@ -44,6 +44,17 @@ permission keys, request spec, and upstream fixture.
   `npm run contracts:generate` to write
   `engines/<module>/config/contracts/pages/<resources>/` (never edit that
   generated JSON by hand).
+- The form state in the generated `new_container.tsx`/`edit_container.tsx`:
+  Inertia's `useForm`, the merged `{ ...errors, ...form.errors }`,
+  `useUiState({ attempt })`, the effect that moves focus on the error
+  signature, and the submit handler that sets the token (and the edit
+  version) at submit time. Keep that shape inline in the container. A second
+  container in the same engine may share it through that engine's `hooks/`.
+  Do not copy the example's `use_order_form` hook into another engine: it is
+  example-local, and a copy is exactly what the cross-engine clone guard
+  reports (ARCH-05). If two engines really need the shape, follow the ARCH-05
+  ladder (the owning engine's public surface, a domain engine, or core for
+  domain-free code) and declare the dependency.
 - Copy in every configured locale and the request spec for success,
   validation failure, permission refusal, and replay.
 - The upstream fixture under
@@ -54,7 +65,8 @@ permission keys, request spec, and upstream fixture.
 ## Rules that apply
 
 GEN-02; BE-01; BE-03; BE-06; BE-13; BE-15; BE-16; BE-17; BE-20; CT-01; CT-08;
-CT-10; OOP-03; OOP-04; OOP-05; TS-02; TS-04; FE-07; FE-09; SEC-02.
+CT-10; OOP-03; OOP-04; OOP-05; TS-02; TS-04; ARCH-05; FE-04; FE-07; FE-09;
+FE-13; SEC-02.
 
 ## Check
 

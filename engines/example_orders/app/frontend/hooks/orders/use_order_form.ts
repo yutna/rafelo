@@ -1,5 +1,10 @@
 import type { Href } from "@design_system/safe_url";
 
+// Example-local. `example_orders` has two containers (new and edit) with the
+// same form state, so the example shares it here. A product module keeps the
+// generated container shape inline and does not copy this file into a second
+// engine: that copy is a cross-engine clone (ARCH-05). Two engines that need
+// the shape follow the ARCH-05 ladder in add-write-action.
 import { useUiState } from "@core/lib/use_ui_state";
 import { focusFirstError } from "@design_system/focus_first_error";
 import {
