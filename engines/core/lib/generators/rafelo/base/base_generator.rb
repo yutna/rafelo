@@ -13,7 +13,7 @@ module Rafelo
       include PostWrite
       include Rollback
 
-      RESERVED = %w[core design_system app engines].freeze unless const_defined?(:RESERVED)
+      RESERVED = %w[core design_system app engines drift].freeze unless const_defined?(:RESERVED)
 
       def validate_name!
         candidate = name.to_s.underscore

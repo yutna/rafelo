@@ -15,7 +15,7 @@ fi
 # The engines this smoke creates. A committed engine with one of those names is
 # real work, not stale residue: refuse before the preflight removes ignored
 # files under it.
-generated_engines=(smoke_party smoke_check smoke_other smoke_renamed)
+generated_engines=(smoke_party smoke_check smoke_other smoke_renamed drift)
 for engine in "${generated_engines[@]}"; do
   if [ -n "$(git ls-files "engines/$engine")" ]; then
     echo "generator_smoke: engines/$engine is tracked; remove or rename it before running the smoke" >&2
@@ -62,6 +62,22 @@ verify_generated() {
 bin/rails generate rafelo:domain smoke_party
 bin/rails generate rafelo:module smoke_check
 bin/rails generate rafelo:module smoke_other
+# The synthetic drift grants use a prefix no module can take, so a module
+# generator can never drop them by owning that prefix (GEN-01, GEN-04). A
+# refused generator still exits 0 here, so the message is what is checked.
+grep -q 'drift:invoice:read' config/grants.json
+drift_output=$(bin/rails generate rafelo:module drift 2>&1)
+case "$drift_output" in
+  *"drift is reserved"*) ;;
+  *)
+    echo "the drift fixture prefix is not reserved (GEN-01)" >&2
+    exit 1
+    ;;
+esac
+if [ -e engines/drift ]; then
+  echo "the refused drift module left files behind (GEN-09)" >&2
+  exit 1
+fi
 bin/rails generate rafelo:page smoke_check widgets --actions=index,new,edit
 # The generated slice meets CT-08, FE-07, FE-01, and CT-10 (E6).
 for file in \

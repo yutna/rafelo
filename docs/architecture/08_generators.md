@@ -16,7 +16,7 @@ bin/rails generate rafelo:move_page billing payments refunds        # move resou
 
 Every generator that names an engine (`rafelo:module`, `rafelo:domain`,
 `rafelo:rename_module`) refuses a name that is already taken, that collides with
-an npm scope used in `package.json`, that is reserved (`core`,
+an npm scope used in `package.json`, that is reserved (`core`, `drift`,
 `design_system`, `app`, `engines`), that starts with the reserved
 `example_` prefix (GEN-08), or that the registry's boot validation would
 refuse (ARCH-06): a locale-shaped key, an app route name or first path
@@ -233,6 +233,8 @@ verify_generated() {
 bin/rails generate rafelo:domain smoke_party
 bin/rails generate rafelo:module smoke_check
 bin/rails generate rafelo:module smoke_other
+grep -q 'drift:invoice:read' config/grants.json
+bin/rails generate rafelo:module drift # refused: the synthetic prefix is reserved
 bin/rails generate rafelo:page smoke_check widgets --actions=index,new,edit
 RAILS_ENV=test bin/rails db:prepare
 verify_generated smoke_party smoke_check smoke_other
