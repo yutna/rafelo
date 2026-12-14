@@ -62,6 +62,8 @@ module Rafelo
           path: path[:engine_page], rules: [ "rafelo/no-state-hooks" ] },
         { name: "state hook destructuring", fixture: "state/destructured.tsx",
           path: path[:engine_page], rules: [ "rafelo/no-state-hooks" ] },
+        { name: "state hook computed destructuring", fixture: "state/computed_destructure.tsx",
+          path: path[:engine_page], rules: [ "rafelo/no-state-hooks" ], count: 1 },
         { name: "state hook default import", fixture: "state/default_import.tsx",
           path: path[:engine_page], rules: [ "rafelo/no-state-hooks" ], count: 1 },
         { name: "state hook named default import", fixture: "state/named_default.tsx",
