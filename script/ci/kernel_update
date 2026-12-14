@@ -389,19 +389,28 @@ module KernelUpdate
     # content migration, not a file merge.
     def migrate_synthetic_grants
       app_path = @tree.path("config/grants.json")
-      return unless File.file?(app_path)
-
       base_path = @base.file("config/grants.json")
       target_path = @target.file("config/grants.json")
-      return unless base_path && target_path
+      app_document, app_problem = KernelUpdate.read_grants_document(app_path)
+      base_document, base_problem = KernelUpdate.read_grants_document(base_path)
+      target_document, target_problem = KernelUpdate.read_grants_document(target_path)
+      declared, declared_problem = KernelUpdate.read_manifest_keys(@root)
+      base_declared, base_declared_problem = KernelUpdate.read_manifest_keys(@base.root)
+      target_declared, target_declared_problem = KernelUpdate.read_manifest_keys(@target.root)
 
-      app_document = KernelUpdate.read_grants_document(app_path)
-      base_document = KernelUpdate.read_grants_document(base_path)
-      target_document = KernelUpdate.read_grants_document(target_path)
-      declared = KernelUpdate.read_manifest_keys(@root)
-      base_declared = KernelUpdate.read_manifest_keys(@base.root)
-      target_declared = KernelUpdate.read_manifest_keys(@target.root)
-      return if [ app_document, base_document, target_document, declared, base_declared, target_declared ].any?(&:nil?)
+      problem = [
+        grants_problem(app_problem, "config/grants.json"),
+        grants_problem(base_problem, "config/grants.json", "the base release #{@base.version}"),
+        grants_problem(target_problem, "config/grants.json", "the target release #{@target.version}"),
+        manifest_problem(declared_problem),
+        manifest_problem(base_declared_problem, "the base release #{@base.version}"),
+        manifest_problem(target_declared_problem, "the target release #{@target.version}")
+      ].compact.first
+      if problem
+        puts "kernel_update: skipped the synthetic grants: #{problem}; " \
+             "fix it and run bin/kernel_update #{@target.version} --base-version #{@base.version}"
+        return
+      end
 
       app_grants = app_document.fetch("grants")
       base_grants = base_document.fetch("grants")
@@ -415,6 +424,20 @@ module KernelUpdate
       # other top-level key and the document's order (#2578).
       File.write(app_path, JSON.pretty_generate(app_document.merge("grants" => rebuilt)) + "\n")
       results << Result.new(relative: "config/grants.json", status: "migrated")
+    end
+
+    def grants_problem(problem, path, context = nil)
+      return unless problem
+
+      reason = problem == :missing ? "missing" : "malformed"
+      "#{path} is #{reason}#{context ? " in #{context}" : ""}"
+    end
+
+    def manifest_problem(problem, context = nil)
+      return unless problem
+
+      reason = problem.fetch(:reason) == :missing ? "missing" : "malformed"
+      "#{problem.fetch(:path)} is #{reason}#{context ? " in #{context}" : ""}"
     end
 
     # v0.60.0 renamed the app-owned Renovate config to strict JSON. Move an
@@ -1068,41 +1091,56 @@ module KernelUpdate
   end
 
   # The document a release's config/grants.json carries, with a string array
-  # under "grants". A missing, malformed, non-Hash or wrong-shaped file is not
-  # a migration candidate: older releases predate the file, and a hand-edited
-  # one is the adopter's to repair.
+  # under "grants". Returns [document, nil] or [nil, :missing] / [nil,
+  # :malformed] so the caller can name the skip and the remedy (#2582).
   def read_grants_document(path)
+    return [ nil, :missing ] unless path && File.file?(path)
+
     document = JSON.parse(File.read(path))
-    return nil unless document.is_a?(Hash)
+    return [ nil, :malformed ] unless document.is_a?(Hash)
 
     grants = document["grants"]
-    return nil unless grants.is_a?(Array) && grants.all? { |grant| grant.is_a?(String) }
+    return [ nil, :malformed ] unless grants.is_a?(Array) && grants.all? { |grant| grant.is_a?(String) }
 
-    document
+    [ document, nil ]
   rescue SystemCallError, JSON::ParserError, TypeError
-    nil
+    [ nil, :malformed ]
   end
 
   # Every key the app's module manifests declare. The synthetic grants are the
   # release file's keys minus its own manifests' keys; a key the app declares
   # is app-owned even when the base release also carried it as a synthetic. A
   # custom grant whose key is in the base synthetic set is replaced unless an
-  # app manifest declares it (#2579).
+  # app manifest declares it (#2579). Returns [keys, nil] or [nil, problem]
+  # naming the first malformed manifest (#2582).
   def read_manifest_keys(root)
-    Dir[File.join(root, "engines", "*", "config", "permissions.yml")].flat_map do |path|
-      manifest = YAML.safe_load_file(path, aliases: false) || {}
-      raise TypeError, "permissions manifest is not a mapping" unless manifest.is_a?(Hash)
+    Dir[File.join(root, "engines", "*")].sort.each do |engine|
+      next unless File.directory?(engine)
+      next unless File.file?(File.join(engine, "config", "module.rb"))
+      next if File.file?(File.join(engine, "config", "permissions.yml"))
 
-      manifest.flat_map do |prefix, resources|
-        raise TypeError, "resources is not a mapping" unless resources.nil? || resources.is_a?(Hash)
+      return [ nil, { path: "#{engine.delete_prefix("#{root}/")}/config/permissions.yml", reason: :missing } ]
+    end
 
-        (resources || {}).flat_map do |resource, actions|
-          Array(actions).map { |action| "#{prefix}:#{resource}:#{action}" }
+    keys = []
+    Dir[File.join(root, "engines", "*", "config", "permissions.yml")].sort.each do |path|
+      relative = path.delete_prefix("#{root}/")
+      begin
+        manifest = YAML.safe_load_file(path, aliases: false) || {}
+        return [ nil, { path: relative, reason: :malformed } ] unless manifest.is_a?(Hash)
+
+        manifest.each do |prefix, resources|
+          return [ nil, { path: relative, reason: :malformed } ] unless resources.nil? || resources.is_a?(Hash)
+
+          (resources || {}).each do |resource, actions|
+            Array(actions).each { |action| keys << "#{prefix}:#{resource}:#{action}" }
+          end
         end
+      rescue SystemCallError, Psych::Exception, TypeError
+        return [ nil, { path: relative, reason: :malformed } ]
       end
-    end.uniq
-  rescue SystemCallError, Psych::Exception, TypeError
-    nil
+    end
+    [ keys.uniq, nil ]
   end
 
 

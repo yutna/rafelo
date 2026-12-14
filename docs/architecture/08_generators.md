@@ -406,14 +406,19 @@ when adopting.
   (a file still holds a conflict while a line starts with `<<<<<<<` or
   `>>>>>>>`; a line of `=======` alone is not one, because Markdown and
   fixtures use it),
-  and updates `KERNEL_VERSION`. The pass also migrates the kernel-owned
+  and updates `KERNEL_VERSION`. The merge pass also migrates the kernel-owned
   synthetic grants in the app-owned `config/grants.json`: the base release's
   synthetics (its keys minus its own module manifests' keys) are replaced by
   the target release's, while every key the app's manifests declare and every
   custom grant outside the base release's synthetic set stays (#2569). A key
   is classified by its name, not by where the app got it, so a custom grant
   equal to a base release synthetic is replaced unless an app manifest
-  declares it (#2579). A target older than `KERNEL_VERSION` is
+  declares it (#2579). Only the merge pass runs this migration; a version-equal
+  run and `--continue` do not. When the app's or a release's
+  `config/grants.json` or a module's `permissions.yml` is missing or
+  malformed, the pass prints a named skip with the reason and the remedy
+  command and leaves the grants unchanged (#2582). A target older than
+  `KERNEL_VERSION` is
   refused with a named error; the merge moves forward only, because a reverse
   merge would delete files the app has and write the older release. The updater
   writes only inside the app root: a managed path whose existing file or
