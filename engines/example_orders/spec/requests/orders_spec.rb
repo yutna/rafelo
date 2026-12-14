@@ -178,9 +178,10 @@ RSpec.describe "Example orders", type: :request do
     Rafelo::Core::Export.create!(
       viewer_id: "7", status: "ready", filename: "pending.csv", expires_at: 1.hour.from_now
     )
-    Rafelo::Core::Export.create!(
+    expired = Rafelo::Core::Export.create!(
       viewer_id: "7", status: "ready", filename: "old.csv", expires_at: 1.hour.ago
     )
+    expired.file.attach(io: StringIO.new("old\n"), filename: "old.csv", content_type: "text/csv")
     stub_order_upstream(:get, "/orders", "index.json")
 
     get "/en/example_orders/orders", headers: headers

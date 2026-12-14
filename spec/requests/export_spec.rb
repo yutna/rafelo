@@ -38,6 +38,17 @@ RSpec.describe "Exports", type: :request do
     expect(Rafelo::Core::AuditEvent.where(event: "export", outcome: "success").count).to eq(1)
   end
 
+  it "refuses an expired export at the click and the signed URL" do
+    export = export_for(7)
+    export.update!(expires_at: 1.hour.ago)
+
+    get "/en/dummy/export/#{export.id}", headers: { "Cookie" => session_cookie(7) }
+    expect(response).to have_http_status(:not_found)
+
+    get "/core/exports/#{export.signed_download_id}"
+    expect(response).to have_http_status(:not_found)
+  end
+
   it "refuses an expired or wrongly-purposed signed URL" do
     export = export_for(7)
 
