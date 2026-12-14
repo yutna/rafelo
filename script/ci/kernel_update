@@ -370,12 +370,43 @@ module KernelUpdate
         changed = @base.files_under(path) & @target.files_under(path)
         (fresh + stale + changed).uniq.each { |relative| merge(relative) }
       end
+      migrate_synthetic_grants
       if @migrate_generated
         migrate_generated_props
         migrate_generated_controllers
         migrate_generated_frontend_imports
       end
       self
+    end
+
+    # The synthetic grants in config/grants.json are kernel-owned test data; a
+    # module's grants are app-owned. A release may rename or replace a
+    # synthetic key (#2569); apply that delta while keeping every key the
+    # app's manifests declare and every custom grant. The file itself is
+    # app-owned, so this is a content migration, not a file merge.
+    def migrate_synthetic_grants
+      app_path = @tree.path("config/grants.json")
+      return unless File.file?(app_path)
+
+      base_path = @base.file("config/grants.json")
+      target_path = @target.file("config/grants.json")
+      return unless base_path && target_path
+
+      app_grants = KernelUpdate.read_grants(app_path)
+      declared = KernelUpdate.read_manifest_keys(@root)
+      base_grants = KernelUpdate.read_grants(base_path)
+      base_declared = KernelUpdate.read_manifest_keys(@base.root)
+      target_grants = KernelUpdate.read_grants(target_path)
+      target_declared = KernelUpdate.read_manifest_keys(@target.root)
+      return if [ app_grants, declared, base_grants, base_declared, target_grants, target_declared ].any?(&:nil?)
+
+      base_synthetic = base_grants - base_declared
+      target_synthetic = target_grants - target_declared
+      rebuilt = (app_grants - (base_synthetic - declared) + target_synthetic).uniq.sort
+      return if rebuilt == app_grants
+
+      File.write(app_path, JSON.pretty_generate("grants" => rebuilt) + "\n")
+      results << Result.new(relative: "config/grants.json", status: "migrated")
     end
 
     # v0.60.0 renamed the app-owned Renovate config to strict JSON. Move an
@@ -1026,6 +1057,38 @@ module KernelUpdate
 
   def slug(namespace)
     namespace.gsub(/([a-z\d])([A-Z])/, '\1_\2').downcase
+  end
+
+  # The grants a release's config/grants.json declares. A missing or malformed
+  # file is not a migration candidate: older releases predate the file, and a
+  # hand-edited one is the adopter's to repair.
+  def read_grants(path)
+    grants = JSON.parse(File.read(path)).fetch("grants")
+    return nil unless grants.is_a?(Array) && grants.all? { |grant| grant.is_a?(String) }
+
+    grants
+  rescue SystemCallError, JSON::ParserError, KeyError, TypeError
+    nil
+  end
+
+  # Every key the app's module manifests declare. The synthetic grants are the
+  # release file's keys minus its own manifests' keys; a key the app declares
+  # is app-owned even when the base release also carried it as a synthetic.
+  def read_manifest_keys(root)
+    Dir[File.join(root, "engines", "*", "config", "permissions.yml")].flat_map do |path|
+      manifest = YAML.safe_load_file(path, aliases: false) || {}
+      raise TypeError, "permissions manifest is not a mapping" unless manifest.is_a?(Hash)
+
+      manifest.flat_map do |prefix, resources|
+        raise TypeError, "resources is not a mapping" unless resources.nil? || resources.is_a?(Hash)
+
+        (resources || {}).flat_map do |resource, actions|
+          Array(actions).map { |action| "#{prefix}:#{resource}:#{action}" }
+        end
+      end
+    end.uniq
+  rescue SystemCallError, Psych::Exception, TypeError
+    nil
   end
 
 

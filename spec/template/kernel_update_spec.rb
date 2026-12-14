@@ -1275,6 +1275,89 @@ RSpec.describe "bin/kernel_update" do
     end
   end
 
+  it "migrates the kernel-owned synthetic grants and keeps the app's own grants" do
+    manifest = "example_orders:\n  order: [read]\n"
+    base = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "billing:invoice:read", "example_orders:order:read" ],
+        "generated" => [ "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+    target = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "drift:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+    app = local_files(base).merge(
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "billing:invoice:read", "custom:keep:read", "example_orders:order:read" ],
+        "generated" => [ "example_orders:order:read" ]
+      )
+    )
+
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: base)
+          write_release(target_root, version: "0.2.0", files: target)
+          write_app(app_root, version: "0.1.0", files: app)
+
+          _out, err, status = run_update(
+            "0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root
+          )
+
+          expect(status).to be_success, err
+          grants = JSON.parse(File.read(File.join(app_root, "config/grants.json"))).fetch("grants")
+          expect(grants).to eq([ "custom:keep:read", "drift:invoice:read", "example_orders:order:read" ])
+        end
+      end
+    end
+  end
+
+  it "keeps a grant the app's manifest declares when the base release used the same key synthetically" do
+    manifest = "billing:\n  invoice: [read, create]\n"
+    base = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "billing:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/permissions.yml" => "example_orders:\n  order: [read]\n"
+    }
+    target = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "drift:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/permissions.yml" => "example_orders:\n  order: [read]\n"
+    }
+    app = local_files(base).merge(
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "billing:invoice:create", "billing:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/billing/config/permissions.yml" => manifest
+    )
+
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: base)
+          write_release(target_root, version: "0.2.0", files: target)
+          write_app(app_root, version: "0.1.0", files: app)
+
+          _out, err, status = run_update(
+            "0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root
+          )
+
+          expect(status).to be_success, err
+          grants = JSON.parse(File.read(File.join(app_root, "config/grants.json"))).fetch("grants")
+          expect(grants).to eq(
+            [ "billing:invoice:create", "billing:invoice:read", "drift:invoice:read", "example_orders:order:read" ]
+          )
+        end
+      end
+    end
+  end
+
   let(:script) { File.expand_path("../../script/ci/kernel_update", __dir__) }
 
   def write_release(root, version:, files:)
