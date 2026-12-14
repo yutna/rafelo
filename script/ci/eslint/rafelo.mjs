@@ -219,18 +219,22 @@ const evaluate = (node) => {
   }
 };
 
+// A static key in either spelling: `x.name`, `x["name"]`, `x[`name`]`, and
+// the computed destructuring key `const { [`name`]: local } = x`.
+const propertyKeyName = (key) => {
+  if (!key) return null;
+  if (key.type === "Identifier") return key.name;
+  if (key.type === "Literal") return String(key.value);
+  if (key.type === "TemplateLiteral" && key.expressions.length === 0) {
+    return key.quasis[0].value.cooked ?? null;
+  }
+  return null;
+};
+
 const memberName = (member) => {
   if (!member || member.type !== "MemberExpression") return null;
   if (!member.computed && member.property.type === "Identifier") return member.property.name;
-  if (member.computed && member.property.type === "Literal") return String(member.property.value);
-  // A template key with no substitution is the same static name: `x[`toFixed`]`.
-  if (
-    member.computed &&
-    member.property.type === "TemplateLiteral" &&
-    member.property.expressions.length === 0
-  ) {
-    return member.property.quasis[0].value.cooked ?? null;
-  }
+  if (member.computed) return propertyKeyName(member.property);
   return null;
 };
 
@@ -1492,8 +1496,8 @@ const noStateHooks = {
         if (!reactImportOf(sourceCode.getScope(node), source.name)) return;
         for (const property of node.id.properties) {
           if (property.type !== "Property") continue;
-          const name = property.key.type === "Identifier" ? property.key.name : property.key.value;
-          if (STATE_HOOKS.includes(name)) context.report({ node: property, messageId: "hook" });
+          const name = propertyKeyName(property.key);
+          if (name && STATE_HOOKS.includes(name)) context.report({ node: property, messageId: "hook" });
         }
       },
     };
