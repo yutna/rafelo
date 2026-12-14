@@ -1309,8 +1309,80 @@ RSpec.describe "bin/kernel_update" do
           )
 
           expect(status).to be_success, err
-          grants = JSON.parse(File.read(File.join(app_root, "config/grants.json"))).fetch("grants")
-          expect(grants).to eq([ "custom:keep:read", "drift:invoice:read", "example_orders:order:read" ])
+          document = JSON.parse(File.read(File.join(app_root, "config/grants.json")))
+          expect(document.fetch("grants")).to eq([ "custom:keep:read", "drift:invoice:read", "example_orders:order:read" ])
+          expect(document.fetch("generated")).to eq([ "example_orders:order:read" ])
+        end
+      end
+    end
+  end
+
+  it "skips a non-Hash grants document without crashing or touching it" do
+    manifest = "example_orders:\n  order: [read]\n"
+    base = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "billing:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+    target = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "drift:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+
+    [ "null\n", "\"text\"\n", "[ 1, 2 ]\n" ].each do |content|
+      Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+        Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+          Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+            write_release(base_root, version: "0.1.0", files: base)
+            write_release(target_root, version: "0.2.0", files: target)
+            write_app(app_root, version: "0.1.0",
+                      files: local_files(base).merge("config/grants.json" => content))
+
+            _out, err, status = run_update(
+              "0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root
+            )
+
+            expect(status).to be_success, err
+            expect(File.read(File.join(app_root, "config/grants.json"))).to eq(content)
+          end
+        end
+      end
+    end
+  end
+
+  it "leaves a document whose grants are already current untouched" do
+    manifest = "example_orders:\n  order: [read]\n"
+    base = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "billing:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+    target = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "drift:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+    content = "{\n    \"generated\": [],\n    \"grants\": [\n        \"drift:invoice:read\",\n        \"example_orders:order:read\"\n    ]\n}\n"
+
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: base)
+          write_release(target_root, version: "0.2.0", files: target)
+          write_app(app_root, version: "0.1.0",
+                    files: local_files(base).merge("config/grants.json" => content))
+
+          _out, err, status = run_update(
+            "0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root
+          )
+
+          expect(status).to be_success, err
+          expect(File.read(File.join(app_root, "config/grants.json"))).to eq(content)
         end
       end
     end
