@@ -1341,13 +1341,139 @@ RSpec.describe "bin/kernel_update" do
             write_app(app_root, version: "0.1.0",
                       files: local_files(base).merge("config/grants.json" => content))
 
-            _out, err, status = run_update(
+            out, err, status = run_update(
               "0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root
             )
 
             expect(status).to be_success, err
+            expect(out).to include(
+              "skipped the synthetic grants: config/grants.json is malformed; " \
+              "fix it and run bin/kernel_update 0.2.0 --base-version 0.1.0"
+            )
             expect(File.read(File.join(app_root, "config/grants.json"))).to eq(content)
           end
+        end
+      end
+    end
+  end
+
+  it "names a missing app grants file when it skips the synthetic grants" do
+    manifest = "example_orders:\n  order: [read]\n"
+    base = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "billing:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+    target = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "drift:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: base)
+          write_release(target_root, version: "0.2.0", files: target)
+          write_app(
+            app_root, version: "0.1.0",
+            files: local_files(base).reject { |path, _| path == "config/grants.json" }
+          )
+
+          out, err, status = run_update(
+            "0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root
+          )
+
+          expect(status).to be_success, err
+          expect(out).to include(
+            "skipped the synthetic grants: config/grants.json is missing; " \
+            "fix it and run bin/kernel_update 0.2.0 --base-version 0.1.0"
+          )
+          expect(File).not_to exist(File.join(app_root, "config/grants.json"))
+        end
+      end
+    end
+  end
+
+  it "names a malformed permissions manifest when it skips the synthetic grants" do
+    manifest = "example_orders:\n  order: [read]\n"
+    base = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "billing:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+    target = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "drift:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+    broken = "example_orders:\n  order: [read\n"
+
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: base)
+          write_release(target_root, version: "0.2.0", files: target)
+          write_app(
+            app_root, version: "0.1.0",
+            files: local_files(base).merge(
+              "engines/example_orders/config/permissions.yml" => broken
+            )
+          )
+
+          out, err, status = run_update(
+            "0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root
+          )
+
+          expect(status).to be_success, err
+          expect(out).to include(
+            "skipped the synthetic grants: engines/example_orders/config/permissions.yml is malformed; " \
+            "fix it and run bin/kernel_update 0.2.0 --base-version 0.1.0"
+          )
+          expect(File.read(File.join(app_root, "config/grants.json")))
+            .to eq(local_files(base).fetch("config/grants.json"))
+        end
+      end
+    end
+  end
+
+  it "names a release grants file missing when it skips the synthetic grants" do
+    manifest = "example_orders:\n  order: [read]\n"
+    base = {
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+    target = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "drift:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+    grants = JSON.pretty_generate("grants" => [ "example_orders:order:read" ])
+
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: base)
+          write_release(target_root, version: "0.2.0", files: target)
+          write_app(
+            app_root, version: "0.1.0",
+            files: local_files(base).merge("config/grants.json" => grants)
+          )
+
+          out, err, status = run_update(
+            "0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root
+          )
+
+          expect(status).to be_success, err
+          expect(out).to include(
+            "skipped the synthetic grants: config/grants.json is missing in the base release 0.1.0; " \
+            "fix it and run bin/kernel_update 0.2.0 --base-version 0.1.0"
+          )
+          expect(File.read(File.join(app_root, "config/grants.json"))).to eq(grants)
         end
       end
     end
