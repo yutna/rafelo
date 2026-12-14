@@ -13,7 +13,7 @@ module Rafelo
 
       def show
         export = Export.find_by_signed_download_id(params[:signed_id])
-        raise ApplicationError.new("resource.not_found") unless export&.file&.attached?
+        raise ApplicationError.new("resource.not_found") unless export && !export.expired? && export.file.attached?
 
         authorize export, :show?, policy_class: ExportFilePolicy
         send_download(

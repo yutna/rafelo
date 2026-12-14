@@ -26,6 +26,10 @@ module Rafelo
         DateFormatter.format(expires_at, locale: locale)
       end
 
+      def expired?
+        expires_at <= Time.current
+      end
+
       # A bearer credential for one file, valid for minutes. It is created at
       # click time and never stored, so a copied link dies on its own (BE-18).
       def signed_download_id(expires_in: DOWNLOAD_URL_TTL)

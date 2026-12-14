@@ -7,7 +7,7 @@ module Rafelo
 
       def show
         export = Export.readable_format.find_by(id: params[:id])
-        raise ApplicationError.new("resource.not_found") unless export
+        raise ApplicationError.new("resource.not_found") unless export && !export.expired?
 
         authorize export, :show?, policy_class: Rafelo::Core::ExportPolicy
         raise ApplicationError.new("resource.not_found") unless export.file.attached?
