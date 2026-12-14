@@ -50,11 +50,11 @@ permission keys, request spec, and upstream fixture.
   signature, and the submit handler that sets the token (and the edit
   version) at submit time. Keep that shape inline in the container. A second
   container in the same engine may share it through that engine's `hooks/`.
-  Do not copy `engines/example_orders/app/frontend/hooks/orders/use_order_form.ts`
-  into another engine: it is example-local, and a copy is exactly what the
-  cross-engine clone guard reports (ARCH-05). If two engines really need the
-  shape, follow the ARCH-05 ladder (the owning engine's public surface, a
-  domain engine, or core for domain-free code) and declare the dependency.
+  Do not copy the example's `use_order_form` hook into another engine: it is
+  example-local, and a copy is exactly what the cross-engine clone guard
+  reports (ARCH-05). If two engines really need the shape, follow the ARCH-05
+  ladder (the owning engine's public surface, a domain engine, or core for
+  domain-free code) and declare the dependency.
 - Copy in every configured locale and the request spec for success,
   validation failure, permission refusal, and replay.
 - The upstream fixture under
