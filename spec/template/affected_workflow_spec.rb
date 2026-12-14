@@ -54,6 +54,11 @@ RSpec.describe "affected selection in CI" do
         expect(workflow).to include('script/ci/e2e "${args[@]}"')
       end
 
+      it "gives examples-removable the 40-minute bound the gate has" do
+        expect(jobs.dig("examples-removable", "timeout-minutes")).to eq(40)
+        expect(jobs.dig("gate", "timeout-minutes")).to eq(40)
+      end
+
       it "runs the lockfile-only reduced lane and skips the full jobs" do
         expect(workflow).to include("if: needs.affected.outputs.mode == 'lockfile'")
         expect(workflow).to include("bin/bundler-audit")
