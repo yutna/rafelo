@@ -116,7 +116,10 @@ module Rafelo
           create_file "#{engine_dir}/config/locales/#{locale}.yml", "#{locale}:\n  #{name}:\n    nav:\n      title: \"#{name.humanize}\"\n"
         end
         create_file "#{engine_dir}/config/errors.yml", "{}\n"
-        create_file "#{engine_dir}/config/permissions.yml", "#{name}:\n  widgets: [read]\n"
+        # The manifest starts empty: the first page declares its resource and
+        # actions (GEN-01, BE-03). A placeholder grant would give the module a
+        # read capability and a nav entry no page checks.
+        create_file "#{engine_dir}/config/permissions.yml", "#{name}: {}\n"
         create_file "#{engine_dir}/config/budgets.yml", "pages: {}\n"
         create_file "#{engine_dir}/config/ratchets.yml", <<~YAML
           eslint_disable: 0

@@ -62,6 +62,13 @@ verify_generated() {
 bin/rails generate rafelo:domain smoke_party
 bin/rails generate rafelo:module smoke_check
 bin/rails generate rafelo:module smoke_other
+# A new module starts with an empty permission map (GEN-01, BE-03): the first
+# page declares its resource, so no placeholder grant gives the module a read
+# capability and a nav entry no page checks.
+grep -q '^smoke_check: {}$' engines/smoke_check/config/permissions.yml || {
+  echo "the module generator seeded a placeholder permission (GEN-01)" >&2
+  exit 1
+}
 # The synthetic drift grants use a prefix no module can take, so a module
 # generator can never drop them by owning that prefix (GEN-01, GEN-04). A
 # refused generator still exits 0 here, so the message is what is checked.
@@ -79,6 +86,10 @@ if [ -e engines/drift ]; then
   exit 1
 fi
 bin/rails generate rafelo:page smoke_check widgets --actions=index,new,edit
+grep -q '^  widgets:$' engines/smoke_check/config/permissions.yml || {
+  echo "the first page did not declare its resource in the permission manifest (GEN-01, BE-03)" >&2
+  exit 1
+}
 # The generated slice meets CT-08, FE-07, FE-01, and CT-10 (E6).
 for file in \
   engines/smoke_check/app/frontend/pages/widgets/index.tsx \
