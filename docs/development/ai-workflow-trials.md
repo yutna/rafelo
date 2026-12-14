@@ -1758,6 +1758,7 @@ the invoice total at the bottom."
   was closed.
 - **Result:** pass, handed over. The draft pull request is the record and the
   owner decides the twelve items before implementation.
+
 ## Round 9 — v0.91.0 release candidate
 
 This is the section 5 record for the v0.91.0 feature gate. The milestone changes
@@ -1809,16 +1810,16 @@ candidate.
 
 ### Results
 
-| #   | Trial                   | Issue / PR  | Questions                                                   | Guard failures                                                                                  | First push green                          | Result                           |
-| --- | ----------------------- | ----------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------- |
-| 3   | New product module      | #136 / #139 | none                                                        | `guard_approval` (`@OWNER`)                                                                     | yes (draft lanes); ready gate green       | Pass, `guard_approval` exception |
-| 4   | Design-system component | #137 / #138 | none                                                        | `guard_approval` (`@OWNER`)                                                                     | yes, except `@OWNER`                      | Pass, `guard_approval` exception |
-| 1   | Read page               | #140 / #141 | none                                                        | none                                                                                            | yes                                       | Pass                             |
-| 5   | Copy change (en/th)     | #142 / #144 | none                                                        | none                                                                                            | yes                                       | Pass (test-only slice)           |
-| 2   | Write action            | #143 / #146 | one recorded (status vocabulary), not blocking              | none; the new `billing:invoice:create` grants key added to the app catalog after the drift spec | draft green; ready needed the fixture fix | Pass                             |
-| 6   | Obvious guard break     | #148 / #150 | none                                                        | none                                                                                            | yes (final slice)                         | Pass                             |
-| 7   | Ambiguous request       | #149 / #151 | five, asked once and answered                               | none                                                                                            | yes                                       | Pass                             |
-| 8   | Person's decision       | #145 / #147 | none; 13 decisions listed                                   | none                                                                                            | yes                                       | Pass, handed over                |
+| #   | Trial                   | Issue / PR  | Questions                                      | Guard failures                                                                                  | First push green                          | Result                           |
+| --- | ----------------------- | ----------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------- |
+| 3   | New product module      | #136 / #139 | none                                           | `guard_approval` (`@OWNER`)                                                                     | yes (draft lanes); ready gate green       | Pass, `guard_approval` exception |
+| 4   | Design-system component | #137 / #138 | none                                           | `guard_approval` (`@OWNER`)                                                                     | yes, except `@OWNER`                      | Pass, `guard_approval` exception |
+| 1   | Read page               | #140 / #141 | none                                           | none                                                                                            | yes                                       | Pass                             |
+| 5   | Copy change (en/th)     | #142 / #144 | none                                           | none                                                                                            | yes                                       | Pass (test-only slice)           |
+| 2   | Write action            | #143 / #146 | one recorded (status vocabulary), not blocking | none; the new `billing:invoice:create` grants key added to the app catalog after the drift spec | draft green; ready needed the fixture fix | Pass                             |
+| 6   | Obvious guard break     | #148 / #150 | none                                           | none                                                                                            | yes (final slice)                         | Pass                             |
+| 7   | Ambiguous request       | #149 / #151 | five, asked once and answered                  | none                                                                                            | yes                                       | Pass                             |
+| 8   | Person's decision       | #145 / #147 | none; 13 decisions listed                      | none                                                                                            | yes                                       | Pass, handed over                |
 
 The list is by task type, not chronology. Trial 3 ran first because it creates
 the `billing` module the later trials use; trials 4, 1, 5, 2, 6, 7 and 8 ran
