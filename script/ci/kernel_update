@@ -392,20 +392,25 @@ module KernelUpdate
       target_path = @target.file("config/grants.json")
       return unless base_path && target_path
 
-      app_grants = KernelUpdate.read_grants(app_path)
+      app_document = KernelUpdate.read_grants_document(app_path)
+      base_document = KernelUpdate.read_grants_document(base_path)
+      target_document = KernelUpdate.read_grants_document(target_path)
       declared = KernelUpdate.read_manifest_keys(@root)
-      base_grants = KernelUpdate.read_grants(base_path)
       base_declared = KernelUpdate.read_manifest_keys(@base.root)
-      target_grants = KernelUpdate.read_grants(target_path)
       target_declared = KernelUpdate.read_manifest_keys(@target.root)
-      return if [ app_grants, declared, base_grants, base_declared, target_grants, target_declared ].any?(&:nil?)
+      return if [ app_document, base_document, target_document, declared, base_declared, target_declared ].any?(&:nil?)
 
+      app_grants = app_document.fetch("grants")
+      base_grants = base_document.fetch("grants")
+      target_grants = target_document.fetch("grants")
       base_synthetic = base_grants - base_declared
       target_synthetic = target_grants - target_declared
       rebuilt = (app_grants - (base_synthetic - declared) + target_synthetic).uniq.sort
       return if rebuilt == app_grants
 
-      File.write(app_path, JSON.pretty_generate("grants" => rebuilt) + "\n")
+      # The file is app-owned: replace only its `grants` member and keep every
+      # other top-level key and the document's order (#2578).
+      File.write(app_path, JSON.pretty_generate(app_document.merge("grants" => rebuilt)) + "\n")
       results << Result.new(relative: "config/grants.json", status: "migrated")
     end
 
@@ -1059,15 +1064,19 @@ module KernelUpdate
     namespace.gsub(/([a-z\d])([A-Z])/, '\1_\2').downcase
   end
 
-  # The grants a release's config/grants.json declares. A missing or malformed
-  # file is not a migration candidate: older releases predate the file, and a
-  # hand-edited one is the adopter's to repair.
-  def read_grants(path)
-    grants = JSON.parse(File.read(path)).fetch("grants")
+  # The document a release's config/grants.json carries, with a string array
+  # under "grants". A missing, malformed, non-Hash or wrong-shaped file is not
+  # a migration candidate: older releases predate the file, and a hand-edited
+  # one is the adopter's to repair.
+  def read_grants_document(path)
+    document = JSON.parse(File.read(path))
+    return nil unless document.is_a?(Hash)
+
+    grants = document["grants"]
     return nil unless grants.is_a?(Array) && grants.all? { |grant| grant.is_a?(String) }
 
-    grants
-  rescue SystemCallError, JSON::ParserError, KeyError, TypeError
+    document
+  rescue SystemCallError, JSON::ParserError, TypeError
     nil
   end
 
