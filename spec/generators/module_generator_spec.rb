@@ -36,7 +36,7 @@ RSpec.describe Rafelo::Generators::ModuleGenerator do
       )
       expect(File.read(root.join("engines/billing_probe/spec/rails_helper.rb"))).to eq("require_relative \"../../../spec/rails_helper\"\n")
       expect(YAML.safe_load_file(root.join("engines/billing_probe/config/permissions.yml"))).to eq(
-        "billing_probe" => { "widgets" => [ "read" ] }
+        "billing_probe" => {}
       )
       expect(File.read(Rails.root.join("config/routes.rb"))).not_to include("billing_probe")
       expect(File.read(Rails.root.join("Gemfile"))).not_to include("billing_probe")

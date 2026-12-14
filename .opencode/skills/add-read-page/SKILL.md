@@ -19,7 +19,10 @@ For a new resource:
 bin/rails generate rafelo:page <module> <resource> --actions=index,show
 ```
 
-Use `--actions=index` or `--actions=show` for a single read action.
+Use `--actions=index` or `--actions=show` for a single read action. The page
+generator adds the resource and its actions to the module's
+`engines/<module>/config/permissions.yml`, which starts empty before the first
+page.
 
 For an existing resource, add the action by hand: route, controller action,
 policy method, props object, page/screen/container/component, page schema, copy,

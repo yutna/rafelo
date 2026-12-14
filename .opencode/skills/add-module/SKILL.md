@@ -33,7 +33,10 @@ surface, frontend directories, specs, `config/errors.yml`,
 regenerates the graph, aliases, contracts, and catalogs. A product module also
 gets routes, the registry entry, permissions, budgets, and navigation; a domain
 engine keeps the errors, ratchets, contracts, migrations, specs, and e2e
-directory it needs for its public surface.
+directory it needs for its public surface. A product module's
+`engines/<name>/config/permissions.yml` starts with an empty `<name>:` map: it
+has no read capability and no nav entry until its first page declares a
+resource. Do not add a placeholder resource.
 
 ## Fill in
 

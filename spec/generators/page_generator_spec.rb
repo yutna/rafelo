@@ -231,6 +231,22 @@ RSpec.describe Rafelo::Generators::PageGenerator do
     end
   end
 
+  it "declares only the first page's resource in an empty manifest" do
+    Dir.mktmpdir do |dir|
+      root = Pathname(dir)
+      FileUtils.mkdir_p(root.join("engines/billing/config/locales"))
+      FileUtils.mkdir_p(root.join("engines/billing/config/contracts"))
+      File.write(root.join("engines/billing/config/routes.rb"), "Rafelo::Billing::Engine.routes.draw do\nend\n")
+      File.write(root.join("engines/billing/config/permissions.yml"), "billing: {}\n")
+      %w[en th].each { |loc| File.write(root.join("engines/billing/config/locales/#{loc}.yml"), "#{loc}:\n  billing: {}\n") }
+
+      generator_class.start([ "billing", "invoices", "--actions=index" ], destination_root: dir)
+
+      permissions = YAML.safe_load_file(root.join("engines/billing/config/permissions.yml"))
+      expect(permissions).to eq("billing" => { "invoice" => [ "read" ] })
+    end
+  end
+
   it "adds a page's actions to the singular manifest resource" do
     Dir.mktmpdir do |dir|
       root = Pathname(dir)
