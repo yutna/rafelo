@@ -1441,6 +1441,51 @@ RSpec.describe "bin/kernel_update" do
     end
   end
 
+  it "names a missing module permissions manifest when it skips the synthetic grants" do
+    manifest = "example_orders:\n  order: [read]\n"
+    base = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "billing:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/module.rb" => "# module\n",
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+    target = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "drift:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/module.rb" => "# module\n",
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          write_release(base_root, version: "0.1.0", files: base)
+          write_release(target_root, version: "0.2.0", files: target)
+          write_app(
+            app_root, version: "0.1.0",
+            files: local_files(base).reject do |path, _|
+              path == "engines/example_orders/config/permissions.yml"
+            end
+          )
+
+          out, err, status = run_update(
+            "0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root
+          )
+
+          expect(status).to be_success, err
+          expect(out).to include(
+            "skipped the synthetic grants: engines/example_orders/config/permissions.yml is missing; " \
+            "fix it and run bin/kernel_update 0.2.0 --base-version 0.1.0"
+          )
+          expect(File.read(File.join(app_root, "config/grants.json")))
+            .to eq(local_files(base).fetch("config/grants.json"))
+        end
+      end
+    end
+  end
+
   it "names a release grants file missing when it skips the synthetic grants" do
     manifest = "example_orders:\n  order: [read]\n"
     base = {

@@ -428,15 +428,20 @@ included.
   the generated tables with your own `npm run docs:generate` — the CT-01
   envelope table in `docs/contracts.md` and the WF-06 held-back table in
   `docs/architecture/00_README.md` — and the design-system declarations with
-  `npm run api:generate`, and `KERNEL_VERSION` names the new release. Run `bin/ci` before merging the pull request. After a clean merge
-  (and after resolving conflicts), run a second pass: `bin/kernel_update
-  <version> --app-owned --migrate-generated --base-version <previous>` with
-  the same `--include` folders, where `<previous>` is the version
-  `KERNEL_VERSION` named before the first pass; it is the only step that
-  applies the app-owned files the template renders with your namespace and
-  migrates the old generated props and controllers and the older page slice's
-  `@design_system/public` imports to component paths, whatever the first pass
-  changed. The version-equal run only regenerates the tables; it refuses
+  `npm run api:generate`, and `KERNEL_VERSION` names the new release. After a
+  clean merge (and after resolving conflicts), run a second pass:
+  `bin/kernel_update <version> --app-owned --migrate-generated
+  --base-version <previous>` with the same `--include` folders, where
+  `<previous>` is the version `KERNEL_VERSION` named before the first pass;
+  it is the only step that applies the app-owned files the template renders
+  with your namespace and migrates the old generated props and controllers
+  and the older page slice's `@design_system/public` imports to component
+  paths, whatever the first pass changed. Run `bin/ci` before merging the
+  pull request, after the second pass: the first pass may leave the kernel
+  tests red (for example `spec/upstream/fixtures_spec.rb` expects the target
+  release's synthetic grants in `config/grants.json`), because only a merge
+  pass with the target's updater migrates them and the N-1 updater the first
+  pass runs does not. The version-equal run only regenerates the tables; it refuses
   `--app-owned`, `--include`, or `--migrate-generated` without
   `--base-version`, because `KERNEL_VERSION` no longer records the base.
   `--continue` finishes a merge that stopped with conflicts after you resolve
