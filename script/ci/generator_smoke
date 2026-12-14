@@ -86,7 +86,7 @@ if [ -e engines/drift ]; then
   exit 1
 fi
 bin/rails generate rafelo:page smoke_check widgets --actions=index,new,edit
-grep -q '^  widgets:$' engines/smoke_check/config/permissions.yml || {
+grep -q '^  widget:$' engines/smoke_check/config/permissions.yml || {
   echo "the first page did not declare its resource in the permission manifest (GEN-01, BE-03)" >&2
   exit 1
 }
