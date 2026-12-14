@@ -11,6 +11,21 @@ RSpec.describe Rafelo::Generators::RenameModuleGenerator do
     File.write(path, body)
   end
 
+  it "refuses the reserved drift prefix and leaves the tree untouched" do
+    Dir.mktmpdir do |dir|
+      root = Pathname(dir)
+      FileUtils.mkdir_p(root.join("engines/billing"))
+
+      generator = described_class.new(
+        [ "billing", "drift" ], { skip_post_write: true }, destination_root: dir
+      )
+
+      expect { generator.rename }.to raise_error(Thor::Error, /reserved name: drift/)
+      expect(root.join("engines/billing")).to exist
+      expect(root.join("engines/drift")).not_to exist
+    end
+  end
+
   it "renames engine and keeps module path/permission prefixes stable" do
     Dir.mktmpdir do |dir|
       root = Pathname(dir)
