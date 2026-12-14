@@ -382,8 +382,11 @@ module KernelUpdate
     # The synthetic grants in config/grants.json are kernel-owned test data; a
     # module's grants are app-owned. A release may rename or replace a
     # synthetic key (#2569); apply that delta while keeping every key the
-    # app's manifests declare and every custom grant. The file itself is
-    # app-owned, so this is a content migration, not a file merge.
+    # app's manifests declare and every custom grant outside the base
+    # release's synthetic set (#2579: a key is classified by its name, so a
+    # custom grant equal to a base synthetic is replaced unless an app
+    # manifest declares it). The file itself is app-owned, so this is a
+    # content migration, not a file merge.
     def migrate_synthetic_grants
       app_path = @tree.path("config/grants.json")
       return unless File.file?(app_path)
@@ -1082,7 +1085,9 @@ module KernelUpdate
 
   # Every key the app's module manifests declare. The synthetic grants are the
   # release file's keys minus its own manifests' keys; a key the app declares
-  # is app-owned even when the base release also carried it as a synthetic.
+  # is app-owned even when the base release also carried it as a synthetic. A
+  # custom grant whose key is in the base synthetic set is replaced unless an
+  # app manifest declares it (#2579).
   def read_manifest_keys(root)
     Dir[File.join(root, "engines", "*", "config", "permissions.yml")].flat_map do |path|
       manifest = YAML.safe_load_file(path, aliases: false) || {}
