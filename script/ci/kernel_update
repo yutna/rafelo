@@ -339,7 +339,7 @@ module KernelUpdate
     attr_reader :results
 
     def initialize(root:, base:, target:, includes:, namespace:, slug:, app_owned: false,
-                   migrate_generated: false)
+                   migrate_generated: false, source: nil, base_source: nil)
       @root = root
       @base = base
       @target = target
@@ -348,6 +348,8 @@ module KernelUpdate
       @slug = slug
       @app_owned = app_owned
       @migrate_generated = migrate_generated
+      @source = source
+      @base_source = base_source
       @tree = AppTree.new(root)
       @results = []
     end
@@ -407,8 +409,19 @@ module KernelUpdate
         manifest_problem(target_declared_problem, "the target release #{@target.version}")
       ].compact.first
       if problem
-        puts "kernel_update: skipped the synthetic grants: #{problem}; " \
-             "fix it and run bin/kernel_update #{@target.version} --base-version #{@base.version}"
+        command = KernelUpdate.merge_command(
+          @target.version,
+          @base.version,
+          {
+            app_owned: @app_owned,
+            migrate_generated: @migrate_generated,
+            includes: @includes,
+            source: @source,
+            base_source: @base_source
+          },
+          root: @root
+        )
+        puts "kernel_update: skipped the synthetic grants: #{problem}; fix it and run #{command}"
         return
       end
 
@@ -1480,7 +1493,9 @@ module KernelUpdate
         namespace: KernelUpdate.namespace(root),
         slug: KernelUpdate.slug(KernelUpdate.namespace(root)),
         app_owned: @options[:app_owned],
-        migrate_generated: @options[:migrate_generated]
+        migrate_generated: @options[:migrate_generated],
+        source: @options[:source],
+        base_source: @options[:base_source]
       ).run
 
       update.results.each do |result|

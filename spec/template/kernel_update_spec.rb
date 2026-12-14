@@ -1348,7 +1348,7 @@ RSpec.describe "bin/kernel_update" do
             expect(status).to be_success, err
             expect(out).to include(
               "skipped the synthetic grants: config/grants.json is malformed; " \
-              "fix it and run bin/kernel_update 0.2.0 --base-version 0.1.0"
+              "fix it and run bin/kernel_update 0.2.0 --root #{app_root} --base-version 0.1.0 --source #{target_root} --base-source #{base_root}"
             )
             expect(File.read(File.join(app_root, "config/grants.json"))).to eq(content)
           end
@@ -1389,7 +1389,7 @@ RSpec.describe "bin/kernel_update" do
           expect(status).to be_success, err
           expect(out).to include(
             "skipped the synthetic grants: config/grants.json is missing; " \
-            "fix it and run bin/kernel_update 0.2.0 --base-version 0.1.0"
+            "fix it and run bin/kernel_update 0.2.0 --root #{app_root} --base-version 0.1.0 --source #{target_root} --base-source #{base_root}"
           )
           expect(File).not_to exist(File.join(app_root, "config/grants.json"))
         end
@@ -1432,7 +1432,7 @@ RSpec.describe "bin/kernel_update" do
           expect(status).to be_success, err
           expect(out).to include(
             "skipped the synthetic grants: engines/example_orders/config/permissions.yml is malformed; " \
-            "fix it and run bin/kernel_update 0.2.0 --base-version 0.1.0"
+            "fix it and run bin/kernel_update 0.2.0 --root #{app_root} --base-version 0.1.0 --source #{target_root} --base-source #{base_root}"
           )
           expect(File.read(File.join(app_root, "config/grants.json")))
             .to eq(local_files(base).fetch("config/grants.json"))
@@ -1477,7 +1477,7 @@ RSpec.describe "bin/kernel_update" do
           expect(status).to be_success, err
           expect(out).to include(
             "skipped the synthetic grants: engines/example_orders/config/permissions.yml is missing; " \
-            "fix it and run bin/kernel_update 0.2.0 --base-version 0.1.0"
+            "fix it and run bin/kernel_update 0.2.0 --root #{app_root} --base-version 0.1.0 --source #{target_root} --base-source #{base_root}"
           )
           expect(File.read(File.join(app_root, "config/grants.json")))
             .to eq(local_files(base).fetch("config/grants.json"))
@@ -1516,9 +1516,67 @@ RSpec.describe "bin/kernel_update" do
           expect(status).to be_success, err
           expect(out).to include(
             "skipped the synthetic grants: config/grants.json is missing in the base release 0.1.0; " \
-            "fix it and run bin/kernel_update 0.2.0 --base-version 0.1.0"
+            "fix it and run bin/kernel_update 0.2.0 --root #{app_root} --base-version 0.1.0 --source #{target_root} --base-source #{base_root}"
           )
           expect(File.read(File.join(app_root, "config/grants.json"))).to eq(grants)
+        end
+      end
+    end
+  end
+
+  # #2601: the printed skip remedy repeats the whole invocation so it can be
+  # run verbatim from another tree; before the fix it dropped --root and both
+  # local sources.
+  it "prints a skip remedy that repeats --root and the local sources" do
+    manifest = "example_orders:\n  order: [read]\n"
+    base = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "billing:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+    target = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "drift:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+
+    Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+      Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+        Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+          Dir.mktmpdir("rafelo-kernel-decoy-") do |decoy_root|
+            write_release(base_root, version: "0.1.0", files: base)
+            write_release(target_root, version: "0.2.0", files: target)
+            write_app(app_root, version: "0.1.0",
+                      files: local_files(base).merge("config/grants.json" => "null\n"))
+            write_app(decoy_root, version: "0.1.0",
+                      files: { "config/grants.json" => "{\"grants\": []}\n" })
+            write_kernel_update_wrapper(decoy_root)
+
+            out, err, status = run_update(
+              "0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root
+            )
+            expect(status).to be_success, err
+            command = out[/fix it and run (bin\/kernel_update .+)$/, 1]
+            expect(command).to include(
+              "--root #{app_root}", "--base-version 0.1.0",
+              "--source #{target_root}", "--base-source #{base_root}"
+            )
+
+            File.write(
+              File.join(app_root, "config/grants.json"),
+              JSON.pretty_generate(
+                "grants" => [ "billing:invoice:read", "custom:keep:read", "example_orders:order:read" ]
+              ) + "\n"
+            )
+            run_out, run_err, run_status = run_printed_command(command, decoy_root)
+
+            expect(run_status).to be_success, run_err
+            expect(File.read(File.join(app_root, "KERNEL_VERSION"))).to eq("0.2.0\n")
+            expect(File.read(File.join(decoy_root, "KERNEL_VERSION"))).to eq("0.1.0\n")
+            expect(run_out).to include("updated KERNEL_VERSION to 0.2.0")
+          end
         end
       end
     end
