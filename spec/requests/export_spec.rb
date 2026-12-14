@@ -11,6 +11,10 @@ RSpec.describe "Exports", type: :request do
     "session_token=#{token}"
   end
 
+  def page_from(body)
+    JSON.parse(body[/<script[^>]*data-page="app"[^>]*>(.*?)<\/script>/m, 1])
+  end
+
   def export_for(viewer_id, attached: true)
     export = Rafelo::Core::Export.create!(
       viewer_id: viewer_id.to_s, status: "ready", filename: "report.csv", expires_at: 1.hour.from_now
@@ -44,9 +48,11 @@ RSpec.describe "Exports", type: :request do
 
     get "/en/dummy/export/#{export.id}", headers: { "Cookie" => session_cookie(7) }
     expect(response).to have_http_status(:not_found)
+    expect(page_from(response.body).dig("props", "data", "code")).to eq("resource.not_found")
 
     get "/core/exports/#{export.signed_download_id}"
     expect(response).to have_http_status(:not_found)
+    expect(page_from(response.body).dig("props", "data", "code")).to eq("resource.not_found")
   end
 
   it "refuses an expired or wrongly-purposed signed URL" do
