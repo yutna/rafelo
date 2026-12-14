@@ -1762,7 +1762,7 @@ the invoice total at the bottom."
 ## Round 9 — v0.91.0 release candidate
 
 This is the section 5 record for the v0.91.0 feature gate. The milestone changes
-`.opencode/`, `engines/example_orders/AGENTS.md` and
+`.opencode/`, the example orders engine's AGENTS.md and
 `engines/core/lib/generators/`, so all eight round-1 trials reran on the
 candidate.
 
