@@ -79,4 +79,27 @@ RSpec.describe Rafelo::Generators::GrantCatalog do
       )
     end
   end
+
+  it "keeps the document's other top-level keys and their order" do
+    Dir.mktmpdir("rafelo-grant-catalog-") do |dir|
+      grants_path = File.join(dir, "config/grants.json")
+      manifest_path = File.join(dir, "engines/billing/config/permissions.yml")
+      FileUtils.mkdir_p(File.dirname(grants_path))
+      FileUtils.mkdir_p(File.dirname(manifest_path))
+      File.write(grants_path, JSON.pretty_generate(
+        "generated" => [ "example_orders:order:read" ],
+        "grants" => [ "billing:invoice:read" ],
+        "custom" => { "note" => "app-owned" }
+      ) + "\n")
+      File.write(manifest_path, "billing:\n  invoice:\n    - read\n    - create\n")
+
+      described_class.sync(dir)
+
+      document = JSON.parse(File.read(grants_path))
+      expect(document.keys).to eq(%w[generated grants custom])
+      expect(document.fetch("grants")).to eq([ "billing:invoice:create", "billing:invoice:read" ])
+      expect(document.fetch("generated")).to eq([ "example_orders:order:read" ])
+      expect(document.fetch("custom")).to eq("note" => "app-owned")
+    end
+  end
 end
