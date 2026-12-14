@@ -22,13 +22,16 @@ module Rafelo
         path = root.join("config/grants.json")
         return unless path.file?
 
-        grants = JSON.parse(path.read).fetch("grants")
+        document = JSON.parse(path.read)
+        grants = document.fetch("grants")
         generated = manifest_keys(root).uniq.sort
         owned = generated.map { |key| key.split(":").first }.uniq
         rebuilt = (grants.reject { |grant| owned.include?(grant.split(":").first) } + generated).uniq.sort
         return if rebuilt == grants
 
-        path.write(JSON.pretty_generate("grants" => rebuilt) + "\n")
+        # The file is app-owned: replace only its `grants` member and keep every
+        # other top-level key and the document's order (#2577).
+        path.write(JSON.pretty_generate(document.merge("grants" => rebuilt)) + "\n")
       end
 
       def manifest_keys(root)
