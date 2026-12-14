@@ -1497,7 +1497,8 @@ const noStateHooks = {
         for (const property of node.id.properties) {
           if (property.type !== "Property") continue;
           const name = propertyKeyName(property.key);
-          if (name && STATE_HOOKS.includes(name)) context.report({ node: property, messageId: "hook" });
+          if (name && STATE_HOOKS.includes(name))
+            context.report({ node: property, messageId: "hook" });
         }
       },
     };
