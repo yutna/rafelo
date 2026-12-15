@@ -24,20 +24,34 @@ module Rafelo
 
       def sanitize_accept!(env)
         header = env["HTTP_ACCEPT"].to_s
-        return if header.strip.empty?
+        if malformed?(header)
+          env.delete("HTTP_ACCEPT")
+          return
+        end
 
         Mime::Type.parse(header)
-      rescue Mime::Type::InvalidMimeType
+      rescue Mime::Type::InvalidMimeType, ArgumentError
         env.delete("HTTP_ACCEPT")
       end
 
       def sanitize_content_type!(env)
         header = env["CONTENT_TYPE"].to_s
-        return if header.strip.empty?
+        if malformed?(header)
+          env.delete("CONTENT_TYPE")
+          return
+        end
 
         Mime::Type.lookup(header.split(";", 2).first.to_s.strip)
-      rescue Mime::Type::InvalidMimeType
+      rescue Mime::Type::InvalidMimeType, ArgumentError
         env.delete("CONTENT_TYPE")
+      end
+
+      # A header tagged UTF-8 can carry an invalid byte sequence; every
+      # String operation on it (strip included) raises ArgumentError. Treat it
+      # as malformed before any parsing, and let the rescue catch a binary
+      # header whose invalid bytes only fail inside Mime's own parser.
+      def malformed?(header)
+        !header.valid_encoding? || header.strip.empty?
       end
     end
   end

@@ -400,6 +400,18 @@ RSpec.describe "Session refresh and expiry", type: :request do
       end
     end
 
+    it "treats an invalid-byte media header as malformed instead of raising" do
+      invalid = "\xE0\xA4".dup.force_encoding("UTF-8")
+
+      get "/en/dummy/widgets", headers: { "Accept" => invalid }
+
+      expect(response).to have_http_status(:found)
+
+      get "/en/dummy/widgets", headers: { "Content-Type" => invalid }
+
+      expect(response).to have_http_status(:found)
+    end
+
     it "keeps JSON when the content type is JSON and the accept is a wildcard" do
       get "/en/dummy/widgets", headers: { "Content-Type" => "application/json", "Accept" => "*/*" }
 
