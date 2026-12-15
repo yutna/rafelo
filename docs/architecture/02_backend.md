@@ -198,6 +198,50 @@ module Acme::Billing
 end
 ```
 
+#### Permission manifest cases (BE-03, GEN-07)
+
+Several tools read each module's `config/permissions.yml`:
+
+- `npm run permissions:generate` and `permissions:check` (`script/contracts/permissions`);
+- boot validation (`Rafelo::Core::Modules::Entry#permission_keys`);
+- `Rafelo::Generators::GrantCatalog`;
+- `rafelo:page` and `rafelo:move_page`;
+- `Rafelo/OwnPermissionPrefixes`;
+- `script/ci/adoption`;
+- `bin/kernel_update`.
+
+They read it through one kernel reader, so a manifest is valid for all of them or for none (#2638). This table is that reader's rule (protocol section 5, loop rule: #2601, #2602, #2603 and #2638).
+
+The reader starts from the shape `bin/kernel_update` accepts since #2619 and adds the BE-03 checks below. It never accepts a shape `bin/kernel_update` refuses today.
+
+A malformed manifest gets one message, naming the file, the YAML path (`<prefix>.<resource>`) and the row. Each tool reacts in its own way:
+
+| Tool | On a malformed manifest |
+| --- | --- |
+| `permissions:generate` and `permissions:check` | fail, so CI fails when the manifest is written |
+| boot | raises |
+| the generators | stop before they write anything |
+| the cop | reports an offense |
+| `bin/kernel_update` | prints its GEN-07 named skip and leaves the grants unchanged |
+
+Where a row says "today", it describes runs of each reader at `892b2091`.
+
+| Row | Input | Result | Source | Canary |
+| --- | --- | --- | --- | --- |
+| PM1 | A mapping of prefixes, each a mapping of resources, each a list of action strings: `billing:` / `invoice: [read, create]`. | Keys `<prefix>:<resource>:<action>` in file order, and one constant per key, `<RESOURCE>_<ACTION>` in upper case. | BE-03 (the manifest example; "Keys have three parts") | The BE-03 example manifest gives its four keys in every reader. |
+| PM2 | An empty file, a prefix with an empty mapping (`billing: {}`), a prefix with no value (`billing:`), or a resource with an empty list (`payment: []`). | Valid, and it declares no key. Today every reader reads these as no keys. | `module_generator.rb` (a new module's manifest is `<name>: {}`) and `script/ci/generator_smoke`; for the other three forms, `bin/kernel_update` accepts them today | Each form gives no key and no error. |
+| PM3 | A single action written as a scalar: `invoice: read`. | Malformed; the message says to write a list, `invoice: [read]`. Today `bin/kernel_update` skips the manifest as malformed, and the other readers read it as `[read]` (#2638). | BE-03 (the manifest shows only the list form); `bin/kernel_update` since #2619 | A scalar action fails `permissions:check`, boot, and each generator. |
+| PM4 | A resource with no value: `payment:`. | Malformed; the message names the resource. Today `bin/kernel_update` skips the manifest, and the other readers read no key. | `bin/kernel_update` since #2619 | `payment:` fails in every reader. |
+| PM5 | A resource whose value is a mapping or a scalar of another type: `invoice: {read: true}`, `invoice: 3`. | Malformed. Today `bin/kernel_update` skips the manifest; boot and `GrantCatalog` build the key `billing:invoice:["read", true]` from the mapping. | `bin/kernel_update` since #2619; BE-03 ("Keys have three parts") | Both shapes fail in every reader. |
+| PM6 | An action that YAML reads as something other than a string: a number (`1`), or a YAML 1.1 boolean such as `on`, `off`, `yes`, `no` or `true`. | Malformed; the message names the value and says to quote it (`"on"`). Today `bin/kernel_update` skips the manifest, and `permissions:generate` writes `INVOICE_1` and `INVOICE_TRUE`. | `bin/kernel_update` since #2619; Psych reads YAML 1.1 booleans (`on` is `true`) | `[read, 1, on]` fails, and `[read, "on"]` gives `billing:invoice:on`. |
+| PM7 | A prefix, resource or action that is not `[a-z][a-z0-9_]*`: `Read`, `read-only`, an empty string, or a non-string mapping key. | Malformed; the message names the segment. Today every reader accepts `[Read, read-only]`, and `permissions:generate` writes `INVOICE_READ-ONLY`, which is not a Ruby constant. | BE-03 ("Each segment of a key is `[a-z][a-z0-9_]*`"; "The manifest compiler and `allows?` reject a required key that is not `<prefix>:<resource>:<action>`") | `Read`, `read-only` and `""` each fail in every reader. |
+| PM8 | The same action twice in one list: `[read, read]`. | Valid, and read once: one key and one constant. Today `bin/kernel_update` reads it once, and `permissions:generate` writes the constant twice. | `bin/kernel_update` today (it reads the keys with `uniq`). Reading it once rather than refusing it is the spec owner's choice (no rule names it). | `[read, read]` gives one key and one constant in every reader. |
+| PM9 | The same mapping key twice in one manifest: a prefix or a resource written twice (`invoice: [read]`, then `invoice: [update]`). | Malformed; the message names the key and both lines. Today every reader keeps only the last one, so `billing:invoice:read` disappears without a message. | YAML 1.2.2, section 3.2.1.1 ("The content of a mapping node is an unordered set of key/value node pairs, with the restriction that each of the keys is unique"); Psych does not enforce it | A repeated resource fails in every reader. |
+| PM10 | Two keys of one manifest that give the same constant: `invoice_line: [read]` and `invoice: [line_read]` both give `INVOICE_LINE_READ`, as can the same resource and action under two prefixes. | Malformed; the message names both keys. Today `permissions:generate` writes both under one name: Ruby keeps the second with a warning, so `INVOICE_LINE_READ` means `billing:invoice:line_read`. | BE-03 (each key has its own constant: `billing:invoice:read` → `Acme::Billing::Permissions::INVOICE_READ`) | That pair fails in every reader. |
+| PM11 | A manifest whose top level is not a mapping (a list or a scalar), or a file with a YAML alias, anchor, tag or syntax error. | Malformed. Today `bin/kernel_update` skips it; boot, `GrantCatalog` and `permissions:generate` raise a bare Psych error on an alias or a syntax error and read a top-level list as no keys. The cop rescues the Psych error on an alias or a syntax error and reads no prefix, so it passes. | BE-03 (a manifest maps prefixes to resources); every reader loads it with `YAML.safe_load(..., aliases: false)` | A top-level list, an alias and a syntax error each fail in every reader, the cop included. |
+| PM12 | A prefix that is not in the module's `permission_prefixes`. | Refused by `Rafelo/OwnPermissionPrefixes`, as today. The cop reads the prefixes through the shared reader, so a malformed manifest is an offense, not an empty prefix list (PM11). | BE-03 ("under the module's permission prefixes (`permission_prefixes` in its registry entry, ARCH-06)") | The cop's existing canary, and a malformed manifest that is now an offense. |
+| PM13 | A module (an engine with `config/module.rb`) that has no `config/permissions.yml`. | `permissions:check` fails, naming the module, so CI catches it when the module is written. `bin/kernel_update` keeps its GEN-07 named skip (reason `missing`). An engine without `config/module.rb` needs no manifest. Today only `bin/kernel_update` notices; the other readers read no key. | GEN-07 ("When ... a module's `permissions.yml` is missing or malformed, the pass prints a named skip"); `module_generator.rb` writes the file for every module | A module without the file fails `permissions:check`; a domain engine without it passes. |
+
 ### BE-04 — Props objects are pure (MUST · ADR-06)
 
 A props object receives everything it needs through its constructor and
