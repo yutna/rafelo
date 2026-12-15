@@ -57,7 +57,11 @@ RSpec.describe "Production configuration" do
       amazon_access_key_id: app.config.active_storage.service_configurations&.dig("amazon", "access_key_id"),
       amazon_secret_access_key: app.config.active_storage.service_configurations&.dig("amazon", "secret_access_key"),
       credentials_amazon_access_key_id: Rails.application.credentials.dig(:aws, :access_key_id),
-      credentials_amazon_secret_access_key: Rails.application.credentials.dig(:aws, :secret_access_key)
+      credentials_amazon_secret_access_key: Rails.application.credentials.dig(:aws, :secret_access_key),
+      e2e_smoke: app.config.x.e2e_smoke,
+      e2e_upstream_base_urls: app.config.x.e2e_upstream_base_urls,
+      api_base_url: app.config.x.upstreams[:api].base_url,
+      flag_billing: Rafelo::Core::Flags.enabled?(:billing)
     }.to_json)
   RUBY
 
@@ -213,6 +217,18 @@ RSpec.describe "Production configuration" do
     expect(config["amazon_access_key_id"]).to eq(config["credentials_amazon_access_key_id"])
     expect(config["amazon_secret_access_key"]).to be_present
     expect(config["amazon_secret_access_key"]).to eq(config["credentials_amazon_secret_access_key"])
+  end
+
+  it "ignores the browser smoke switches in production (SEC-12, BE-25)" do
+    config = production_config(
+      "E2E_SERVER" => "1",
+      "E2E_UPSTREAM_BASE_URLS" => '{"api":"http://203.0.113.9/"}'
+    )
+
+    expect(config["e2e_smoke"]).to be(false)
+    expect(config["e2e_upstream_base_urls"]).to be_nil
+    expect(config["api_base_url"]).to eq("http://localhost:4000")
+    expect(config["flag_billing"]).to be(false)
   end
 
   it "deletes the production cookie with Secure and Path=/" do

@@ -68,9 +68,9 @@ module Rafelo
 
       initializer "rafelo_core.upstreams" do |app|
         upstreams = Rafelo::Core::UpstreamConfig.load_all(app.config_for(:upstreams))
-        e2e = app.config_for(:e2e_smoke)
-        app.config.x.e2e_smoke = e2e[:smoke] == true
-        overrides = e2e[:upstream_base_urls]
+        e2e = Rails.env.local? ? app.config_for(:e2e_smoke) : {}
+        app.config.x.e2e_smoke = Rails.env.local? && e2e[:smoke] == true
+        overrides = Rails.env.local? ? e2e[:upstream_base_urls] : nil
         overrides = JSON.parse(overrides) if overrides.is_a?(String) && !overrides.empty?
         app.config.x.e2e_upstream_base_urls = overrides.is_a?(Hash) ? overrides : nil
         if overrides.is_a?(Hash) && overrides.any?

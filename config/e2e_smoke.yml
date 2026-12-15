@@ -1,6 +1,7 @@
 # The browser smoke boundary (TS-03). `script/ci/e2e` sets one base-URL map
-# and marks the smoke server; normal development and test runs leave both off.
+# and marks the smoke server; only Rails.env.local? reads either switch, never
+# production (SEC-12).
 <% require "json" %>
 shared:
-  smoke: <%= ENV["E2E_SERVER"] == "1" %>
-  upstream_base_urls: <%= ENV["E2E_UPSTREAM_BASE_URLS"].to_json %>
+  smoke: <%= Rails.env.local? && ENV["E2E_SERVER"] == "1" %>
+  upstream_base_urls: <%= Rails.env.local? ? ENV["E2E_UPSTREAM_BASE_URLS"].to_json : "null" %>
