@@ -71,14 +71,19 @@ RSpec.describe "script/ci/e2e_upstream.ru" do
       app = Rack::Builder.parse_file(File.join(root, "script/ci/e2e_upstream.ru"))
       request = Rack::MockRequest.new(app)
 
-      expect(request.get("/orders").status).to eq(200)
-      expect(request.get("/orders/order-1").status).to eq(200)
       expect(request.post("/__reset").status).to eq(200)
-      expect(request.post("/__conflict").status).to eq(200)
       patched = request.patch("/orders/order-1",
                               input: JSON.generate("status" => "paid"),
                               "HTTP_IF_MATCH" => "1")
-      expect(patched.status).to eq(409)
+      expect(patched.status).to eq(200)
+      expect(JSON.parse(request.get("/orders/order-1").body).dig("data", "status")).to eq("paid")
+      orders = JSON.parse(request.get("/orders").body).fetch("items")
+      expect(orders.find { |item| item["id"] == "order-1" }.fetch("status")).to eq("paid")
+      expect(request.post("/__conflict").status).to eq(200)
+      conflicted = request.patch("/orders/order-1",
+                                 input: JSON.generate("status" => "open"),
+                                 "HTTP_IF_MATCH" => "2")
+      expect(conflicted.status).to eq(409)
     end
   end
 end
