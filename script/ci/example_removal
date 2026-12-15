@@ -21,3 +21,4 @@ git config user.email "ci@rafelo.invalid"
 git add -A
 git commit -m "test: prove the example engines are removable"
 bin/ci
+script/ci/e2e

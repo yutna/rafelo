@@ -42,6 +42,14 @@ async function signIn(page: Page) {
   await Promise.all([page.waitForURL(/\/en\/?$/), page.getByTestId("signin.submit").click()]);
 }
 
+function cspPaths(): string[] {
+  const raw = process.env.E2E_CSP_PATHS;
+  const paths = raw ? (JSON.parse(raw) as string[]) : ["/en", "/en/component_catalog"];
+  expect(paths).toContain("/en");
+  expect(paths).toContain("/en/component_catalog");
+  return paths;
+}
+
 test("no signed-in page sends a CSP report and no violation fires", async ({ page }) => {
   const reports = watchCsp(page);
   if (process.env.E2E_SESSION_COOKIE) {
@@ -50,14 +58,9 @@ test("no signed-in page sends a CSP report and no violation fires", async ({ pag
     await signIn(page);
   }
 
-  for (const path of [
-    "/en",
-    "/en/example_orders/orders",
-    "/en/example_orders/orders/order-1",
-    "/en/example_orders/orders/order-1/edit",
-    "/en/component_catalog",
-  ]) {
-    await page.goto(path);
+  for (const path of cspPaths()) {
+    const response = await page.goto(path);
+    expect(response?.status(), path).toBeLessThan(400);
     await expect(page.getByTestId("app.main")).toBeVisible();
     await page.waitForTimeout(500);
 
