@@ -105,6 +105,10 @@ RSpec.describe Rafelo::Core::FakeUpstreamApp do
 
       multiple = described_class.new(root: root, upstream: "api", upstreams: [ "api", "crm" ], out: StringIO.new)
       expect(call(multiple, :get, "/gadgets").status).to eq(404)
+
+      subset = described_class.new(root: root, upstream: "api", upstreams: [ "api" ],
+                                   all_upstreams: [ "api", "crm" ], out: StringIO.new)
+      expect(call(subset, :get, "/gadgets").status).to eq(404)
     end
   end
 

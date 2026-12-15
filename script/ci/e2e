@@ -54,17 +54,9 @@ read -r -a upstream_list <<< "$upstreams"
 # EU5: a pre-v0.94 fixture folder has one directory between upstream/ and the
 # JSON file. With more than one upstream the fake cannot know which upstream it
 # belongs to, so fail before the server starts and name every folder.
-legacy_dirs=()
-for candidate in engines/*/spec/fixtures/upstream/*/index.json engines/*/spec/fixtures/upstream/*/show.json; do
-  legacy_dirs+=("${candidate%/*}")
-done
-if [ "${#legacy_dirs[@]}" -gt 0 ]; then
-  mapfile -t legacy_dirs < <(printf '%s\n' "${legacy_dirs[@]}" | sort -u)
-fi
-if [ "${#legacy_dirs[@]}" -gt 0 ] && [ "${#upstream_list[@]}" -gt 1 ]; then
-  for dir in "${legacy_dirs[@]}"; do
-    echo "e2e: legacy fixture folder ${dir} cannot be served with more than one upstream; move it to engines/<engine>/spec/fixtures/upstream/<upstream>/<resource>/ under the upstream its gateway calls, and update the request spec paths that read it" >&2
-  done
+legacy_errors="$(ruby -r./script/ci/e2e_config -e 'print E2eConfig.legacy_errors(".", ARGV.fetch(0)).join("\n")' "${#upstream_list[@]}")"
+if [ -n "$legacy_errors" ]; then
+  printf '%s\n' "$legacy_errors" >&2
   exit 1
 fi
 
@@ -80,13 +72,8 @@ fi
 # EU1: every configured upstream's base URL points at its fake before the Rails
 # server starts: the separate process for the stateful upstream, the mounted
 # fake (development-only path, SEC-12) for every stateless one.
-base_urls="$(ruby -rjson -e '
-port, upstream_port, stateful = ARGV[0], ARGV[1], ARGV[2]
-map = {}
-ARGV[3..].each do |name|
-  map[name] = name == stateful ? "http://127.0.0.1:#{upstream_port}/" : "http://localhost:#{port}/core/e2e_upstreams/#{name}/"
-end
-print JSON.generate(map)
+base_urls="$(ruby -rjson -r./script/ci/e2e_config -e '
+print JSON.generate(E2eConfig.base_urls(upstreams: ARGV[3..], port: ARGV[0], upstream_port: ARGV[1], stateful: ARGV[2]))
 ' "$port" "$upstream_port" "$stateful_upstream" "${upstream_list[@]}")"
 
 export E2E_SERVER=1
@@ -95,9 +82,8 @@ export CSP_REPORT_ONLY=true
 export E2E_DEFAULT_LOCALE="$default_locale"
 export E2E_UPSTREAM_BASE_URLS="$base_urls"
 export E2E_UPSTREAMS="$upstreams"
-# Compatibility for adopters whose config/environments/test.rb predates the
-# single base-URL map: point the ENV names its config/upstreams.yml reads at
-# the same fake base URL.
+# Compatibility for adopters whose config/upstreams.yml reads per-upstream
+# ENV names: point those names at the same fake base URL.
 while IFS=$'\t' read -r variable value; do
   if [ -n "${variable:-}" ]; then export "${variable}=${value}"; fi
 done < <(ruby script/ci/e2e_upstream_env.rb config/upstreams.yml "$base_urls")

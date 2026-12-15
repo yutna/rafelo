@@ -19,11 +19,13 @@ module Rafelo
       AUTH_PATH = "/auth/sign_in"
       JSON_HEADERS = { "content-type" => "application/json" }.freeze
 
-      def initialize(root:, upstream: nil, upstreams: nil, out: $stdout)
+      def initialize(root:, upstream: nil, upstreams: nil, all_upstreams: nil, out: $stdout)
         @root = Pathname.new(root.to_s)
         @upstream = upstream&.to_s
         @upstreams = Array(upstreams).map(&:to_s)
         @upstreams = [ @upstream ].compact if @upstreams.empty? && @upstream
+        @all_upstreams = Array(all_upstreams).map(&:to_s)
+        @all_upstreams = @upstreams if @all_upstreams.empty?
         @out = out
         report_duplicate_fixtures
       end
@@ -99,7 +101,7 @@ module Rafelo
       end
 
       def legacy_layout_allowed?(upstream)
-        @upstreams.length == 1 && @upstreams.first == upstream
+        @all_upstreams.length == 1 && @all_upstreams.first == upstream
       end
 
       def report_duplicate_fixtures

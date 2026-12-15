@@ -97,6 +97,7 @@ module KernelUpdate
     config/deploy.yml
     config/environments
     config/frontend_react.mts
+    config/vite.json
     config/initializers
     config/locales
     config/locales.yml

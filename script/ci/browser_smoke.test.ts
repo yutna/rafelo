@@ -1,5 +1,6 @@
 import {
   assertSmokeResult,
+  authenticate,
   cspPaths,
   defaultLocale,
   sessionCookies,
@@ -44,6 +45,33 @@ describe("browser smoke", () => {
     expect(() => cspPaths()).toThrow("non-empty JSON string array");
     process.env.E2E_CSP_PATHS = JSON.stringify(["/th"]);
     expect(() => cspPaths()).toThrow("home page and component catalog");
+    process.env.E2E_CSP_PATHS = JSON.stringify(["/th", "/th/component_catalog", 3]);
+    expect(() => cspPaths()).toThrow("non-empty JSON string array");
+    process.env.E2E_CSP_PATHS = JSON.stringify(["/th", "/th/component_catalog", ""]);
+    expect(() => cspPaths()).toThrow("non-empty JSON string array");
+  });
+
+  it("adds the session cookie to the browser context (ES1)", async () => {
+    process.env.E2E_SESSION_COOKIES = '{"session_token":"abc"}';
+    const added: unknown[] = [];
+    const context = {
+      addCookies: async (cookies: unknown[]) => {
+        added.push(...cookies);
+      },
+    };
+    const page = {};
+    const signIn = async () => {
+      throw new Error("should not sign in when a cookie is set");
+    };
+
+    await authenticate(
+      context as unknown as import("@playwright/test").BrowserContext,
+      page as unknown as import("@playwright/test").Page,
+      "http://localhost:3100",
+      signIn,
+    );
+
+    expect(added).toEqual([{ name: "session_token", value: "abc", url: "http://localhost:3100" }]);
   });
 
   it("builds session cookies for the browser context (ES1)", () => {

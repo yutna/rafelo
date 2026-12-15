@@ -5,16 +5,25 @@ import { engineE2eProjects } from "./script/ci/playwright_projects.mts";
 function catalogStorageState() {
   const raw = process.env.E2E_SESSION_COOKIES;
   if (!raw) return undefined;
-  const cookies = JSON.parse(raw) as Record<string, string>;
+  let cookies: Record<string, string>;
+  try {
+    cookies = JSON.parse(raw) as Record<string, string>;
+  } catch {
+    throw new Error("E2E_SESSION_COOKIES is not valid JSON; run script/ci/e2e");
+  }
+  const base = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
+  const authority = base.split("://")[1] ?? base;
+  const domain = authority.split("/")[0].split(":")[0];
+  const secure = base.startsWith("https://");
   return {
     cookies: Object.entries(cookies).map(([name, value]) => ({
       name,
       value,
-      domain: "localhost",
+      domain,
       path: "/",
       expires: -1,
       httpOnly: true,
-      secure: false,
+      secure,
       sameSite: "Lax" as const,
     })),
     origins: [],

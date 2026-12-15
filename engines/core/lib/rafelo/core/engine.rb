@@ -100,7 +100,7 @@ module Rafelo
           end
           next if served.empty?
 
-          mount Rafelo::Core::FakeUpstreamApp.new(root: Rails.root, upstreams: served) =>
+          mount Rafelo::Core::FakeUpstreamApp.new(root: Rails.root, upstreams: served, all_upstreams: names) =>
             "/core/e2e_upstreams", as: :e2e_upstreams
         end
       end

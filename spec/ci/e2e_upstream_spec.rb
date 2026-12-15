@@ -24,14 +24,18 @@ RSpec.describe "script/ci/e2e_upstream.ru" do
     FileUtils.cp(Rails.root.join("config/grants.json"), File.join(root, "config/grants.json"))
   end
 
+  def write_json(path, payload)
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, JSON.generate(payload))
+  end
+
   it "boots, signs in and serves recorded module fixtures without example_orders" do
     Dir.mktmpdir("rafelo-e2e-upstream-") do |root|
       copy_app(root)
-      FileUtils.mkdir_p(File.join(root, "engines/billing/spec/fixtures/upstream/api/invoices"))
-      File.write(File.join(root, "engines/billing/spec/fixtures/upstream/api/invoices/index.json"),
-                 JSON.generate("items" => [ { "id" => "inv-1" } ], "pagination" => { "total" => 1 }))
-      File.write(File.join(root, "engines/billing/spec/fixtures/upstream/api/invoices/show.json"),
-                 JSON.generate("data" => { "id" => "inv-1", "number" => "INV-1" }))
+      write_json(File.join(root, "engines/billing/spec/fixtures/upstream/api/invoices/index.json"),
+                 "items" => [ { "id" => "inv-1" } ], "pagination" => { "total" => 1 })
+      write_json(File.join(root, "engines/billing/spec/fixtures/upstream/api/invoices/show.json"),
+                 "data" => { "id" => "inv-1", "number" => "INV-1" })
 
       app = Rack::Builder.parse_file(File.join(root, "script/ci/e2e_upstream.ru"))
       request = Rack::MockRequest.new(app)
@@ -59,14 +63,17 @@ RSpec.describe "script/ci/e2e_upstream.ru" do
     end
   end
 
-  it "answers the stateful orders flow when example_orders is present (EU6)" do
+  it "answers the stateful orders flow when example_orders fixtures are present (EU6)" do
     Dir.mktmpdir("rafelo-e2e-upstream-") do |root|
       copy_app(root)
-      FileUtils.mkdir_p(File.join(root, "engines/example_orders/spec/fixtures/upstream/api/orders"))
-      FileUtils.cp(Rails.root.join("engines/example_orders/spec/fixtures/upstream/api/orders/index.json"),
-                   File.join(root, "engines/example_orders/spec/fixtures/upstream/api/orders/index.json"))
-      FileUtils.cp(Rails.root.join("engines/example_orders/spec/fixtures/upstream/api/orders/show.json"),
-                   File.join(root, "engines/example_orders/spec/fixtures/upstream/api/orders/show.json"))
+      write_json(File.join(root, "engines/example_orders/spec/fixtures/upstream/api/orders/index.json"),
+                 "items" => [
+                   { "id" => "order-1", "status" => "open", "version" => 1,
+                     "customer" => { "name" => "Ada" } }
+                 ])
+      write_json(File.join(root, "engines/example_orders/spec/fixtures/upstream/api/orders/show.json"),
+                 "data" => { "id" => "order-1", "status" => "open", "version" => 1,
+                             "customer" => { "name" => "Ada" } })
 
       app = Rack::Builder.parse_file(File.join(root, "script/ci/e2e_upstream.ru"))
       request = Rack::MockRequest.new(app)
