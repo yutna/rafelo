@@ -132,6 +132,10 @@ if [ -z "$session_json" ]; then
   exit 1
 fi
 export E2E_SESSION_COOKIES="$session_json"
+# Compatibility for the design_system catalog project's existing session
+# header config; the CSP smoke itself uses E2E_SESSION_COOKIES with context
+# cookies (ES1).
+export E2E_SESSION_COOKIE="session_token=$(ruby -rjson -e 'print JSON.parse(ARGV.fetch(0)).fetch("session_token")' "$session_json")"
 
 # EP1-EP6: the path list uses the default locale and each module's own routes.
 csp_paths="$(RAILS_ENV=test bin/rails runner 'require Rails.root.join("script/ci/e2e_paths"); print JSON.generate(E2ePaths.paths)')"
