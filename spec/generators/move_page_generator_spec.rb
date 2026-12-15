@@ -99,6 +99,61 @@ RSpec.describe Rafelo::Generators::MovePageGenerator do
     end
   end
 
+  it "leaves fixtures of other resources alone when an upstream folder has the resource name" do
+    Dir.mktmpdir do |dir|
+      root = Pathname(dir)
+      write_engine(root, "billing",
+        path: "/billing",
+        routes: "Rafelo::Billing::Engine.routes.draw do\n  resources :widgets\nend\n",
+        permissions: { "billing" => { "widgets" => [ "read" ] } })
+      write_engine(root, "payments",
+        path: "/payments",
+        routes: "Rafelo::Payments::Engine.routes.draw do\nend\n",
+        permissions: { "payments" => {} })
+      write_file(root, "engines/billing/spec/fixtures/upstream/widgets/widgets/index.json", '{"items":[]}')
+      write_file(root, "engines/billing/spec/fixtures/upstream/widgets/invoices/index.json", '{"items":[]}')
+
+      described_class.start([ "billing", "payments", "widgets", "--skip-post-write" ], destination_root: dir)
+
+      expect(root.join("engines/payments/spec/fixtures/upstream/widgets/widgets/index.json")).to exist
+      expect(root.join("engines/billing/spec/fixtures/upstream/widgets/widgets")).not_to exist
+      expect(root.join("engines/billing/spec/fixtures/upstream/widgets/invoices/index.json")).to exist
+      expect(root.join("engines/payments/spec/fixtures/upstream/widgets/invoices/index.json")).not_to exist
+    end
+  end
+
+  it "merges a legacy fixture folder into a target upstream folder with the same name" do
+    Dir.mktmpdir do |dir|
+      root = Pathname(dir)
+      write_engine(root, "billing",
+        path: "/billing",
+        routes: "Rafelo::Billing::Engine.routes.draw do\n  resources :widgets\nend\n",
+        permissions: { "billing" => { "widgets" => [ "read" ] } })
+      write_engine(root, "payments",
+        path: "/payments",
+        routes: "Rafelo::Payments::Engine.routes.draw do\nend\n",
+        permissions: { "payments" => {} })
+      FileUtils.mkdir_p(root.join("engines/billing/app/frontend/pages/widgets"))
+      File.write(root.join("engines/billing/app/frontend/pages/widgets/index.tsx"), 'export default "billing/widgets"')
+      write_file(root, "engines/billing/spec/fixtures/upstream/widgets/index.json", '{"items":[]}')
+      write_file(root, "engines/payments/spec/fixtures/upstream/widgets/invoices/index.json", '{"items":[]}')
+      write_file(root, "spec/requests/billing/widgets_spec.rb", <<~RUBY)
+        RSpec.describe "billing/widgets" do
+          let(:fixture) { Rails.root.join("engines/billing/spec/fixtures/upstream/widgets/index.json") }
+        end
+      RUBY
+
+      described_class.start([ "billing", "payments", "widgets", "--skip-post-write" ], destination_root: dir)
+
+      expect(root.join("engines/billing/spec/fixtures/upstream/widgets")).not_to exist
+      expect(root.join("engines/payments/spec/fixtures/upstream/widgets/index.json")).to exist
+      expect(root.join("engines/payments/spec/fixtures/upstream/widgets/invoices/index.json")).to exist
+      expect(root.join("engines/payments/spec/fixtures/upstream/widgets/widgets")).not_to exist
+      expect(File.read(root.join("spec/requests/payments/widgets_spec.rb")))
+        .to include("engines/payments/spec/fixtures/upstream/widgets/index.json")
+    end
+  end
+
   it "keeps the stable permission prefix and route path after a rename" do
     Dir.mktmpdir do |dir|
       root = Pathname(dir)
