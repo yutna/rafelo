@@ -359,6 +359,10 @@ def heredoc_delimiter(instruction, index)
   quote = nil
   while index < instruction.length
     char = instruction[index]
+    # U1c (#2653): judge `<` and a backtick on the raw word in every quote
+    # mode, bare, escaped or quoted.
+    raise UnmodelledHeredoc.new(instruction) if [ "<", "`" ].include?(char)
+
     if quote == "'"
       if char == "'"
         quote = nil
@@ -372,6 +376,7 @@ def heredoc_delimiter(instruction, index)
       if char == "\\"
         following = instruction[index + 1]
         raise UnmodelledHeredoc.new(instruction) if following.nil?
+        raise UnmodelledHeredoc.new(instruction) if [ "<", "`" ].include?(following)
 
         # BuildKit's processDoubleQuote keeps the backslash unless it precedes
         # `"`, `$`, `\` or a newline.
@@ -402,13 +407,12 @@ def heredoc_delimiter(instruction, index)
       index += 1
     when "\\"
       raise UnmodelledHeredoc.new(instruction) if index + 1 >= instruction.length
+      raise UnmodelledHeredoc.new(instruction) if [ "<", "`" ].include?(instruction[index + 1])
 
       word << instruction[index + 1]
       index += 2
     when " ", "\t"
       break
-    when "<", "`"
-      raise UnmodelledHeredoc.new(instruction)
     else
       word << char
       index += 1
