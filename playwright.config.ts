@@ -39,7 +39,7 @@ export default defineConfig({
     ? undefined
     : {
         command: "CSP_REPORT_ONLY=true bin/dev",
-        url: "http://localhost:3000/en/component_catalog",
+        url: "http://localhost:3000/up",
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,
       },

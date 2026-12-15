@@ -28,13 +28,6 @@ Rails.application.configure do
   # sets E2E_SERVER=1 so it proves the real form token path (SEC-05).
   config.action_controller.allow_forgery_protection = ENV["E2E_SERVER"] == "1"
 
-  # TS-03, rows EU1 and EP7: the e2e script exports one base-URL map and marks
-  # the smoke server so core can point every upstream at its fake and turn on
-  # only module registry flags.
-  config.x.e2e_smoke = ENV["E2E_SERVER"] == "1"
-  upstream_overrides = ENV["E2E_UPSTREAM_BASE_URLS"]
-  config.x.e2e_upstream_base_urls = upstream_overrides ? JSON.parse(upstream_overrides) : nil
-
   # Store uploaded files on the local file system in a temporary directory.
   config.active_storage.service = :test
 

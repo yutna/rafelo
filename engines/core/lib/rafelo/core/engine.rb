@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "json"
 require "rails/engine"
 require_relative "../../../app/models/rafelo/core/locales"
 require_relative "../../../app/models/rafelo/core/upstream_config"
@@ -67,7 +68,11 @@ module Rafelo
 
       initializer "rafelo_core.upstreams" do |app|
         upstreams = Rafelo::Core::UpstreamConfig.load_all(app.config_for(:upstreams))
-        overrides = app.config.x.e2e_upstream_base_urls
+        e2e = app.config_for(:e2e_smoke)
+        app.config.x.e2e_smoke = e2e[:smoke] == true
+        overrides = e2e[:upstream_base_urls]
+        overrides = JSON.parse(overrides) if overrides.is_a?(String) && !overrides.empty?
+        app.config.x.e2e_upstream_base_urls = overrides.is_a?(Hash) ? overrides : nil
         if overrides.is_a?(Hash) && overrides.any?
           upstreams = upstreams.to_h do |name, config|
             base_url = overrides[name.to_s]
@@ -86,8 +91,8 @@ module Rafelo
         next unless Rails.env.local?
 
         app.routes.append do
-          overrides = Rails.application.config.x.e2e_upstream_base_urls
-          names = Rails.application.config.x.upstreams.keys.map(&:to_s)
+          overrides = app.config.x.e2e_upstream_base_urls
+          names = app.config.x.upstreams.keys.map(&:to_s)
           served = if overrides.is_a?(Hash) && overrides.any?
             names.select { |name| overrides[name].to_s.include?("/core/e2e_upstreams/") }
           else

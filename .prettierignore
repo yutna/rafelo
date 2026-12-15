@@ -46,3 +46,5 @@ docs/deployment.md
 docs/operations/
 # ERB in the core defaults; the YAML parser cannot read it.
 config/core.yml
+# ERB in the browser smoke boundary; the YAML parser cannot read it.
+config/e2e_smoke.yml
