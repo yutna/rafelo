@@ -14,6 +14,10 @@ RSpec.describe Rafelo::Core::DownloadController do
       def expire!
         @remaining = 0.0
       end
+
+      def expired?
+        @remaining.zero?
+      end
     end.new(remaining)
   end
 
@@ -175,6 +179,57 @@ RSpec.describe Rafelo::Core::DownloadController do
     )
   end
 
+  it "completes a steady stored-export stream past the request deadline" do
+    controller = build_controller(fake_deadline(0.05))
+    progress = Rafelo::Core::ProgressDeadline.new(idle_seconds: 0.2, max_seconds: 5)
+    writes = []
+    stream = Class.new do
+      def initialize(writes)
+        @writes = writes
+      end
+
+      def write(chunk)
+        sleep 0.08
+        @writes << chunk
+      end
+    end.new(writes)
+    allow(controller).to receive(:send_stream).and_yield(stream)
+    source = ->(&block) { 6.times { |index| block.call("chunk-#{index}") } }
+
+    expect do
+      controller.send(:send_download, filename: "report.csv", source: source, deadline: progress)
+    end.not_to raise_error
+
+    expect(writes.length).to eq(6)
+  end
+
+  it "stops a stored-export consumer that stops for longer than the idle limit" do
+    controller = build_controller(Rafelo::Core::RequestDeadline.new(5))
+    progress = Rafelo::Core::ProgressDeadline.new(idle_seconds: 0.1, max_seconds: 5)
+    stream = Class.new do
+      def write(_chunk) = sleep 0.25
+    end.new
+    allow(controller).to receive(:send_stream).and_yield(stream)
+    source = ->(&block) { 3.times { block.call("chunk") } }
+
+    expect do
+      controller.send(:send_download, filename: "report.csv", source: source, deadline: progress)
+    end.to raise_error(Rafelo::Core::DownloadStalled)
+  end
+
+  it "stops waiting for a stored export's first chunk after the idle limit" do
+    controller = build_controller(Rafelo::Core::RequestDeadline.new(5))
+    progress = Rafelo::Core::ProgressDeadline.new(idle_seconds: 0.05, max_seconds: 5)
+    allow(controller).to receive(:send_stream)
+    source = ->(&_block) { sleep 0.3 }
+
+    expect do
+      controller.send(:send_download, filename: "report.csv", source: source, deadline: progress)
+    end.to raise_error(Rafelo::Core::DownloadStalled)
+
+    expect(controller).not_to have_received(:send_stream)
+  end
+
   it "ends a source with no chunks as a zero-byte success" do
     controller = build_controller(fake_deadline)
     stream = double("stream", write: nil)
@@ -291,5 +346,27 @@ RSpec.describe Rafelo::Core::DownloadController do
     expect(Rafelo::Core::AuditRecorder).to have_received(:record).with(
       hash_including(event: "download", outcome: "failure", target: "report.txt")
     )
+  end
+end
+
+RSpec.describe Rafelo::Core::ExportFilesController do
+  it "gives a stored export a progress deadline sized from downloads config" do
+    export = Rafelo::Core::Export.create!(
+      viewer_id: "7", status: "ready", filename: "report.csv", expires_at: 1.hour.from_now
+    )
+    export.file.attach(io: StringIO.new("a,b\n"), filename: "report.csv", content_type: "text/csv")
+    controller = described_class.new
+    controller.params = ActionController::Parameters.new(signed_id: export.signed_id(purpose: Rafelo::Core::Export::DOWNLOAD_PURPOSE))
+    allow(controller).to receive(:authorize)
+    captured = nil
+    allow(controller).to receive(:send_download) { |**kwargs| captured = kwargs }
+
+    controller.show
+
+    deadline = captured.fetch(:deadline)
+    idle = Rails.application.config.x.downloads.idle_timeout_seconds
+    expect(deadline).to be_a(Rafelo::Core::ProgressDeadline)
+    expect(deadline.idle_seconds).to eq(idle)
+    expect(deadline.max_seconds).to eq(Rafelo::Core::Downloads.max_stream_seconds(Rails.application.config.x.downloads.max_bytes, idle))
   end
 end

@@ -5,6 +5,7 @@ default: &default
     size: 4
   downloads:
     max_concurrent: 2
+    idle_timeout_seconds: 30
   process:
     role: <%= ENV.fetch("KAMAL_ROLE", "web") %>
   database:
