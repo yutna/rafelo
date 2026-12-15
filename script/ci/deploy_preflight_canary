@@ -2536,6 +2536,20 @@ DOCKER
 expect_fail_with "a backtick delimiter is refused" \
   'unmodelled heredoc word in Dockerfile instruction: RUN cat <<`EOF`'
 
+# U1c (#2653): `<` and a backtick are refused on the raw word in every quote
+# mode, followed by a later USER root instruction.
+while IFS=$'\t' read -r label instruction body_line; do
+  reset
+  printf 'FROM ruby:4.0.9-slim\nUSER 1000:1000\n%s\nUSER root\n%s\n' "$instruction" "$body_line" > "$tmp/Dockerfile"
+  expect_fail_with "$label" "unmodelled heredoc word in Dockerfile instruction: $instruction"
+done <<'CASES'
+a single-quoted less-than delimiter is refused	RUN cat <<'a<b'	a<b
+a double-quoted less-than delimiter is refused	RUN cat <<"a<b"	a<b
+an escaped less-than delimiter is refused	RUN cat <<a\<b	a<b
+a single-quoted backtick delimiter is refused	RUN cat <<'a`b'	a`b
+a double-quoted backtick delimiter is refused	RUN cat <<"a`b"	a`b
+CASES
+
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
 FROM ruby:4.0.9-slim
