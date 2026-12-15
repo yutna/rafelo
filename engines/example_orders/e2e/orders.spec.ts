@@ -45,7 +45,8 @@ test.describe("example_orders", () => {
     await page.getByTestId("example_orders.orders.form.status").fill("paid");
     const patchRequest = page.waitForRequest(
       (request) =>
-        request.method() === "PATCH" && request.url().includes(`/${LOCALE}/example_orders/orders/order-1`),
+        request.method() === "PATCH" &&
+        request.url().includes(`/${LOCALE}/example_orders/orders/order-1`),
     );
     await page.getByTestId("example_orders.orders.edit.submit").click();
     const sent = (await patchRequest).postDataJSON();
