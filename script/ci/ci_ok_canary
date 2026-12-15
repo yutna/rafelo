@@ -25,11 +25,13 @@ Dir.mktmpdir("rafelo-ci-ok-") do |dir|
     jobs.to_h { |name| [ name, { "result" => result } ] }.merge(overrides)
   end
 
-  run = lambda do |needs_json:, event: "pull_request", draft: "false", gate: "success", mode: "all", path: dir|
-    Open3.capture2e(
+  run = lambda do |needs_json:, event: "pull_request", draft: "false", live_draft: nil, gate: "success", mode: "all", path: dir|
+    args = [
       script, "--root", path, "--event", event, "--draft", draft, "--gate", gate,
       "--mode", mode, "--needs", JSON.generate(needs_json)
-    )
+    ]
+    args += [ "--live-draft", live_draft ] unless live_draft.nil?
+    Open3.capture2e(*args)
   end
 
   check = lambda do |description, expected, **options|
@@ -50,9 +52,15 @@ Dir.mktmpdir("rafelo-ci-ok-") do |dir|
   check.call("an unconditional job skipped", :fail, needs_json: needs.call("success", "lint" => { "result" => "skipped" }))
   check.call("a declared job skipped", :pass, needs_json: needs.call("success", "e2e" => { "result" => "skipped" }))
   check.call("a draft without the gate", :pass, needs_json: needs.call("success", "gate" => { "result" => "skipped" }),
+             draft: "true", live_draft: "true", gate: "skipped")
+  check.call("a draft payload while the pull request is live ready", :fail,
+             needs_json: needs.call("success", "gate" => { "result" => "skipped" }),
+             draft: "true", live_draft: "false", gate: "skipped")
+  check.call("a draft payload without the live draft check", :fail,
+             needs_json: needs.call("success", "gate" => { "result" => "skipped" }),
              draft: "true", gate: "skipped")
   check.call("a ready pull request without the gate", :fail, needs_json: needs.call("success", "gate" => { "result" => "skipped" }),
-             gate: "skipped")
+             live_draft: "false", gate: "skipped")
   check.call("a merge queue run without the gate", :fail, needs_json: needs.call("success", "gate" => { "result" => "skipped" }),
              event: "merge_group", gate: "skipped")
   check.call("a lockfile run without the gate", :pass, needs_json: needs.call("success", "gate" => { "result" => "skipped" }),

@@ -1652,6 +1652,9 @@ jobs:
       run:
         working-directory: ${{ github.workspace }}
     if: always()
+    permissions:
+      contents: read
+      pull-requests: read
     container:
       image: ${{ needs.image.outputs.ref }}
       options: --user root
@@ -1695,14 +1698,31 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Read the live draft state
+        id: live_draft
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -e
+          draft=$(curl -fsS --connect-timeout 5 --max-time 15 \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" \
+            | ruby -rjson -e 'puts JSON.parse(STDIN.read).fetch("draft")')
+          echo "draft=${draft}" >> "$GITHUB_OUTPUT"
+
       - name: All required jobs passed
         env:
           NEEDS: ${{ toJSON(needs) }}
           GATE_RESULT: ${{ needs.gate.result }}
           PR_DRAFT: ${{ github.event.pull_request.draft || false }}
+          PR_LIVE_DRAFT: ${{ steps.live_draft.outputs.draft }}
           AFFECTED_MODE: ${{ needs.affected.outputs.mode }}
         run: |
           script/ci/ci_ok --event "$GITHUB_EVENT_NAME" --draft "$PR_DRAFT" \
+            --live-draft "$PR_LIVE_DRAFT" \
             --gate "$GATE_RESULT" --mode "$AFFECTED_MODE"
 
       - name: Record the CI time

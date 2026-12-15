@@ -13,7 +13,9 @@ Choose one branch arrangement at adoption:
   code-owner review, and no merge queue. An owner-authored guard change then
   merges only through the owner's recorded admin bypass (WF-03). The `guards`
   check runs `script/ci/workflow_policy`, so a missing aggregator invariant
-  blocks the merge.
+  blocks the merge. Without a merge queue, the ready pull request's `gate` run
+  is the only full `bin/ci`; `ci-ok` reads the live draft state and fails when
+  the pull request is ready but the gate was skipped as a draft.
 - `main-full.json` — the full arrangement for a plan with merge queues and at
   least two owners: the same five checks, one code-owner approval, and the
   squash merge queue. Copy it over `main.json` before applying it, so
