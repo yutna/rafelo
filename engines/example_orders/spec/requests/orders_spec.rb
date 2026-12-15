@@ -16,7 +16,7 @@ RSpec.describe "Example orders", type: :request do
       .with(query: hash_including({}))
       .to_return(
         status: status,
-        body: Rails.root.join("engines/example_orders/spec/fixtures/upstream/orders", fixture).read,
+        body: Rails.root.join("engines/example_orders/spec/fixtures/upstream/api/orders", fixture).read,
         headers: { "Content-Type" => "application/json" }
       )
   end

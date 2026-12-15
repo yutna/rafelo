@@ -52,7 +52,7 @@ RSpec.describe Rafelo::Generators::RenameModuleGenerator do
       FileUtils.mkdir_p(engine_spec.dirname)
       File.write(engine_spec, <<~RUBY)
         RSpec.describe "billing/widgets" do
-          let(:fixture) { Rails.root.join("engines/billing/spec/fixtures/upstream/widgets/index.json") }
+          let(:fixture) { Rails.root.join("engines/billing/spec/fixtures/upstream/api/widgets/index.json") }
           it { get "/en/billing/widgets"; page_context.urls.route(:billing, :widgets) }
         end
       RUBY
@@ -83,7 +83,7 @@ RSpec.describe Rafelo::Generators::RenameModuleGenerator do
 
       spec = File.read(root.join("engines/invoicing/spec/requests/widgets_spec.rb"))
       expect(spec).to include('"invoicing/widgets"')
-      expect(spec).to include("engines/invoicing/spec/fixtures/upstream/widgets/index.json")
+      expect(spec).to include("engines/invoicing/spec/fixtures/upstream/api/widgets/index.json")
       expect(spec).to include("route(:invoicing")
       expect(spec).to include('get "/en/billing/widgets"')
     end
@@ -304,7 +304,7 @@ RSpec.describe Rafelo::Generators::RenameModuleGenerator do
             get "/en/billing/widgets"
             within_budgets("billing/widgets/index")
             grants = [ "billing:widgets:read" ]
-            fixture = Rails.root.join("engines/billing/spec/fixtures/upstream/widgets/index.json")
+            fixture = Rails.root.join("engines/billing/spec/fixtures/upstream/api/widgets/index.json")
           end
         end
       RUBY

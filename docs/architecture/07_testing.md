@@ -167,10 +167,16 @@ needs a person to approve it: `engines/*/config/budgets.yml` is a guard file
 # engines/billing/spec/requests/invoices_index_spec.rb
 RSpec.describe "Billing invoices index", type: :request do
   let(:max) { Rafelo::Core::ListQuery::MAX_PER_PAGE }
+  let(:upstream_base_url) { Rails.application.config.x.upstreams.fetch(:api).base_url }
 
   it "renders within its contract and budgets at the maximum page size" do
     sign_in_as viewer_with(Acme::Billing::Permissions::INVOICE_READ)
-    stub_upstream_list(:api, :invoices, count: max) # fixture from spec/fixtures/upstream/api/
+    stub_request(:get, "#{upstream_base_url}/invoices")
+      .to_return(
+        status: 200,
+        body: Rails.root.join("engines/billing/spec/fixtures/upstream/api/invoices/index.json").read,
+        headers: { "Content-Type" => "application/json" }
+      )
 
     within_budgets("billing/invoices/index") do      # counts SQL queries and upstream calls inside this block only
       inertia_get "/#{I18n.default_locale}/billing/invoices", params: { per_page: max } # sends X-Inertia-Version (CT-12)

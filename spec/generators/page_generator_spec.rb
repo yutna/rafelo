@@ -477,10 +477,10 @@ RSpec.describe Rafelo::Generators::PageGenerator do
       index_props = root.join("engines/billing/app/props/rafelo/billing/widgets_index_props.rb").read
       expect(index_props).to include("perPage: @query.per_page")
       expect(index_props).to include("@total = total.to_i")
-      fixture = JSON.parse(root.join("engines/billing/spec/fixtures/upstream/widgets/index.json").read)
+      fixture = JSON.parse(root.join("engines/billing/spec/fixtures/upstream/api/widgets/index.json").read)
       expect(fixture.fetch("items").length).to eq(Rafelo::Core::ListQuery.max_per_page)
       expect(fixture.dig("pagination", "total")).to be > Rafelo::Core::ListQuery.max_per_page
-      expect(root.join("engines/billing/spec/fixtures/upstream/widgets/show.json")).to exist
+      expect(root.join("engines/billing/spec/fixtures/upstream/api/widgets/show.json")).to exist
       index_container = root.join("engines/billing/app/frontend/containers/widgets/index_container.tsx").read
       expect(index_container).to include('can["widget.create"]?.allowed')
 

@@ -7,7 +7,7 @@ require "json"
 # and keeps one order so an edit can hit a real version conflict.
 class E2EUpstream
   ROOT = File.expand_path("../..", __dir__)
-  FIXTURES = File.join(ROOT, "engines", "example_orders", "spec", "fixtures", "upstream", "orders")
+  FIXTURES = File.join(ROOT, "engines", "example_orders", "spec", "fixtures", "upstream", "api", "orders")
   CORE_FIXTURES = File.join(ROOT, "engines", "core", "spec", "fixtures", "upstream", "api")
 
   def initialize

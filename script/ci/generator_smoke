@@ -171,8 +171,8 @@ test -d engines/smoke_other/app/frontend/pages/widgets
 test ! -d engines/smoke_check/app/frontend/pages/widgets
 test -d engines/smoke_other/config/contracts/pages/widgets
 test ! -d engines/smoke_check/config/contracts/pages/widgets
-test -d engines/smoke_other/spec/fixtures/upstream/widgets
-test ! -d engines/smoke_check/spec/fixtures/upstream/widgets
+test -d engines/smoke_other/spec/fixtures/upstream/api/widgets
+test ! -d engines/smoke_check/spec/fixtures/upstream/api/widgets
 test -n "$(find engines/smoke_other/app/gateways -name widgets_gateway.rb -print -quit)"
 test -z "$(find engines/smoke_check/app/gateways -name widgets_gateway.rb -print -quit)"
 test -f engines/smoke_other/spec/requests/widgets_spec.rb
