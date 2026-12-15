@@ -392,6 +392,27 @@ RSpec.describe "Session refresh and expiry", type: :request do
       end
     end
 
+    it "keeps a valid JSON preference beside a malformed Accept entry" do
+      get "/en/dummy/widgets", headers: { "Accept" => "application/json, text/plain, bogus" }
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.media_type).to eq("application/json")
+    end
+
+    it "reads the accept quality case-insensitively anywhere in the parameters" do
+      [ "application/json;version=1;q=0", "application/json;Q=0" ].each do |accept|
+        get "/en/dummy/widgets", headers: { "Accept" => accept }
+
+        expect(response).to have_http_status(:found), "expected #{accept.inspect} to keep HTML"
+      end
+
+      get "/en/dummy/widgets",
+          headers: { "Accept" => "text/html;q=0.5, application/json;version=1;Q=0.9" }
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.media_type).to eq("application/json")
+    end
+
     it "treats a malformed content type as not JSON" do
       [ "garbage", "application/json, text/html" ].each do |content_type|
         get "/en/dummy/widgets", headers: { "Content-Type" => content_type }
