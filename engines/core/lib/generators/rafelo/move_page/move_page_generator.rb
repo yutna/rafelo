@@ -113,12 +113,17 @@ module Rafelo
         move_root_e2e
         move_tree("config/contracts/pages/#{plural}", "config/contracts/pages/#{plural}")
         move_tree("config/contracts/pages/#{singular}", "config/contracts/pages/#{singular}")
-        Dir[root.join("engines", @source, "spec/fixtures/upstream", "*")].each do |upstream_dir|
-          next unless File.directory?(upstream_dir)
+        Dir[root.join("engines", @source, "spec/fixtures/upstream", "*")].each do |fixture_dir|
+          next unless File.directory?(fixture_dir)
 
-          upstream = File.basename(upstream_dir)
-          [ plural, singular ].uniq.each do |name|
-            move_tree("spec/fixtures/upstream/#{upstream}/#{name}", "spec/fixtures/upstream/#{upstream}/#{name}")
+          fixture_name = File.basename(fixture_dir)
+          if [ plural, singular ].include?(fixture_name) && legacy_fixture_folder?(fixture_dir)
+            # Pre-v0.94 apps wrote fixtures at spec/fixtures/upstream/<resource>.
+            move_legacy_fixture_tree(fixture_name)
+          else
+            [ plural, singular ].uniq.each do |name|
+              move_tree("spec/fixtures/upstream/#{fixture_name}/#{name}", "spec/fixtures/upstream/#{fixture_name}/#{name}")
+            end
           end
         end
 
@@ -149,6 +154,42 @@ module Rafelo
 
         FileUtils.mkdir_p(File.dirname(to))
         move_path(from, to)
+      end
+
+      # A pre-v0.94 fixture folder holds the fixture files directly; a
+      # per-upstream folder holds resource child directories and may share its
+      # name with the moved resource.
+      def legacy_fixture_folder?(path)
+        Dir.children(path).any? { |child| File.file?(File.join(path, child)) }
+      end
+
+      def move_legacy_fixture_tree(name)
+        from = root.join("engines", @source, "spec/fixtures/upstream", name)
+        to = root.join("engines", @target, "spec/fixtures/upstream", name)
+        move_merged_tree(from, to)
+      end
+
+      # The target may already have a per-upstream folder with the same name;
+      # merge into it instead of nesting the legacy folder inside it.
+      def move_merged_tree(from, to)
+        unless File.directory?(to)
+          FileUtils.mkdir_p(to.dirname)
+          move_path(from, to)
+          return
+        end
+
+        Dir.children(from).each do |child|
+          source_path = from.join(child)
+          dest_path = to.join(child)
+          if File.directory?(source_path) && File.directory?(dest_path)
+            move_merged_tree(source_path, dest_path)
+          else
+            FileUtils.rm_rf(dest_path) if File.exist?(dest_path) || File.symlink?(dest_path)
+            FileUtils.mkdir_p(dest_path.dirname)
+            move_path(source_path, dest_path)
+          end
+        end
+        Dir.rmdir(from) if Dir.empty?(from)
       end
 
       def move_engine_files(from_dir_rel, to_dir_rel)
