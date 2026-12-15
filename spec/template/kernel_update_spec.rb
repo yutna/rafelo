@@ -1441,6 +1441,58 @@ RSpec.describe "bin/kernel_update" do
     end
   end
 
+  it "names a wrong-typed permissions manifest action shape when it skips the synthetic grants" do
+    manifest = "example_orders:\n  order: [read]\n"
+    base = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "billing:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+    target = {
+      "config/grants.json" => JSON.pretty_generate(
+        "grants" => [ "drift:invoice:read", "example_orders:order:read" ]
+      ),
+      "engines/example_orders/config/permissions.yml" => manifest
+    }
+    broken_manifests = {
+      "a mapping" => "example_orders:\n  order:\n    read: true\n",
+      "a number" => "example_orders:\n  order: 7\n",
+      "false" => "example_orders:\n  order: false\n",
+      "null" => "example_orders:\n  order: null\n",
+      "a non-string action" => "example_orders:\n  order: [read, 7]\n"
+    }
+
+    broken_manifests.each do |label, broken|
+      Dir.mktmpdir("rafelo-kernel-base-") do |base_root|
+        Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
+          Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
+            write_release(base_root, version: "0.1.0", files: base)
+            write_release(target_root, version: "0.2.0", files: target)
+            write_app(
+              app_root, version: "0.1.0",
+              files: local_files(base).merge(
+                "engines/example_orders/config/permissions.yml" => broken
+              )
+            )
+
+            out, err, status = run_update(
+              "0.2.0", "--root", app_root, "--base-source", base_root, "--source", target_root
+            )
+
+            expect(status).to be_success, "#{label}: #{err}"
+            expect(out).to include(
+              "skipped the synthetic grants: engines/example_orders/config/permissions.yml is malformed; " \
+              "fix it and run bin/kernel_update 0.2.0 --root #{app_root} --base-version 0.1.0 --source #{target_root} --base-source #{base_root}"
+            ), "expected #{label} to be refused"
+            expect(File.read(File.join(app_root, "config/grants.json")))
+              .to eq(local_files(base).fetch("config/grants.json"))
+          end
+        end
+      end
+    end
+  end
+
   it "names a missing module permissions manifest when it skips the synthetic grants" do
     manifest = "example_orders:\n  order: [read]\n"
     base = {

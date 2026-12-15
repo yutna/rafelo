@@ -1146,7 +1146,11 @@ module KernelUpdate
           return [ nil, { path: relative, reason: :malformed } ] unless resources.nil? || resources.is_a?(Hash)
 
           (resources || {}).each do |resource, actions|
-            Array(actions).each { |action| keys << "#{prefix}:#{resource}:#{action}" }
+            unless actions.is_a?(Array) && actions.all? { |action| action.is_a?(String) }
+              return [ nil, { path: relative, reason: :malformed } ]
+            end
+
+            actions.each { |action| keys << "#{prefix}:#{resource}:#{action}" }
           end
         end
       rescue SystemCallError, Psych::Exception, TypeError
