@@ -439,9 +439,10 @@ included.
   paths, whatever the first pass changed. Run `bin/ci` before merging the
   pull request, after the second pass: the first pass may leave the kernel
   tests red (for example `spec/upstream/fixtures_spec.rb` expects the target
-  release's synthetic grants in `config/grants.json`), because only a merge
-  pass with the target's updater migrates them and the N-1 updater the first
-  pass runs does not. The version-equal run only regenerates the tables; it refuses
+  release's synthetic grants in `config/grants.json`) only when the base
+  release's updater predates the synthetic-grant migration (before v0.91.0);
+  from v0.91.0 on, the N-1 updater the first pass runs migrates them too, and
+  on older bases the second pass applies the target's updater. The version-equal run only regenerates the tables; it refuses
   `--app-owned`, `--include`, or `--migrate-generated` without
   `--base-version`, because `KERNEL_VERSION` no longer records the base.
   `--continue` finishes a merge that stopped with conflicts after you resolve
