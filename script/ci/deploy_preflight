@@ -184,16 +184,26 @@ def logical_lines(lines)
   result
 end
 
+# A heredoc word the scanner cannot model (U1c): reading its body as
+# instructions is fail-open whenever the body contains a non-root USER, so
+# the preflight refuses instead of passing (#2611).
+class UnmodelledHeredoc < StandardError
+  def initialize(instruction)
+    super("unmodelled heredoc word in Dockerfile instruction: #{instruction.strip}")
+  end
+end
+
 # A RUN/COPY/ADD heredoc's body is not an instruction: Docker reads it up to
 # the terminator line (`<<-` allows leading tabs), quoted or not, opened on the
 # joined instruction where a shell word starts (U1b-U1d; #2463, #2511, #2528).
+# ONBUILD's inner RUN/COPY/ADD is parsed the same way (#2611).
 def strip_heredocs(dockerfile)
   lines = dockerfile.each_line.to_a
   result = []
   index = 0
   while index < lines.length
     line = lines[index]
-    unless line.strip.match?(/\A(?:RUN|COPY|ADD)\b/i)
+    unless line.strip.match?(/\A(?:ONBUILD[ \t]+)?(?:RUN|COPY|ADD)\b/i)
       result << line
       index += 1
       next
@@ -259,7 +269,12 @@ def heredoc_delimiters(instruction)
 
     # `<<` opens a heredoc only where the current shell word begins with it,
     # after an optional leading file descriptor (BuildKit's word regexp).
+    # `<<<` is a here-string, not a heredoc (U1d).
     if instruction[index, 2] == "<<" && instruction[word_start...index].match?(/\A\d*\z/)
+      if instruction[index, 3] == "<<<"
+        index += 3
+        next
+      end
       delimiter, finish = heredoc_delimiter(instruction, index + 2)
       if delimiter
         delimiters << delimiter
@@ -277,8 +292,8 @@ end
 # `<<`, then one shell word with its quotes removed. Docker keeps an unset
 # `$NAME`/`${NAME}`/`$1` literal, so they are read as written. A word this
 # scanner cannot model (an unbalanced quote, ANSI-C quoting, a backtick, `<`)
-# is treated as no heredoc, so the body is read as instructions and the guard
-# fails closed.
+# makes U1 refuse while naming the instruction; its body is never read as
+# instructions (#2528, #2546, #2611).
 def heredoc_delimiter(instruction, index)
   tabs = instruction[index] == "-"
   index += 1 if tabs
@@ -300,7 +315,7 @@ def heredoc_delimiter(instruction, index)
     if quote == '"'
       if char == "\\"
         following = instruction[index + 1]
-        return nil if following.nil?
+        raise UnmodelledHeredoc.new(instruction) if following.nil?
 
         # BuildKit's processDoubleQuote keeps the backslash unless it precedes
         # `"`, `$`, `\` or a newline.
@@ -321,29 +336,31 @@ def heredoc_delimiter(instruction, index)
       next
     end
 
-    # ANSI-C quoting (`$'...'`) is a word shape this scanner does not model.
-    return nil if char == "$" && [ "'", '"' ].include?(instruction[index + 1])
+    # ANSI-C quoting (`$'...'` or `$"..."`) is a word shape this scanner does
+    # not model.
+    raise UnmodelledHeredoc.new(instruction) if char == "$" && [ "'", '"' ].include?(instruction[index + 1])
 
     case char
     when "'", '"'
       quote = char
       index += 1
     when "\\"
-      return nil if index + 1 >= instruction.length
+      raise UnmodelledHeredoc.new(instruction) if index + 1 >= instruction.length
 
       word << instruction[index + 1]
       index += 2
     when " ", "\t"
       break
     when "<", "`"
-      return nil
+      raise UnmodelledHeredoc.new(instruction)
     else
       word << char
       index += 1
     end
   end
 
-  return nil if quote || word.empty?
+  raise UnmodelledHeredoc.new(instruction) if quote
+  return nil if word.empty?
 
   [ { word: word, tabs: tabs }, index ]
 end
@@ -452,7 +469,12 @@ def check_dockerfile(profile, root, errors)
   elsif !File.file?(File.expand_path(dockerfile, root))
     fail_with(errors, label ? "#{label}: builder.dockerfile #{dockerfile} is missing" : "Dockerfile is missing")
   else
-    user = effective_user(File.read(File.expand_path(dockerfile, root)), target: target, build_args: build_args)
+    begin
+      user = effective_user(File.read(File.expand_path(dockerfile, root)), target: target, build_args: build_args)
+    rescue UnmodelledHeredoc => error
+      fail_with(errors, label ? "#{label}: #{error.message}" : error.message)
+      return
+    end
     if user == :unknown_target
       fail_with(errors, "#{label}: builder.target #{target} names no stage of #{dockerfile}")
     elsif root_user?(user)
