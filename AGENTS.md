@@ -23,7 +23,12 @@ examples to learn from; nothing else depends on them.
 Load the `deliver-request` skill and follow it. The user says what they want in
 plain words; you take it to a merged pull request, ask only what the code and
 the docs cannot answer, and list anything a person must decide instead of
-deciding it (ADR-32).
+deciding it (ADR-32). Before writing code, stop and hand over a draft plan
+when the request needs a person's decision: a guard-file change, an ADR or
+framework-level library, a budget or baseline raise, a secret, or a product
+rule the code and docs do not settle (what an export shows or sums, its
+format, title, layout, permission, delivery, or retention). Never pick defaults
+for those or work around them; an `@OWNER` placeholder is not an approval.
 
 ## Commands
 
