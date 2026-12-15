@@ -6,9 +6,9 @@ module Rafelo
     # ActionDispatch::Http::MimeNegotiation::InvalidType in Rails' own
     # negotiation (params wrapping, instrumentation) before any controller
     # callback, so it becomes an unhandled 406 and never reaches the JSON
-    # media check. Drop only the malformed header and let the request keep its
-    # normal behaviour: an unauthenticated page request still redirects, and a
-    # JSON caller still gets its JSON error.
+    # media check. Drop only the malformed entries or header and let the
+    # request keep its normal behaviour: an unauthenticated page request still
+    # redirects, and a JSON caller still gets its JSON error.
     class MediaTypeMiddleware
       def initialize(app)
         @app = app
@@ -23,15 +23,13 @@ module Rafelo
       private
 
       def sanitize_accept!(env)
-        header = env["HTTP_ACCEPT"].to_s
-        if malformed?(header)
+        parsed = AcceptHeader.parse(env["HTTP_ACCEPT"].to_s)
+        if parsed.empty?
           env.delete("HTTP_ACCEPT")
-          return
+        else
+          env["HTTP_ACCEPT"] = parsed.to_header
         end
-
-        Mime::Type.parse(header)
-      rescue Mime::Type::InvalidMimeType, ArgumentError
-        env.delete("HTTP_ACCEPT")
+        env[AcceptHeader::ENV_KEY] = parsed
       end
 
       def sanitize_content_type!(env)

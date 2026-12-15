@@ -77,31 +77,17 @@ module Rafelo
         return false if header.empty?
 
         media_type = header.split(";", 2).first.to_s.strip.downcase
-        json_media_type?(Mime::Type.lookup(media_type))
+        AcceptHeader.json_media_type?(Mime::Type.lookup(media_type))
       rescue Mime::Type::InvalidMimeType
         false
       end
 
-      # SEC-04: only the client's most preferred concrete type counts. A
+      # SEC-04: only the client's most preferred concrete type counts. The
+      # Accept header is parsed once by the middleware into AcceptHeader; a
       # wildcard asks for no specific representation, a q=0 entry refuses one,
       # and a vendor JSON subtype is matched case-insensitively.
       def preferred_json_accept?
-        entries = Rack::Utils.q_values(@request.headers["Accept"].to_s).each_with_index
-          .reject { |(value, quality), _index| value.blank? || quality.to_f <= 0 }
-        return false if entries.empty?
-
-        value, = entries.max_by { |(_value, quality), index| [ quality.to_f, -index ] }.first
-        return false if value.include?("*")
-
-        json_media_type?(value)
-      end
-
-      def json_media_type?(mime)
-        return false if mime.blank?
-        return true if mime.respond_to?(:json?) && mime.json?
-
-        media_type = mime.to_s.downcase.split(";", 2).first.to_s.strip
-        media_type == "application/json" || media_type.end_with?("+json")
+        AcceptHeader.from(@request).preferred_json?
       end
     end
   end
