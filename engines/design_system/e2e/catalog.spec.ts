@@ -4,6 +4,8 @@ import { expect, test } from "@playwright/test";
 // A fixed viewport keeps the two screenshots independent of font-metric
 // rounding in the bottom whitespace; the catalog still fits in one frame.
 const CATALOG_VIEWPORT = { width: 1280, height: 1750 };
+const LOCALE = process.env.E2E_DEFAULT_LOCALE;
+if (!LOCALE) throw new Error("E2E_DEFAULT_LOCALE is missing; run script/ci/e2e");
 test.use({ viewport: CATALOG_VIEWPORT });
 
 async function expectCatalogFits(page: import("@playwright/test").Page) {
@@ -16,7 +18,7 @@ async function expectCatalogFits(page: import("@playwright/test").Page) {
 }
 
 test("catalog has no serious axe violations", async ({ page }) => {
-  await page.goto("/en/component_catalog");
+  await page.goto(`/${LOCALE}/component_catalog`);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();
@@ -29,7 +31,7 @@ test("catalog has no serious axe violations", async ({ page }) => {
 });
 
 test("catalog chart reads every theme token from the real stylesheet", async ({ page }) => {
-  await page.goto("/en/component_catalog");
+  await page.goto(`/${LOCALE}/component_catalog`);
   const chart = page.getByTestId("catalog-chart");
   await expect(chart).toBeVisible();
 
@@ -48,7 +50,7 @@ test("catalog chart reads every theme token from the real stylesheet", async ({ 
 });
 
 test("catalog screenshot matches its committed baseline", async ({ page }) => {
-  await page.goto("/en/component_catalog");
+  await page.goto(`/${LOCALE}/component_catalog`);
   await expect(page.getByTestId("catalog-button")).toBeVisible();
   await expect(page.getByTestId("catalog-download")).toHaveAttribute("href", "/icon.svg");
   await expect(page.getByTestId("catalog-download")).toHaveAttribute("download", "icon.svg");

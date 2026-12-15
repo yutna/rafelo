@@ -59,6 +59,7 @@ module KernelUpdate
     config/ci_time.yml
     config/contracts/_shared.json
     config/docs.yml
+    config/e2e_smoke.yml
     config/errors.yml
     config/production_routes.yml
     config/ratchets.yml
@@ -96,6 +97,7 @@ module KernelUpdate
     config/deploy.yml
     config/environments
     config/frontend_react.mts
+    config/vite.json
     config/initializers
     config/locales
     config/locales.yml

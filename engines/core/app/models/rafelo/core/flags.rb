@@ -8,7 +8,11 @@ module Rafelo
       end
 
       def self.current
-        Rails.application.config.x.flags
+        configured = Rails.application.config.x.flags
+        return configured unless Rails.env.local? && Rails.application.config.x.e2e_smoke == true
+
+        module_flags = Modules.all.filter_map { |entry| [ entry.flag.to_sym, true ] if entry.flag }.to_h
+        configured.merge(module_flags)
       end
 
       def self.enabled?(name)

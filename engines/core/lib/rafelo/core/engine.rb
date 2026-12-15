@@ -1,10 +1,12 @@
 # frozen_string_literal: true
 
+require "json"
 require "rails/engine"
 require_relative "../../../app/models/rafelo/core/locales"
 require_relative "../../../app/models/rafelo/core/upstream_config"
 require_relative "../../../app/models/rafelo/core/budgets"
 require_relative "../../../app/models/rafelo/core/flags"
+require_relative "../../../app/models/rafelo/core/fake_upstream_app"
 require_relative "csp"
 require_relative "downloads"
 
@@ -65,10 +67,42 @@ module Rafelo
       end
 
       initializer "rafelo_core.upstreams" do |app|
-        app.config.x.upstreams = Rafelo::Core::UpstreamConfig.load_all(app.config_for(:upstreams))
+        upstreams = Rafelo::Core::UpstreamConfig.load_all(app.config_for(:upstreams))
+        e2e = Rails.env.local? ? app.config_for(:e2e_smoke) : {}
+        app.config.x.e2e_smoke = Rails.env.local? && e2e[:smoke] == true
+        overrides = Rails.env.local? ? e2e[:upstream_base_urls] : nil
+        overrides = JSON.parse(overrides) if overrides.is_a?(String) && !overrides.empty?
+        app.config.x.e2e_upstream_base_urls = overrides.is_a?(Hash) ? overrides : nil
+        if overrides.is_a?(Hash) && overrides.any?
+          upstreams = upstreams.to_h do |name, config|
+            base_url = overrides[name.to_s]
+            base_url ? [ name, config.with(base_url: base_url.to_s) ] : [ name, config ]
+          end.freeze
+        end
+        app.config.x.upstreams = upstreams
         app.config.x.flags = Rafelo::Core::Flags.load(app.config_for(:flags))
         app.config.x.budgets = Rafelo::Core::Budgets.load(root: app.root)
         app.config.x.budgets.validate!(app.config.x.upstreams.keys)
+      end
+
+      # TS-03, rows EU1-EU6: a stateless upstream's fake is mounted at a
+      # development-only path (SEC-12); the e2e script points its base URL at it.
+      initializer "rafelo_core.e2e_fake_upstreams" do |app|
+        next unless Rails.env.local?
+
+        app.routes.append do
+          overrides = app.config.x.e2e_upstream_base_urls
+          names = app.config.x.upstreams.keys.map(&:to_s)
+          served = if overrides.is_a?(Hash) && overrides.any?
+            names.select { |name| overrides[name].to_s.include?("/core/e2e_upstreams/") }
+          else
+            names
+          end
+          next if served.empty?
+
+          mount Rafelo::Core::FakeUpstreamApp.new(root: Rails.root, upstreams: served, all_upstreams: names) =>
+            "/core/e2e_upstreams", as: :e2e_upstreams
+        end
       end
 
       initializer "rafelo_core.locales" do |app|
