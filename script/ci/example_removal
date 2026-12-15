@@ -21,4 +21,16 @@ git config user.email "ci@rafelo.invalid"
 git add -A
 git commit -m "test: prove the example engines are removable"
 bin/ci
+
+# TS-03, SEC-05 (#2633): a generated page is in the CSP smoke list and its
+# recorded fixture is served by the e2e upstream, so the shape fails here if
+# the fixture server stops serving module fixtures.
+cleanup_generated() {
+  rm -rf "engines/smoke_proof"
+  git checkout -- .
+  git clean -fdq
+}
+trap cleanup_generated EXIT
+BUNDLE_FROZEN=false bin/rails generate rafelo:module smoke_proof
+bin/rails generate rafelo:page smoke_proof widgets --actions=index,show
 script/ci/e2e

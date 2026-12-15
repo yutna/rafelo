@@ -7,17 +7,24 @@ require "rails_helper"
 
 # GEN-08: the examples are removable, so the e2e upstream must boot and serve
 # core's sign-in without the example_orders engine (and its orders fixtures).
+# TS-03 (#2633): it also serves any engine's recorded module fixtures by REST
+# path, so a generated module page works in the CSP smoke.
 RSpec.describe "script/ci/e2e_upstream.ru" do
-  it "boots and signs in when the example_orders engine is absent" do
+  it "boots, signs in and serves recorded module fixtures without example_orders" do
     Dir.mktmpdir("rafelo-e2e-upstream-") do |root|
       FileUtils.mkdir_p(File.join(root, "script/ci"))
       FileUtils.mkdir_p(File.join(root, "engines/core/spec/fixtures/upstream/api/auth"))
+      FileUtils.mkdir_p(File.join(root, "engines/billing/spec/fixtures/upstream/api/invoices"))
       FileUtils.mkdir_p(File.join(root, "config"))
       FileUtils.cp(Rails.root.join("script/ci/e2e_upstream.ru"),
                    File.join(root, "script/ci/e2e_upstream.ru"))
       FileUtils.cp(Rails.root.join("engines/core/spec/fixtures/upstream/api/auth/sign_in.json"),
                    File.join(root, "engines/core/spec/fixtures/upstream/api/auth/sign_in.json"))
       FileUtils.cp(Rails.root.join("config/grants.json"), File.join(root, "config/grants.json"))
+      File.write(File.join(root, "engines/billing/spec/fixtures/upstream/api/invoices/index.json"),
+                 JSON.generate("items" => [ { "id" => "inv-1" } ], "pagination" => { "total" => 1 }))
+      File.write(File.join(root, "engines/billing/spec/fixtures/upstream/api/invoices/show.json"),
+                 JSON.generate("data" => { "id" => "inv-1", "number" => "INV-1" }))
 
       app = Rack::Builder.parse_file(File.join(root, "script/ci/e2e_upstream.ru"))
       request = Rack::MockRequest.new(app)
@@ -32,6 +39,16 @@ RSpec.describe "script/ci/e2e_upstream.ru" do
       expect(payload.fetch("grants"))
         .to eq(JSON.parse(File.read(File.join(root, "config/grants.json"))).fetch("grants"))
       expect(payload.fetch("viewer")).to be_a(Hash)
+
+      index = request.get("/invoices")
+      expect(index.status).to eq(200)
+      expect(JSON.parse(index.body).fetch("items").first.fetch("id")).to eq("inv-1")
+
+      show = request.get("/invoices/inv-1")
+      expect(show.status).to eq(200)
+      expect(JSON.parse(show.body).dig("data", "id")).to eq("inv-1")
+
+      expect(request.get("/missing").status).to eq(404)
     end
   end
 end
