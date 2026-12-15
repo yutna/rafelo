@@ -259,11 +259,17 @@ module Rafelo
       # or headers it trickles, so the whole exchange is also bounded by the
       # request deadline. On expiry Faraday raises TimeoutError, the pool
       # discards the connection and the caller gets upstream.timeout (BE-16).
+      # The small grace lets the on_data deadline checks and a download
+      # viewer's stall throw (which must not count as an upstream failure,
+      # BE-18) fire first; without it the timer races the same request
+      # deadline and can open the circuit on a slow viewer.
+      TIMEOUT_GRACE_SECONDS = 0.05
+
       def within_deadline
         remaining = @deadline.remaining
         raise ApplicationError.new("upstream.timeout") if remaining <= 0
 
-        Timeout.timeout(remaining) { yield }
+        Timeout.timeout(remaining + TIMEOUT_GRACE_SECONDS) { yield }
       rescue Timeout::Error
         raise ApplicationError.new("upstream.timeout")
       end
