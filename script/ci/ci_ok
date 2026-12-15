@@ -16,6 +16,7 @@ options = {
   root: Dir.pwd,
   event: ENV["GITHUB_EVENT_NAME"].to_s,
   draft: ENV["PR_DRAFT"].to_s,
+  live_draft: ENV["PR_LIVE_DRAFT"].to_s,
   gate: ENV["GATE_RESULT"].to_s,
   mode: ENV["AFFECTED_MODE"].to_s,
   needs: ENV["NEEDS"].to_s
@@ -23,16 +24,20 @@ options = {
 
 OptionParser.new do |parser|
   parser.banner = "Usage: script/ci/ci_ok [--event EVENT] [--draft true|false] " \
-                  "[--gate RESULT] [--mode MODE] [--needs JSON] [--root DIR]"
+                  "[--live-draft true|false] [--gate RESULT] [--mode MODE] [--needs JSON] [--root DIR]"
   parser.on("--root DIR") { |value| options[:root] = value }
   parser.on("--event EVENT") { |value| options[:event] = value }
   parser.on("--draft VALUE") { |value| options[:draft] = value }
+  parser.on("--live-draft VALUE") { |value| options[:live_draft] = value }
   parser.on("--gate RESULT") { |value| options[:gate] = value }
   parser.on("--mode MODE") { |value| options[:mode] = value }
   parser.on("--needs JSON") { |value| options[:needs] = value }
 end.parse!
 
 abort "ci_ok: --draft must be true or false" unless %w[true false].include?(options[:draft])
+unless [ "true", "false", "" ].include?(options[:live_draft])
+  abort "ci_ok: --live-draft must be true, false, or empty"
+end
 abort "ci_ok: --needs is required" if options[:needs].strip.empty?
 
 root = File.expand_path(options[:root])
@@ -83,13 +88,14 @@ gate = options[:gate]
 gate_allowed = case gate
 when "success" then true
 when "skipped"
-                 (options[:event] == "pull_request" && options[:draft] == "true") ||
+                 (options[:event] == "pull_request" && options[:draft] == "true" &&
+                   options[:live_draft] == "true") ||
                    options[:mode] == "lockfile"
 else false
 end
 unless gate_allowed
   errors << "the full gate is #{gate.inspect} on #{options[:event]} " \
-            "(draft=#{options[:draft]}, mode=#{options[:mode]})"
+            "(draft=#{options[:draft]}, live_draft=#{options[:live_draft].inspect}, mode=#{options[:mode]})"
 end
 
 if errors.any?
@@ -99,4 +105,4 @@ if errors.any?
 end
 
 puts "ci_ok: checked #{needs.length} need(s), gate=#{gate}, event=#{options[:event]}, " \
-     "mode=#{options[:mode]}, draft=#{options[:draft]}"
+     "mode=#{options[:mode]}, draft=#{options[:draft]}, live_draft=#{options[:live_draft].inspect}"
