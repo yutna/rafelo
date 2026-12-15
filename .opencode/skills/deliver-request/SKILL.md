@@ -78,9 +78,14 @@ One issue at a time (WF-02):
   mark it ready, do not regenerate a guard-owned fixture, and do not merge
   it.
 - A `@OWNER` placeholder in CODEOWNERS is the template's adoption bootstrap,
-  not an approval. When `guard_approval` fails on that placeholder, the guard
-  change or guard-owned fixture is a person's decision: leave the pull request
-  open and do not merge it on the strength of the other green checks.
+  not an approval for a guard-file decision. If the guard change is itself a
+  person's decision (raising a budget or ratchet, changing a guard file, or
+  regenerating a guard-owned fixture to fit an unapproved feature), keep the
+  hand-over draft open and do not merge it on the strength of the other green
+  checks. A guard file that only changes as generated wiring the task requires
+  (for example a new engine's lockfile entry or budget defaults from
+  `rafelo:module`) is recorded in the pull request as the adoption fallback;
+  the task itself still must need no person's decision.
 - At the end of a slice, open the review gate with drafted findings; the
   reviewer model sets their severity and verifies the fixes in round two,
   which closes the gate (WF-04). A person is asked only for a remaining P0 or
