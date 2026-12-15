@@ -2576,6 +2576,255 @@ EOF
 DOCKER
 expect_pass "an ONBUILD ADD heredoc line USER root in a non-root stage"
 
+# U1 (#2631): pinned rows from the case table: FROM options and stage names
+# are read, a numeric FROM is an image, ENV beats ARG, and other substitution
+# forms stay unresolved.
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim AS base
+USER 1000:1000
+FROM --platform=linux/amd64 base
+DOCKER
+expect_pass "FROM --platform=linux/amd64 base inherits a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim AS Base
+USER 1000:1000
+FROM BASE
+DOCKER
+expect_pass "FROM BASE names a stage declared AS Base"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+FROM 0
+DOCKER
+expect_fail_with "FROM 0 is an image, not stage 0" "must run as a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+ENV UID=0
+ARG UID=1000
+USER $UID
+DOCKER
+expect_fail "ENV UID=0 beats ARG UID=1000"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim AS base
+ENV UID=0
+FROM base
+ARG UID=1000
+USER $UID
+DOCKER
+expect_fail "an inherited ENV beats a stage ARG"
+
+for expression in '${UID:+0}' '${UID-0}' '${UID+0}' '${UID#1000}0' '${UID%1000}0' '${UID/1000/0}'; do
+  reset
+  cat > "$tmp/Dockerfile" <<DOCKER
+FROM ruby:4.0.9-slim
+ARG UID=0
+USER $expression
+DOCKER
+  expect_fail "USER $expression stays unresolved"
+done
+
+# U1a (#2620): every decision is made on the joined instruction.
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+RU\
+N <<EOF
+USER 1000
+true
+EOF
+DOCKER
+expect_fail_with "a RUN keyword split by a continuation opens its heredoc" \
+  "must run as a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000
+CMD echo \
+RUN <<'LABEL x=y'
+USER root
+LABEL x=y
+DOCKER
+expect_fail "a CMD continued onto a RUN-looking line opens no heredoc"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000
+US\
+ER root
+DOCKER
+expect_fail "a USER keyword split by a continuation is read"
+
+# U1b (#2620): heredocs are decided on the joined line and the bodies start
+# after its last physical line.
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000
+RUN ["true", "<<LABEL x=y"   ]
+USER root
+LABEL x=y
+DOCKER
+expect_fail "a JSON-form RUN opens no heredoc"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000
+RUN <<A <<B
+first body
+A
+USER root
+B
+DOCKER
+expect_pass "two heredocs on one RUN skip both bodies"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000
+RUN <<EOF
+echo hi \
+EOF
+USER root
+DOCKER
+expect_fail "a body line ending in a backslash does not continue into its terminator"
+
+reset
+printf 'FROM ruby:4.0.9-slim\r\nUSER 1000\r\nRUN <<EOF\r\nbody\r\nEOF\r\nUSER root\r\n' > "$tmp/Dockerfile"
+expect_fail "a CRLF heredoc terminator ends the heredoc"
+
+# U1e (#2621): parser directives. Any escape directive other than the default
+# backslash fails, naming its line; the superset also refuses one after an
+# empty line or a plain comment.
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+# syntax=docker/dockerfile:1
+# check=error=true
+# escape=`
+FROM ruby:4.0.9-slim
+USER root
+RUN echo `
+USER 1000
+DOCKER
+expect_fail_with "a backtick escape directive hides a later USER 1000" \
+  "Dockerfile line 3 sets an escape parser directive"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+# escape=`
+FROM ruby:4.0.9-slim
+USER 1000
+RUN echo \
+USER root
+DOCKER
+expect_fail_with "a backtick escape directive changes continuation reading" \
+  "Dockerfile line 1 sets an escape parser directive"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+  #  ESCAPE = `
+FROM ruby:4.0.9-slim
+USER root
+DOCKER
+expect_fail_with "a spaced upper-case escape directive fails" \
+  "Dockerfile line 1 sets an escape parser directive"
+
+reset
+printf '\357\273\277# escape=`\nFROM ruby:4.0.9-slim\nUSER root\n' > "$tmp/Dockerfile"
+expect_fail_with "a backtick escape directive after a byte-order mark fails" \
+  "Dockerfile line 1 sets an escape parser directive"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+# syntax=docker/dockerfile:1
+
+# escape=`
+FROM ruby:4.0.9-slim
+USER root
+DOCKER
+expect_fail_with "a backtick escape directive after an empty line fails" \
+  "Dockerfile line 3 sets an escape parser directive"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+# escape=\
+FROM ruby:4.0.9-slim
+USER 1000
+DOCKER
+expect_pass "the default escape directive passes"
+
+# U1f (#2622): ONBUILD USER, ENV and ARG are refused as instructions
+# wherever they appear; a heredoc body line is not an instruction.
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim AS base
+USER 1000
+ONBUILD USER root
+FROM base
+DOCKER
+expect_fail_with "an in-file ONBUILD USER in the parent stage fails" \
+  "Dockerfile line 3 in stage 1 (base): ONBUILD USER"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim AS base
+USER 1000
+onbuild \
+  user root
+FROM base
+DOCKER
+expect_fail_with "a lower-case continued ONBUILD USER fails" \
+  "Dockerfile line 3 in stage 1 (base): ONBUILD USER"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim AS base
+USER 1000
+ONBUILD ENV UID=0
+FROM base
+ARG UID=1000
+USER $UID
+DOCKER
+expect_fail_with "an ONBUILD ENV in the parent stage fails" "ONBUILD ENV"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+ONBUILD USER root
+USER 1000
+DOCKER
+expect_fail_with "an ONBUILD USER in a non-root final stage still fails" "ONBUILD USER"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim AS base
+USER 1000
+ONBUILD RUN true
+FROM base
+DOCKER
+expect_pass "an ONBUILD RUN in the parent stage of a non-root stage passes"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000
+RUN <<EOF
+ONBUILD USER root
+EOF
+DOCKER
+expect_pass "an ONBUILD USER line in a heredoc body is not an instruction"
+
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
 FROM ruby:4.0.9-slim

@@ -4,6 +4,7 @@
 require "optparse"
 require "pathname"
 require "shellwords"
+require "json"
 require "yaml"
 require "erb"
 require "dotenv"
@@ -161,6 +162,8 @@ def read_logical_line(lines, index)
 
       index += 1 while index < lines.length &&
                        (lines[index].strip.empty? || lines[index].strip.start_with?("#"))
+      break if index >= lines.length
+
       next
     end
     buffer << text
@@ -170,55 +173,108 @@ def read_logical_line(lines, index)
   [ buffer, index ]
 end
 
-def logical_lines(lines)
-  result = []
-  index = 0
-  while index < lines.length
-    if lines[index].strip.empty? || lines[index].strip.start_with?("#")
-      index += 1
-      next
-    end
-    text, index = read_logical_line(lines, index)
-    result << text
-  end
-  result
-end
+class DockerfileRefusal < StandardError; end
 
 # A heredoc word the scanner cannot model (U1c): reading its body as
 # instructions is fail-open whenever the body contains a non-root USER, so
 # the preflight refuses instead of passing (#2611).
-class UnmodelledHeredoc < StandardError
+class UnmodelledHeredoc < DockerfileRefusal
   def initialize(instruction)
     super("unmodelled heredoc word in Dockerfile instruction: #{instruction.strip}")
   end
 end
 
-# A RUN/COPY/ADD heredoc's body is not an instruction: Docker reads it up to
-# the terminator line (`<<-` allows leading tabs), quoted or not, opened on the
-# joined instruction where a shell word starts (U1b-U1d; #2463, #2511, #2528).
-# ONBUILD's inner RUN/COPY/ADD is parsed the same way (#2611).
-def strip_heredocs(dockerfile)
+# U1f: ONBUILD USER, ENV and ARG are refused wherever they appear (#2622).
+class UnsupportedOnbuild < DockerfileRefusal
+  def initialize(line_number, label, trigger)
+    super("Dockerfile line #{line_number} in #{label}: ONBUILD #{trigger} is not allowed")
+  end
+end
+
+# U1e: an escape parser directive other than the default backslash (#2621).
+class UnsupportedEscapeDirective < DockerfileRefusal
+  def initialize(line_number, value)
+    super("Dockerfile line #{line_number} sets an escape parser directive to #{value.inspect}; " \
+          "only the default backslash is supported")
+  end
+end
+
+# U1e: parser directives. The table keeps the superset: scan every line before
+# the first instruction (byte-order mark and leading whitespace removed) for an
+# `escape` directive whose value is not `\`.
+def check_parser_directives(dockerfile)
+  dockerfile.each_line.with_index(1) do |raw, line_number|
+    text = raw.chomp
+    text = text.sub(/\A\uFEFF/, "") if line_number == 1
+    text = text.lstrip
+    if text.empty? || text.start_with?("#")
+      if (match = text.match(/\A#\s*([A-Za-z][A-Za-z0-9]*)\s*=\s*(.+?)\s*\z/))
+        if match[1].casecmp?("escape") && match[2] != "\\"
+          raise UnsupportedEscapeDirective.new(line_number, match[2])
+        end
+      end
+      next
+    end
+    break
+  end
+end
+
+# Splits the joined instruction into its first word, the ONBUILD trigger when
+# present, and the body after the keyword (U1a). Keywords are case-insensitive.
+def dockerfile_instruction_parts(instruction)
+  first, rest = instruction.strip.split(/\s+/, 2)
+  return [ nil, nil, "" ] if first.nil?
+
+  if first.casecmp?("onbuild")
+    trigger, body = rest.to_s.lstrip.split(/\s+/, 2)
+    [ "onbuild", trigger&.downcase, body.to_s ]
+  else
+    [ first.downcase, nil, rest.to_s ]
+  end
+end
+
+# Docker's JSON (exec) form cannot hold a heredoc (U1b).
+def dockerfile_json_form?(body)
+  stripped = body.to_s.lstrip
+  return false unless stripped.start_with?("[")
+
+  parsed = JSON.parse(stripped)
+  parsed.is_a?(Array) && parsed.all? { |item| item.is_a?(String) }
+rescue JSON::ParserError
+  false
+end
+
+# Every logical instruction, with its starting line number, after U1a joins
+# continuations and U1b skips heredoc bodies. A physical line inside a
+# continuation never opens a heredoc on its own.
+def dockerfile_instructions(dockerfile)
   lines = dockerfile.each_line.to_a
   result = []
   index = 0
   while index < lines.length
-    line = lines[index]
-    unless line.strip.match?(/\A(?:ONBUILD[ \t]+)?(?:RUN|COPY|ADD)\b/i)
-      result << line
+    line = index.zero? ? lines[index].sub(/\A\uFEFF/, "") : lines[index]
+    if line.strip.empty? || line.strip.start_with?("#")
       index += 1
       next
     end
-
-    start = index
-    joined, index = read_logical_line(lines, index)
-    result.concat(lines[start...index])
-    pending = heredoc_delimiters(joined)
-    while pending.any? && index < lines.length
-      terminator = pending.first
-      candidate = terminator[:tabs] ? lines[index].sub(/\A\t+/, "") : lines[index]
-      pending.shift if candidate.chomp == terminator[:word]
-      index += 1
+    start_line = index + 1
+    joined, next_index = read_logical_line(lines, index)
+    joined = joined.sub(/\A\uFEFF/, "") if index.zero?
+    first, trigger, body = dockerfile_instruction_parts(joined)
+    keyword = first == "onbuild" ? trigger : first
+    if %w[run copy add].include?(keyword) && !dockerfile_json_form?(body)
+      pending = heredoc_delimiters(joined)
+      index = next_index
+      while pending.any? && index < lines.length
+        terminator = pending.first
+        candidate = terminator[:tabs] ? lines[index].sub(/\A\t+/, "") : lines[index]
+        pending.shift if candidate.chomp == terminator[:word]
+        index += 1
+      end
+    else
+      index = next_index
     end
+    result << [ start_line, joined ]
   end
   result
 end
@@ -366,6 +422,7 @@ def heredoc_delimiter(instruction, index)
 end
 
 def effective_user(dockerfile, target: nil, build_args: {})
+  check_parser_directives(dockerfile)
   build_args = build_args.to_h { |name, value| [ name.to_s, value.to_s ] }
   global_args = {}
   stages = []
@@ -373,15 +430,25 @@ def effective_user(dockerfile, target: nil, build_args: {})
   # Docker removes a comment line before it joins a continuation, so a
   # comment inside a continued USER is not part of the value. A backslash-
   # newline then continues the instruction.
-  logical_lines(strip_heredocs(dockerfile)).each do |line|
+  dockerfile_instructions(dockerfile).each do |line_number, line|
     text = line.strip
     next if text.empty?
+
+    if (match = text.match(/\AONBUILD\s+(\S+)/i)) && %w[USER ENV ARG].include?(match[1].upcase)
+      label =
+        if current
+          current[:name] ? "stage #{stages.length} (#{current[:name]})" : "stage #{stages.length}"
+        else
+          "before the first stage"
+        end
+      raise UnsupportedOnbuild.new(line_number, label, match[1].upcase)
+    end
 
     if (match = text.match(/\AFROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?\s*\z/i))
       base = match[1].downcase
       parent_index =
         if base.match?(/\A\d+\z/)
-          base.to_i if base.to_i < stages.length
+          nil
         else
           stages.rindex { |stage| stage[:name] == base }
         end
@@ -435,7 +502,7 @@ def effective_user(dockerfile, target: nil, build_args: {})
   stages.each_with_index do |stage, index|
     parent_index =
       if stage[:base].match?(/\A\d+\z/)
-        stage[:base].to_i if stage[:base].to_i < index
+        nil
       else
         stages[0...index].rindex { |candidate| candidate[:name] == stage[:base] }
       end
@@ -471,7 +538,7 @@ def check_dockerfile(profile, root, errors)
   else
     begin
       user = effective_user(File.read(File.expand_path(dockerfile, root)), target: target, build_args: build_args)
-    rescue UnmodelledHeredoc => error
+    rescue DockerfileRefusal => error
       fail_with(errors, label ? "#{label}: #{error.message}" : error.message)
       return
     end
