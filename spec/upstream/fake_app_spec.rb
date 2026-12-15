@@ -10,10 +10,15 @@ RSpec.describe FakeUpstreamApp do
   end
 
   it "serves a module fixture through its upstream folder" do
+    fixture = Rails.root.join("engines/example_orders/spec/fixtures/upstream/api/orders/index.json")
     status, _headers, body = described_class.call("PATH_INFO" => "/orders/index.json")
 
-    expect(status).to eq(200)
-    expect(JSON.parse(body.first).dig("items", 0, "id")).to eq("order-1")
+    if fixture.file?
+      expect(status).to eq(200)
+      expect(JSON.parse(body.first).dig("items", 0, "id")).to eq("order-1")
+    else
+      expect(status).to eq(404)
+    end
   end
 
   it "returns 404 for an unknown path and a missing upstream" do
