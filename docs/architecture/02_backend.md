@@ -963,10 +963,13 @@ converts keys inside nested hashes and inside arrays of hashes
     value in `config/upstreams.yml` (BE-08) and the time left. Setting only
     `timeout` is not enough: Faraday (2.15.1) prefers a specific key over
     `timeout`, so a connection-level `open_timeout` would stay uncapped.
-  - Net::HTTP's `read_timeout` limits each socket read, not the whole body, so
-    an upstream that trickles bytes keeps a call alive past the deadline. The
-    client therefore reads every body in chunks (`on_data`, buffered calls
-    too) and aborts once the deadline has passed.
+  - Net::HTTP's `read_timeout` limits each socket read, not the whole body or
+    the response head, so an upstream that trickles bytes keeps a call alive
+    past the deadline. The client therefore reads every body in chunks
+    (`on_data`, buffered calls too), aborts once the deadline has passed, and
+    bounds the whole exchange (status line, headers and body) with a deadline
+    timer, discarding the connection and raising `upstream.timeout` when it
+    expires.
   - A spec against a fake upstream that sends one byte per interval asserts
     that the call ends at the deadline with `upstream.timeout`, and a spec
     with a slow connect asserts that `open_timeout` was capped.
