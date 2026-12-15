@@ -548,8 +548,9 @@ The template ships two complete engines to learn from, for people and for AI
   environment, belongs to core's Packwerk package, and is left out of the page
   resolver and `pages:check` (TS-01). The example engines
   show the kernel in use and may exercise the same behaviour.
-- The template's CI deletes both engines and runs `bin/ci`, so they are
-  provably removable and deleting them removes no proof.
+- The template's CI deletes both engines, runs `bin/ci`, and runs the
+  Playwright suite (the app suite and the remaining engine projects), so they
+  are provably removable and deleting them removes no proof.
   `bin/kernel_update` never touches them.
 - Delete them once your own first module can serve as the reference.
 

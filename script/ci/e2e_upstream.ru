@@ -2,17 +2,18 @@
 
 require "json"
 
-# A small stateful upstream for the example_orders browser journey. It serves
-# the committed synthetic fixtures, signs a viewer in with every module grant,
-# and keeps one order so an edit can hit a real version conflict.
+# A small stateful upstream for the browser journeys. It signs a viewer in
+# with every module grant from core's fixtures always; when example_orders is
+# present (GEN-08: it can be deleted), it also serves its orders fixtures and
+# keeps one order so an edit can hit a real version conflict.
 class E2EUpstream
   ROOT = File.expand_path("../..", __dir__)
-  FIXTURES = File.join(ROOT, "engines", "example_orders", "spec", "fixtures", "upstream", "api", "orders")
   CORE_FIXTURES = File.join(ROOT, "engines", "core", "spec", "fixtures", "upstream", "api")
+  ORDERS_FIXTURES = File.join(ROOT, "engines", "example_orders", "spec", "fixtures", "upstream", "api", "orders")
 
   def initialize
     @mutex = Mutex.new
-    reset!
+    reset! if orders?
   end
 
   def call(env)
@@ -30,11 +31,11 @@ class E2EUpstream
       json(200, { conflict: true })
     when request.post? && path == "/auth/sign_in"
       json(200, sign_in_payload)
-    when request.get? && path == "/orders"
+    when orders? && request.get? && path == "/orders"
       json(200, index_payload(request))
-    when request.get? && path == "/orders/order-1"
+    when orders? && request.get? && path == "/orders/order-1"
       show_payload
-    when request.patch? && path == "/orders/order-1"
+    when orders? && request.patch? && path == "/orders/order-1"
       patch_order(request)
     else
       json(404, { error: { code: "not_found" } })
@@ -45,9 +46,15 @@ class E2EUpstream
 
   private
 
+  def orders?
+    File.directory?(ORDERS_FIXTURES)
+  end
+
   def reset!
+    return unless orders?
+
     @mutex.synchronize do
-      data = read_json(File.join(FIXTURES, "show.json")).fetch("data")
+      data = read_json(File.join(ORDERS_FIXTURES, "show.json")).fetch("data")
       @version = data.fetch("version")
       @status = data.fetch("status")
       @customer_name = data.dig("customer", "name")
@@ -66,7 +73,7 @@ class E2EUpstream
   end
 
   def index_payload(request)
-    payload = read_json(File.join(FIXTURES, "index.json"))
+    payload = read_json(File.join(ORDERS_FIXTURES, "index.json"))
     items = payload.fetch("items")
     status = request.params["status"]
     items = items.select { |item| item["status"] == status } if status && !status.empty?
@@ -95,7 +102,7 @@ class E2EUpstream
   end
 
   def show_body
-    data = read_json(File.join(FIXTURES, "show.json")).fetch("data")
+    data = read_json(File.join(ORDERS_FIXTURES, "show.json")).fetch("data")
     { data: data.merge(
       "status" => @status,
       "version" => @version,
