@@ -16,6 +16,7 @@ module Rafelo
         raise ApplicationError.new("resource.not_found") unless export && !export.expired? && export.file.attached?
 
         authorize export, :show?, policy_class: ExportFilePolicy
+        idle = Rails.application.config.x.downloads.idle_timeout_seconds
         send_download(
           filename: export.filename,
           type: export.file.content_type,
@@ -26,6 +27,10 @@ module Rafelo
               end
             end
           end,
+          deadline: ProgressDeadline.new(
+            idle_seconds: idle,
+            max_seconds: Downloads.max_stream_seconds(Rails.application.config.x.downloads.max_bytes, idle)
+          ),
           event: "export"
         )
       end

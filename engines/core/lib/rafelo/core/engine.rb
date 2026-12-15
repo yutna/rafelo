@@ -38,6 +38,7 @@ module Rafelo
         app.config.x.database.runtime_role = core_config.dig(:database, :runtime_role)
         app.config.x.sessions.touch_interval_seconds = 5 * 60
         app.config.x.downloads.max_concurrent = Rafelo::Core::Downloads.max_concurrent(core_config)
+        app.config.x.downloads.idle_timeout_seconds = Rafelo::Core::Downloads.idle_timeout_seconds(core_config)
         app.config.x.downloads.max_bytes = 52_428_800
         report_only = Rafelo::Core::Csp.report_only(core_config[:csp])
         app.config.x.csp = ActiveSupport::OrderedOptions.new

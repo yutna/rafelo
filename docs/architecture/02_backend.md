@@ -1092,7 +1092,13 @@ converts keys inside nested hashes and inside arrays of hashes
 - Downloading a finished export is an authorized action that checks the
   record belongs to the viewer, then answers `303 See Other` to a short-lived
   signed URL for the file (minutes, served as an attachment). The URL is made
-  at click time and never appears in props or logs.
+  at click time and never appears in props or logs. A stored export has no
+  upstream call, so its stream is bounded by progress rather than the request
+  deadline (BE-16): an idle timeout per chunk (`downloads.idle_timeout_seconds`
+  in typed configuration) reset only when a chunk is written, plus an absolute
+  cap sized from `downloads.max_bytes` at a slow acceptable rate. A steady
+  viewer may take longer than the request deadline; a viewer that stops
+  draining still fails with `DownloadStalled`.
 - Exports expire after a few hours; a job purges expired records and their
   files in batches (OPS-07).
 - Download links are plain links (not Inertia visits); the design system

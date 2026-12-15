@@ -21,21 +21,22 @@ module Rafelo
       # without waiting for the deadline (BE-18).
       DOWNLOAD_EMPTY = :rafelo_download_empty
 
-      def send_download(filename:, source:, type: nil, max_bytes: nil, event: "download")
+      def send_download(filename:, source:, type: nil, max_bytes: nil, event: "download", deadline: nil)
         # A denial here must reach deny_access so the audit row is an
         # authorization event, not a failed download (BE-02, OPS-08).
         authorize_download!
-        stream_download(filename: filename, source: source, type: type, max_bytes: max_bytes, event: event)
+        stream_download(filename: filename, source: source, type: type, max_bytes: max_bytes, event: event,
+                        deadline: deadline)
       end
 
       private
 
-      def stream_download(filename:, source:, type: nil, max_bytes: nil, event: "download")
+      def stream_download(filename:, source:, type: nil, max_bytes: nil, event: "download", deadline: nil)
         permit = DownloadLimiter.acquire
         raise ApplicationError.new("upstream.unavailable") unless permit
 
         queue = SizedQueue.new(8)
-        deadline = request_deadline
+        deadline = deadline || request_deadline
         context = Current.attributes
         producer = Thread.new do
           Current.set(**context) do
@@ -62,7 +63,7 @@ module Rafelo
             written += first.bytesize
             raise ApplicationError.new("unexpected", "Download exceeded #{limit} bytes") if written > limit
 
-            stream.write(first)
+            write_progress(stream, deadline, first)
             loop do
               kind, value = dequeue(queue, deadline)
               break if kind == :done
@@ -71,7 +72,7 @@ module Rafelo
               written += value.bytesize
               raise ApplicationError.new("unexpected", "Download exceeded #{limit} bytes") if written > limit
 
-              stream.write(value)
+              write_progress(stream, deadline, value)
             end
           end
         end
@@ -88,6 +89,18 @@ module Rafelo
         return if pundit_policy_authorized?
 
         raise Pundit::NotAuthorizedError, "authorize before send_download"
+      end
+
+      # A stored-file deadline resets on delivered progress; the fixed
+      # request deadline ignores touch! (BE-16, BE-18). An expired deadline
+      # after a blocked write is a viewer stall, not an upstream failure.
+      def write_progress(stream, deadline, chunk)
+        raise DownloadStalled.new if deadline.expired?
+
+        stream.write(chunk)
+        raise DownloadStalled.new if deadline.expired?
+
+        deadline.touch! if deadline.respond_to?(:touch!)
       end
 
       def wait_for_first_chunk(queue, deadline)
