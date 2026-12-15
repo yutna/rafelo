@@ -28,7 +28,9 @@ test("the main-content link moves focus into the main landmark in every shell", 
   await expect(page.getByTestId("app.main")).toBeVisible();
   await expectMainContentLinkMovesFocus(page);
 
-  const response = await page.goto("/en/example_orders/orders/unknown");
+  // The core test-only dummy engine stays mounted after the examples are
+  // deleted (GEN-08); its not_found action renders the bare error shell.
+  const response = await page.goto("/en/dummy/widgets/not_found");
   expect(response?.status()).toBe(404);
   await expect(page.getByTestId("app.main")).toBeVisible();
   await expectMainContentLinkMovesFocus(page);
