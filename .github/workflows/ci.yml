@@ -1705,7 +1705,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          draft=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq .draft)
+          set -e
+          draft=$(curl -fsS --connect-timeout 5 --max-time 15 \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" \
+            | ruby -rjson -e 'puts JSON.parse(STDIN.read).fetch("draft")')
           echo "draft=${draft}" >> "$GITHUB_OUTPUT"
 
       - name: All required jobs passed
