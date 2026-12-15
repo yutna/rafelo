@@ -42,10 +42,12 @@ module Rafelo
 
       private
 
-      # Rails accepts a format suffix, a trailing slash, and percent-encoded
-      # spellings on the same route; all must reach the same cap (BE-12).
-      # Raw PATH_INFO is matched so an encoded suffix cannot slip past.
+      # Rails accepts a format suffix, a trailing slash, repeated slashes, and
+      # percent-encoded spellings on the same route; all must reach the same
+      # cap (BE-12). Match the path after the router's own normalization so a
+      # spelling such as `//core/client_errors` cannot slip past the cap.
       def limit_for(path)
+        path = ActionDispatch::Journey::Router::Utils.normalize_path(path)
         @limits.each do |base, limit|
           return limit if path == base || path.match?(/\A#{Regexp.escape(base)}(?:[.\/;%]|\z)/)
         end

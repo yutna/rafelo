@@ -53,6 +53,20 @@ RSpec.describe "Core report body limits", type: :request do
     end
   end
 
+  it "applies the cap after Rails' path normalization" do
+    body = "x" * (64 * 1024 + 1)
+
+    [ "/core//client_errors", "//core/client_errors" ].each do |path|
+      post path, params: body, headers: { "Content-Type" => "application/json" }
+
+      expect(response).to have_http_status(:content_too_large), "expected 413 for #{path}"
+    end
+
+    post "/core//csp_reports", params: body, headers: { "Content-Type" => "application/csp-report" }
+
+    expect(response).to have_http_status(:content_too_large)
+  end
+
   it "does not cap a look-alike path" do
     post "/core/csp_reports_extra", params: "x" * (64 * 1024 + 1),
          headers: { "Content-Type" => "application/csp-report" }
