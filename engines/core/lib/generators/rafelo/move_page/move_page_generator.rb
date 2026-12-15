@@ -113,8 +113,14 @@ module Rafelo
         move_root_e2e
         move_tree("config/contracts/pages/#{plural}", "config/contracts/pages/#{plural}")
         move_tree("config/contracts/pages/#{singular}", "config/contracts/pages/#{singular}")
-        move_tree("spec/fixtures/upstream/#{plural}", "spec/fixtures/upstream/#{plural}")
-        move_tree("spec/fixtures/upstream/#{singular}", "spec/fixtures/upstream/#{singular}")
+        Dir[root.join("engines", @source, "spec/fixtures/upstream", "*")].each do |upstream_dir|
+          next unless File.directory?(upstream_dir)
+
+          upstream = File.basename(upstream_dir)
+          [ plural, singular ].uniq.each do |name|
+            move_tree("spec/fixtures/upstream/#{upstream}/#{name}", "spec/fixtures/upstream/#{upstream}/#{name}")
+          end
+        end
 
         move_page_budgets
         move_copy

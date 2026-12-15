@@ -238,7 +238,7 @@ RSpec.describe Rafelo::Generators::MovePageGenerator do
         "app/frontend/domain/widget/widget.ts" => "export type Widget = { id: string };",
         "app/frontend/forms/widget/widget_form.ts" => "export type WidgetForm = { name: string };",
         "config/contracts/pages/widgets/index.json" => "{}\n",
-        "spec/fixtures/upstream/widgets/index.json" => '{"items":[]}',
+        "spec/fixtures/upstream/api/widgets/index.json" => '{"items":[]}',
         "spec/widget_spec.rb" => "RSpec.describe Rafelo::Billing::Widget do\nend\n",
         "spec/requests/widgets_spec.rb" => "RSpec.describe \"billing/widgets\" do\n  it { get \"/en/billing/widgets\" }\n  it { get \"/en/billing/widgets_archive\" }\nend\n",
         "e2e/widgets.spec.ts" => 'test("widgets", () => {});'
@@ -246,7 +246,7 @@ RSpec.describe Rafelo::Generators::MovePageGenerator do
       engine_slice.each { |relative, body| write_file(root, "engines/billing/#{relative}", body) }
       write_file(root, "spec/requests/billing/widgets_spec.rb", <<~RUBY)
         RSpec.describe "billing/widgets" do
-          let(:fixture) { Rails.root.join("engines/billing/spec/fixtures/upstream/widgets/index.json") }
+          let(:fixture) { Rails.root.join("engines/billing/spec/fixtures/upstream/api/widgets/index.json") }
           let(:page_key) { "billing/widgets/index" }
         end
       RUBY
@@ -270,7 +270,7 @@ RSpec.describe Rafelo::Generators::MovePageGenerator do
       end
       expect(root.join("spec/requests/billing/widgets_spec.rb")).not_to exist
       moved_spec = File.read(root.join("spec/requests/payments/widgets_spec.rb"))
-      expect(moved_spec).to include("engines/payments/spec/fixtures/upstream/widgets/index.json")
+      expect(moved_spec).to include("engines/payments/spec/fixtures/upstream/api/widgets/index.json")
       expect(moved_spec).to include('"payments/widgets/index"')
       moved_engine_spec = File.read(root.join("engines/payments/spec/requests/widgets_spec.rb"))
       expect(moved_engine_spec).to include('get "/en/payments/widgets"')

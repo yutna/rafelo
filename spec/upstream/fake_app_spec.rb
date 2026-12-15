@@ -9,15 +9,22 @@ RSpec.describe FakeUpstreamApp do
     expect(JSON.parse(body.first).dig("data", 0, "id")).to eq("inv_1")
   end
 
+  it "serves a module fixture through its upstream folder" do
+    status, _headers, body = described_class.call("PATH_INFO" => "/orders/index.json")
+
+    expect(status).to eq(200)
+    expect(JSON.parse(body.first).dig("items", 0, "id")).to eq("order-1")
+  end
+
   it "returns 404 for an unknown path and a missing upstream" do
     expect(described_class.call("PATH_INFO" => "/missing.json").first).to eq(404)
     expect(described_class.call("PATH_INFO" => "/invoices/index.json", "rafelo.upstream" => "missing").first).to eq(404)
   end
 
   it "holds no module paths" do
-    paths = Rails.root.glob("engines/*/spec/fixtures/upstream/api/**/*.json").map { |path| path.to_s }
+    source = Rails.root.join("engines/core/spec/fake_upstream_app.rb").read
 
-    expect(paths).not_to be_empty
-    expect(paths).to all(include("engines/core/spec/fixtures/upstream/api/"))
+    expect(source).not_to match(%r{engines/[A-Za-z0-9_]+})
+    expect(source).to include("FIXTURE_ROOT.glob")
   end
 end

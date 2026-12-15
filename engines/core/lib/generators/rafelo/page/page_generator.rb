@@ -76,7 +76,7 @@ module Rafelo
           [ engine_file("app/props/#{app_ns_underscore}/#{mod}/#{resource_plural}_show_props.rb"), :file ],
           [ engine_file("app/props/#{app_ns_underscore}/#{mod}/#{resource_plural}_new_props.rb"), :file ],
           [ engine_file("app/props/#{app_ns_underscore}/#{mod}/#{resource_plural}_edit_props.rb"), :file ],
-          [ engine_file("spec/fixtures/upstream/#{resource_plural}"), :dir ],
+          [ engine_file("spec/fixtures/upstream/#{selected_upstream}/#{resource_plural}"), :dir ],
           [ "spec/requests/#{mod}/#{resource_plural}_spec.rb", :file ]
         ]
 
@@ -1418,19 +1418,19 @@ import { Link } from "@design_system/link";
       end
 
       def write_fixtures
-        dir = root.join(engine_file("spec/fixtures/upstream/#{resource_plural}"))
+        dir = root.join(engine_file("spec/fixtures/upstream/#{selected_upstream}/#{resource_plural}"))
         FileUtils.mkdir_p(dir)
         if effective_actions.include?("index")
           items = Array.new(Rafelo::Core::ListQuery.max_per_page) do |index|
             { "id" => index.to_s, "name" => "Item #{index}", "version" => 1 }
           end
           total = items.length + 25
-          create_managed engine_file("spec/fixtures/upstream/#{resource_plural}/index.json"),
+          create_managed engine_file("spec/fixtures/upstream/#{selected_upstream}/#{resource_plural}/index.json"),
                          JSON.pretty_generate({ "items" => items, "pagination" => { "total" => total } }) + "\n"
         end
         return unless (effective_actions & %w[show edit]).any?
 
-        create_managed engine_file("spec/fixtures/upstream/#{resource_plural}/show.json"),
+        create_managed engine_file("spec/fixtures/upstream/#{selected_upstream}/#{resource_plural}/show.json"),
                        JSON.pretty_generate({ "data" => { "id" => "1", "name" => "Item 1", "version" => 7 } }) + "\n"
       end
 
@@ -1468,7 +1468,7 @@ import { Link } from "@design_system/link";
             it "renders the index page contract at the maximum page size" do
               headers = sign_in_with([ #{grants_literal} ])
               fixture = JSON.parse(
-                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{resource_plural}/index.json").read
+                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{selected_upstream}/#{resource_plural}/index.json").read
               )
               items = fixture.fetch("items")
               total = fixture.dig("pagination", "total")
@@ -1493,7 +1493,7 @@ import { Link } from "@design_system/link";
             it "renders the show page contract" do
               headers = sign_in_with([ #{grants_literal} ])
               record = JSON.parse(
-                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{resource_plural}/show.json").read
+                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{selected_upstream}/#{resource_plural}/show.json").read
               ).fetch("data")
               stub_request(:get, "\#{upstream_base_url}/#{resource_plural}/1")
                 .to_return(status: 200, body: { data: record }.to_json,
@@ -1537,7 +1537,7 @@ import { Link } from "@design_system/link";
             it "renders the edit page contract" do
               headers = sign_in_with([ #{grants_literal} ])
               record = JSON.parse(
-                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{resource_plural}/show.json").read
+                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{selected_upstream}/#{resource_plural}/show.json").read
               ).fetch("data")
               stub_request(:get, "\#{upstream_base_url}/#{resource_plural}/1")
                 .to_return(status: 200, body: { data: record }.to_json,
@@ -1608,7 +1608,7 @@ import { Link } from "@design_system/link";
             it "updates through the gateway with the record version and redirects with 303" do
               headers = sign_in_with([ #{grants_literal} ])
               record = JSON.parse(
-                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{resource_plural}/show.json").read
+                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{selected_upstream}/#{resource_plural}/show.json").read
               ).fetch("data")
               stub_request(:get, "\#{upstream_base_url}/#{resource_plural}/1")
                 .to_return(status: 200, body: { data: record }.to_json,
@@ -1627,7 +1627,7 @@ import { Link } from "@design_system/link";
             it "answers 404 for an update id with an encoded delimiter and calls no upstream" do
               headers = sign_in_with([ #{grants_literal} ])
               record = JSON.parse(
-                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{resource_plural}/show.json").read
+                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{selected_upstream}/#{resource_plural}/show.json").read
               ).fetch("data")
               stub_request(:get, "\#{upstream_base_url}/#{resource_plural}/1")
                 .to_return(status: 200, body: { data: record }.to_json,
@@ -1653,7 +1653,7 @@ import { Link } from "@design_system/link";
             it "redirects back when the edit version is missing" do
               headers = sign_in_with([ #{grants_literal} ])
               record = JSON.parse(
-                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{resource_plural}/show.json").read
+                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{selected_upstream}/#{resource_plural}/show.json").read
               ).fetch("data")
               stub_request(:get, "\#{upstream_base_url}/#{resource_plural}/1")
                 .to_return(status: 200, body: { data: record }.to_json,
@@ -1667,7 +1667,7 @@ import { Link } from "@design_system/link";
             it "redirects back with a conflict when the upstream rejects the update" do
               headers = sign_in_with([ #{grants_literal} ])
               record = JSON.parse(
-                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{resource_plural}/show.json").read
+                Rails.root.join("engines/#{mod}/spec/fixtures/upstream/#{selected_upstream}/#{resource_plural}/show.json").read
               ).fetch("data")
               stub_request(:get, "\#{upstream_base_url}/#{resource_plural}/1")
                 .to_return(status: 200, body: { data: record }.to_json,
