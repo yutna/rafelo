@@ -1,4 +1,7 @@
+import { defaultLocale } from "@core/public/browser_smoke";
 import { expect, test, type Page } from "@playwright/test";
+
+const LOCALE = defaultLocale();
 
 async function expectMainContentLinkMovesFocus(page: Page) {
   await page.bringToFront();
@@ -17,20 +20,23 @@ async function expectMainContentLinkMovesFocus(page: Page) {
 test("the main-content link moves focus into the main landmark in every shell", async ({
   page,
 }) => {
-  await page.goto("/en/sign_in");
+  await page.goto(`/${LOCALE}/sign_in`);
   await expectMainContentLinkMovesFocus(page);
 
   await page.getByTestId("signin.email").fill("ada@example.test");
   await page.getByTestId("signin.password").fill("secret");
-  await Promise.all([page.waitForURL(/\/en\/?$/), page.getByTestId("signin.submit").click()]);
+  await Promise.all([
+    page.waitForURL(new RegExp(`\\/${LOCALE}\\/?$`)),
+    page.getByTestId("signin.submit").click(),
+  ]);
 
-  await page.goto("/en");
+  await page.goto(`/${LOCALE}`);
   await expect(page.getByTestId("app.main")).toBeVisible();
   await expectMainContentLinkMovesFocus(page);
 
   // The core test-only dummy engine stays mounted after the examples are
   // deleted (GEN-08); its not_found action renders the bare error shell.
-  const response = await page.goto("/en/dummy/widgets/not_found");
+  const response = await page.goto(`/${LOCALE}/dummy/widgets/not_found`);
   expect(response?.status()).toBe(404);
   await expect(page.getByTestId("app.main")).toBeVisible();
   await expectMainContentLinkMovesFocus(page);

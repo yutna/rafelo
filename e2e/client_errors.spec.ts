@@ -1,10 +1,16 @@
+import { defaultLocale } from "@core/public/browser_smoke";
 import { expect, test } from "@playwright/test";
 
+const LOCALE = defaultLocale();
+
 test("a report sent after sign-in is accepted without viewer data", async ({ page }) => {
-  await page.goto("/en/sign_in");
+  await page.goto(`/${LOCALE}/sign_in`);
   await page.getByTestId("signin.email").fill("ada@example.test");
   await page.getByTestId("signin.password").fill("secret");
-  await Promise.all([page.waitForURL(/\/en\/?$/), page.getByTestId("signin.submit").click()]);
+  await Promise.all([
+    page.waitForURL(new RegExp(`\\/${LOCALE}\\/?$`)),
+    page.getByTestId("signin.submit").click(),
+  ]);
 
   const response = page.waitForResponse(
     (candidate) =>

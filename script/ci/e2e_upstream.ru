@@ -2,21 +2,26 @@
 
 require "json"
 
-# A small stateful upstream for the browser journeys. It signs a viewer in
-# with every module grant from core's fixtures always; when example_orders is
-# present (GEN-08: it can be deleted), it also serves its orders fixtures and
-# keeps one order so an edit can hit a real version conflict. Any other GET
-# serves the recorded fixture for that resource, as TS-03 says, so a generated
-# module page (`<resource>/index.json` and `<resource>/show.json`) works too.
-class E2EUpstream
-  ROOT = File.expand_path("../..", __dir__)
-  CORE_FIXTURES = File.join(ROOT, "engines", "core", "spec", "fixtures", "upstream", "api")
-  ORDERS_FIXTURES = File.join(ROOT, "engines", "example_orders", "spec", "fixtures", "upstream", "api", "orders")
-  ENGINE_FIXTURES = File.join(ROOT, "engines", "*", "spec", "fixtures", "upstream", "*")
+root = File.expand_path("../..", __dir__)
+require File.join(root, "engines/core/app/models/rafelo/core/fake_upstream_app") unless defined?(Rafelo::Core::FakeUpstreamApp)
 
-  def initialize
+# EU6: when example_orders is present, its stateful handlers answer GET /orders
+# and GET/PATCH /orders/order-1 before the recorded fixtures, and POST /__reset
+# and POST /__conflict act on that state. When it is deleted, the fake still
+# starts and serves everything else. The recorded-fixture behaviour is the
+# shared FakeUpstreamApp (EU2-EU5).
+class E2EUpstream
+  def initialize(root)
+    upstream = ENV.fetch("E2E_STATEFUL_UPSTREAM", "api")
+    upstreams = ENV.fetch("E2E_UPSTREAMS", upstream).split
+    @upstream = upstream
+    @orders_fixtures = File.join(root, "engines", "example_orders", "spec", "fixtures", "upstream", "api", "orders")
+    @fixture = Rafelo::Core::FakeUpstreamApp.new(
+      root: root, upstream: upstream, upstreams: upstreams, out: $stdout
+    )
     @mutex = Mutex.new
-    reset! if orders?
+    @orders = Dir.exist?(@orders_fixtures) && upstream == "api"
+    reset! if @orders
   end
 
   def call(env)
@@ -25,25 +30,21 @@ class E2EUpstream
 
     case
     when request.get? && path == "/__health"
-      json(200, { status: "ok" })
+      @fixture.call(env)
     when request.post? && path == "/__reset"
       reset!
       json(200, { reset: true })
     when request.post? && path == "/__conflict"
       arm_conflict!
       json(200, { conflict: true })
-    when request.post? && path == "/auth/sign_in"
-      json(200, sign_in_payload)
-    when orders? && request.get? && path == "/orders"
+    when @orders && request.get? && path == "/orders"
       json(200, index_payload(request))
-    when orders? && request.get? && path == "/orders/order-1"
+    when @orders && request.get? && path == "/orders/order-1"
       show_payload
-    when orders? && request.patch? && path == "/orders/order-1"
+    when @orders && request.patch? && path == "/orders/order-1"
       patch_order(request)
-    when request.get? && (payload = recorded_fixture(path))
-      json(200, payload)
     else
-      json(404, { error: { code: "not_found" } })
+      @fixture.call(env)
     end
   rescue JSON::ParserError
     json(400, { error: { code: "bad_request" } })
@@ -51,15 +52,11 @@ class E2EUpstream
 
   private
 
-  def orders?
-    File.directory?(ORDERS_FIXTURES)
-  end
-
   def reset!
-    return unless orders?
+    return unless @orders
 
+    data = read_json(File.join(@orders_fixtures, "show.json")).fetch("data")
     @mutex.synchronize do
-      data = read_json(File.join(ORDERS_FIXTURES, "show.json")).fetch("data")
       @version = data.fetch("version")
       @status = data.fetch("status")
       @customer_name = data.dig("customer", "name")
@@ -71,25 +68,8 @@ class E2EUpstream
     @mutex.synchronize { @conflict_armed = true }
   end
 
-  def recorded_fixture(path)
-    segments = path.to_s.split("/").reject(&:empty?)
-    return unless [ 1, 2 ].include?(segments.length)
-
-    resource = segments.first
-    return unless resource.match?(/\A[A-Za-z0-9_-]+\z/)
-
-    file = Dir[File.join(ENGINE_FIXTURES, resource, segments.length == 1 ? "index.json" : "show.json")].sort.first
-    file && read_json(file)
-  end
-
-  def sign_in_payload
-    payload = read_json(File.join(CORE_FIXTURES, "auth", "sign_in.json"))
-    grants = read_json(File.join(ROOT, "config", "grants.json")).fetch("grants")
-    payload.merge("grants" => grants)
-  end
-
   def index_payload(request)
-    payload = read_json(File.join(ORDERS_FIXTURES, "index.json"))
+    payload = read_json(File.join(@orders_fixtures, "index.json"))
     items = payload.fetch("items")
     status = request.params["status"]
     items = items.select { |item| item["status"] == status } if status && !status.empty?
@@ -118,7 +98,7 @@ class E2EUpstream
   end
 
   def show_body
-    data = read_json(File.join(ORDERS_FIXTURES, "show.json")).fetch("data")
+    data = read_json(File.join(@orders_fixtures, "show.json")).fetch("data")
     { data: data.merge(
       "status" => @status,
       "version" => @version,
@@ -156,4 +136,4 @@ class E2EUpstream
   end
 end
 
-run E2EUpstream.new
+run E2EUpstream.new(root)

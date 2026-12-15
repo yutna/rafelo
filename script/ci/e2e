@@ -4,8 +4,10 @@
 # The run owns a dedicated test database (TEST_ENV_NUMBER=e2e), so its cleanup
 # truncation can never touch rows of a running bin/ci or another e2e run
 # (AUD-12, TS-03). It fails before building anything when either port is in
-# use, and prints the server log when readiness fails.
+# use, and prints the server log when readiness fails. The browser smoke
+# component follows the case table in 07 (TS-03, SEC-05).
 set -euo pipefail
+shopt -s nullglob
 
 port="${E2E_PORT:-3100}"
 upstream_port="${E2E_UPSTREAM_PORT:-4100}"
@@ -37,15 +39,70 @@ require_free_port "$upstream_port" E2E_UPSTREAM_PORT
 
 rm -f tmp/pids/e2e-server.pid tmp/pids/e2e-upstream.pid
 RAILS_ENV=test bin/rails db:prepare >/dev/null
-RAILS_ENV=test bin/vite build >/tmp/rafelo-e2e-vite-build.log 2>&1
+
+# EU1/EP2: the configured upstream names and the default locale come from the
+# app's own configuration, never a per-upstream environment variable list.
+meta="$(RAILS_ENV=test bin/rails runner 'puts Rails.application.config.x.upstreams.keys.map(&:to_s).join(" "); puts Rafelo::Core::Locales.default')"
+upstreams="$(printf '%s\n' "$meta" | sed -n '1p')"
+default_locale="$(printf '%s\n' "$meta" | sed -n '2p')"
+if [ -z "$upstreams" ] || [ -z "$default_locale" ]; then
+  echo "e2e: could not read the configured upstreams or default locale" >&2
+  exit 1
+fi
+read -r -a upstream_list <<< "$upstreams"
+
+# EU5: a pre-v0.94 fixture folder has one directory between upstream/ and the
+# JSON file. With more than one upstream the fake cannot know which upstream it
+# belongs to, so fail before the server starts and name every folder.
+legacy_dirs=()
+for candidate in engines/*/spec/fixtures/upstream/*/index.json engines/*/spec/fixtures/upstream/*/show.json; do
+  legacy_dirs+=("${candidate%/*}")
+done
+if [ "${#legacy_dirs[@]}" -gt 0 ]; then
+  mapfile -t legacy_dirs < <(printf '%s\n' "${legacy_dirs[@]}" | sort -u)
+fi
+if [ "${#legacy_dirs[@]}" -gt 0 ] && [ "${#upstream_list[@]}" -gt 1 ]; then
+  for dir in "${legacy_dirs[@]}"; do
+    echo "e2e: legacy fixture folder ${dir} cannot be served with more than one upstream; move it to engines/<engine>/spec/fixtures/upstream/<upstream>/<resource>/ under the upstream its gateway calls, and update the request spec paths that read it" >&2
+  done
+  exit 1
+fi
+
+# EU6: only an upstream a stateful flow needs runs the separate process; today
+# that is api while example_orders is present.
+stateful_upstream=""
+if [ -d engines/example_orders ]; then
+  for name in "${upstream_list[@]}"; do
+    if [ "$name" = "api" ]; then stateful_upstream="api"; fi
+  done
+fi
+
+# EU1: every configured upstream's base URL points at its fake before the Rails
+# server starts: the separate process for the stateful upstream, the mounted
+# fake (development-only path, SEC-12) for every stateless one.
+base_urls="$(ruby -rjson -e '
+port, upstream_port, stateful = ARGV[0], ARGV[1], ARGV[2]
+map = {}
+ARGV[3..].each do |name|
+  map[name] = name == stateful ? "http://127.0.0.1:#{upstream_port}/" : "http://localhost:#{port}/core/e2e_upstreams/#{name}/"
+end
+print JSON.generate(map)
+' "$port" "$upstream_port" "$stateful_upstream" "${upstream_list[@]}")"
 
 export E2E_SERVER=1
 # The smoke proves the Report-Only rollout: violation reports must stay empty.
 export CSP_REPORT_ONLY=true
-export ACME_API_BASE_URL="http://127.0.0.1:${upstream_port}/"
-export E2E_UPSTREAM_URL="http://127.0.0.1:${upstream_port}"
-bundle exec puma --pidfile tmp/pids/e2e-upstream.pid -b "tcp://127.0.0.1:${upstream_port}" script/ci/e2e_upstream.ru >"$upstream_log" 2>&1 &
-upstream_pid=$!
+export E2E_DEFAULT_LOCALE="$default_locale"
+export E2E_UPSTREAM_BASE_URLS="$base_urls"
+export E2E_UPSTREAMS="$upstreams"
+# Compatibility for adopters whose config/environments/test.rb predates the
+# single base-URL map: point the ENV names its config/upstreams.yml reads at
+# the same fake base URL.
+while IFS=$'\t' read -r variable value; do
+  if [ -n "${variable:-}" ]; then export "${variable}=${value}"; fi
+done < <(ruby script/ci/e2e_upstream_env.rb config/upstreams.yml "$base_urls")
+
+RAILS_ENV=test bin/vite build >/tmp/rafelo-e2e-vite-build.log 2>&1
 
 wait_for() {
   local url="$1"
@@ -60,47 +117,42 @@ wait_for() {
   cat "$server_log" >&2
   return 1
 }
-wait_for "http://127.0.0.1:${upstream_port}/__health" 30 "the upstream server" "$upstream_log"
 
-session_cookie="$(RAILS_ENV=test bin/rails runner 'grants = JSON.parse(File.read("config/grants.json")).fetch("grants"); viewer = Struct.new(:id, :name).new(7, "Ada"); _, token = Rafelo::Core::Session.start(viewer: viewer, access_token: "access", refresh_token: "refresh", access_expires_at: 5.minutes.from_now, grants: grants); print "session_token=#{token}"')"
-export E2E_SESSION_COOKIE="$session_cookie"
-# SEC-05: the CSP smoke visits every GET page route the app exposes (index,
-# new, one show and one edit per module when present), not fixed example
-# paths, so deleting the example engines (GEN-08) shrinks the list honestly.
-# Assign first: `export VAR="$(...)"` hides the runner's exit status.
-csp_paths="$(RAILS_ENV=test bin/rails runner '
-paths = ["/en", "/en/component_catalog"]
-Rafelo::Core::Modules.each do |mod|
-  mod.engine.routes.routes.each do |route|
-    next unless route.verb == "GET"
-    action = route.defaults[:action].to_s
-    next unless %w[index show new edit].include?(action)
-    next if route.defaults[:controller].to_s.include?("export")
-    spec = route.path.spec.to_s.sub("(.:format)", "")
-    next if spec.gsub(":id", "").include?(":")
-    prefix = mod.path.to_s.sub(%r{/\z}, "")
-    if spec.include?(":id")
-      fixture = Dir[Rails.root.join("engines", mod.key.to_s, "spec", "fixtures", "upstream", "*", "*", "show.json")].first
-      id = fixture ? (JSON.parse(File.read(fixture)).dig("data", "id") rescue nil) : nil
-      id ||= "1"
-      paths << "/en#{prefix}#{spec.sub(":id", ERB::Util.url_encode(id.to_s))}"
-    elsif spec == "/"
-      paths << "/en#{prefix}/"
-    else
-      paths << "/en#{prefix}#{spec}"
-    end
-  end
-end
-puts JSON.generate(paths.uniq)
-')"
+if [ -n "$stateful_upstream" ]; then
+  export E2E_STATEFUL_UPSTREAM="$stateful_upstream"
+  bundle exec puma --pidfile tmp/pids/e2e-upstream.pid -b "tcp://127.0.0.1:${upstream_port}" script/ci/e2e_upstream.ru >"$upstream_log" 2>&1 &
+  upstream_pid=$!
+  wait_for "http://127.0.0.1:${upstream_port}/__health" 30 "the upstream server" "$upstream_log"
+  export E2E_UPSTREAM_URL="http://127.0.0.1:${upstream_port}"
+fi
+
+session_json="$(RAILS_ENV=test bin/rails runner 'require "json"; grants = JSON.parse(File.read("config/grants.json")).fetch("grants"); viewer = Struct.new(:id, :name).new(7, "Ada"); _, token = Rafelo::Core::Session.start(viewer: viewer, access_token: "access", refresh_token: "refresh", access_expires_at: 5.minutes.from_now, grants: grants); print JSON.generate("session_token" => token)')"
+if [ -z "$session_json" ]; then
+  echo "e2e: could not create the smoke session" >&2
+  exit 1
+fi
+export E2E_SESSION_COOKIES="$session_json"
+
+# EP1-EP6: the path list uses the default locale and each module's own routes.
+csp_paths="$(RAILS_ENV=test bin/rails runner 'require Rails.root.join("script/ci/e2e_paths"); print JSON.generate(E2ePaths.paths)')"
 if [ -z "$csp_paths" ]; then
   echo "e2e: the CSP path runner returned nothing" >&2
   exit 1
 fi
+if ! printf '%s' "$csp_paths" | ruby -rjson -e '
+list = JSON.parse(STDIN.read)
+exit 1 unless list.is_a?(Array) && !list.empty? && list.all? { |path| path.is_a?(String) && !path.empty? }
+locale = ARGV.fetch(0)
+exit 1 unless list.include?("/#{locale}") && list.include?("/#{locale}/component_catalog")
+' "$default_locale"; then
+  echo "e2e: the CSP path runner returned an invalid list" >&2
+  exit 1
+fi
 export E2E_CSP_PATHS="$csp_paths"
+
 RAILS_ENV=test bin/rails server -p "$port" -P tmp/pids/e2e-server.pid >"$log" 2>&1 &
 rails_pid=$!
 
-wait_for "http://localhost:${port}/en/component_catalog" 60 "the Rails server" "$log"
+wait_for "http://localhost:${port}/${default_locale}/component_catalog" 60 "the Rails server" "$log"
 
 PLAYWRIGHT_BASE_URL="http://localhost:${port}" npx playwright test "$@"

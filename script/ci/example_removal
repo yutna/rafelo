@@ -33,4 +33,5 @@ cleanup_generated() {
 trap cleanup_generated EXIT
 BUNDLE_FROZEN=false bin/rails generate rafelo:module smoke_proof
 bin/rails generate rafelo:page smoke_proof widgets --actions=index,show
+RAILS_ENV=test bin/rails runner 'require Rails.root.join("script/ci/e2e_paths"); paths = E2ePaths.paths; abort "e2e path runner omits the generated smoke_proof page" unless paths.any? { |path| path.include?("/smoke_proof/widgets") }'
 script/ci/e2e

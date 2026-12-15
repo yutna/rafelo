@@ -1,6 +1,14 @@
+import {
+  assertSmokeResult,
+  authenticate,
+  cspPaths,
+  defaultLocale,
+  type Violation,
+} from "@core/public/browser_smoke";
 import { expect, test, type Page } from "@playwright/test";
 
-type Violation = { directive: string; blocked: string; disposition: string };
+const SMOKE_PATHS = cspPaths();
+const LOCALE = defaultLocale();
 
 function watchCsp(page: Page) {
   const reports: string[] = [];
@@ -27,7 +35,7 @@ async function violations(page: Page): Promise<Violation[]> {
 }
 
 test("the smoke server runs under CSP Report-Only", async ({ page }) => {
-  const response = await page.goto("/en/sign_in");
+  const response = await page.goto(`/${LOCALE}/sign_in`);
 
   expect(response?.headers()["content-security-policy-report-only"]).toContain(
     "report-uri /core/csp_reports",
@@ -36,55 +44,41 @@ test("the smoke server runs under CSP Report-Only", async ({ page }) => {
 });
 
 async function signIn(page: Page) {
-  await page.goto("/en/sign_in");
+  await page.goto(`/${LOCALE}/sign_in`);
   await page.getByTestId("signin.email").fill("ada@example.test");
   await page.getByTestId("signin.password").fill("secret");
-  await Promise.all([page.waitForURL(/\/en\/?$/), page.getByTestId("signin.submit").click()]);
+  await Promise.all([
+    page.waitForURL((url) => url.pathname === `/${LOCALE}` || url.pathname === `/${LOCALE}/`),
+    page.getByTestId("signin.submit").click(),
+  ]);
 }
 
-function cspPaths(): string[] {
-  const raw = process.env.E2E_CSP_PATHS;
-  if (!raw) throw new Error("E2E_CSP_PATHS is missing; run script/ci/e2e");
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new Error("E2E_CSP_PATHS is not valid JSON");
-  }
-  if (
-    !Array.isArray(parsed) ||
-    parsed.length === 0 ||
-    parsed.some((path) => typeof path !== "string" || path.length === 0)
-  ) {
-    throw new Error("E2E_CSP_PATHS must be a non-empty JSON string array");
-  }
-  expect(parsed).toContain("/en");
-  expect(parsed).toContain("/en/component_catalog");
-  return parsed;
-}
-
-test("no signed-in page sends a CSP report and no violation fires", async ({ page }) => {
+test("no signed-in page sends a CSP report and no violation fires", async ({
+  page,
+  context,
+}, testInfo) => {
   const reports = watchCsp(page);
-  if (process.env.E2E_SESSION_COOKIE) {
-    await page.setExtraHTTPHeaders({ Cookie: process.env.E2E_SESSION_COOKIE });
-  } else {
-    await signIn(page);
-  }
+  const baseURL = testInfo.project.use.baseURL;
+  if (!baseURL) throw new Error("PLAYWRIGHT_BASE_URL is missing; run script/ci/e2e");
+  await authenticate(context, page, baseURL, signIn);
 
-  for (const path of cspPaths()) {
+  for (const path of SMOKE_PATHS) {
+    reports.length = 0;
     const response = await page.goto(path);
-    expect(response?.status(), path).toBeLessThan(400);
-    await expect(page.getByTestId("app.main")).toBeVisible();
     await page.waitForTimeout(500);
-
-    expect(reports, path).toEqual([]);
-    expect(await violations(page), path).toEqual([]);
+    assertSmokeResult(path, {
+      finalUrl: page.url(),
+      status: response?.status() ?? 0,
+      mainVisible: await page.getByTestId("app.main").isVisible(),
+      reports: [...reports],
+      violations: await violations(page),
+    });
   }
 });
 
 test("a deliberate inline script is reported (canary)", async ({ page }) => {
   const reports = watchCsp(page);
-  await page.goto("/en/sign_in");
+  await page.goto(`/${LOCALE}/sign_in`);
 
   const response = page.waitForResponse(
     (candidate) => new URL(candidate.url()).pathname === "/core/csp_reports",
