@@ -62,11 +62,13 @@ wait_for() {
 }
 wait_for "http://127.0.0.1:${upstream_port}/__health" 30 "the upstream server" "$upstream_log"
 
-export E2E_SESSION_COOKIE="$(RAILS_ENV=test bin/rails runner 'grants = JSON.parse(File.read("config/grants.json")).fetch("grants"); viewer = Struct.new(:id, :name).new(7, "Ada"); _, token = Rafelo::Core::Session.start(viewer: viewer, access_token: "access", refresh_token: "refresh", access_expires_at: 5.minutes.from_now, grants: grants); print "session_token=#{token}"')"
+session_cookie="$(RAILS_ENV=test bin/rails runner 'grants = JSON.parse(File.read("config/grants.json")).fetch("grants"); viewer = Struct.new(:id, :name).new(7, "Ada"); _, token = Rafelo::Core::Session.start(viewer: viewer, access_token: "access", refresh_token: "refresh", access_expires_at: 5.minutes.from_now, grants: grants); print "session_token=#{token}"')"
+export E2E_SESSION_COOKIE="$session_cookie"
 # SEC-05: the CSP smoke visits every GET page route the app exposes (index,
 # new, one show and one edit per module when present), not fixed example
 # paths, so deleting the example engines (GEN-08) shrinks the list honestly.
-export E2E_CSP_PATHS="$(RAILS_ENV=test bin/rails runner '
+# Assign first: `export VAR="$(...)"` hides the runner's exit status.
+csp_paths="$(RAILS_ENV=test bin/rails runner '
 paths = ["/en", "/en/component_catalog"]
 Rafelo::Core::Modules.each do |mod|
   mod.engine.routes.routes.each do |route|
@@ -91,6 +93,11 @@ Rafelo::Core::Modules.each do |mod|
 end
 puts JSON.generate(paths.uniq)
 ')"
+if [ -z "$csp_paths" ]; then
+  echo "e2e: the CSP path runner returned nothing" >&2
+  exit 1
+fi
+export E2E_CSP_PATHS="$csp_paths"
 RAILS_ENV=test bin/rails server -p "$port" -P tmp/pids/e2e-server.pid >"$log" 2>&1 &
 rails_pid=$!
 

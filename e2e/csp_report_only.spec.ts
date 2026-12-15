@@ -44,10 +44,23 @@ async function signIn(page: Page) {
 
 function cspPaths(): string[] {
   const raw = process.env.E2E_CSP_PATHS;
-  const paths = raw ? (JSON.parse(raw) as string[]) : ["/en", "/en/component_catalog"];
-  expect(paths).toContain("/en");
-  expect(paths).toContain("/en/component_catalog");
-  return paths;
+  if (!raw) throw new Error("E2E_CSP_PATHS is missing; run script/ci/e2e");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("E2E_CSP_PATHS is not valid JSON");
+  }
+  if (
+    !Array.isArray(parsed) ||
+    parsed.length === 0 ||
+    parsed.some((path) => typeof path !== "string" || path.length === 0)
+  ) {
+    throw new Error("E2E_CSP_PATHS must be a non-empty JSON string array");
+  }
+  expect(parsed).toContain("/en");
+  expect(parsed).toContain("/en/component_catalog");
+  return parsed;
 }
 
 test("no signed-in page sends a CSP report and no violation fires", async ({ page }) => {

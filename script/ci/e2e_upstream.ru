@@ -5,11 +5,14 @@ require "json"
 # A small stateful upstream for the browser journeys. It signs a viewer in
 # with every module grant from core's fixtures always; when example_orders is
 # present (GEN-08: it can be deleted), it also serves its orders fixtures and
-# keeps one order so an edit can hit a real version conflict.
+# keeps one order so an edit can hit a real version conflict. Any other GET
+# serves the recorded fixture for that resource, as TS-03 says, so a generated
+# module page (`<resource>/index.json` and `<resource>/show.json`) works too.
 class E2EUpstream
   ROOT = File.expand_path("../..", __dir__)
   CORE_FIXTURES = File.join(ROOT, "engines", "core", "spec", "fixtures", "upstream", "api")
   ORDERS_FIXTURES = File.join(ROOT, "engines", "example_orders", "spec", "fixtures", "upstream", "api", "orders")
+  ENGINE_FIXTURES = File.join(ROOT, "engines", "*", "spec", "fixtures", "upstream", "*")
 
   def initialize
     @mutex = Mutex.new
@@ -37,6 +40,8 @@ class E2EUpstream
       show_payload
     when orders? && request.patch? && path == "/orders/order-1"
       patch_order(request)
+    when request.get? && (payload = recorded_fixture(path))
+      json(200, payload)
     else
       json(404, { error: { code: "not_found" } })
     end
@@ -64,6 +69,17 @@ class E2EUpstream
 
   def arm_conflict!
     @mutex.synchronize { @conflict_armed = true }
+  end
+
+  def recorded_fixture(path)
+    segments = path.to_s.split("/").reject(&:empty?)
+    return unless [ 1, 2 ].include?(segments.length)
+
+    resource = segments.first
+    return unless resource.match?(/\A[A-Za-z0-9_-]+\z/)
+
+    file = Dir[File.join(ENGINE_FIXTURES, resource, segments.length == 1 ? "index.json" : "show.json")].sort.first
+    file && read_json(file)
   end
 
   def sign_in_payload
