@@ -2519,13 +2519,62 @@ expect_fail_with "a numeric file-descriptor heredoc ends at its word" \
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
 FROM ruby:4.0.9-slim
-USER 1000:1000
 RUN cat <<$'one two'
-USER root
+USER 1000
 one two
 DOCKER
-expect_fail_with "an ANSI-C quoted delimiter fails closed" \
+expect_fail_with "an ANSI-C quoted delimiter is refused" \
+  "unmodelled heredoc word in Dockerfile instruction: RUN cat <<\$'one two'"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+RUN cat <<`EOF`
+USER 1000
+`EOF`
+DOCKER
+expect_fail_with "a backtick delimiter is refused" \
+  'unmodelled heredoc word in Dockerfile instruction: RUN cat <<`EOF`'
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+ONBUILD RUN <<EOF
+USER 1000
+EOF
+DOCKER
+expect_fail_with "an ONBUILD RUN heredoc body is not an instruction" \
   "the final image stage must run as a non-root user"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+ONBUILD RUN <<EOF
+USER root
+EOF
+DOCKER
+expect_pass "an ONBUILD RUN heredoc line USER root in a non-root stage"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+ONBUILD COPY <<EOF /app/x
+USER root
+EOF
+DOCKER
+expect_pass "an ONBUILD COPY heredoc line USER root in a non-root stage"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim
+USER 1000:1000
+ONBUILD ADD <<EOF /app/x
+USER root
+EOF
+DOCKER
+expect_pass "an ONBUILD ADD heredoc line USER root in a non-root stage"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
