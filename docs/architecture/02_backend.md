@@ -207,7 +207,7 @@ Several tools read each module's `config/permissions.yml`:
 - `Rafelo::Generators::GrantCatalog`;
 - `rafelo:page` and `rafelo:move_page`;
 - `Rafelo/OwnPermissionPrefixes`;
-- `script/ci/adoption`;
+- the template repository's adoption check;
 - `bin/kernel_update`.
 
 They read it through one kernel reader, so a manifest is valid for all of them or for none (#2638). This table is that reader's rule (protocol section 5, loop rule: #2601, #2602, #2603 and #2638).
