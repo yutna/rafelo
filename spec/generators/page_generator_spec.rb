@@ -297,6 +297,36 @@ RSpec.describe Rafelo::Generators::PageGenerator do
     end
   end
 
+  it "generates a show slice without an unused can binding and a new-only gateway without a trailing blank line" do
+    Dir.mktmpdir do |dir|
+      root = Pathname(dir)
+      FileUtils.mkdir_p(root.join("engines/billing/config/locales"))
+      FileUtils.mkdir_p(root.join("engines/billing/config/contracts"))
+      File.write(root.join("engines/billing/config/routes.rb"), "Rafelo::Billing::Engine.routes.draw do\nend\n")
+      File.write(root.join("engines/billing/config/permissions.yml"), "billing: {}\n")
+      %w[en th].each { |loc| File.write(root.join("engines/billing/config/locales/#{loc}.yml"), "#{loc}:\n  billing: {}\n") }
+
+      generator_class.start([ "billing", "invoices", "--actions=index,show,new,edit" ], destination_root: dir)
+      show = root.join("engines/billing/app/frontend/containers/invoices/show_container.tsx").read
+      expect(show).to include("InvoiceShowContainer({ invoice, indexHref }: Props)")
+      expect(show).not_to include(", can }")
+    end
+
+    Dir.mktmpdir do |dir|
+      root = Pathname(dir)
+      FileUtils.mkdir_p(root.join("engines/billing/config/locales"))
+      FileUtils.mkdir_p(root.join("engines/billing/config/contracts"))
+      File.write(root.join("engines/billing/config/routes.rb"), "Rafelo::Billing::Engine.routes.draw do\nend\n")
+      File.write(root.join("engines/billing/config/permissions.yml"), "billing: {}\n")
+      %w[en th].each { |loc| File.write(root.join("engines/billing/config/locales/#{loc}.yml"), "#{loc}:\n  billing: {}\n") }
+
+      generator_class.start([ "billing", "invoices", "--actions=new" ], destination_root: dir)
+      gateway = root.join("engines/billing/app/gateways/rafelo/billing/invoices_gateway.rb").read
+      expect(gateway).not_to include("\n\n  end\nend\n")
+      expect(gateway).to include("def create(payload:, idempotency_key:)")
+    end
+  end
+
   it "adds a page's actions to the singular manifest resource" do
     Dir.mktmpdir do |dir|
       root = Pathname(dir)

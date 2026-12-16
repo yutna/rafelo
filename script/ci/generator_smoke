@@ -87,6 +87,10 @@ if [ -e engines/drift ]; then
 fi
 bin/rails generate rafelo:page smoke_check widgets --actions=index,new,edit
 bin/rails generate rafelo:page smoke_check notes
+# Every template branch must be linted: the full four-action set and show
+# container, and a readless new-only slice whose gateway has no helper block.
+bin/rails generate rafelo:page smoke_check labels --actions=index,show,new,edit
+bin/rails generate rafelo:page smoke_check tags --actions=new
 ruby -ryaml -e '
   locale = YAML.safe_load_file("engines/smoke_check/config/locales/en.yml")
   abort "generated index-only slice misses edit copy (CT-08)" unless locale.dig("en", "smoke_check", "notes", "edit")
