@@ -3198,7 +3198,7 @@ audit finished, the trials began and trial 3/4/8 opened PRs: trial 3
 placeholder; trial 8 left its draft plan (issue #246/PR #247, local `bin/ci`
 10m56s); trials 1/2/5/6/7 started on the interim billing base. Trial 3's ready
 gate failed `examples-removable` because the generated module `AGENTS.md`
-cited `engines/example_orders`, which that job removes. The audit then filed
+cited the example_orders engine directory, which that job removes. The audit then filed
 S2 #2738 and #2739; #2739 changes `engines/core/lib/generators/`, so the
 pre-fix trials were stopped before any merge and superseded. All eight trials
 reran on the new candidate below in a fresh adoption.
