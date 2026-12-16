@@ -48,7 +48,7 @@ module Rafelo
           localeHrefs: @context.urls.locale_hrefs(@request_path),
           homeHref: @context.urls.app_path("/#{@context.locale}"),
           signInHref: @context.urls.app_path("/#{@context.locale}/sign_in"),
-          timeZone: Time.zone.name
+          timeZone: Time.zone.tzinfo.name
         }
       end
 
