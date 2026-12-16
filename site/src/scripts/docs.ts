@@ -72,6 +72,11 @@ function labelCodeRegions() {
 }
 
 labelCodeRegions();
+
+if (document.querySelector("[data-mermaid-block]")) {
+  void import("./mermaid").then(({ initMermaidDiagrams }) => initMermaidDiagrams());
+}
+
 window.addEventListener("load", labelCodeRegions);
 new MutationObserver(labelCodeRegions).observe(document.documentElement, {
   subtree: true,
@@ -82,6 +87,16 @@ new MutationObserver(labelCodeRegions).observe(document.documentElement, {
 
 for (const table of document.querySelectorAll<HTMLTableElement>(".sl-markdown-content table")) {
   table.setAttribute("tabindex", "0");
+}
+
+for (const cell of document.querySelectorAll<HTMLTableCellElement>(
+  ".sl-markdown-content thead th",
+)) {
+  if (cell.textContent?.trim()) continue;
+  const label = document.createElement("span");
+  label.className = "sr-only";
+  label.textContent = "Aspect";
+  cell.append(label);
 }
 
 let copyReset: number | undefined;

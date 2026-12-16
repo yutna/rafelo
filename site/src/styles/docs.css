@@ -569,6 +569,68 @@ html:root[data-theme="light"] .sl-markdown-content :not(pre) > code {
   border-radius: 0;
 }
 
+/* Mermaid diagrams */
+
+.sl-markdown-content .mermaid-block {
+  margin: 18px 0;
+  max-width: 100%;
+  min-width: 0;
+  border: 1.5px solid var(--bp-line);
+  background: var(--bp-panel);
+}
+
+.sl-markdown-content .mermaid-canvas {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.sl-markdown-content .mermaid-canvas:empty {
+  display: none;
+}
+
+.sl-markdown-content .mermaid-canvas svg {
+  display: block;
+  height: auto;
+  max-width: none;
+  margin-inline: auto;
+}
+
+.sl-markdown-content .mermaid-source {
+  border-top: 1.5px solid var(--bp-line);
+  background: var(--bp-code);
+}
+
+.sl-markdown-content .mermaid-block:not(.is-rendered) .mermaid-source {
+  border-top: 0;
+}
+
+.sl-markdown-content .mermaid-source summary {
+  padding: 10px 14px;
+  color: var(--bp-muted);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sl-markdown-content .mermaid-source pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border-top: 1px solid var(--bp-line);
+  color: var(--bp-text);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.sl-markdown-content .mermaid-source code {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+.sl-markdown-content .mermaid-block[data-mermaid-error] .mermaid-source summary {
+  color: var(--bp-red);
+}
+
 /* Guide header */
 
 .guide-head {
