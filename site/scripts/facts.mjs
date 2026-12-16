@@ -28,6 +28,43 @@ function latestReleaseTag() {
   }
 }
 
+function readReleaseFile(path, tag) {
+  if (tag) {
+    try {
+      return execFileSync("git", ["show", `${tag}:${path}`], {
+        cwd: repoRoot,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    } catch {
+      // Fall back to the working tree when a tag is not present locally.
+    }
+  }
+  return read(path);
+}
+
+function fencedCodeBlocks(markdown) {
+  const blocks = [];
+  let current = null;
+  let fence = null;
+  for (const line of markdown.split(/\r?\n/)) {
+    const opening = line.match(/^\s*(`{3,}|~{3,})/);
+    if (opening) {
+      if (!fence) {
+        fence = opening[1][0];
+        current = [];
+      } else if (line.trim().startsWith(fence.repeat(3))) {
+        blocks.push(current);
+        current = null;
+        fence = null;
+      }
+      continue;
+    }
+    if (current) current.push(line);
+  }
+  return blocks;
+}
+
 // Markdown headings outside fenced code blocks.
 function headings(markdown, level) {
   const marker = "#".repeat(level);
@@ -216,19 +253,64 @@ function collectStack() {
     { name: "Tailwind CSS", version: packageJson.devDependencies.tailwindcss },
     { name: "PostgreSQL", version: postgres },
     { name: "Solid Queue · Cache · Cable", version: null },
+    { name: "Kamal", version: gemVersion("kamal") },
+    { name: "Dev Container", version: null },
   ];
-  return items.filter((item) => item.version !== undefined || item.name.startsWith("Solid"));
+  return items.filter((item) => item.version !== undefined);
 }
 
+function collectQuickstart(tag, version) {
+  const readme = readReleaseFile("README.md", tag);
+  const adopter = readReleaseFile("template/adopter/README.md", tag);
+  const blocks = fencedCodeBlocks(readme);
+  const pinnedTag = tag ?? `v${version}`;
+
+  const cloneBlock = blocks.find((block) =>
+    block.some((line) => line.includes("git clone") && line.includes("rafelo")),
+  );
+  const cloneLine = cloneBlock
+    ?.map((line) => line.trim())
+    .find((line) => line.startsWith("git clone"));
+  const clone = cloneLine
+    ?.replace(/"\$tag"|\$tag\b|\$\{tag\}/g, pinnedTag)
+    .replace(/--branch\s+\S+/, `--branch ${pinnedTag}`);
+
+  const dockerBlock = blocks.find((block) =>
+    block.some((line) => line.trim().startsWith("docker run")),
+  );
+  const docker =
+    dockerBlock
+      ?.filter((line) => !line.trim().startsWith("#"))
+      .join("\n")
+      .trim() || null;
+
+  const adopterBlock = fencedCodeBlocks(adopter).find((block) =>
+    block.some((line) => line.trim().startsWith("bin/setup")),
+  );
+  const setup = adopterBlock
+    ?.map((line) => line.trim())
+    .filter((line) => line.startsWith("bin/"))
+    .join(" && ");
+
+  return {
+    tag: pinnedTag,
+    commands: [clone, docker, setup].filter(Boolean),
+  };
+}
+
+const latestTag = latestReleaseTag();
+const version = read("VERSION").trim();
+
 const facts = {
-  version: read("VERSION").trim(),
-  latestTag: latestReleaseTag(),
+  version,
+  latestTag,
   rules: collectRules(),
   decisions: collectDecisions(),
   taskSkills: collectTaskSkills(),
   generators: collectGenerators(),
   canarySuites: collectCanarySuites(),
   stack: collectStack(),
+  quickstart: collectQuickstart(latestTag, version),
 };
 
 const outputPath = join(siteRoot, "src", "generated", "facts.json");
