@@ -41,7 +41,7 @@ function escapeHtml(value) {
 }
 
 function escapeInline(value) {
-  return escapeHtml(String(value).replace(/\s+/g, " ").trim()).replace(/\|/g, "\\|");
+  return escapeHtml(String(value).replace(/\s+/g, " ").trim()).replace(/\|/g, "&#124;");
 }
 
 function releaseName(release) {
