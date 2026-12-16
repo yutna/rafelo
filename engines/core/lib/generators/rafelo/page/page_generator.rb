@@ -399,16 +399,25 @@ module Rafelo
         else
           ""
         end
+        body = [ "    upstream :#{upstream}", "    token :viewer" ]
+        unless declarations.empty?
+          body << ""
+          body.concat(declarations)
+        end
+        unless methods.empty?
+          body << ""
+          body << methods.map(&:rstrip).join("\n\n")
+        end
+        unless helpers.strip.empty?
+          body << ""
+          body << helpers.strip
+        end
         create_managed engine_file("app/gateways/#{app_ns_underscore}/#{mod}/#{resource_plural}_gateway.rb"), <<~RUBY
           # frozen_string_literal: true
 
           module #{module_class}
             class #{resource_plural.camelize}Gateway < Rafelo::Core::Gateway
-              upstream :#{upstream}
-              token :viewer
-          #{declarations.empty? ? "" : "\n#{declarations.join("\n")}\n"}
-          #{methods.map { |method| method.rstrip }.join("\n\n")}
-          #{helpers.rstrip}
+          #{body.join("\n")}
             end
           end
         RUBY
@@ -914,7 +923,7 @@ import { Link } from "@design_system/link";
             can: Record<string, { allowed: boolean; reason: string | null }>;
           };
 
-          export function #{resource_singular.camelize}ShowContainer({ #{resource_singular}, indexHref, can }: Props) {
+          export function #{resource_singular.camelize}ShowContainer({ #{resource_singular}, indexHref }: Props) {
             const t = #{translation_hook}();
             return (
               <section className="mx-auto max-w-3xl px-6 py-16" data-testid="#{mod}.#{resource_plural}.show.page">
