@@ -100,7 +100,9 @@ RSpec.describe "Connection arithmetic" do
       executor_size: Rails.application.config.x.executor.size,
       upstream_deadline_seconds: Rails.application.config.x.requests.upstream_deadline_seconds,
       refresh_timeout_seconds: Rails.application.config.x.sessions.refresh_timeout_seconds,
-      download_cap: Rails.application.config.x.downloads.max_concurrent
+      download_cap: Rails.application.config.x.downloads.max_concurrent,
+      download_max_bytes: Rails.application.config.x.downloads.max_bytes,
+      download_idle_timeout_seconds: Rails.application.config.x.downloads.idle_timeout_seconds
     }
   end
 
@@ -283,9 +285,45 @@ RSpec.describe "Connection arithmetic" do
     PROFILES.each_key do |profile|
       report = arithmetic(profile).check!
 
+      cap = report.stored_stream_cap_seconds
+      expect(cap).to be_positive
+      expect(report.thruster_write_timeout).to be >= cap
+      expect(report.proxy_response_timeout).to be >= cap
       expect(report.proxy_response_timeout).to be > report.request_deadline
       expect(report.request_deadline).to be > report.upstreams.fetch("api").fetch("read_timeout")
       expect(report.refresh_timeout).to be > report.upstreams.fetch("api").fetch("read_timeout")
+    end
+  end
+
+  it "fails the edge timeout canary when Thruster's write timeout is below the stored-stream cap" do
+    PROFILES.each_key do |profile|
+      [ 30, nil ].each do |value|
+        deploy = deploy_for(profile)
+        if value.nil?
+          deploy.fetch("env").fetch("clear").delete("HTTP_WRITE_TIMEOUT")
+        else
+          deploy.fetch("env").fetch("clear")["HTTP_WRITE_TIMEOUT"] = value
+        end
+
+        expect { arithmetic(profile, deploy: deploy).check! }
+          .to raise_error(/BE-21: #{profile}: Thruster write timeout .*stored-stream absolute cap/)
+      end
+    end
+  end
+
+  it "fails the edge timeout canary when kamal-proxy's response timeout is below the stored-stream cap" do
+    PROFILES.each_key do |profile|
+      [ 30, nil ].each do |value|
+        deploy = deploy_for(profile)
+        if value.nil?
+          deploy.fetch("proxy").delete("response_timeout")
+        else
+          deploy.fetch("proxy")["response_timeout"] = value
+        end
+
+        expect { arithmetic(profile, deploy: deploy).check! }
+          .to raise_error(/BE-21: #{profile}: proxy response timeout .*stored-stream absolute cap/)
+      end
     end
   end
 
