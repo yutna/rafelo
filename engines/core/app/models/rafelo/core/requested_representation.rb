@@ -27,8 +27,10 @@ module Rafelo
 
       # The error responder keeps the representation Rails picked before this
       # object existed, minus the body field: a page only when the URL or the
-      # Accept header names HTML. A wildcard, XHR, or another media type keeps
-      # the JSON error body it already received.
+      # Accept header names HTML. The Accept header is read through
+      # AcceptHeader, so q is found case-insensitively and after a media
+      # parameter. A wildcard, XHR, or another media type keeps the JSON error
+      # body it already received.
       def page?
         return true if inertia?
         return false if json?
@@ -38,8 +40,7 @@ module Rafelo
         return false if @request.xhr?
         return true if @request.headers["Accept"].to_s.strip.empty?
 
-        first = @request.accepts.first
-        first.present? && first.html?
+        AcceptHeader.from(@request).preferred_html?
       end
 
       def url_format
