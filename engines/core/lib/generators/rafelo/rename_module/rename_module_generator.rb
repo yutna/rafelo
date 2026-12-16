@@ -5,6 +5,7 @@ require "json"
 require "yaml"
 require_relative "../base/base_generator"
 require_relative "../base/grant_catalog"
+require_relative "../base/localized_copy"
 require_relative "../base/post_write"
 require_relative "../base/rollback"
 
@@ -175,8 +176,8 @@ module Rafelo
 
           content[locale][@destination_name] = content[locale].delete(@source_name)
           nav = content[locale][@destination_name]["nav"]
-          if nav.is_a?(Hash) && nav["title"] == @source_name.humanize
-            nav["title"] = @destination_name.humanize
+          if nav.is_a?(Hash) && nav["title"] == LocalizedCopy.call(locale, @source_name.humanize)
+            nav["title"] = LocalizedCopy.call(locale, @destination_name.humanize)
           end
           File.write(path, YAML.dump(content))
         end

@@ -17,7 +17,10 @@ RSpec.describe Rafelo::Generators::ModuleGenerator do
       expect(gemspec.read).not_to include("Yutthana")
       expect(gemspec.read).not_to include("spec.license")
       expect(root.join("engines/billing_probe/config/module.rb").read).to include("Rafelo::Core::Modules.register")
-      expect(root.join("engines/billing_probe/config/locales/en.yml")).to exist
+      en_locale = YAML.safe_load_file(root.join("engines/billing_probe/config/locales/en.yml"))
+      th_locale = YAML.safe_load_file(root.join("engines/billing_probe/config/locales/th.yml"))
+      expect(en_locale.dig("en", "billing_probe", "nav", "title")).to eq("Billing probe")
+      expect(th_locale.dig("th", "billing_probe", "nav", "title")).to eq("[th] Billing probe")
       engine_source = File.read(root.join("engines/billing_probe/lib/rafelo/billing_probe/engine.rb"))
       blank_before_end = engine_source.lines.each_cons(2).any? { |line, next_line| line.strip.empty? && next_line.strip == "end" }
       expect(blank_before_end).to be(false)
