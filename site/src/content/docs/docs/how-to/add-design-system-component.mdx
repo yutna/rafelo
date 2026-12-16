@@ -1,0 +1,67 @@
+---
+title: "Add a design-system component"
+description: "Add a reusable UI control with its public API, tests and visual baseline."
+group: "how-to"
+step: 3
+time: "5 min"
+level: 3
+needs: "a running Rafelo app"
+outcome: "Add a reusable UI control with its public API, tests and visual baseline."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 1 · ADD A DESIGN-SYSTEM COMPONENT">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">DESIGN SYSTEM</span>
+      <b>React Aria + Tailwind + tokens</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">EXPORT</span>
+      <b>public API and icon map</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">BASELINE</span>
+      <b>visual regression test</b>
+      <span></span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Keep it in the design system.** Components that other engines reuse live in `engines/design_system`; no other engine may import React Aria, Tailwind helpers, ECharts or TanStack directly <RuleChip id="FE-07" />, <RuleChip id="FE-08" />. Use the `add-design-system-component` skill from its input checklist.
+2. **Design the public API.** Export the component from its public surface and keep internal helpers under `internal/` <RuleChip id="ARCH-09" />. Tokens and formatters belong in the same engine; dates and numbers are formatted only by `@design_system/formatters` <RuleChip id="FE-11" />, <RuleChip id="FE-20" />.
+3. **Test and baseline it.** Cover behaviour in Vitest and record the visual baseline; a changed component updates its baseline in the same pull request <RuleChip id="TS-11" />.
+
+<Checkpoint>
+
+The component is exported with its API and docs, its tests and visual baseline pass, and consuming engines import it through `@design_system/`.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { mark: "+", path: "engines/design_system/app/frontend/<name>/index.tsx" },
+    { mark: "+", path: "engines/design_system/app/frontend/<name>/index.test.tsx" },
+    { mark: "~", path: "engines/design_system/api.d.ts (regenerated)" },
+  ]}
+/>
+
+<WhyNote rules={["FE-07", "FE-08", "FE-11", "FE-21", "ARCH-09"]}>
+
+The design system is the one place for widget dependencies, tokens and formatters. A single public API keeps every page consistent and lets visual regression catch accidental changes.
+
+</WhyNote>

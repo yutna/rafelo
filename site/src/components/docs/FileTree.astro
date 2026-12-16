@@ -1,0 +1,38 @@
+---
+interface Item {
+  mark?: string;
+  path: string;
+  indent?: number;
+}
+
+interface Props {
+  items: Item[];
+  title?: string;
+  animated?: boolean;
+}
+
+const { items, title = "FILES THIS STEP CREATED", animated = false } = Astro.props;
+---
+
+<div
+  class:list={["bp-filetree", { animated }]}
+  data-motion={animated ? "" : undefined}
+  data-motion-state={animated ? "idle" : undefined}
+>
+  <div class="bp-filetree-head mono">
+    <span>{title}</span>
+    <span><b class="plus">+</b> new · <b class="tilde">~</b> changed</span>
+  </div>
+  <div class="bp-filetree-body mono">
+    {
+      items.map((item, index) => (
+        <div class="bp-file-row" style={`--i:${index}; --indent:${item.indent ?? 0}`}>
+          <span class:list={["bp-file-mark", item.mark === "+" ? "plus" : item.mark === "~" ? "tilde" : ""]}>
+            {item.mark ?? ""}
+          </span>
+          <span class:list={["bp-file-path", { changed: item.mark === "~" }]}>{item.path}</span>
+        </div>
+      ))
+    }
+  </div>
+</div>

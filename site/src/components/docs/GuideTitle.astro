@@ -1,0 +1,90 @@
+---
+import {
+  findGroup,
+  groupPath,
+  guideGroups,
+} from "../../data/docs-structure.mjs";
+
+const base = import.meta.env.BASE_URL;
+const route = Astro.locals.starlightRoute;
+const data = route.entry.data as Record<string, unknown>;
+const group = typeof data.group === "string" ? findGroup(data.group) : undefined;
+const step = data.step ? Number(data.step) : undefined;
+const time = typeof data.time === "string" ? data.time : undefined;
+const level = data.level !== undefined ? Number(data.level) : group?.level;
+const needs = typeof data.needs === "string" ? data.needs : undefined;
+const outcome = typeof data.outcome === "string" ? data.outcome : undefined;
+const home = data.home === true;
+const pad = (value: number) => String(value).padStart(2, "0");
+const tutorial = guideGroups.find((candidate) => candidate.id === "tutorial");
+const quickstart = guideGroups.find((candidate) => candidate.id === "quickstart");
+const ai = guideGroups.find((candidate) => candidate.id === "working-with-ai");
+const href = (path: string) => `${base}${path}`;
+---
+
+{
+  home ? (
+    <div class="docs-home-hero">
+      <div class="docs-home-hero-copy">
+        <p class="eyebrow mono">DOCS · FOR PEOPLE AND AI AGENTS</p>
+        <h1 id="_top">
+          Build your web app
+          <br />
+          on Rafelo, step by step.
+        </h1>
+        <p class="docs-home-lede">
+          Start with a running app in fifteen minutes. Then build one real feature end to end, and
+          learn the rest one task at a time. The rules are here when you need them, not before.
+        </p>
+      </div>
+      <div class="docs-entry-actions">
+        <a class="entry-primary" href={href(groupPath(quickstart))}>
+          <span>▶ Run it in 15 minutes</span>
+          <span>Quickstart →</span>
+        </a>
+        <a class="entry-secondary" href={href(groupPath(tutorial))}>
+          <span>Build a feature</span>
+          <span>Tutorial · 60 min →</span>
+        </a>
+        <a class="entry-mono" href={href(groupPath(ai))}>
+          <span>I'm an AI agent</span>
+          <span>/llms.txt →</span>
+        </a>
+      </div>
+    </div>
+  ) : group && step ? (
+    <div class="guide-head">
+      <nav class="guide-breadcrumb mono" aria-label="Breadcrumb">
+        <a href={href("docs/")}>docs</a> / <a href={href(groupPath(group))}>{group.id.replaceAll("-", " ")}</a>{" "}
+        / <span>{pad(step)} {route.entry.data.title.toLowerCase()}</span>
+      </nav>
+      <div class="guide-step-line">
+        <span class="mono">
+          STEP {step} OF {group.steps.length}
+        </span>
+        <span class="guide-step-progress" aria-hidden="true">
+          <span style={`width:${Math.round((step / group.steps.length) * 100)}%`}></span>
+        </span>
+      </div>
+      <h1 id="_top">{route.entry.data.title}</h1>
+      {outcome && <p class="guide-outcome">{outcome}</p>}
+      <div class="guide-facts mono">
+        {time && <span>⏱ {time}</span>}
+        {level !== undefined && (
+          <span>
+            <span class:list={["level-badge", `level-${level}`]}>L{level}</span>{" "}
+            {level === 0 ? "beginner" : level === 1 ? "first run" : level === 2 ? "intermediate" : level === 3 ? "task" : "existing app"}
+          </span>
+        )}
+        {needs && <span class="guide-needs">needs: {needs}</span>}
+      </div>
+    </div>
+  ) : (
+    <div class="reference-head">
+      <h1 id="_top">{route.entry.data.title}</h1>
+      {route.entry.data.description && (
+        <p class="guide-outcome">{route.entry.data.description}</p>
+      )}
+    </div>
+  )
+}

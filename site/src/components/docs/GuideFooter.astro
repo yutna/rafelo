@@ -1,0 +1,44 @@
+---
+import { findGroup, groupPath, neighbours, stepPath } from "../../data/docs-structure.mjs";
+
+const base = import.meta.env.BASE_URL;
+const route = Astro.locals.starlightRoute;
+const data = route.entry.data as Record<string, unknown>;
+const group = typeof data.group === "string" ? findGroup(data.group) : undefined;
+const slug = route.entry.id.split("/").at(-1) ?? "";
+const links = group && slug ? neighbours(group, slug) : { previous: null, next: null };
+const href = (path: string) => `${base}${path}`;
+---
+
+{
+  group ? (
+    <nav class="guide-pagination" aria-label="Guide steps">
+      {links.previous ? (
+        <a class="guide-prev" href={href(stepPath(links.previous.group, links.previous.step))}>
+          ←{" "}
+          <span class="mono">
+            {String(links.previous.group.steps.findIndex((step) => step.slug === links.previous.step.slug) + 1).padStart(2, "0")}
+          </span>{" "}
+          {links.previous.step.title}
+        </a>
+      ) : (
+        <span />
+      )}
+      {links.next ? (
+        <a class="guide-next" href={href(stepPath(links.next.group, links.next.step))}>
+          <span class="mono">
+            {String(links.next.group.steps.findIndex((step) => step.slug === links.next.step.slug) + 1).padStart(2, "0")}
+          </span>{" "}
+          {links.next.step.title} →
+        </a>
+      ) : (
+        <a class="guide-next" href={href("docs/")}>Back to the docs home →</a>
+      )}
+    </nav>
+  ) : (
+    <nav class="guide-pagination" aria-label="Documentation">
+      <a class="guide-prev" href={href("docs/")}>← Docs home</a>
+      <span />
+    </nav>
+  )
+}

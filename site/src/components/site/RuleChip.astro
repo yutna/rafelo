@@ -1,5 +1,5 @@
 ---
-import { findRule, ruleHref } from "../../lib/reference";
+import { ruleHref, ruleTitle } from "../../lib/reference";
 
 interface Props {
   id: string;
@@ -7,13 +7,12 @@ interface Props {
 }
 
 const { id, class: className = "" } = Astro.props;
-const rule = findRule(id);
 const href = ruleHref(id);
 ---
 
 <a
   class:list={["rule-chip mono", className]}
   href={href}
-  title={`${rule.id} — ${rule.title}`}
-  data-rule={rule.id}>{id}</a
+  title={`${id} — ${ruleTitle(id)}`}
+  data-rule={id}>{id}</a
 >

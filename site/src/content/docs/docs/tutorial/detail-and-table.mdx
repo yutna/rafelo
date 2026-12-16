@@ -1,0 +1,70 @@
+---
+title: "Add the detail page and a data table"
+description: "Show one invoice from the upstream and list many inside the page budgets."
+group: "tutorial"
+step: 7
+time: "8 min"
+level: 2
+needs: "the invoices index page (step 4)"
+outcome: "Show one invoice from the upstream and list many inside the page budgets."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 7 · ONE LIST CONTRACT, ONE DETAIL CONTRACT">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">LIST</span>
+      <b>InvoicesIndexProps</b>
+      <span>ListQuery · pagination · can</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">TABLE</span>
+      <b>design_system table</b>
+      <span>columns, rows, empty state</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">DETAIL</span>
+      <b>InvoicesShowProps</b>
+      <span>one Invoice value · links</span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Create the full slice when a resource is new.** The page generator creates a resource once; its remaining actions can be requested in the same command with `--actions=index,show,new,edit`. If you generated only the index page, add the show props, page, screen and route by hand following the generated index slice.
+2. **Use a design-system data table.** Render the list through the `@design_system/` data-table wrapper, not a raw table or a direct TanStack import <RuleChip id="FE-08" />. Every interactive control is a design-system component with a `testId` <RuleChip id="FE-07" />, <RuleChip id="FE-09" />.
+3. **Keep links in props.** Rails builds every URL the page needs through `context.urls`; React never constructs a URL <RuleChip id="ARCH-10" />, <RuleChip id="FE-18" />. The request spec checks that every href resolves <RuleChip id="TS-02" />.
+4. **Check the detail page.** The show page takes one `id`, asks the gateway for that invoice, and builds props with the same page context factory <RuleChip id="BE-01" />, <RuleChip id="BE-04" />.
+
+<Checkpoint>
+
+The list shows rows from the fixture with working detail links, the detail page shows one invoice, and `bin/check billing` passes.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { mark: "+", path: "engines/billing/app/props/acme/billing/invoices_show_props.rb" },
+    { mark: "+", path: "engines/billing/app/frontend/pages/invoices/show.tsx · show.schema.ts" },
+    { mark: "+", path: "engines/billing/app/frontend/components/invoices/detail.tsx" },
+    { mark: "~", path: "engines/billing/app/controllers/acme/billing/invoices_controller.rb" },
+    { mark: "~", path: "engines/billing/config/routes.rb" },
+  ]}
+/>
+
+<WhyNote rules={["BE-01", "BE-04", "FE-01", "FE-07", "FE-08", "FE-09", "ARCH-10", "TS-02"]}>
+
+List and detail pages share the four-step action shape and the budget checks. Using the design-system wrappers keeps charts, tables and controls in the one engine that owns their dependencies.
+
+</WhyNote>

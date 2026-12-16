@@ -1,0 +1,74 @@
+---
+title: "Add a read page"
+description: "Add an index or show page to a module with schema, props and request spec."
+group: "how-to"
+step: 1
+time: "5 min"
+level: 3
+needs: "a running Rafelo app"
+outcome: "Add an index or show page to a module with schema, props and request spec."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 1 · ADD A READ PAGE">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">INPUT</span>
+      <b>rafelo:page billing invoices</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">OUTPUT</span>
+      <b>Rails + React + contract + spec</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">CHECK</span>
+      <b>bin/check billing</b>
+      <span></span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Generate the read slice.** From the Dev Container:
+
+```sh
+bin/rails generate rafelo:page billing invoices --actions=index,show
+```
+
+The generator writes the controller actions, policy, gateway stub, props objects, page and schema, screen, container, components, copy, contract and request spec <RuleChip id="GEN-02" />. The `add-read-page` skill walks the same steps with its input checklist.
+
+2. **Fill in the gateway and props.** Map upstream JSON into value objects in the gateway <RuleChip id="BE-06" /> and keep props pure, built with the page context factory <RuleChip id="BE-04" />.
+3. **Check the engine.** Run `bin/check billing`; fix any budget or contract failure in code, not in the config <RuleChip id="TS-02" />.
+
+<Checkpoint>
+
+The page renders from the fixture, its request spec passes, and `bin/check billing: ok`.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { mark: "+", path: "app/controllers/<app>/billing/invoices_controller.rb" },
+    { mark: "+", path: "app/props/<app>/billing/invoices_index_props.rb" },
+    { mark: "+", path: "app/frontend/pages/invoices/index.tsx · index.schema.ts" },
+  ]}
+/>
+
+<WhyNote rules={["GEN-02", "BE-01", "TS-02"]}>
+
+A generator-owned slice keeps every layer consistent: the policy, props, page schema, copy, JSON Schema and spec are created together.
+
+</WhyNote>

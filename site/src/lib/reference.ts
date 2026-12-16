@@ -9,8 +9,20 @@ export function findRule(id: string): RuleFact {
 }
 
 export function ruleHref(id: string): string {
+  if (/^ADR-\d+$/.test(id)) {
+    return "https://github.com/yutna/rafelo/blob/main/docs/architecture/10_decisions.md";
+  }
   const rule = findRule(id);
   return `https://github.com/yutna/rafelo/blob/main/docs/architecture/${rule.file}`;
+}
+
+export function ruleTitle(id: string): string {
+  if (/^ADR-\d+$/.test(id)) {
+    const decision = facts.decisions.items.find((candidate) => candidate.id === id);
+    if (!decision) throw new Error(`Unknown decision id: ${id}`);
+    return decision.title;
+  }
+  return findRule(id).title;
 }
 
 export function quickstartHref(): string {

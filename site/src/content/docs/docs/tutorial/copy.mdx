@@ -1,0 +1,71 @@
+---
+title: "Write the copy in every language"
+description: "Replace every placeholder in en and th, including Buddhist Era years in Thai."
+group: "tutorial"
+step: 6
+time: "5 min"
+level: 2
+needs: "the invoices page (step 4)"
+outcome: "Replace every placeholder in en and th, including Buddhist Era years in Thai."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 6 · YAML IS THE SOURCE OF TRUTH ON BOTH SIDES">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">SOURCE</span>
+      <b>config/locales/*.yml</b>
+      <span>en and th files in the engine</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">GENERATE</span>
+      <b>i18n:generate</b>
+      <span>i18next JSON per namespace</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">CHECK</span>
+      <b>i18n:check</b>
+      <span>parity · no placeholder ships</span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Replace the generated placeholders.** Open `engines/billing/config/locales/en.yml` and `th.yml`. The generator wrote titles, empty states and labels; replace values such as `[th] Invoices` with real copy in each configured locale.
+2. **Generate the client catalogs.** Rails YAML is the source of truth; the JSON catalog is generated:
+
+```sh
+npm run i18n:generate
+```
+
+3. **Keep Thai years in the Buddhist Era.** Every string exists in every configured locale and no placeholder may ship <RuleChip id="CT-08" />. In `th`, every year a viewer sees or types is a Buddhist Era year (Gregorian + 543); the wire stays ISO 8601 Gregorian, and React formats dates only with `@design_system/formatters` <RuleChip id="FE-20" />.
+
+<Checkpoint>
+
+`npm run i18n:check` passes, switching the locale to `th` shows Thai copy, and no `[th]` placeholder remains in the billing module.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { mark: "~", path: "engines/billing/config/locales/en.yml · th.yml" },
+    { mark: "~", path: "engines/billing/app/frontend/locales/en.json · th.json" },
+  ]}
+/>
+
+<WhyNote rules={["CT-08", "FE-20", "ARCH-07"]}>
+
+One YAML source per locale is generated into the client catalog and checked for parity, placeholders and unused keys. Formatting is centralized so the Buddhist Era conversion and the display time zone are applied the same way on both sides.
+
+</WhyNote>

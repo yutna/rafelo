@@ -1,0 +1,70 @@
+---
+title: "Check it: bin/check billing"
+description: "Run the fast checks for the billing engine and read what each one proves."
+group: "tutorial"
+step: 9
+time: "3 min"
+level: 2
+needs: "the invoices pages and form"
+outcome: "Run the fast checks for the billing engine and read what each one proves."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 9 · ONE COMMAND CHECKS THE WHOLE ENGINE">
+  <div class="bp-diagram">
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">BOUNDARIES</span>
+      <b>Packwerk · dependency-cruiser</b>
+      <span>declared graph only</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">TYPES + UI</span>
+      <b>tsc · Vitest</b>
+      <span>contracts and components</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">BEHAVIOUR</span>
+      <b>RSpec · budgets · contracts</b>
+      <span>the page slice proves it</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">STYLE</span>
+      <b>ESLint · Prettier</b>
+      <span>the same rules as CI</span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Run the engine check.**
+
+```sh
+bin/check billing
+```
+
+It runs Packwerk validate/check, dependency-cruiser, `tsc -b`, Vitest, RSpec, ESLint and Prettier for the engine. A green run prints `bin/check billing: ok`. 2. **Read the contract checks when something fails.** Budgets are recorded in `engines/billing/config/budgets.yml`; page contracts live in `engines/billing/config/contracts/pages/` <RuleChip id="CT-03" />. The request spec checks the schema, SQL and upstream call budgets, props budget at the maximum page size, resolvable links and policy capabilities <RuleChip id="TS-02" />. 3. **Fix the cause, not the guard.** If a guard fails, load the `fix-failing-guard` skill, fix the code, and rerun `bin/check billing`. A guard change needs a person to approve it <RuleChip id="WF-04" />.
+
+<Checkpoint>
+
+`bin/check billing` ends with `bin/check billing: ok` and every failing budget or contract names the file to fix.
+
+</Checkpoint>
+
+<WhyNote rules={["TS-02", "TS-07", "WF-04", "CT-03"]}>
+
+The engine check is the same set of guards CI runs, scoped to the engine you touched. It fails early on a boundary, a type, a contract or a budget so the full gate rarely surprises you.
+
+</WhyNote>

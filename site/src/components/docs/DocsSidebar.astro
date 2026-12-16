@@ -1,0 +1,156 @@
+---
+import {
+  dayOneCards,
+  findGroup,
+  forAiEntries,
+  groupPath,
+  guideGroups,
+  referenceEntries,
+  stepPath,
+} from "../../data/docs-structure.mjs";
+
+const base = import.meta.env.BASE_URL;
+const route = Astro.locals.starlightRoute;
+const data = route.entry.data;
+const currentGroup = data.group ? findGroup(data.group) : undefined;
+const currentStep = data.step ? Number(data.step) : undefined;
+const currentIndex = currentGroup ? guideGroups.findIndex((group) => group.id === currentGroup.id) : -1;
+const href = (path) => `${base}${path}`;
+const pad = (value) => String(value).padStart(2, "0");
+
+const lineGroups = guideGroups.filter((group) => !group.side);
+const sideGroup = guideGroups.find((group) => group.side);
+---
+
+<div class="docs-rail">
+  <div class="rail-groups">
+    <p class="rail-label mono">GUIDES · EASY → ADVANCED</p>
+    {
+      lineGroups.map((group, index) => {
+        const active = currentGroup?.id === group.id;
+        const done = active && currentIndex > index ? true : currentGroup ? currentIndex > index : false;
+        return (
+          <a
+            class:list={["rail-group", { active }]}
+            href={href(groupPath(group))}
+            aria-current={active ? "true" : undefined}
+          >
+            <span class="rail-status" aria-hidden="true">
+              {done ? "✓" : active ? "●" : "○"}
+            </span>
+            <span class="rail-group-title">{group.title}</span>
+            {active && currentStep ? (
+              <span class="rail-step-count mono">
+                {currentStep}/{group.steps.length}
+              </span>
+            ) : (
+              <span class:list={["rail-level mono", `level-${group.level}`]}>L{group.level}</span>
+            )}
+          </a>
+        );
+      })
+    }
+
+    {
+      sideGroup && (
+        <a
+          class:list={["rail-group", { active: currentGroup?.id === sideGroup.id }]}
+          href={href(groupPath(sideGroup))}
+        >
+          <span class="rail-status" aria-hidden="true">
+            {currentGroup?.id === sideGroup.id ? "●" : "○"}
+          </span>
+          <span class="rail-group-title">{sideGroup.title}</span>
+          <span class="rail-level mono amber">L{sideGroup.level}</span>
+        </a>
+      )
+    }
+
+    <div class="rail-section">
+      <p class="rail-label mono">7 · REFERENCE</p>
+      <ul class="rail-list">
+        {
+          referenceEntries.map((entry) => (
+            <li>
+              {entry.href ? <a href={href(entry.href)}>{entry.label}</a> : <span>{entry.label}</span>}
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+
+    <div class="rail-section">
+      <p class="rail-label mono">8 · FOR AI AGENTS</p>
+      <ul class="rail-list rail-list-mono">
+        {
+          forAiEntries.map((entry) => (
+            <li>
+              {entry.href ? <a href={href(entry.href)}>{entry.label}</a> : <span>{entry.label}</span>}
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </div>
+
+  {
+    currentGroup && currentStep && (
+      <div class="rail-steps">
+        <div class="rail-steps-head">
+          <div class="rail-steps-title-row">
+            <b>
+              {currentGroup.number} · {currentGroup.title}
+            </b>
+            <span class:list={["level-badge mono", `level-${currentGroup.level}`]}>
+              L{currentGroup.level}
+            </span>
+          </div>
+          <p>{currentGroup.promise}</p>
+          <div class="rail-progress mono">
+            <span class="rail-progress-bar" aria-hidden="true">
+              <span
+                style={`width:${Math.round((currentStep / currentGroup.steps.length) * 100)}%`}
+              >
+              </span>
+            </span>
+            {currentStep} of {currentGroup.steps.length}
+          </div>
+        </div>
+        <ol class="rail-step-list">
+          {currentGroup.steps.map((step, index) => {
+            const number = index + 1;
+            const current = number === currentStep;
+            const done = number < currentStep;
+            return (
+              <li>
+                <a
+                  class:list={["rail-step", { current }]}
+                  href={href(stepPath(currentGroup, step))}
+                  aria-current={current ? "step" : undefined}
+                >
+                  <span class="rail-step-mark" aria-hidden="true">
+                    {done ? "✓" : current ? "●" : "○"}
+                  </span>
+                  <span class="rail-step-num mono">{pad(number)}</span>
+                  <span class="rail-step-title">{step.title}</span>
+                  <span class="rail-step-time mono">{step.time}</span>
+                </a>
+              </li>
+            );
+          })}
+        </ol>
+        {
+          currentGroup.id === "tutorial" && (
+            <p class="rail-after">
+              After the tutorial:{" "}
+              <a href={href(groupPath(guideGroups.find((group) => group.id === "how-to")))}>
+                How-to guides →
+              </a>
+            </p>
+          )
+        }
+        {currentGroup.id === "start-here" && <div class="rail-note">{dayOneCards.length} guarantees on day one</div>}
+      </div>
+    )
+  }
+</div>

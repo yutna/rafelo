@@ -1,0 +1,60 @@
+---
+title: "What Rafelo is, and what it is not"
+description: "Know what the template gives you, and what your upstreams keep."
+group: "start-here"
+step: 1
+time: "2 min"
+level: 0
+needs: "nothing"
+outcome: "Know what the template gives you, and what your upstreams keep."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 1 · WHAT RAFELO OWNS, AND WHAT YOUR UPSTREAMS OWN">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">YOUR UPSTREAMS</span>
+      <b>Business data and rules</b>
+      <span>the source of truth</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">RAILS BFF</span>
+      <b>Sessions · props · i18n</b>
+      <span>every upstream call</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">BROWSER</span>
+      <b>React through Inertia</b>
+      <span>renders props, never tokens</span>
+    </div>
+  </div>
+</DocsFigure>
+
+Rafelo is a Rails template for **backend-for-frontend (BFF)** apps. Rails owns HTTP, sessions, edge authorization, page props, translations and every upstream call. React renders pages through Inertia, and PostgreSQL holds only what the BFF owns: sessions, audit records, idempotency keys, jobs, cache and cable <RuleChip id="ARCH-03" />.
+
+It is **not** a client-side single-page app, a business API, or a mirror of your upstream data. Your upstream APIs keep the business data and the rules; the browser talks only to Rails <RuleChip id="ARCH-02" />.
+
+What ships in the repository: the kernel engines `core` and `design_system`, domain engines and product modules with declared dependencies <RuleChip id="ARCH-04" />, the page and module generators <RuleChip id="GEN-02" />, guards and their canaries, and the AI files an agent reads.
+
+<Checkpoint>
+
+You can say what Rafelo owns and what your upstream APIs keep.
+
+</Checkpoint>
+
+<WhyNote rules={["ARCH-02", "ARCH-03", "ARCH-04", "GEN-02"]}>
+
+Rafelo keeps one deployable and one contract: Rails in front, React rendering, upstreams owning the business. That is why the browser never needs an upstream URL or token, and why edge authorization and i18n live in one place.
+
+</WhyNote>

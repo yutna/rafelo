@@ -1,0 +1,83 @@
+---
+title: "Generate the module"
+description: "Generate the billing product module wired into the registry."
+group: "tutorial"
+step: 2
+time: "5 min"
+level: 2
+needs: "the plan from step 1"
+outcome: "Generate the billing product module wired into the registry."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 2 · ONE GENERATOR CALL CREATES THE MODULE SCAFFOLD">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">RUN</span>
+      <b>rafelo:module billing</b>
+      <span>product module</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">WRITES</span>
+      <b>engines/billing/</b>
+      <span>manifest, routes, locales, permissions</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">WIRES</span>
+      <b>Registry entry</b>
+      <span>mounted, navigable, permission prefix</span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Generate the module.** In the Dev Container:
+
+```sh
+bin/rails generate rafelo:module billing
+```
+
+2. **Read the generated files.** The module has its own `package.yml` dependency list, routes, locale files, empty permission manifest, registry entry in `config/module.rb` and an engine guide. The generator also checks the declared graph has no cycles <RuleChip id="GEN-01" />.
+3. **Check the module.**
+
+```sh
+bin/check billing
+```
+
+The module is now mounted and ready for its pages.
+
+<Checkpoint>
+
+`engines/billing/` exists with `config/module.rb`, `config/routes.rb`, `config/permissions.yml` and `config/locales/`, and `bin/check billing` passes.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { path: "engines/billing/" },
+    { mark: "+", path: "package.yml", indent: 1 },
+    { mark: "+", path: "config/module.rb", indent: 1 },
+    { mark: "+", path: "config/routes.rb", indent: 1 },
+    { mark: "+", path: "config/permissions.yml", indent: 1 },
+    { mark: "+", path: "config/locales/en.yml · th.yml", indent: 1 },
+    { mark: "+", path: "AGENTS.md", indent: 1 },
+    { mark: "+", path: "lib/rafelo/billing/engine.rb", indent: 1 },
+  ]}
+/>
+
+<WhyNote rules={["GEN-01", "GEN-05", "ARCH-06", "ARCH-08"]}>
+
+Modules are created by the generator, never by hand, so the registry entry, namespace, dependency manifest and permissions all agree from the first file. The module generator is covered by CI like the page generator.
+
+</WhyNote>

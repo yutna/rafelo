@@ -1,0 +1,73 @@
+---
+title: "Deploy with Kamal"
+description: "Choose a deployment profile, prepare secrets and deploy the production image."
+group: "operate"
+step: 1
+time: "10 min"
+level: 3
+needs: "a deployed server and production secrets"
+outcome: "Choose a deployment profile, prepare secrets and deploy the production image."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 1 · TWO PROFILES, ONE PRODUCTION IMAGE">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">SINGLE HOST</span>
+      <b>config/deploy.yml</b>
+      <span>PostgreSQL accessory · web Puma runs jobs</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">MULTI HOST</span>
+      <b>config/deploy.multi.yml</b>
+      <span>managed PostgreSQL · S3 storage · separate job role</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">IMAGE</span>
+      <b>Thruster + Puma</b>
+      <span>port 80 · non-root</span>
+    </div>
+  </div>
+</DocsFigure>
+
+The template ships two Kamal profiles that run the same production image and code <RuleChip id="OPS-06" />:
+
+| Profile               | File                      | PostgreSQL                           | Active Storage        | Solid Queue             |
+| --------------------- | ------------------------- | ------------------------------------ | --------------------- | ----------------------- |
+| Single host (default) | `config/deploy.yml`       | Kamal accessory or managed service   | Disk or S3-compatible | In the web Puma process |
+| Multi host            | `config/deploy.multi.yml` | Managed service shared by every host | S3-compatible         | Separate `job` role     |
+
+1. **Prepare the production credentials.** `RAILS_MASTER_KEY` is the app's only `env.secret`; it decrypts `config/credentials/production.yml.enc`. Put the key in `.kamal/secrets` via a password manager or the deploy environment and never commit it. Create the runtime and migration database roles before the first deploy.
+2. **Set the clear values.** Base URLs, hosts, database host/name/users and storage settings belong in the profile's `env.clear`. A missing credential fails boot, not the first sign-in.
+3. **Deploy.** Use the preflight hook `.kamal/hooks/pre-deploy`, then the profile you chose. The image build runs a dummy boot and needs no production secrets.
+
+<Checkpoint>
+
+The deploy preflight passes, the production image boots behind `/up`, and the first deploy serves the app over HTTPS.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { mark: "~", path: "config/deploy.yml · config/deploy.multi.yml" },
+    { mark: "~", path: ".kamal/secrets (local, never committed)" },
+  ]}
+/>
+
+<WhyNote rules={["OPS-06", "SEC-07", "BE-08"]}>
+
+The image is the same for both profiles, so staging and production exercise the same code. Clear values live in the deploy profile while secrets stay encrypted in credentials.
+
+</WhyNote>

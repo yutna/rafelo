@@ -1,0 +1,66 @@
+---
+title: "Share code between engines"
+description: "Share code through a public interface instead of copying it between engines."
+group: "how-to"
+step: 5
+time: "5 min"
+level: 3
+needs: "a running Rafelo app"
+outcome: "Share code through a public interface instead of copying it between engines."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 1 · SHARE CODE BETWEEN ENGINES">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">NEED SHARED CODE</span>
+      <b>is it shared by 2+ engines?</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">PUBLIC SURFACE</span>
+      <b>engines/&lt;owner&gt;/app/public/</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">CONSUMER</span>
+      <b>declare dependency in package.yml</b>
+      <span></span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Find the owner.** Use the sharing ladder: code belongs to one engine and is exposed through its public surface; never copy code between engines and never reach another engine's private files <RuleChip id="ARCH-05" />, <RuleChip id="ARCH-09" />.
+2. **Expose the smallest interface.** Put the public class or component under `app/public/` (or `app/frontend/public/`); keep helpers under `internal/` <RuleChip id="ARCH-09" />. If no engine owns the concept, generate a domain engine with `rafelo:domain <name>` <RuleChip id="GEN-05" />.
+3. **Declare the dependency.** Add the owning engine to the consumer's `package.yml`; the graph must stay acyclic and Packwerk plus dependency-cruiser check both sides <RuleChip id="ARCH-08" />, <RuleChip id="ARCH-04" />. Use the `expose-public-interface` skill. A new `dependencies:` entry is a guard-file change and needs approval in the pull request.
+
+<Checkpoint>
+
+The consumer imports only the owner's public surface, `package.yml` declares the dependency, and `bin/check <consumer>` passes.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { mark: "+", path: "engines/<owner>/app/public/<app>/<owner>/<name>.rb" },
+    { mark: "~", path: "engines/<consumer>/package.yml" },
+  ]}
+/>
+
+<WhyNote rules={["ARCH-05", "ARCH-08", "ARCH-09", "GEN-05"]}>
+
+Declared, one-way dependencies keep engines independently changeable. A public surface makes sharing a reviewed act instead of an accidental import.
+
+</WhyNote>

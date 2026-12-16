@@ -1,0 +1,79 @@
+---
+title: "Add a form"
+description: "Create an invoice through a form object, with validation, idempotency and a 303 after the write."
+group: "tutorial"
+step: 8
+time: "8 min"
+level: 2
+needs: "the invoices resource (step 4)"
+outcome: "Create an invoice through a form object, with validation, idempotency and a 303 after the write."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 8 · A WRITE ACTION ALWAYS REDIRECTS WITH 303">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">1 · FORM</span>
+      <b>Form object</b>
+      <span>shape only · issues()</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">2 · CLAIM</span>
+      <b>IdempotencyClaim</b>
+      <span>key from the form token</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">3 · GATEWAY</span>
+      <b>create(payload, key)</b>
+      <span>upstream 422 → field errors</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">4 · REDIRECT</span>
+      <b>303 to show/index</b>
+      <span>flash once, never a prop</span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Use the generated form slice.** The page generator accepts `--actions=new,edit` (and creates `new`/`edit` pages, form objects and the `create`/`update` actions). It extends the resource's permissions and adds request specs for redirect and error paths <RuleChip id="GEN-02" />.
+2. **Validate shape in the form object, not in the controller.** Input from a person is checked by `issues()` and reports stable error codes; only invariant violations throw <RuleChip id="OOP-03" />. Business rules stay upstream <RuleChip id="ARCH-03" />.
+3. **Redirect with 303 after every write.** On success, validation failure and conflict, the action redirects with `303 See Other`; it never renders a page. A server refusal becomes 303 with errors (422) or 409/412 for a stale edit <RuleChip id="BE-13" />. Use the idempotency claim around the gateway call so a retry cannot submit twice <RuleChip id="BE-15" />.
+4. **Use the design-system form controls.** React uses `useForm`, the URLs from props and the form token from props metadata; never build URLs or submit an upstream call from the client <RuleChip id="FE-07" />, <RuleChip id="ARCH-10" />.
+
+<Checkpoint>
+
+Submitting the form creates an invoice through the gateway, returns 303, shows the success flash once, and invalid input returns field errors.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { mark: "+", path: "engines/billing/app/forms/acme/billing/invoice_form.rb" },
+    { mark: "+", path: "engines/billing/app/props/acme/billing/invoices_new_props.rb" },
+    { mark: "+", path: "engines/billing/app/props/acme/billing/invoices_edit_props.rb" },
+    { mark: "+", path: "engines/billing/app/frontend/pages/invoices/new.tsx · edit.tsx" },
+    { mark: "+", path: "engines/billing/app/frontend/components/invoices/form.tsx" },
+    { mark: "~", path: "engines/billing/config/routes.rb · spec/requests/invoices_spec.rb" },
+  ]}
+/>
+
+<WhyNote rules={["BE-13", "BE-15", "OOP-03", "GEN-02", "FE-07"]}>
+
+The four write steps make retries and failures predictable: the form object checks shape before any call, the idempotency claim makes a duplicate submit harmless, the gateway maps upstream refusals to translated field errors, and the action always answers with a redirect.
+
+</WhyNote>

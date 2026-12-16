@@ -1,0 +1,63 @@
+---
+title: "Start it with bin/dev and tour the example engines"
+description: "Run the app, open it in the browser, and see the two example engines."
+group: "quickstart"
+step: 4
+time: "3 min"
+level: 1
+needs: "a green bin/ci from the previous step"
+outcome: "Run the app, open it in the browser, and see the two example engines."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 4 · WHAT THE TEMPLATE SHIPS TO LEARN FROM">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">PRODUCT MODULE</span>
+      <b>example_orders</b>
+      <span>routes, pages, registry entry</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">DOMAIN ENGINE</span>
+      <b>example_customers</b>
+      <span>shared concept, no pages</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">KERNEL</span>
+      <b>core + design_system</b>
+      <span>the foundation every engine uses</span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Start Rails and Vite.** In the Dev Container:
+
+```sh
+bin/dev
+```
+
+2. **Open the app.** Visit [http://localhost:3000/](http://localhost:3000/) for the Inertia home page and [http://localhost:3000/up](http://localhost:3000/up) for the health check used by load balancers.
+3. **Tour the examples.** `engines/example_orders` is a product module with routes, pages and a registry entry. `engines/example_customers` is a domain engine: a shared concept that exposes a public surface and has no pages. Nothing in the kernel depends on either example, so you can delete them <RuleChip id="GEN-08" />.
+
+<Checkpoint>
+
+The home page renders in your browser, `/up` answers, and you can open the example orders pages.
+
+</Checkpoint>
+
+<WhyNote rules={["GEN-08", "ARCH-04", "OPS-09"]}>
+
+The examples are working references for every rule you will meet: a product module shows routes and pages, a domain engine shows a shared public surface, and the kernel engines stay independent of both.
+
+</WhyNote>

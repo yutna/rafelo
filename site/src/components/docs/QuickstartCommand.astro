@@ -1,0 +1,21 @@
+---
+import facts from "../../generated/facts.json";
+import CopyButton from "../site/CopyButton.astro";
+
+interface Props {
+  index: number;
+  label?: string;
+}
+
+const { index, label = "dev container · my-app" } = Astro.props;
+const command = facts.quickstart.commands[index];
+if (!command) throw new Error(`Unknown quickstart command index: ${index}`);
+---
+
+<div class="bp-command">
+  <div class="bp-command-bar mono">
+    <span>{label}</span>
+    <CopyButton value={command} label="⧉ copy" />
+  </div>
+  <pre class="bp-command-body mono"><span class="prompt">$</span> {command}</pre>
+</div>

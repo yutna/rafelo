@@ -1,0 +1,78 @@
+---
+title: "Create your app from the template"
+description: "Clone the latest release and create your app with the Rafelo Rails template."
+group: "quickstart"
+step: 2
+time: "4 min"
+level: 1
+needs: "Docker and the cloned template"
+outcome: "Clone the latest release and create your app with the Rafelo Rails template."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+import QuickstartCommand from "../../../../components/docs/QuickstartCommand.astro";
+
+<DocsFigure caption="FIG. 2 · FROM RELEASE TAG TO A NAMESPACED APP">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">1 · CLONE</span>
+      <b>rafelo v0.94.0</b>
+      <span>latest release tag</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">2 · RUN</span>
+      <b>rails new my-app</b>
+      <span>inside a throwaway container</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">3 · WRITE</span>
+      <b>my-app/</b>
+      <span>namespace rendered, kernel copied</span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Clone the latest release.** The clone is pinned to the release tag:
+
+<QuickstartCommand index={0} />
+
+2. **Create the app with the template.** Run the documented `rails new` command on your host, passing the cloned template. It is the only command that runs outside the Dev Container:
+
+<QuickstartCommand index={1} />
+
+The template renders your app namespace, copies the kernel and writes `KERNEL_VERSION` and `VERSION` <RuleChip id="GEN-07" />. Do not use GitHub's "Use this template" button: it copies the repository without rendering the namespace or running the template checks.
+
+<Checkpoint>
+
+`my-app` exists and contains `KERNEL_VERSION`, `VERSION`, `AGENTS.md` and the `engines/` folder.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { path: "my-app/" },
+    { mark: "+", path: "KERNEL_VERSION", indent: 1 },
+    { mark: "+", path: "VERSION", indent: 1 },
+    { mark: "+", path: "AGENTS.md", indent: 1 },
+    { mark: "+", path: "docs/architecture/", indent: 1 },
+    { mark: "+", path: "engines/core/ · engines/design_system/", indent: 1 },
+    { mark: "+", path: ".opencode/", indent: 1 },
+  ]}
+/>
+
+<WhyNote rules={["GEN-07"]}>
+
+The template derives your namespace from the app name and records the release it came from. That lets `bin/kernel_update` merge future releases into your copy instead of making you start over.
+
+</WhyNote>

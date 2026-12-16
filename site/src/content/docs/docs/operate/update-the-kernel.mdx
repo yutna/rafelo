@@ -1,0 +1,68 @@
+---
+title: "Update the kernel"
+description: "Merge a new Rafelo release into your copy with bin/kernel_update, in two passes."
+group: "operate"
+step: 5
+time: "8 min"
+level: 3
+needs: "an adopted app on an older release"
+outcome: "Merge a new Rafelo release into your copy with bin/kernel_update, in two passes."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 5 · TWO PASSES: MERGE THE KERNEL, THEN MIGRATE GENERATED FILES">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">PASS 1</span>
+      <b>bin/kernel_update &lt;version&gt;</b>
+      <span>three-way merge of kernel files</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">PASS 2</span>
+      <b>--app-owned --migrate-generated</b>
+      <span>app-owned files and generated outputs</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">PROVE</span>
+      <b>bin/ci</b>
+      <span>same update path CI proves N-1 → N</span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Merge the release.** From the Dev Container in your app:
+
+```sh
+bin/kernel_update <version>
+```
+
+The updater does a three-way merge of the kernel-owned files from the previous `KERNEL_VERSION` to the target release, using the release payload. It updates core, the generators, `script/ci`, `bin/check`, AI files and guard configurations; `design_system` folders are included only on request <RuleChip id="GEN-07" />. 2. **Run the second pass.** When the release includes app-owned or generated files, finish with:
+
+```sh
+bin/kernel_update <version> --app-owned --migrate-generated --base-version <previous>
+```
+
+The second pass migrates the app-owned files and regenerates the generated tables and declarations with your app's own scripts. 3. **Run the gate.** Run `bin/ci` and fix any app-owned drift. CI proves the N-1 to N update path on every release <RuleChip id="GEN-07" />; never force-push over a conflict you do not understand.
+
+<Checkpoint>
+
+`KERNEL_VERSION` names the new release, `bin/ci` is green, and any merge conflicts were resolved in app-owned code rather than by overwriting the kernel.
+
+</Checkpoint>
+
+<WhyNote rules={["GEN-07", "ARCH-13"]}>
+
+A three-way merge separates kernel changes from your app-owned edits, so you can take each release without forking. The two passes keep generated files and app-owned seams correct after the merge.
+
+</WhyNote>

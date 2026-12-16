@@ -1,0 +1,66 @@
+---
+title: "Cache data and run jobs"
+description: "Cache through ScopedCache and move slow work into a Solid Queue job."
+group: "how-to"
+step: 7
+time: "5 min"
+level: 3
+needs: "a running Rafelo app"
+outcome: "Cache through ScopedCache and move slow work into a Solid Queue job."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 1 · CACHE DATA AND RUN JOBS">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">CACHE</span>
+      <b>ScopedCache with module:</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">JOBS</span>
+      <b>Solid Queue · after commit</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">RULES</span>
+      <b>no in-process state · no call in transaction</b>
+      <span></span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Cache through `ScopedCache`.** Pass a validated `module:` to scope keys; viewer data never goes under a shared key <RuleChip id="BE-17" />. Cross-request state lives only in PostgreSQL or Active Storage, never in an in-process cache or lock <RuleChip id="ARCH-13" />.
+2. **Move slow work to a job.** Jobs take ids and plain values, can run twice without harm, and use Solid Queue in the primary database <RuleChip id="BE-21" />. Never make an upstream call inside a database transaction <RuleChip id="BE-20" />.
+3. **Decide what can be stale.** Caching changes freshness; if the product rule for freshness is not in the code or docs, ask before choosing a TTL.
+
+<Checkpoint>
+
+Repeated requests hit the scoped cache key, the job runs from Solid Queue, and the specs cover a repeated run without duplicating work.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { mark: "+", path: "engines/<engine>/app/jobs/<app>/<engine>/<job>.rb" },
+    { mark: "~", path: "engines/<engine>/spec/requests/<resource>_spec.rb" },
+  ]}
+/>
+
+<WhyNote rules={["BE-17", "BE-20", "BE-21", "ARCH-13"]}>
+
+Scoped keys keep one module's cache out of another's, and after-commit jobs avoid holding a database transaction open across an upstream call.
+
+</WhyNote>

@@ -1,0 +1,61 @@
+---
+import DocsFigure from "./DocsFigure.astro";
+
+const layers = [
+  {
+    number: "01",
+    title: "Rails",
+    desc: "controller · policy · gateway · props",
+    chips: "BE-01 · BE-04",
+  },
+  {
+    number: "02",
+    title: "Frontend",
+    desc: "page + schema · screen · container · components",
+    chips: "FE-01 · CT-01",
+  },
+  { number: "03", title: "Copy", desc: "titles and labels in en and th", chips: "CT-08" },
+  { number: "04", title: "Contract", desc: "the page's JSON Schema", chips: "CT-01" },
+  {
+    number: "05",
+    title: "Tests",
+    desc: "request spec · fixture · component tests",
+    chips: "TS-02",
+  },
+];
+
+const paths = [
+  "M0 180 C 66 180, 54 32, 120 32",
+  "M0 180 C 66 180, 54 106, 120 106",
+  "M0 180 C 66 180, 54 180, 120 180",
+  "M0 180 C 66 180, 54 254, 120 254",
+  "M0 180 C 66 180, 54 328, 120 328",
+];
+---
+
+<DocsFigure caption="FIG. 4 · WHAT rafelo:page CREATES" animated>
+  <div class="bp-slice">
+    <div class="bp-slice-command">
+      <span class="mono">YOU RUN</span>
+      <code class="mono"><span>$</span> bin/rails generate<br />&nbsp;&nbsp;rafelo:page billing invoices</code>
+      <span class="bp-slice-note">all or nothing: a failure rolls back every file (GEN-09)</span>
+    </div>
+    <svg class="bp-slice-svg" viewBox="0 0 120 360" aria-hidden="true">
+      {paths.map((path, index) => <path pathLength="1" style={`--delay:${0.4 + index * 0.2}s`} d={path} />)}
+    </svg>
+    <div class="bp-slice-layers">
+      {
+        layers.map((layer, index) => (
+          <div class="bp-slice-layer" style={`--delay:${0.7 + index * 0.2}s`}>
+            <span class="mono">{layer.number}</span>
+            <span class="bp-slice-layer-text">
+              <b>{layer.title}</b>
+              <small>{layer.desc}</small>
+            </span>
+            <span class="bp-slice-chips mono">{layer.chips}</span>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</DocsFigure>

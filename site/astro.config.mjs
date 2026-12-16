@@ -17,6 +17,10 @@ export default defineConfig({
       components: {
         ThemeProvider: "./src/components/ThemeProvider.astro",
         ThemeSelect: "./src/components/ThemeSelect.astro",
+        Header: "./src/components/docs/DocsHeader.astro",
+        Sidebar: "./src/components/docs/DocsSidebar.astro",
+        PageTitle: "./src/components/docs/GuideTitle.astro",
+        Footer: "./src/components/docs/GuideFooter.astro",
       },
       sidebar: [],
     }),

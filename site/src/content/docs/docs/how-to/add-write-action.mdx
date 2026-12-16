@@ -1,0 +1,73 @@
+---
+title: "Add a write action"
+description: "Add a new/edit form with validation, idempotency and the 303 redirect contract."
+group: "how-to"
+step: 2
+time: "5 min"
+level: 3
+needs: "a running Rafelo app"
+outcome: "Add a new/edit form with validation, idempotency and the 303 redirect contract."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 1 · ADD A WRITE ACTION">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">FORM</span>
+      <b>issues() reports codes</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">ACTION</span>
+      <b>authorize → claim → gateway</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">ANSWER</span>
+      <b>303 with errors or flash</b>
+      <span></span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Generate the form slice.** Pass the actions that include `new` or `edit`:
+
+```sh
+bin/rails generate rafelo:page billing invoices --actions=index,show,new,edit
+```
+
+2. **Keep validation and business rules in their places.** The form object checks shape only with `issues()` <RuleChip id="OOP-03" />; business rules stay in the upstream <RuleChip id="ARCH-03" />. The policy decides who may create or update <RuleChip id="BE-02" />.
+3. **Keep the write action's four steps.** Authorize, build the form, inside an idempotency claim call the gateway, then redirect with `303 See Other` on success, validation failure and conflict <RuleChip id="BE-13" />, <RuleChip id="BE-15" />.
+4. **Use the design-system form controls and URLs from props.** Never build a URL or call an upstream in React <RuleChip id="FE-07" />, <RuleChip id="ARCH-10" />.
+
+<Checkpoint>
+
+Submitting creates the record once, every answer is a 303, and invalid input returns field errors; `bin/check billing` passes.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { mark: "+", path: "app/forms/<app>/billing/invoice_form.rb" },
+    { mark: "+", path: "app/frontend/pages/invoices/new.tsx · edit.tsx" },
+    { mark: "~", path: "spec/requests/invoices_spec.rb" },
+  ]}
+/>
+
+<WhyNote rules={["BE-13", "BE-15", "OOP-03", "FE-07"]}>
+
+The write shape makes retries harmless and failures visible: a form object checks input, the claim makes duplicates safe, and every outcome redirects instead of rendering a page.
+
+</WhyNote>

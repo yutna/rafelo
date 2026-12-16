@@ -1,0 +1,12 @@
+---
+import RuleChip from "../site/RuleChip.astro";
+
+interface Props {
+  id: string;
+  class?: string;
+}
+
+const props = Astro.props;
+---
+
+<RuleChip {...props} />

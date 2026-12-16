@@ -1,0 +1,60 @@
+---
+title: "Read logs, traces and errors"
+description: "Follow one request through structured logs, trace context and error reporting."
+group: "operate"
+step: 2
+time: "6 min"
+level: 3
+needs: "a running app"
+outcome: "Follow one request through structured logs, trace context and error reporting."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 2 · ONE TRACE ID FROM BROWSER TO UPSTREAM">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">REQUEST</span>
+      <b>traceparent or a new trace</b>
+      <span>trace id in every log line</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">UPSTREAM</span>
+      <b>New parent id per call</b>
+      <span>masked headers · no tokens</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">ERROR</span>
+      <b>Report from both sides</b>
+      <span>support reference on error page</span>
+    </div>
+  </div>
+</DocsFigure>
+
+Logs are structured and safe: parameters, props, headers and upstream bodies are never logged <RuleChip id="OPS-01" />. Every request has one trace id: a valid incoming `traceparent` keeps its trace id, each upstream call gets a new parent id and only the sampled bit, and hostile headers start a new trace and are not logged <RuleChip id="OPS-02" />.
+
+1. **Start from the error page or the trace id.** The error page shows a support reference built from the request id and trace id; search the logs for that trace id.
+2. **Read the upstream call.** Each gateway call receives the request deadline and budget <RuleChip id="BE-16" />; the client propagates `X-Request-Id` and `traceparent` without putting the token in headers that are logged <RuleChip id="SEC-02" />.
+3. **Check health separately.** Liveness never depends on an upstream: `/up` answers for load balancers and uptime monitors <RuleChip id="OPS-05" />. Errors are reported from both sides of the boundary <RuleChip id="OPS-03" />.
+
+<Checkpoint>
+
+A failing request can be followed from its error page support reference to its log lines and upstream call, and `/up` still answers when an upstream is down.
+
+</Checkpoint>
+
+<WhyNote rules={["OPS-01", "OPS-02", "OPS-03", "OPS-05", "SEC-02"]}>
+
+Structured safe logs and one trace id make an incident explainable without exposing user data or tokens. A liveness check that ignores upstreams avoids restart loops during an upstream outage.
+
+</WhyNote>
