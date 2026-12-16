@@ -405,6 +405,35 @@ RSpec.describe Rafelo::Generators::RenameModuleGenerator do
     end
   end
 
+  it "renames a legacy multi-word module's humanized nav titles in every locale" do
+    Dir.mktmpdir do |dir|
+      root = Pathname(dir)
+      src = root.join("engines/billing_probe")
+      FileUtils.mkdir_p(src.join("config"))
+      File.write(src.join("package.yml"), YAML.dump("enforce_dependencies" => "strict", "dependencies" => []))
+      File.write(src.join("config/ratchets.yml"), YAML.dump("eslint_disable" => 0))
+      File.write(src.join("config/module.rb"), <<~RUBY)
+        Rafelo::Core::Modules.register(
+          key: :billing_probe,
+          engine: Object,
+          path: "/billing_probe",
+          permission_prefixes: ["billing"],
+          nav: { order: 10, label_key: "billing_probe.nav.title", icon: "folder" }
+        )
+      RUBY
+      File.write(src.join("config/permissions.yml"), YAML.dump("billing" => {}))
+      FileUtils.mkdir_p(src.join("config/locales"))
+      File.write(src.join("config/locales/en.yml"), YAML.dump("en" => { "billing_probe" => { "nav" => { "title" => "Billing probe" } } }))
+      File.write(src.join("config/locales/th.yml"), YAML.dump("th" => { "billing_probe" => { "nav" => { "title" => "Billing probe" } } }))
+
+      described_class.start([ "billing_probe", "invoicing_probe", "--skip-post-write" ], destination_root: dir)
+
+      target = root.join("engines/invoicing_probe")
+      expect(YAML.safe_load_file(target.join("config/locales/en.yml")).dig("en", "invoicing_probe", "nav", "title")).to eq("Invoicing probe")
+      expect(YAML.safe_load_file(target.join("config/locales/th.yml")).dig("th", "invoicing_probe", "nav", "title")).to eq("[th] Invoicing probe")
+    end
+  end
+
   it "restores the tree when rename fails mid-run" do
     Dir.mktmpdir do |dir|
       root = Pathname(dir)
