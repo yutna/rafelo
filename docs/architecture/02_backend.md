@@ -982,6 +982,9 @@ converts keys inside nested hashes and inside arrays of hashes
 - The executor wraps each task in `Rails.application.executor.wrap`. `Current`
   is per-thread, so context is passed explicitly into each task (BE-09), and the
   call counter and deadline live in one thread-safe object owned by the request.
+  Its `run(tasks, deadline:, context:)` returns results in input order, answers
+  `upstream.timeout` when the waiting deadline passes, and returns each task's
+  database connection with the wrap.
 - In development, the request thread waits for its tasks inside
   `ActiveSupport::Dependencies.interlock.permit_concurrent_loads`, so a task
   that autoloads a constant cannot deadlock against the waiting thread (verify
