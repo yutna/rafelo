@@ -2,6 +2,8 @@ import facts from "../generated/facts.json";
 
 export type RuleFact = (typeof facts.rules.items)[number];
 
+const base = import.meta.env.BASE_URL;
+
 export function findRule(id: string): RuleFact {
   const rule = facts.rules.items.find((candidate) => candidate.id === id);
   if (!rule) throw new Error(`Unknown rule id: ${id}`);
@@ -10,10 +12,12 @@ export function findRule(id: string): RuleFact {
 
 export function ruleHref(id: string): string {
   if (/^ADR-\d+$/.test(id)) {
-    return "https://github.com/yutna/rafelo/blob/main/docs/architecture/10_decisions.md";
+    const decision = facts.decisions.items.find((candidate) => candidate.id === id);
+    if (!decision) throw new Error(`Unknown decision id: ${id}`);
+    return `${base}docs/reference/${decision.referenceSlug}/#${decision.anchor}`;
   }
   const rule = findRule(id);
-  return `https://github.com/yutna/rafelo/blob/main/docs/architecture/${rule.file}`;
+  return `${base}docs/reference/${rule.referenceSlug}/#${rule.anchor}`;
 }
 
 export function ruleTitle(id: string): string {
@@ -26,5 +30,5 @@ export function ruleTitle(id: string): string {
 }
 
 export function quickstartHref(): string {
-  return `${import.meta.env.BASE_URL}docs/`;
+  return `${base}docs/quickstart/install-prerequisites/`;
 }

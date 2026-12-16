@@ -5,6 +5,7 @@ import Logo from "../components/Logo.astro";
 import MotionControls from "../components/site/MotionControls.astro";
 import RuleChip from "../components/site/RuleChip.astro";
 import CopyButton from "../components/site/CopyButton.astro";
+import { quickstartHref } from "../lib/reference";
 import facts from "../generated/facts.json";
 import "../styles/base.css";
 import "../styles/landing.css";
@@ -146,8 +147,9 @@ const fanPaths = [
       </a>
       <nav class="site-nav" aria-label="Main">
         <a href={`${base}docs/`}>Docs</a>
-        <a href={`${base}docs/`}>Quickstart</a>
-        <a href={`${base}docs/`}>Reference</a>
+        <a href={quickstartHref()}>Quickstart</a>
+        <a href={`${base}docs/reference/`}>Reference</a>
+        <a class="mono" href={`${base}llms.txt`}>llms.txt</a>
         <a href="https://github.com/yutna/rafelo">GitHub</a>
         <span class="version-badge">{version}</span>
         <ThemeToggle />
@@ -173,7 +175,7 @@ const fanPaths = [
               change inside the lines — yours or your agent's.
             </p>
             <div class="hero-actions fade-up" style="--delay:0.3s">
-              <a class="btn btn-primary" href={`${base}docs/`}>▶ Run it in 15 minutes</a>
+              <a class="btn btn-primary" href={quickstartHref()}>▶ Run it in 15 minutes</a>
               <a class="btn btn-secondary" href={`${base}docs/`}>Read the docs</a>
             </div>
             <div class="hero-stats fade-up" style="--delay:0.4s">
@@ -539,8 +541,9 @@ const fanPaths = [
           </div>
         </div>
         <div class="cta-actions fade-up" style="--delay:0.3s">
-          <a class="btn btn-primary" href={`${base}docs/`}>Open the Quickstart →</a>
+          <a class="btn btn-primary" href={quickstartHref()}>Open the Quickstart →</a>
           <a class="btn btn-secondary" href={`${base}docs/`}>Read the docs</a>
+          <a class="btn btn-tertiary" href={`${base}llms.txt`}>I'm an AI agent: /llms.txt</a>
         </div>
         <div class="hero-controls">
           <MotionControls label="Quickstart animation" />
@@ -556,7 +559,8 @@ const fanPaths = [
         </span>
         <span class="site-footer-links">
           <a href={`${base}docs/`}>docs</a>
-          <a href="https://github.com/yutna/rafelo/tree/main/docs/architecture">rules</a>
+          <a href={`${base}docs/reference/`}>rules</a>
+          <a href={`${base}llms.txt`}>llms.txt</a>
           <a href="https://github.com/yutna/rafelo">github</a>
         </span>
       </div>

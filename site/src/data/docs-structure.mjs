@@ -133,21 +133,160 @@ export const guideGroups = [
   },
 ];
 
+export const referencePages = [
+  {
+    file: "00_README.md",
+    slug: "overview",
+    title: "Overview",
+    description: "Principles, file map, and rule format for the Rafelo architecture.",
+  },
+  {
+    file: "01_architecture.md",
+    slug: "architecture",
+    title: "Architecture",
+    description:
+      "BFF responsibilities, engine kinds, the dependency graph, registry, growth budgets and request flow (ARCH).",
+  },
+  {
+    file: "02_backend.md",
+    slug: "backend",
+    title: "Backend",
+    description:
+      "Controllers, policies, props, named upstreams, configuration and migrations (BE).",
+  },
+  {
+    file: "03_session_security.md",
+    slug: "session-security",
+    title: "Session and security",
+    description: "Session and token pattern, request protection and persisted formats (SEC).",
+  },
+  {
+    file: "04_contracts.md",
+    slug: "contracts",
+    title: "Contracts",
+    description: "Page envelope, schemas, error catalog and the i18n contract (CT).",
+  },
+  {
+    file: "05_frontend.md",
+    slug: "frontend",
+    title: "Frontend",
+    description:
+      "Layers, the design_system engine, state, charts, Buddhist Era dates and naming (FE).",
+  },
+  {
+    file: "06_frontend_oop.md",
+    slug: "frontend-oop",
+    title: "Frontend OOP",
+    description: "How OOP domain code meets functional React (OOP).",
+  },
+  {
+    file: "07_testing.md",
+    slug: "testing",
+    title: "Testing",
+    description: "Test levels, budgets, upstream fakes and parallel lanes (TS).",
+  },
+  {
+    file: "08_generators.md",
+    slug: "generators",
+    title: "CLI and generators",
+    description:
+      "Module, domain, page, rename and move generators; adoption; example engines (GEN).",
+  },
+  {
+    file: "09_enforcement.md",
+    slug: "enforcement",
+    title: "Enforcement",
+    description: "Rule to tool to status matrix, guard files, ratchets and the CI gate.",
+  },
+  {
+    file: "10_decisions.md",
+    slug: "decisions",
+    title: "Decisions",
+    description: "Architecture decision records (ADR) and the reasons behind the rules.",
+  },
+  {
+    file: "11_workflow.md",
+    slug: "workflow",
+    title: "Workflow",
+    description: "Issues, pull requests, review gates, releases and dependency upgrades (WF).",
+  },
+  {
+    file: "12_hardening.md",
+    slug: "hardening",
+    title: "Hardening",
+    description: "Failure modes Rafelo is designed to prevent.",
+  },
+  {
+    file: "13_operations.md",
+    slug: "operations",
+    title: "Operations",
+    description:
+      "Logs, tracing, error reporting, health, Dev Container, deployment, backups and audit (OPS).",
+  },
+  {
+    file: "14_working_with_ai.md",
+    slug: "working-with-ai-reference",
+    title: "Working with AI reference",
+    description:
+      "The AI files the template ships, how to adapt them, and greenfield/brownfield adoption with AI.",
+  },
+  {
+    file: "AGENTS.md",
+    slug: "agents",
+    title: "AGENTS.md",
+    description: "The starter always-on guide for AI coding agents.",
+  },
+  {
+    file: "lessons-learned.md",
+    slug: "lessons-learned",
+    title: "Lessons learned",
+    description: "Lessons from building and adopting the template.",
+  },
+];
+
+export const generatedReferencePages = [
+  {
+    slug: "index",
+    title: "Reference",
+    description:
+      "Look things up: the rules, decisions, generators, enforcement matrix, contracts, glossary and versions.",
+  },
+  {
+    slug: "rules",
+    title: "Rules by family",
+    description:
+      "Every Rafelo rule grouped by family, with its strength and the page where it is defined.",
+  },
+  {
+    slug: "glossary",
+    title: "Glossary",
+    description: "The terms used across the guides and the rules.",
+  },
+  {
+    slug: "versions",
+    title: "Versions and changelog",
+    description: "The current release and where the changelog lives.",
+  },
+];
+
 export const referenceEntries = [
-  { label: "CLI and generators", href: null },
-  { label: "Rules by family", href: null },
-  { label: "Decisions · ADRs", href: null },
-  { label: "Enforcement matrix", href: null },
-  { label: "Page contract", href: null },
-  { label: "Glossary", href: null },
-  { label: "Versions and changelog", href: null },
+  { label: "CLI and generators", href: "docs/reference/generators/" },
+  { label: "Rules by family", href: "docs/reference/rules/" },
+  { label: "Decisions · ADRs", href: "docs/reference/decisions/" },
+  { label: "Enforcement matrix", href: "docs/reference/enforcement/" },
+  { label: "Page contract", href: "docs/reference/contracts/" },
+  { label: "Glossary", href: "docs/reference/glossary/" },
+  { label: "Versions and changelog", href: "docs/reference/versions/" },
 ];
 
 export const forAiEntries = [
-  { label: "llms.txt · guides in reading order", href: null },
-  { label: "llms-full.txt · every page in one file", href: null },
-  { label: "Any page as Markdown: add .md", href: null },
-  { label: "AGENTS.md and the 9 task skills", href: null },
+  { label: "llms.txt · guides in reading order", href: "llms.txt" },
+  { label: "llms-full.txt · every page in one file", href: "llms-full.txt" },
+  { label: "Any page as Markdown: add .md", href: "docs.md" },
+  {
+    label: "AGENTS.md and the 9 task skills",
+    href: "https://github.com/yutna/rafelo/blob/main/AGENTS.md",
+  },
 ];
 
 export const dayOneCards = [

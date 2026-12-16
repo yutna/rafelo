@@ -18,8 +18,19 @@ const version = facts.latestTag ?? `v${facts.version}`;
   <div class="docs-search"><Search /></div>
   <nav class="docs-nav mono" aria-label="Docs">
     <a href={`${base}docs/`}>Guides</a>
+    <a href={`${base}docs/reference/`}>Reference</a>
+    <a href={`${base}llms.txt`}>llms.txt</a>
     <a href="https://github.com/yutna/rafelo">GitHub</a>
   </nav>
+  <button
+    type="button"
+    class="copy-page-button mono"
+    data-copy-page
+    aria-label="Copy page for AI"
+    title="Copy this page as Markdown"
+  >
+    <span data-copy-page-label>⧉ Copy page for AI</span>
+  </button>
   <div class="docs-header-tools docs-theme-toggle">
     <ThemeToggle />
   </div>

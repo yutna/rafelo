@@ -168,6 +168,28 @@ header.header {
   margin-left: auto;
 }
 
+.copy-page-button {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border: 1px solid var(--bp-line);
+  background: transparent;
+  color: var(--bp-muted);
+  font-family: var(--sl-font-mono);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.copy-page-button:hover {
+  border-color: var(--bp-muted);
+  color: var(--bp-text);
+}
+
+.copy-page-button[data-copied="true"] {
+  border-color: var(--bp-pass);
+  color: var(--bp-pass);
+}
+
 .docs-theme-toggle .theme-toggle {
   border-color: var(--bp-line);
   background: transparent;
@@ -438,6 +460,22 @@ header.header {
   padding: 14px 16px;
   color: var(--bp-dim);
   font-size: 13px;
+}
+
+.rail-ref-list .rail-step {
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
+.used-in {
+  margin: 8px 0 12px;
+  color: var(--bp-muted);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.used-in a {
+  color: var(--bp-red);
 }
 
 /* Main content */
@@ -1578,6 +1616,18 @@ html:root[data-theme="light"] .sl-markdown-content :not(pre) > code {
   .docs-version,
   .docs-nav {
     display: none;
+  }
+
+  .copy-page-button {
+    padding: 4px 8px;
+  }
+
+  .copy-page-button span {
+    display: none;
+  }
+
+  .copy-page-button::after {
+    content: "⧉";
   }
 
   .docs-header {
