@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { ComboBox } from "./combobox";
+import { focusFirstError } from "./focus_first_error";
 import { Menu } from "./menu";
 import { Select } from "./select";
 import { Tabs } from "./tabs";
@@ -32,6 +33,27 @@ describe("design-system primitives", () => {
     expect(screen.getByTestId("status")).toHaveTextContent("Open");
   });
 
+  it("marks the select invalid, shows its error and receives focus on a failed submit", () => {
+    render(
+      <Select testId="status" label="Status" items={items} isRequired error="Choose a status" />,
+    );
+
+    expect(screen.getByTestId("status")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByTestId("status.error")).toHaveTextContent("Choose a status");
+    expect(screen.getByTestId("status").closest("[data-required]")).not.toBeNull();
+
+    focusFirstError();
+
+    expect(screen.getByTestId("status")).toHaveFocus();
+  });
+
+  it("leaves the select valid without an error", () => {
+    render(<Select testId="status" label="Status" items={items} />);
+
+    expect(screen.getByTestId("status")).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByTestId("status.error")).toBeNull();
+  });
+
   it("runs the chosen menu action", async () => {
     const onAction = vi.fn();
     render(<Menu testId="actions" label="Actions" items={items} onAction={onAction} />);
@@ -59,6 +81,27 @@ describe("design-system primitives", () => {
     render(<ComboBox testId="owner" label="Owner" items={items} selectedKey="paid" />);
 
     expect(screen.getByTestId("owner")).toHaveValue("Paid");
+  });
+
+  it("marks the combobox invalid, shows its error and receives focus on a failed submit", () => {
+    render(
+      <ComboBox testId="owner" label="Owner" items={items} isRequired error="Pick an owner" />,
+    );
+
+    expect(screen.getByTestId("owner")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByTestId("owner.error")).toHaveTextContent("Pick an owner");
+    expect(screen.getByTestId("owner").closest("[data-required]")).not.toBeNull();
+
+    focusFirstError();
+
+    expect(screen.getByTestId("owner")).toHaveFocus();
+  });
+
+  it("leaves the combobox valid without an error", () => {
+    render(<ComboBox testId="owner" label="Owner" items={items} />);
+
+    expect(screen.getByTestId("owner")).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByTestId("owner.error")).toBeNull();
   });
 
   it("reports the selected tab and renders its panel", async () => {

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DateField } from "./date_field";
+import { focusFirstError } from "./focus_first_error";
 import { I18nProvider } from "./i18n_provider";
 import { catalogText } from "./internal/test_i18n";
 
@@ -490,5 +491,52 @@ describe("DateField", () => {
     expect(screen.getByTestId("date.year")).toHaveTextContent("yyyy");
     expect(screen.getByTestId("date.month")).toHaveTextContent("mm");
     expect(screen.getByTestId("date.day")).toHaveTextContent("dd");
+  });
+
+  it("marks the date field invalid, shows its error and receives focus on a failed submit", () => {
+    render(
+      <I18nProvider locale="en" timeZone="UTC">
+        <DateField
+          testId="date"
+          label="Date"
+          value="2026-11-11"
+          min="2026-01-01"
+          max="2026-12-31"
+          onChange={() => {}}
+          isRequired
+          error="Pick a date"
+        />
+      </I18nProvider>,
+    );
+
+    const invalid = screen.getByTestId("date.month");
+    expect(invalid).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByTestId("date.day")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByTestId("date.error")).toHaveTextContent("Pick a date");
+    expect(screen.getByTestId("date.year").closest("[data-required]")).not.toBeNull();
+
+    focusFirstError();
+
+    expect(invalid).toHaveFocus();
+  });
+
+  it("leaves the date field valid without an error", () => {
+    render(
+      <I18nProvider locale="en" timeZone="UTC">
+        <DateField
+          testId="date"
+          label="Date"
+          value="2026-11-11"
+          min="2026-01-01"
+          max="2026-12-31"
+          onChange={() => {}}
+        />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByTestId("date.year")).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByTestId("date.month")).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByTestId("date.day")).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByTestId("date.error")).toBeNull();
   });
 });
