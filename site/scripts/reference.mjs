@@ -48,12 +48,25 @@ function frontmatter(fields) {
 }
 
 function decodeEntities(value) {
-  return String(value)
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&amp;", "&")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'");
+  const entities = { "&lt;": "<", "&gt;": ">", "&amp;": "&", "&quot;": '"', "&#39;": "'" };
+  return String(value).replace(/&(?:lt|gt|amp|quot|#39);/g, (entity) => entities[entity]);
+}
+
+function stripTags(value) {
+  let output = "";
+  let inTag = false;
+  for (const character of String(value)) {
+    if (character === "<") {
+      inTag = true;
+      continue;
+    }
+    if (character === ">" && inTag) {
+      inTag = false;
+      continue;
+    }
+    if (!inTag) output += character;
+  }
+  return output;
 }
 
 function readFrontmatter(text) {
@@ -416,11 +429,11 @@ function mdxToMarkdown(text, filePath) {
     /<WhyNote[^>]*rules=\{\[([^\]]*)\]\}[^>]*>([\s\S]*?)<\/WhyNote>/g,
     (_, rulesRaw, inner) => {
       const rules = [...rulesRaw.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-      const bodyText = inner.replace(/<[^>]+>/g, "").trim();
+      const bodyText = stripTags(inner).trim();
       return `> **Why it works this way.** ${bodyText}\n>\n> Rules: ${rules.join(", ")}`;
     },
   );
-  markdown = markdown.replace(/<[^>]+>/g, "");
+  markdown = stripTags(markdown);
   markdown = decodeEntities(markdown);
   markdown = markdown.replace(/\n{3,}/g, "\n\n").trim();
 
