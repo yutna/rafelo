@@ -7,6 +7,7 @@ require_relative "../../../app/models/rafelo/core/upstream_config"
 require_relative "../../../app/models/rafelo/core/budgets"
 require_relative "../../../app/models/rafelo/core/flags"
 require_relative "../../../app/models/rafelo/core/fake_upstream_app"
+require_relative "../../../app/models/rafelo/core/permission_mapping"
 require_relative "csp"
 require_relative "downloads"
 
@@ -84,6 +85,8 @@ module Rafelo
         app.config.x.flags = Rafelo::Core::Flags.load(app.config_for(:flags))
         app.config.x.budgets = Rafelo::Core::Budgets.load(root: app.root)
         app.config.x.budgets.validate!(app.config.x.upstreams.keys)
+        app.config.x.permission_mapping =
+          Rafelo::Core::PermissionMapping.load(app.root.join("config", "permission_mapping.yml"))
       end
 
       # TS-03, rows EU1-EU6: a stateless upstream's fake is mounted at a

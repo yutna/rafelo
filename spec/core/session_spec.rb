@@ -105,6 +105,21 @@ RSpec.describe Rafelo::Core::Session do
     expect(session.grants_stale?).to be(false)
   end
 
+  it "maps grants through config/permission_mapping.yml before storing them" do
+    allow(Rafelo::Core::PermissionMapping).to receive(:current)
+      .and_return(Rafelo::Core::PermissionMapping.new({ "INVOICE_CLERK" => [ "billing:invoice:read" ] }))
+
+    session, = described_class.start(
+      viewer: viewer,
+      access_token: "access-secret",
+      refresh_token: "refresh-secret",
+      access_expires_at: 5.minutes.from_now,
+      grants: [ "INVOICE_CLERK", "catalog:item:read" ]
+    )
+
+    expect(session.permission_grants).to eq([ "billing:invoice:read", "catalog:item:read" ])
+  end
+
   it "revokes every session for one viewer" do
     first, = start
     second, = start

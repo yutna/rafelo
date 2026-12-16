@@ -1,0 +1,4 @@
+# config/permission_mapping.yml — upstream grant names to permission keys (BE-03)
+# Grants not listed here pass through unchanged (identity).
+# Example for an upstream that grants roles instead of keys:
+# INVOICE_CLERK: ["billing:invoice:read", "billing:invoice:create"]

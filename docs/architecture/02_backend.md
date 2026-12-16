@@ -166,8 +166,8 @@ lists each of those grants as matching nothing.
 **Upstream grant names.** `PermissionSet` is built from the upstream's grants
 through one mapping file, `config/permission_mapping.yml`. By default it is the
 identity: the upstream already speaks `<prefix>:<resource>:<action>`, and an
-entry is added only where the upstream names a grant differently. This file is
-the only place upstream grant names appear. When the upstream offers a grant
+entry is added only where the upstream names a grant differently; an absent
+file is the identity. This file is the only place upstream grant names appear. When the upstream offers a grant
 catalog, the scheduled drift job (TS-03) diffs the module manifests against it,
 so a key the upstream never grants is noticed.
 
