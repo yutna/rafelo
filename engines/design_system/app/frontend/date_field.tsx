@@ -20,6 +20,7 @@ import {
   DatePicker,
   DateSegment,
   Dialog,
+  FieldError,
   Group,
   Heading,
   Label,
@@ -37,6 +38,8 @@ type DateFieldProps = {
   max: string;
   onChange: (isoDate: string) => void;
   name?: string;
+  error?: string;
+  isRequired?: boolean;
 };
 
 type SegmentView = {
@@ -126,7 +129,17 @@ function DateSegmentItem({
   return <DateSegment segment={segment} data-testid={`${testId}.${segment.type}${suffix}`} />;
 }
 
-export function DateField({ testId, label, value, min, max, onChange, name }: DateFieldProps) {
+export function DateField({
+  testId,
+  label,
+  value,
+  min,
+  max,
+  onChange,
+  name,
+  error,
+  isRequired,
+}: DateFieldProps) {
   if (!isValidIsoDate(min) || !isValidIsoDate(max) || min > max) {
     throw new Error("DateField requires valid ISO min and max dates");
   }
@@ -174,6 +187,8 @@ export function DateField({ testId, label, value, min, max, onChange, name }: Da
     <DatePicker
       aria-label={label}
       name={name}
+      isInvalid={Boolean(error)}
+      isRequired={isRequired}
       value={draftDate}
       minValue={toCalendarDate(min)}
       maxValue={toCalendarDate(max)}
@@ -238,6 +253,9 @@ export function DateField({ testId, label, value, min, max, onChange, name }: Da
           ▾
         </AriaButton>
       </Group>
+      <FieldError data-testid={`${testId}.error`} className="mt-1 block text-danger">
+        {error}
+      </FieldError>
       <Popover>
         <Dialog>
           <Calendar aria-label={`${label} (${locale})`}>

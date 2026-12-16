@@ -1,6 +1,7 @@
 import {
   Button as AriaButton,
   ComboBox as AriaComboBox,
+  FieldError,
   Input,
   Label,
   ListBox,
@@ -19,6 +20,8 @@ type ComboBoxProps = {
   selectedKey?: string | null;
   onSelectionChange?: (key: string) => void;
   placeholder?: string;
+  error?: string;
+  isRequired?: boolean;
 };
 
 export function ComboBox({
@@ -28,12 +31,16 @@ export function ComboBox({
   selectedKey,
   onSelectionChange,
   placeholder,
+  error,
+  isRequired,
 }: ComboBoxProps) {
   const { t } = useLocale();
 
   return (
     <AriaComboBox
       {...(selectedKey === undefined ? {} : { selectedKey })}
+      isInvalid={Boolean(error)}
+      isRequired={isRequired}
       onSelectionChange={(key) => {
         if (key != null) onSelectionChange?.(String(key));
       }}
@@ -54,6 +61,9 @@ export function ComboBox({
           <span aria-hidden="true">▼</span>
         </AriaButton>
       </div>
+      <FieldError data-testid={`${testId}.error`} className="mt-1 block text-danger">
+        {error}
+      </FieldError>
       <Popover className="rounded-card border border-slate-200 bg-surface shadow-card">
         <ListBox items={items} aria-label={t("combobox.suggestions")} className="p-1">
           {(item: ComboBoxItem) => (

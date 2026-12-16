@@ -146,8 +146,10 @@ declare module "@design_system/combobox" {
       selectedKey?: string | null;
       onSelectionChange?: (key: string) => void;
       placeholder?: string;
+      error?: string;
+      isRequired?: boolean;
   };
-  export function ComboBox({ testId, label, items, selectedKey, onSelectionChange, placeholder, }: ComboBoxProps): import("react").JSX.Element;
+  export function ComboBox({ testId, label, items, selectedKey, onSelectionChange, placeholder, error, isRequired, }: ComboBoxProps): import("react").JSX.Element;
   export {};
 }
 
@@ -217,8 +219,10 @@ declare module "@design_system/date_field" {
       max: string;
       onChange: (isoDate: string) => void;
       name?: string;
+      error?: string;
+      isRequired?: boolean;
   };
-  export function DateField({ testId, label, value, min, max, onChange, name }: DateFieldProps): import("react").JSX.Element;
+  export function DateField({ testId, label, value, min, max, onChange, name, error, isRequired, }: DateFieldProps): import("react").JSX.Element;
   export {};
 }
 
@@ -525,8 +529,10 @@ declare module "@design_system/select" {
       selectedKey?: string | null;
       onSelectionChange?: (key: string) => void;
       placeholder?: string;
+      error?: string;
+      isRequired?: boolean;
   };
-  export function Select({ testId, label, items, selectedKey, onSelectionChange, placeholder, }: SelectProps): import("react").JSX.Element;
+  export function Select({ testId, label, items, selectedKey, onSelectionChange, placeholder, error, isRequired, }: SelectProps): import("react").JSX.Element;
   export {};
 }
 
