@@ -38,13 +38,17 @@ export function Select({
   const { t } = useLocale();
   const buttonRef = useRef<HTMLButtonElement>(null);
 
-  // React Aria's Select trigger drops aria-invalid from its props; set it on
-  // the button so assistive tech and focusFirstError see the invalid field.
+  // React Aria's Select trigger drops aria-invalid and aria-required from its
+  // props; set both on the button itself so assistive tech sees the required
+  // state and focusFirstError finds the invalid field.
   useEffect(() => {
-    if (!buttonRef.current) return;
-    if (error) buttonRef.current.setAttribute("aria-invalid", "true");
-    else buttonRef.current.removeAttribute("aria-invalid");
-  }, [error]);
+    const button = buttonRef.current;
+    if (!button) return;
+    if (error) button.setAttribute("aria-invalid", "true");
+    else button.removeAttribute("aria-invalid");
+    if (isRequired) button.setAttribute("aria-required", "true");
+    else button.removeAttribute("aria-required");
+  }, [error, isRequired]);
 
   return (
     <AriaSelect

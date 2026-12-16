@@ -34,24 +34,28 @@ describe("design-system primitives", () => {
     expect(screen.getByTestId("status")).toHaveTextContent("Open");
   });
 
-  it("marks the select invalid, shows its error and receives focus on a failed submit", () => {
+  it("marks the select required and invalid on its trigger, shows its error and receives focus on a failed submit", () => {
     render(
       <Select testId="status" label="Status" items={items} isRequired error="Choose a status" />,
     );
 
-    expect(screen.getByTestId("status")).toHaveAttribute("aria-invalid", "true");
+    const trigger = screen.getByTestId("status");
+    expect(trigger).toHaveAttribute("aria-required", "true");
+    expect(trigger).toHaveAttribute("aria-invalid", "true");
+    expect(trigger).not.toHaveAttribute("required");
     expect(screen.getByTestId("status.error")).toHaveTextContent("Choose a status");
-    expect(screen.getByTestId("status").closest("[data-required]")).not.toBeNull();
 
     focusFirstError();
 
-    expect(screen.getByTestId("status")).toHaveFocus();
+    expect(trigger).toHaveFocus();
   });
 
-  it("leaves the select valid without an error", () => {
+  it("leaves the select valid and not required without an error", () => {
     render(<Select testId="status" label="Status" items={items} />);
 
-    expect(screen.getByTestId("status")).not.toHaveAttribute("aria-invalid");
+    const trigger = screen.getByTestId("status");
+    expect(trigger).not.toHaveAttribute("aria-invalid");
+    expect(trigger).not.toHaveAttribute("aria-required");
     expect(screen.queryByTestId("status.error")).toBeNull();
   });
 
@@ -125,7 +129,8 @@ describe("design-system primitives", () => {
     expect(screen.getByTestId("customer")).toHaveAttribute("aria-required", "true");
     expect(screen.getByTestId("customer")).not.toHaveAttribute("required");
     expect(screen.getByTestId("owner")).toHaveAttribute("aria-required", "true");
-    expect(screen.getByTestId("status").closest("[data-required]")).not.toBeNull();
+    expect(screen.getByTestId("status")).toHaveAttribute("aria-required", "true");
+    expect(screen.getByTestId("status")).not.toHaveAttribute("required");
   });
 
   it("reports the selected tab and renders its panel", async () => {
