@@ -13,7 +13,10 @@
 # ignored: the payload workflow ships fewer jobs than this repository's.
 #
 # Starting values (2026-12-01, push run 46635050219 on v0.56.0 and the recent
-# PR runs): the slowest measured run of each job plus a margin.
+# PR runs): the slowest measured run of each job plus a margin. Recalibrated
+# 2026-12-16 by the same method (#2623, owner approval 2026-12-16 02:35 UTC):
+# examples-removable 1550 s (slowest 1401 s plus the ~30 s e2e step) and gate
+# 1550 s (slowest 1413 s), both below the jobs' 40-minute timeout.
 engine_check_seconds: 180
 jobs:
   image: 60
@@ -29,7 +32,7 @@ jobs:
   deploy-preflight: 300
   concurrency: 300
   e2e: 300
-  examples-removable: 1150
+  examples-removable: 1550
   adoption-needed: 180
   adoption: 1200
   adoption-update: 1200
@@ -37,6 +40,6 @@ jobs:
   production-image: 600
   smoke-needed: 180
   generator-smoke: 600
-  gate: 1500
+  gate: 1550
   touch-rate: 180
   ci-ok: 100
