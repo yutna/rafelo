@@ -2640,10 +2640,10 @@ for expression in '${UID:+0}' '${UID-0}' '${UID+0}' '${UID#1000}0' '${UID%1000}0
   reset
   cat > "$tmp/Dockerfile" <<DOCKER
 FROM ruby:4.0.9-slim
-ARG UID=0
+ARG UID=1000
 USER $expression
 DOCKER
-  expect_fail "USER $expression stays unresolved"
+  expect_fail_with "USER $expression stays unresolved" "must run as a non-root user"
 done
 
 # U1a (#2620): every decision is made on the joined instruction.
@@ -2811,6 +2811,15 @@ ARG UID=1000
 USER $UID
 DOCKER
 expect_fail_with "an ONBUILD ENV in the parent stage fails" "ONBUILD ENV"
+
+reset
+cat > "$tmp/Dockerfile" <<'DOCKER'
+FROM ruby:4.0.9-slim AS base
+USER 1000
+ONBUILD ARG UID=0
+FROM base
+DOCKER
+expect_fail_with "an ONBUILD ARG in the parent stage fails" "ONBUILD ARG is not allowed"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
