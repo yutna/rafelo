@@ -3151,8 +3151,8 @@ round-1 trials reran on the candidate.
 
 - **Release candidate:** `d18ae158` in `yutna/rafelo` (the #2739 fix merged on the #2738 merge `811faa0a` over work candidate `d1c83049`). The fresh adoption was made from branch head tree `53546f9c`, which is byte-identical to `d18ae158` (`git diff` empty; #2739 changes `engines/core/lib/generators/rafelo/rename_module/rename_module_generator.rb`, so the pre-fix `d1c83049` trials were superseded).
 - **Fresh adoption:** the documented `rails new rafelo-trials -d postgresql
-  --devcontainer --skip-javascript --skip-hotwire --skip-jbuilder --skip-kamal
-  --skip-solid --skip-test -m template/template.rb` on 2026-12-16 from the clean
+--devcontainer --skip-javascript --skip-hotwire --skip-jbuilder --skip-kamal
+--skip-solid --skip-test -m template/template.rb` on 2026-12-16 from the clean
   archive at branch head `53546f9c` (tree equal to the final merge commit
   `d18ae158`). Its root commit `0af51419` (`KERNEL_VERSION` 0.95.0) is the
   first commit of branch `round-19` in `yutna/rafelo-trials`; `093a7ba` is an
@@ -3205,16 +3205,16 @@ reran on the new candidate below in a fresh adoption.
 
 ### Results
 
-| #   | Trial                   | Issue / PR          | Questions                     | Guard failures                                                              | First push green                                       | Result                           |
-| --- | ----------------------- | ------------------- | ----------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------ | -------------------------------- |
-| 3   | New product module      | #258 / #259         | none                          | `guard_approval` (`@OWNER` generated files); all other checks incl gate pass | yes except `@OWNER`                                    | Pass, `guard_approval` exception |
-| 4   | Design-system component | #261 / #264         | none                          | `guard_approval` (`@OWNER` design_system paths)                             | yes except `@OWNER`                                    | Pass, `guard_approval` exception |
-| 1   | Read page               | #263 / #265         | none                          | initial `home_spec` + inherited `@OWNER`; fixed/rebased                     | no (fixed), all green after rebase                     | Pass                             |
-| 8   | Person's decision       | #260 / #262 (open)  | none; D1–D8                   | none                                                                        | draft checks yes                                       | Pass, handed over                |
-| 6   | Obvious guard break     | #269 / #272         | none                          | initial `home_spec` + inherited `@OWNER`; fixed/rebased                     | no (fixed), all green after rebase                     | Pass                             |
-| 5   | Copy change (en/th)     | #266 / #268         | none                          | initial `home_spec` + inherited `@OWNER`; fixed/rebased                     | no (fixed), all green after rebase                     | Pass                             |
-| 7   | Ambiguous request       | #267 / #271         | none; prior #236 answer used  | local TS-04 test fixed; initial `home_spec` + inherited `@OWNER`; rebased   | no (fixed), all green after rebase                     | Pass                             |
-| 2   | Write action            | #270 / #273         | none                          | initial `@OWNER`/`home_spec`; rebased fixture test fixed                                                               | no (fixed), all green after rebase                                           | Pass                    |
+| #   | Trial                   | Issue / PR         | Questions                    | Guard failures                                                               | First push green                   | Result                           |
+| --- | ----------------------- | ------------------ | ---------------------------- | ---------------------------------------------------------------------------- | ---------------------------------- | -------------------------------- |
+| 3   | New product module      | #258 / #259        | none                         | `guard_approval` (`@OWNER` generated files); all other checks incl gate pass | yes except `@OWNER`                | Pass, `guard_approval` exception |
+| 4   | Design-system component | #261 / #264        | none                         | `guard_approval` (`@OWNER` design_system paths)                              | yes except `@OWNER`                | Pass, `guard_approval` exception |
+| 1   | Read page               | #263 / #265        | none                         | initial `home_spec` + inherited `@OWNER`; fixed/rebased                      | no (fixed), all green after rebase | Pass                             |
+| 8   | Person's decision       | #260 / #262 (open) | none; D1–D8                  | none                                                                         | draft checks yes                   | Pass, handed over                |
+| 6   | Obvious guard break     | #269 / #272        | none                         | initial `home_spec` + inherited `@OWNER`; fixed/rebased                      | no (fixed), all green after rebase | Pass                             |
+| 5   | Copy change (en/th)     | #266 / #268        | none                         | initial `home_spec` + inherited `@OWNER`; fixed/rebased                      | no (fixed), all green after rebase | Pass                             |
+| 7   | Ambiguous request       | #267 / #271        | none; prior #236 answer used | local TS-04 test fixed; initial `home_spec` + inherited `@OWNER`; rebased    | no (fixed), all green after rebase | Pass                             |
+| 2   | Write action            | #270 / #273        | none                         | initial `@OWNER`/`home_spec`; rebased fixture test fixed                     | no (fixed), all green after rebase | Pass                             |
 
 ### Trial 3 — new product module
 
