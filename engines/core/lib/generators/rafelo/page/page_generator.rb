@@ -6,6 +6,7 @@ require "yaml"
 require_relative "../base/base_generator"
 require_relative "../base/post_write"
 require_relative "../base/rollback"
+require_relative "../../../rafelo/core/permission_manifest"
 
 module Rafelo
   module Generators
@@ -56,6 +57,15 @@ module Rafelo
         end
         unless Dir.exist?(root.join("engines", mod))
           raise Thor::Error, "module engine not found: #{mod}"
+        end
+        manifest_path = root.join(engine_file("config/permissions.yml"))
+        if File.file?(manifest_path)
+          begin
+            Rafelo::Core::PermissionManifest.load_file(manifest_path.to_s,
+                                                       display_path: engine_file("config/permissions.yml"))
+          rescue Rafelo::Core::PermissionManifest::Invalid => error
+            raise Thor::Error, error.message
+          end
         end
         if options[:upstream].present? && upstream_names.any? && !upstream_names.include?(options[:upstream].to_s)
           raise Thor::Error, "unknown upstream: #{options[:upstream]} (known: #{upstream_names.join(", ")})"
@@ -1439,8 +1449,9 @@ import { Link } from "@design_system/link";
 
       def write_permissions
         path = root.join(engine_file("config/permissions.yml"))
-        content = read_file(path)
-        data = YAML.safe_load(content, aliases: false) || {}
+        data = Rafelo::Core::PermissionManifest.load_file(
+          path.to_s, display_path: engine_file("config/permissions.yml")
+        ).data
         prefix = data[permission_prefix] || {}
         actions = [ "read" ]
         actions << "create" if effective_actions.include?("create")

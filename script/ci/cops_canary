@@ -651,6 +651,18 @@ begin
     warn permission_own
     exit 1
   end
+  File.write(manifest, "smoke_permission_canary:\n  widget: read\n")
+  permission_malformed, permission_malformed_status = stdin_run(
+    "Rafelo/OwnPermissionPrefixes", "engines/smoke_permission_canary/config/module.rb",
+    "Rafelo::Core::Modules.register(\n  key: :smoke_permission_canary\n)\n"
+  )
+  unless permission_malformed_status.exitstatus == 1 &&
+         permission_malformed.include?("Rafelo/OwnPermissionPrefixes") &&
+         permission_malformed.include?("PM3")
+    warn "cops_canary: OwnPermissionPrefixes did not report a malformed manifest"
+    warn permission_malformed
+    exit 1
+  end
 ensure
   FileUtils.rm_rf(permission_engine)
 end

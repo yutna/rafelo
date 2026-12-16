@@ -1,19 +1,18 @@
 require "rails_helper"
-require "yaml"
 
 RSpec.describe "Fixture drift" do
+  def manifest_keys(path)
+    relative = path.delete_prefix("#{Rails.root}/")
+    Rafelo::Core::PermissionManifest.load_file(path, display_path: relative).keys
+  end
+
   it "offers every permission key declared by a module manifest" do
     grants = JSON.parse(Rails.root.join("config/grants.json").read).fetch("grants")
     manifests = Dir[Rails.root.join("engines/*/config/permissions.yml")]
 
     manifests.each do |path|
-      manifest = YAML.load_file(path)
-      manifest.each do |prefix, resources|
-        resources.each do |resource, actions|
-          actions.each do |action|
-            expect(grants).to include("#{prefix}:#{resource}:#{action}"), "#{path}: #{prefix}:#{resource}:#{action}"
-          end
-        end
+      manifest_keys(path).each do |key|
+        expect(grants).to include(key), "#{path}: #{key}"
       end
     end
   end
@@ -22,13 +21,7 @@ RSpec.describe "Fixture drift" do
   # that a manifest no longer declares must not survive in the catalog.
   it "keeps no grant that a manifest prefix no longer declares" do
     grants = JSON.parse(Rails.root.join("config/grants.json").read).fetch("grants")
-    declared = Dir[Rails.root.join("engines/*/config/permissions.yml")].flat_map do |path|
-      YAML.load_file(path).flat_map do |prefix, resources|
-        resources.flat_map do |resource, actions|
-          actions.map { |action| "#{prefix}:#{resource}:#{action}" }
-        end
-      end
-    end
+    declared = Dir[Rails.root.join("engines/*/config/permissions.yml")].flat_map { |path| manifest_keys(path) }
     owned = declared.map { |key| key.split(":").first }.uniq
 
     stale = grants.select { |grant| owned.include?(grant.split(":").first) } - declared

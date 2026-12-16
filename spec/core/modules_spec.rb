@@ -144,6 +144,18 @@ RSpec.describe Rafelo::Core::Modules do
     end
   end
 
+  it "raises on a malformed permissions manifest while validating" do
+    Dir.mktmpdir("rafelo-module-") do |root|
+      FileUtils.mkdir_p(File.join(root, "config"))
+      File.write(File.join(root, "config", "permissions.yml"), "billing:\n  invoice: read\n")
+      engine = Struct.new(:root).new(Pathname.new(root))
+      described_class.register(key: :ledger, engine: engine)
+
+      expect { described_class.validate! }
+        .to raise_error(Rafelo::Core::PermissionManifest::Invalid, /PM3/)
+    end
+  end
+
   it "maps every module icon to a design-system icon name" do
     expect(icon_map).not_to be_empty
     expect(icon_map).to include("folder")

@@ -34,6 +34,20 @@ RSpec.describe Rafelo::Generators::PageGenerator do
     end
   end
 
+  it "stops on a malformed permissions manifest without writing any file" do
+    Dir.mktmpdir do |dir|
+      root = Pathname(dir)
+      FileUtils.mkdir_p(root.join("engines/billing/config"))
+      File.write(root.join("engines/billing/config/permissions.yml"), "billing:\n  invoice: read\n")
+      before = Dir[root.join("**/*")].sort
+
+      expect {
+        generator_class.new([ "billing", "widgets" ], {}, destination_root: dir).create_page
+      }.to raise_error(Thor::Error, /PM3/)
+      expect(Dir[root.join("**/*")].sort).to eq(before)
+    end
+  end
+
   it "refuses when page artifacts already exist even without a route entry" do
     Dir.mktmpdir do |dir|
       root = Pathname(dir)
