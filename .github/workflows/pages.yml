@@ -31,8 +31,14 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: mise.toml
-          cache: npm
-          cache-dependency-path: site/package-lock.json
+          # setup-node v7 auto-caches the package manager via `npm config get
+          # cache`; the npm bundled with Node 26.13.0 (11.20.0) fails the root
+          # devEngines check (requires npm 12.2.2, onFail: error). Disabled
+          # here; the next step pins npm@12.2.2.
+          package-manager-cache: false
+
+      - name: Pin npm
+        run: npm install --global npm@12.2.2
 
       - name: Install dependencies
         working-directory: site
