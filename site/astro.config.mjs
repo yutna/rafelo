@@ -1,10 +1,17 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
+import { satteri } from "@astrojs/markdown-satteri";
+import { mermaidMarkdownPlugin } from "./src/lib/mermaid-markdown.mjs";
 
 export default defineConfig({
   site: "https://yutna.xyz",
   base: "/rafelo/",
   trailingSlash: "always",
+  markdown: {
+    processor: satteri({
+      mdastPlugins: [mermaidMarkdownPlugin],
+    }),
+  },
   integrations: [
     starlight({
       title: "Rafelo Docs",
