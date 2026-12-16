@@ -49,6 +49,7 @@ export function Select({
   return (
     <AriaSelect
       {...(selectedKey === undefined ? {} : { selectedKey })}
+      validationBehavior="aria"
       isInvalid={Boolean(error)}
       isRequired={isRequired}
       onSelectionChange={(key) => {

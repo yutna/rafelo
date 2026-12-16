@@ -187,6 +187,7 @@ export function DateField({
     <DatePicker
       aria-label={label}
       name={name}
+      validationBehavior="aria"
       isInvalid={Boolean(error)}
       isRequired={isRequired}
       value={draftDate}

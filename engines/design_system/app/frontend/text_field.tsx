@@ -17,6 +17,7 @@ export function TextField({ testId, label, error, ...props }: TextFieldProps) {
   return (
     <AriaTextField
       {...props}
+      validationBehavior="aria"
       isInvalid={Boolean(error)}
       className="block text-sm font-medium text-slate-700"
     >
