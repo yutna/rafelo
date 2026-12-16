@@ -15,6 +15,7 @@ module Rafelo
       scope :readable_format, -> { where(format_version: READABLE_FORMAT_VERSIONS) }
 
       def self.start(viewer:, access_token:, refresh_token:, access_expires_at:, locale: Locales.default, ttl: 12.hours, grants: [])
+        grants = PermissionMapping.current.map(grants)
         token = SecureRandom.urlsafe_base64(32)
         session = create!(
           token_digest: digest(token),
@@ -58,6 +59,7 @@ module Rafelo
       end
 
       def replace_grants!(grants, generation:)
+        grants = PermissionMapping.current.map(grants)
         self.class
           .where(id: id, grants_generation: generation)
           .update_all(

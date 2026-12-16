@@ -61,6 +61,36 @@ RSpec.describe Rafelo::Core::SessionRefresher do
     expect(Rafelo::Core::Session.find(session.id).access_token).to eq("successor-access")
   end
 
+  it "maps refreshed upstream grants through config/permission_mapping.yml before storing them" do
+    session = start_session
+    allow(Rafelo::Core::PermissionMapping).to receive(:current)
+      .and_return(Rafelo::Core::PermissionMapping.new({ "INVOICE_CLERK" => [ "billing:invoice:create" ] }))
+    mapped_result = Rafelo::Core::AuthGateway::Result.new(
+      viewer: viewer,
+      access_token: "winner-access",
+      refresh_token: "winner-refresh",
+      access_expires_at: 5.minutes.from_now,
+      grants: [ "INVOICE_CLERK", "billing:invoice:read" ]
+    )
+    gateway = Class.new do
+      def initialize(result)
+        @result = result
+      end
+
+      def refresh(refresh_token:, deadline: nil)
+        @result
+      end
+    end.new(mapped_result)
+
+    described_class.new(
+      session: session, gateway: gateway, timeout: 15,
+      deadline: Rafelo::Core::RequestDeadline.new(30)
+    ).call
+
+    expect(Rafelo::Core::Session.find(session.id).permission_grants)
+      .to eq([ "billing:invoice:create", "billing:invoice:read" ])
+  end
+
   it "forces a refresh when the caller saw a 401 on a locally fresh token" do
     session = Rafelo::Core::Session.start(
       viewer: viewer,
