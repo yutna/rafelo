@@ -12,7 +12,7 @@ gem "faraday", "2.15.1"
 gem "faraday-net_http_persistent", "2.3.1"
 gem "net-http-persistent", "4.0.8"
 gem "stoplight", "6.0.1"
-gem "pg", "1.7.0"
+gem "pg", "1.7.1"
 # Use the Puma web server [https://github.com/puma/puma]
 gem "puma", "8.1.4"
 # Render React pages from Rails [https://inertiajs.com]
