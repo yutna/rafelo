@@ -3,9 +3,11 @@ import {
   dayOneCards,
   findGroup,
   forAiEntries,
+  generatedReferencePages,
   groupPath,
   guideGroups,
   referenceEntries,
+  referencePages,
   stepPath,
 } from "../../data/docs-structure.mjs";
 
@@ -85,7 +87,13 @@ const sideGroup = guideGroups.find((group) => group.side);
         {
           forAiEntries.map((entry) => (
             <li>
-              {entry.href ? <a href={href(entry.href)}>{entry.label}</a> : <span>{entry.label}</span>}
+              {entry.href ? (
+                <a href={entry.href.startsWith("http") ? entry.href : href(entry.href)}>
+                  {entry.label}
+                </a>
+              ) : (
+                <span>{entry.label}</span>
+              )}
             </li>
           ))
         }
@@ -150,6 +158,43 @@ const sideGroup = guideGroups.find((group) => group.side);
           )
         }
         {currentGroup.id === "start-here" && <div class="rail-note">{dayOneCards.length} guarantees on day one</div>}
+      </div>
+    )
+  }
+
+  {
+    !currentGroup && route.entry.id.includes("reference/") && (
+      <div class="rail-steps">
+        <div class="rail-steps-head">
+          <div class="rail-steps-title-row">
+            <b>7 · Reference</b>
+            <span class="level-badge level-3">lookup</span>
+          </div>
+          <p>Dense lookups; each rule links back to the guides that use it.</p>
+        </div>
+        <ol class="rail-step-list rail-ref-list">
+          {[
+            { slug: "index", title: "Reference home" },
+            ...generatedReferencePages.filter((page) => page.slug !== "index"),
+            ...referencePages,
+          ].map((page) => {
+            const current = route.entry.id.split("/").at(-1) === page.slug;
+            return (
+              <li>
+                <a
+                  class:list={["rail-step", { current }]}
+                  href={href(`docs/reference/${page.slug}/`)}
+                  aria-current={current ? "page" : undefined}
+                >
+                  <span class="rail-step-mark" aria-hidden="true">
+                    {current ? "●" : "•"}
+                  </span>
+                  <span class="rail-step-title">{page.title}</span>
+                </a>
+              </li>
+            );
+          })}
+        </ol>
       </div>
     )
   }

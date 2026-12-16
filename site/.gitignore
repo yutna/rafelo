@@ -2,5 +2,10 @@ node_modules/
 dist/
 .astro/
 src/generated/
+src/content/docs/docs/reference/
+public/docs/
+public/docs.md
+public/llms.txt
+public/llms-full.txt
 playwright-report/
 test-results/

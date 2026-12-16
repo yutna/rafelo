@@ -60,9 +60,60 @@ for (const section of document.querySelectorAll<HTMLElement>("[data-motion]")) {
   setupMotion(section);
 }
 
+function labelCodeRegions() {
+  const all = document.querySelectorAll<HTMLElement>(".expressive-code pre[role='region']");
+  const unlabelled = [...all].filter((pre) => !pre.getAttribute("aria-label"));
+  let next = all.length - unlabelled.length;
+  for (const pre of unlabelled) {
+    next += 1;
+    const title = pre.closest("figure")?.querySelector(".title")?.textContent?.trim();
+    pre.setAttribute("aria-label", `${title ? `${title} — ` : ""}code block ${next}`);
+  }
+}
+
+labelCodeRegions();
+window.addEventListener("load", labelCodeRegions);
+new MutationObserver(labelCodeRegions).observe(document.documentElement, {
+  subtree: true,
+  childList: true,
+  attributes: true,
+  attributeFilter: ["role"],
+});
+
+for (const table of document.querySelectorAll<HTMLTableElement>(".sl-markdown-content table")) {
+  table.setAttribute("tabindex", "0");
+}
+
 let copyReset: number | undefined;
 document.addEventListener("click", (event) => {
   const target = event.target as Element | null;
+  const pageButton = target?.closest<HTMLButtonElement>("[data-copy-page]");
+  if (pageButton) {
+    const label = pageButton.querySelector<HTMLElement>("[data-copy-page-label]");
+    const path = `${window.location.pathname.replace(/\/$/, "")}.md`;
+    void (async () => {
+      let copied = false;
+      try {
+        const response = await fetch(path);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const text = await response.text();
+        if (navigator.clipboard) {
+          await navigator.clipboard.writeText(text);
+          copied = true;
+        }
+      } catch {
+        copied = false;
+      }
+      if (label) label.textContent = copied ? "✓ Copied page" : "Copy failed";
+      pageButton.dataset.copied = copied ? "true" : "false";
+      window.setTimeout(() => {
+        if (label) label.textContent = "⧉ Copy page for AI";
+        delete pageButton.dataset.copied;
+      }, 1600);
+    })();
+    return;
+  }
+
   const button = target?.closest<HTMLButtonElement>("[data-copy]");
   if (!button) return;
   const value = button.getAttribute("data-copy") ?? "";

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { referencePages } from "../src/data/docs-structure.mjs";
 
 const siteRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = resolve(siteRoot, "..");
@@ -86,6 +87,13 @@ function headings(markdown, level) {
   return found;
 }
 
+function headingSlug(text) {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
+    .replace(/ /g, "-");
+}
+
 function collectRules() {
   const directory = "docs/architecture";
   const files = readdirSync(join(repoRoot, directory))
@@ -96,6 +104,8 @@ function collectRules() {
   const rules = [];
   for (const file of files) {
     const markdown = read(`${directory}/${file}`);
+    const referenceSlug =
+      referencePages.find((page) => page.file === file)?.slug ?? file.replace(/\.md$/, "");
     for (const heading of headings(markdown, 3)) {
       if (/^ADR-\d+/.test(heading)) continue;
       if (!/^[A-Z]{2,4}-\d+/.test(heading)) continue;
@@ -111,6 +121,9 @@ function collectRules() {
         family,
         number: Number(number),
         title,
+        heading,
+        anchor: headingSlug(heading),
+        referenceSlug,
         strength,
         decisions: decisions
           .split(",")
@@ -141,7 +154,15 @@ function collectDecisions() {
     const match = heading.match(/^ADR-(\d+) — (.+)$/);
     if (!match) continue;
     const status = section.match(/^Status: (.+)$/m)?.[1]?.trim() ?? null;
-    items.push({ id: `ADR-${match[1]}`, number: Number(match[1]), title: match[2], status });
+    items.push({
+      id: `ADR-${match[1]}`,
+      number: Number(match[1]),
+      title: match[2],
+      heading,
+      anchor: headingSlug(heading),
+      referenceSlug: "decisions",
+      status,
+    });
   }
   return { total: items.length, items };
 }

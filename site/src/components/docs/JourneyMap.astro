@@ -84,7 +84,13 @@ const pad = (value: number) => String(value).padStart(2, "0");
       </p>
       <ul class="mono">
         {forAiEntries.map((entry) => (
-          <li>{entry.href ? <a href={href(entry.href)}>{entry.label}</a> : entry.label}</li>
+          <li>
+            {entry.href ? (
+              <a href={entry.href.startsWith("http") ? entry.href : href(entry.href)}>{entry.label}</a>
+            ) : (
+              entry.label
+            )}
+          </li>
         ))}
       </ul>
     </div>

@@ -9,9 +9,10 @@
   },
   "scripts": {
     "facts": "node scripts/facts.mjs",
-    "predev": "npm run facts",
+    "reference": "node scripts/reference.mjs",
+    "predev": "npm run facts && npm run reference",
     "dev": "astro dev",
-    "prebuild": "npm run facts",
+    "prebuild": "npm run facts && npm run reference",
     "build": "astro build",
     "preview": "astro preview"
   },
