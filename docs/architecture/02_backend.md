@@ -1170,7 +1170,8 @@ Connection exhaustion and mismatched timeouts fail only under load. A config
 spec therefore checks the arithmetic, reading the files that define it
 (`config/deploy.yml`, `config/puma.rb`, `config/database.yml` with both
 database roles (OPS-08), `config/queue.yml`, `config/upstreams.yml`,
-`executor.size` and `requests.upstream_deadline_seconds` (BE-16),
+`executor.size`, `requests.upstream_deadline_seconds`, and
+`jobs.upstream_deadline_seconds` (BE-16, BE-19),
 `sessions.refresh_timeout_seconds` (SEC-03), the download cap and
 `downloads.max_bytes` and `downloads.idle_timeout_seconds` (BE-18), and
 `config/budgets.yml` → `connections:`). The Puma thread count has one source,
@@ -1194,9 +1195,9 @@ in total           Σ over process kinds (count × pool) + headroom ≤ connecti
 timeouts           proxy response timeout and Thruster write timeout ≥ stored-stream absolute cap (BE-18)
                    > request deadline (BE-16) > each upstream's read timeout
                    e.g. 900 s ≥ 800 s > 10 s > 8 s
-refresh takeover   sessions.refresh_timeout_seconds (SEC-03) > read timeout of the upstream that
-                   issues the tokens (api unless the app names another)
-                   e.g. 15 s > 8 s
+refresh takeover   the refresh call deadline is min(caller deadline, refreshing_since + sessions.refresh_timeout_seconds − margin)
+                   and stays below sessions.refresh_timeout_seconds (SEC-03)
+                   e.g. request min(10 s, 15 s − 1 s) = 10 s; job min(30 s, 15 s − 1 s) = 14 s
 ```
 
 ```yaml

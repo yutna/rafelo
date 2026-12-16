@@ -38,7 +38,7 @@ RSpec.describe Rafelo::Core::SessionRefresher do
         @result = result
       end
 
-      def refresh(refresh_token:)
+      def refresh(refresh_token:, deadline: nil)
         successor = Rafelo::Core::Session.find(@session_id)
         successor.update_column(:refreshing_since, 2.minutes.ago)
         successor.reload
@@ -54,7 +54,7 @@ RSpec.describe Rafelo::Core::SessionRefresher do
       end
     end.new(session_id: session.id, result: result)
 
-    token = described_class.new(session: session, gateway: gateway, timeout: 0, deadline: Rafelo::Core::RequestDeadline.new(30)).call
+    token = described_class.new(session: session, gateway: gateway, timeout: 15, deadline: Rafelo::Core::RequestDeadline.new(30)).call
 
     expect(token).to eq("successor-access")
     expect(Rafelo::Core::Session.exists?(session.id)).to be(true)
@@ -78,7 +78,7 @@ RSpec.describe Rafelo::Core::SessionRefresher do
         @calls = 0
       end
 
-      def refresh(refresh_token:)
+      def refresh(refresh_token:, deadline: nil)
         @calls += 1
         @result
       end
@@ -95,7 +95,7 @@ RSpec.describe Rafelo::Core::SessionRefresher do
     session = start_session
     session.update_column(:refreshing_since, Time.current)
     gateway = Class.new do
-      def refresh(refresh_token:)
+      def refresh(refresh_token:, deadline: nil)
         raise "a loser must not refresh"
       end
     end.new
@@ -116,14 +116,14 @@ RSpec.describe Rafelo::Core::SessionRefresher do
         @result = result
       end
 
-      def refresh(refresh_token:)
+      def refresh(refresh_token:, deadline: nil)
         Rafelo::Core::Session.find(@session_id).destroy
         @result
       end
     end.new(session_id: session.id, result: result)
 
     expect do
-      described_class.new(session: session, gateway: gateway, timeout: 0, deadline: Rafelo::Core::RequestDeadline.new(30)).call
+      described_class.new(session: session, gateway: gateway, timeout: 15, deadline: Rafelo::Core::RequestDeadline.new(30)).call
     end.to raise_error(Rafelo::Core::ApplicationError) { |error| expect(error.code).to eq("auth.expired") }
   end
 end

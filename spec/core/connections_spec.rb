@@ -99,6 +99,7 @@ RSpec.describe "Connection arithmetic" do
     {
       executor_size: Rails.application.config.x.executor.size,
       upstream_deadline_seconds: Rails.application.config.x.requests.upstream_deadline_seconds,
+      job_deadline_seconds: Rails.application.config.x.jobs.upstream_deadline_seconds,
       refresh_timeout_seconds: Rails.application.config.x.sessions.refresh_timeout_seconds,
       download_cap: Rails.application.config.x.downloads.max_concurrent,
       download_max_bytes: Rails.application.config.x.downloads.max_bytes,
@@ -291,7 +292,11 @@ RSpec.describe "Connection arithmetic" do
       expect(report.proxy_response_timeout).to be >= cap
       expect(report.proxy_response_timeout).to be > report.request_deadline
       expect(report.request_deadline).to be > report.upstreams.fetch("api").fetch("read_timeout")
-      expect(report.refresh_timeout).to be > report.upstreams.fetch("api").fetch("read_timeout")
+      margin = Rafelo::Core::SessionRefresher::CLAIM_MARGIN_SECONDS
+      expect(report.refresh_timeout).to be > margin
+      refresh_deadline = [ report.request_deadline, report.job_deadline, report.refresh_timeout - margin ].min
+      expect(refresh_deadline).to be_positive
+      expect(refresh_deadline).to be < report.refresh_timeout
     end
   end
 
@@ -350,6 +355,15 @@ RSpec.describe "Connection arithmetic" do
 
       expect { arithmetic(profile, runtime: runtime.merge(executor_size: 20)).check! }
         .to raise_error(/BE-21: #{profile}: puma can hold .* but the primary pool is #{pool}/)
+    end
+  end
+
+  it "fails the refresh-claim canary when the refresh timeout does not exceed the claim margin" do
+    PROFILES.each_key do |profile|
+      margin = Rafelo::Core::SessionRefresher::CLAIM_MARGIN_SECONDS
+
+      expect { arithmetic(profile, runtime: runtime.merge(refresh_timeout_seconds: margin)).check! }
+        .to raise_error(/BE-21: #{profile}: refresh call deadline .*must stay below sessions\.refresh_timeout_seconds/)
     end
   end
 

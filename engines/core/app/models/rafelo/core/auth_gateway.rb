@@ -17,8 +17,8 @@ module Rafelo
         @trace_sampled = trace_sampled
       end
 
-      def refresh(refresh_token:)
-        client = client_for_refresh
+      def refresh(refresh_token:, deadline: @deadline)
+        client = client_for_refresh(deadline: deadline)
         payload = parse_json(
           client.post(
             "auth/refresh",
@@ -60,7 +60,7 @@ module Rafelo
         raise ApplicationError.new("unexpected", "Upstream returned malformed JSON")
       end
 
-      def client_for_refresh
+      def client_for_refresh(deadline: @deadline)
         UpstreamClient.for(
           :api,
           config: Rails.application.config.x.upstreams.fetch(:api),
@@ -69,7 +69,7 @@ module Rafelo
           request_id: @request_id,
           trace_id: @trace_id,
           trace_sampled: @trace_sampled,
-          deadline: @deadline,
+          deadline: deadline,
           kind: :refresh,
           gateway: self.class.name
         )
