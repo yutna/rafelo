@@ -15,7 +15,7 @@ RSpec.describe "Session refresh concurrency", :concurrency, truncate: %w[core_se
     calls = 0
     mutex = Mutex.new
     gateway = Class.new do
-      define_method(:refresh) do |refresh_token:|
+      define_method(:refresh) do |refresh_token:, deadline: nil|
         mutex.synchronize { calls += 1 }
         entered << true
         release.pop
@@ -31,12 +31,12 @@ RSpec.describe "Session refresh concurrency", :concurrency, truncate: %w[core_se
 
     first = Rafelo::Core::Session.find(session.id)
     second = Rafelo::Core::Session.find(session.id)
-    first_thread = Thread.new { Rafelo::Core::SessionRefresher.new(session: first, gateway: gateway, timeout: 0, deadline: Rafelo::Core::RequestDeadline.new(30)).call }
+    first_thread = Thread.new { Rafelo::Core::SessionRefresher.new(session: first, gateway: gateway, timeout: 15, deadline: Rafelo::Core::RequestDeadline.new(30)).call }
     Timeout.timeout(5) { entered.pop }
 
     waited = Queue.new
     subscriber = ActiveSupport::Notifications.subscribe("session_refresh.wait") { waited << true }
-    second_thread = Thread.new { Rafelo::Core::SessionRefresher.new(session: second, gateway: gateway, timeout: 0, deadline: Rafelo::Core::RequestDeadline.new(30)).call }
+    second_thread = Thread.new { Rafelo::Core::SessionRefresher.new(session: second, gateway: gateway, timeout: 15, deadline: Rafelo::Core::RequestDeadline.new(30)).call }
     Timeout.timeout(5) { waited.pop }
 
     release << true

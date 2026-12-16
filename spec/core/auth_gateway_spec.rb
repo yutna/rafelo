@@ -45,6 +45,19 @@ RSpec.describe Rafelo::Core::AuthGateway do
       .with(:api, hash_including(deadline: budget.deadline))
   end
 
+  it "passes an explicit refresh deadline to the refresh client" do
+    claim_deadline = Rafelo::Core::RequestDeadline.new(5)
+    stub_request(:post, "http://localhost:4000/auth/refresh")
+      .to_return(status: 200, body: "not-json")
+    allow(Rafelo::Core::UpstreamClient).to receive(:for).and_call_original
+
+    expect { gateway.refresh(refresh_token: "old-refresh", deadline: claim_deadline) }
+      .to raise_error(Rafelo::Core::ApplicationError)
+
+    expect(Rafelo::Core::UpstreamClient).to have_received(:for)
+      .with(:api, hash_including(deadline: claim_deadline))
+  end
+
   it "maps malformed refresh JSON to the unexpected catalog error" do
     stub_request(:post, "http://localhost:4000/auth/refresh")
       .to_return(status: 200, body: "not-json")
