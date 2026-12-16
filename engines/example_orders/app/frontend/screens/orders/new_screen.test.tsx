@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { I18nProvider } from "@design_system/i18n_provider";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const inertia = vi.hoisted(() => ({
@@ -44,7 +44,7 @@ function renderScreen(errors: Record<string, string> = {}) {
 }
 
 function submit() {
-  fireEvent.submit(screen.getByTestId("example_orders.orders.new.submit").closest("form")!);
+  screen.getByTestId("example_orders.orders.new.submit").closest("form")!.requestSubmit();
 }
 
 describe("OrdersNewScreen", () => {

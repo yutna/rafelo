@@ -825,7 +825,10 @@ technology hears nothing unless the app says something.
   at a boundary `aria-disabled` and ignores presses. The design-system form
   test and each generated form's component test assert `document.activeElement`
   after a failed submit; a `Pagination` test asserts focus stays on a control
-  after moving to the last page.
+  after moving to the last page. Design-system fields use
+  `validationBehavior="aria"`, so `isRequired` sets only `aria-required` and
+  the browser never blocks a submit; the form model's `issues()` and the
+  server's translated field errors decide.
 
 ```tsx
 // app/frontend/layouts/flash_status.tsx  (rendered once by LayoutRoot, FE-02, so it exists from the first render)

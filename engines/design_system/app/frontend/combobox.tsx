@@ -39,6 +39,7 @@ export function ComboBox({
   return (
     <AriaComboBox
       {...(selectedKey === undefined ? {} : { selectedKey })}
+      validationBehavior="aria"
       isInvalid={Boolean(error)}
       isRequired={isRequired}
       onSelectionChange={(key) => {

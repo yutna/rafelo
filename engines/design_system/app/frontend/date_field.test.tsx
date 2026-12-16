@@ -539,4 +539,33 @@ describe("DateField", () => {
     expect(screen.getByTestId("date.day")).not.toHaveAttribute("aria-invalid");
     expect(screen.queryByTestId("date.error")).toBeNull();
   });
+
+  it("lets a form submit with an empty required date field", () => {
+    const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <I18nProvider locale="en" timeZone="UTC">
+          <DateField
+            testId="date"
+            label="Date"
+            name="date"
+            value=""
+            min="2026-01-01"
+            max="2026-12-31"
+            onChange={() => {}}
+            isRequired
+          />
+        </I18nProvider>
+        <button type="submit" data-testid="save">
+          Save
+        </button>
+      </form>,
+    );
+
+    const form = screen.getByTestId("save").closest("form") as HTMLFormElement;
+    form.requestSubmit();
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("date.year").closest("[data-required]")).not.toBeNull();
+  });
 });

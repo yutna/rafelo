@@ -7,6 +7,7 @@ import { focusFirstError } from "./focus_first_error";
 import { Menu } from "./menu";
 import { Select } from "./select";
 import { Tabs } from "./tabs";
+import { TextField } from "./text_field";
 
 const items = [
   { id: "open", label: "Open" },
@@ -102,6 +103,29 @@ describe("design-system primitives", () => {
 
     expect(screen.getByTestId("owner")).not.toHaveAttribute("aria-invalid");
     expect(screen.queryByTestId("owner.error")).toBeNull();
+  });
+
+  it("lets a form submit with empty required fields so the form model and server decide", () => {
+    const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <TextField testId="customer" label="Customer" name="customerName" isRequired />
+        <Select testId="status" label="Status" items={items} isRequired />
+        <ComboBox testId="owner" label="Owner" items={items} isRequired />
+        <button type="submit" data-testid="save">
+          Save
+        </button>
+      </form>,
+    );
+
+    const form = screen.getByTestId("save").closest("form") as HTMLFormElement;
+    form.requestSubmit();
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("customer")).toHaveAttribute("aria-required", "true");
+    expect(screen.getByTestId("customer")).not.toHaveAttribute("required");
+    expect(screen.getByTestId("owner")).toHaveAttribute("aria-required", "true");
+    expect(screen.getByTestId("status").closest("[data-required]")).not.toBeNull();
   });
 
   it("reports the selected tab and renders its panel", async () => {
