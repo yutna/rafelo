@@ -1,0 +1,73 @@
+:root,
+:root[data-theme="dark"] {
+  --sl-color-accent-low: #2a1317;
+  --sl-color-accent: #ff5a5f;
+  --sl-color-accent-high: #ffd3d4;
+  --sl-color-white: #e8ecf2;
+  --sl-color-gray-1: #e8ecf2;
+  --sl-color-gray-2: #c5cdd8;
+  --sl-color-gray-3: #9aa4b2;
+  --sl-color-gray-4: #7c8796;
+  --sl-color-gray-5: #2a333f;
+  --sl-color-gray-6: #1a2028;
+  --sl-color-black: #12161c;
+  --sl-font: "IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif;
+  --sl-font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+:root[data-theme="light"] {
+  --sl-color-accent-low: #fde8e8;
+  --sl-color-accent: #d30001;
+  --sl-color-accent-high: #5c0000;
+  --sl-color-white: #1e1a1d;
+  --sl-color-gray-1: #1e1a1d;
+  --sl-color-gray-2: #35313a;
+  --sl-color-gray-3: #525c69;
+  --sl-color-gray-4: #626d7a;
+  --sl-color-gray-5: #d5dbe3;
+  --sl-color-gray-6: #f0f2f5;
+  --sl-color-black: #f6f7f9;
+}
+
+.docs-theme-toggle .theme-toggle {
+  border-color: var(--bp-line);
+  background: transparent;
+  color: var(--bp-muted);
+  font-family: var(--sl-font-mono);
+}
+
+.docs-theme-toggle .theme-toggle:hover {
+  border-color: var(--bp-muted);
+  color: var(--bp-text);
+}
+
+.docs-theme-toggle .theme-toggle-icon {
+  color: var(--bp-red);
+}
+
+body {
+  background-color: var(--bp-ground);
+  background-image:
+    linear-gradient(var(--bp-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bp-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+header.header {
+  background: color-mix(in srgb, var(--bp-ground) 92%, transparent);
+  border-bottom: 1px solid var(--bp-line);
+}
+
+.sl-markdown-content code {
+  font-family: var(--sl-font-mono);
+}
+
+.sl-markdown-content :not(pre) > code {
+  background: var(--bp-code-chip-bg);
+  color: var(--bp-red-soft);
+  padding: 1px 5px;
+}
+
+:root[data-theme="light"] .sl-markdown-content :not(pre) > code {
+  color: var(--bp-red-soft);
+}
