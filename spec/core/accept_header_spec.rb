@@ -33,4 +33,22 @@ RSpec.describe Rafelo::Core::AcceptHeader do
     expect(header).to be_empty
     expect(header.to_header).to eq("")
   end
+
+  it "reads the preferred HTML media type with the same q rules as JSON" do
+    expect(parsed("text/html, application/json;Q=0").preferred_media_type).to eq("text/html")
+    expect(parsed("text/html, application/json;Q=0").preferred_html?).to be(true)
+    expect(parsed("text/html;q=0.9, application/json;version=1;q=0").preferred_html?).to be(true)
+    expect(parsed("application/json;version=1;Q=0, application/xhtml+xml").preferred_html?).to be(true)
+    expect(parsed("text/html;q=0.5, application/json;q=0.9").preferred_media_type).to eq("application/json")
+    expect(parsed("text/html;q=0.5, application/json;q=0.9").preferred_html?).to be(false)
+    expect(parsed("text/xml, application/xml, application/xhtml+xml, text/html;q=0.9, */*;q=0.5").preferred_html?).to be(true)
+  end
+
+  it "refuses a wildcard, refused or missing preferred media type for HTML" do
+    expect(parsed("text/*").preferred_media_type).to be_nil
+    expect(parsed("*/*").preferred_html?).to be(false)
+    expect(parsed("text/html;q=0").preferred_html?).to be(false)
+    expect(parsed("").preferred_html?).to be(false)
+    expect(parsed("application/xml").preferred_html?).to be(false)
+  end
 end

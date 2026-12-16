@@ -17,6 +17,8 @@ module Rafelo
       PARAMETER = Regexp.new(Mime::Type::MIME_PARAMETER)
       QUALITY_PARAMETER = /\A\s*;\s*(?<name>#{Mime::Type::MIME_NAME})(?:=(?<value>#{Mime::Type::MIME_PARAMETER_VALUE}))?\z/
 
+      HTML_MEDIA_TYPES = %w[text/html application/xhtml+xml].freeze
+
       Entry = Data.define(:media_type, :quality, :position, :raw) do
         def wildcard?
           media_type.include?("*")
@@ -51,6 +53,11 @@ module Rafelo
 
         media_type = mime.to_s.downcase.split(";", 2).first.to_s.strip
         media_type == "application/json" || media_type.end_with?("+json")
+      end
+
+      def self.html_media_type?(media_type)
+        media_type = media_type.to_s.downcase.split(";", 2).first.to_s.strip
+        HTML_MEDIA_TYPES.include?(media_type)
       end
 
       def self.parse_entry(raw, position)
@@ -92,9 +99,32 @@ module Rafelo
       end
 
       def preferred_json?
-        preferred = @entries.reject { |entry| entry.quality <= 0 }
-                             .max_by { |entry| [ entry.quality, -entry.position ] }
+        preferred = preferred_entry
         preferred.present? && preferred.json?
+      end
+
+      # The most preferred concrete media type, or nil when no concrete type
+      # is accepted. A refused entry (q<=0) and a wildcard never win; when an
+      # HTML type shares the highest quality, the error page keeps HTML.
+      def preferred_media_type
+        acceptable = @entries.select { |entry| entry.quality > 0 && !entry.wildcard? }
+        return nil if acceptable.empty?
+
+        best_quality = acceptable.map(&:quality).max
+        top = acceptable.select { |entry| entry.quality == best_quality }
+        html = top.find { |entry| self.class.html_media_type?(entry.media_type) }
+        (html || top.first).media_type
+      end
+
+      def preferred_html?
+        self.class.html_media_type?(preferred_media_type)
+      end
+
+      private
+
+      def preferred_entry
+        @entries.reject { |entry| entry.quality <= 0 }
+                .max_by { |entry| [ entry.quality, -entry.position ] }
       end
     end
   end

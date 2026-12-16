@@ -35,6 +35,20 @@ RSpec.describe "Error responder", type: :request do
     expect_error_page(response)
   end
 
+  it "renders the HTML error page when JSON is refused with an uppercase Q" do
+    get "/th/missing-page", headers: { "Accept" => "text/html;q=0.9, application/json;Q=0" }
+
+    expect(response.media_type).to eq("text/html")
+    expect_error_page(response)
+  end
+
+  it "renders the HTML error page when a media parameter precedes q" do
+    get "/th/missing-page", headers: { "Accept" => "text/html;q=0.9, application/json;version=1;q=0" }
+
+    expect(response.media_type).to eq("text/html")
+    expect_error_page(response)
+  end
+
   it "renders a router 404 under Thai for an Inertia visit" do
     get "/th/missing-page",
         headers: { "X-Inertia" => "true", "X-Inertia-Version" => Rafelo::Core::AssetVersion.call }
