@@ -416,15 +416,19 @@ module Rafelo
 
       def write_props
         if effective_actions.include?("index")
-          index_can_hash = if effective_actions.include?("new")
-            "can: capabilities(#{module_class}::Permissions::#{resource_singular.upcase}_CREATE)"
+          can_permissions = []
+          can_permissions << [ "#{module_class}::Permissions::#{resource_singular.upcase}_CREATE", ":create?" ] if effective_actions.include?("new")
+          can_permissions << [ "#{module_class}::Permissions::#{resource_singular.upcase}_UPDATE", ":update?" ] if effective_actions.include?("edit")
+          index_can_hash = if can_permissions.any?
+            "can: capabilities(#{can_permissions.map(&:first).join(", ")})"
           else
             "can: {}"
           end
 
-          policy_decl = if effective_actions.include?("new")
-            "      policy_class #{module_class}::#{resource_singular.camelize}Policy\n" \
-            "      capability #{module_class}::Permissions::#{resource_singular.upcase}_CREATE, :create?\n\n"
+          policy_decl = if can_permissions.any?
+            "      policy_class #{module_class}::#{resource_singular.camelize}Policy\n" +
+              can_permissions.map { |permission, method| "      capability #{permission}, #{method}\n" }.join +
+              "\n"
           else
             ""
           end
@@ -610,7 +614,10 @@ module Rafelo
       end
 
       def write_index_frontend
-        can_keys = effective_actions.include?("new") ? "[\"#{capability_key(permission_create)}\"] as const" : "[] as const"
+        can_key_values = []
+        can_key_values << capability_key(permission_create) if effective_actions.include?("new")
+        can_key_values << capability_key(permission_update) if effective_actions.include?("edit")
+        can_keys = can_key_values.empty? ? "[] as const" : "[#{can_key_values.map { |key| "\"#{key}\"" }.join(", ")}] as const"
         data_props = <<~TS.chomp
           z.object({
               items: z.array(
@@ -637,7 +644,14 @@ module Rafelo
           });
         TS
         create_managed engine_file("app/frontend/pages/#{resource_plural}/types.ts"), <<~TS
-          export type #{resource_singular.camelize}Item = { id: string; label: string };
+          import type { Href } from "@design_system/safe_url";
+
+          export type #{resource_singular.camelize}Item = {
+            id: string;
+            label: string;
+            showHref: Href | null;
+            editHref: Href | null;
+          };
         TS
         create_managed engine_file("app/frontend/pages/#{resource_plural}/index.tsx"), <<~TSX
           #{import_lines(
@@ -670,7 +684,9 @@ module Rafelo
         TSX
         container_imports = import_lines(
           "import { router } from \"@inertiajs/react\";",
-          'import type { Href } from "@design_system/safe_url";', 'import { Link } from "@design_system/link";', 'import { Pagination } from "@design_system/pagination";',
+          'import type { Href } from "@design_system/safe_url";',
+          effective_actions.include?("new") ? 'import { Link } from "@design_system/link";' : nil,
+          'import { Pagination } from "@design_system/pagination";',
           "import { #{resource_plural.camelize}List } from \"#{engine_alias}/components/#{resource_plural}/list\";",
           "import { #{translation_hook} } from \"#{engine_alias}/i18n\";"
         )
@@ -684,6 +700,20 @@ module Rafelo
           TSX
         else
           ""
+        end
+        destructured = [ "items", "indexHref" ]
+        destructured << "newHref" if effective_actions.include?("new")
+        destructured << "pagination"
+        destructured << "can" if effective_actions.include?("new") || effective_actions.include?("edit")
+        edit_gate = if effective_actions.include?("edit")
+          "            const canEdit = can[\"#{capability_key(permission_update)}\"]?.allowed ?? false;\n"
+        else
+          ""
+        end
+        list_items = if effective_actions.include?("edit")
+          "items.map((item) => ({ ...item, editHref: canEdit ? item.editHref : null }))"
+        else
+          "items"
         end
         create_managed engine_file("app/frontend/containers/#{resource_plural}/index_container.tsx"), <<~TSX
           #{container_imports}
@@ -717,14 +747,10 @@ module Rafelo
           };
 
           export function #{resource_plural.camelize}IndexContainer({
-            items,
-            indexHref,
-            newHref,
-            pagination,
-            can,
+            #{destructured.join(",\n            ")},
           }: Props) {
             const t = #{translation_hook}();
-            return (
+#{edit_gate}            return (
               <section className="mx-auto max-w-3xl px-6 py-16">
                 <div className="flex flex-wrap items-end justify-between gap-4">
                   <h1 className="text-display font-semibold" data-testid="#{mod}.#{resource_plural}.index.title">
@@ -733,7 +759,7 @@ module Rafelo
           #{new_link}
                 </div>
                 <#{resource_plural.camelize}List
-                  items={items}
+                  items={#{list_items}}
                   emptyLabel={t("#{plural}.empty")}
                   editLabel={t("#{plural}.edit")}
                 />
@@ -1380,7 +1406,7 @@ import { Link } from "@design_system/link";
       def copy_entries
         entries = { "title" => resource_plural.humanize }
         entries["new"] = "New #{resource_singular.humanize}" if effective_actions.include?("new")
-        entries["edit"] = "Edit #{resource_singular.humanize}" if effective_actions.include?("edit")
+        entries["edit"] = "Edit #{resource_singular.humanize}" if effective_actions.include?("edit") || effective_actions.include?("index")
         if effective_actions.include?("index")
           entries["empty"] = "No #{resource_plural.humanize.downcase} yet."
           entries["pagination"] = "Pagination"
