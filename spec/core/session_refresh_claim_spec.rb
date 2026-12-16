@@ -58,7 +58,7 @@ RSpec.describe "Session refresh claim bound", :concurrency, truncate: %w[core_se
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     first = Thread.new do
       Rafelo::Core::SessionRefresher.new(
-        session: Rafelo::Core::Session.find(session.id),
+        session: session,
         gateway: gateway,
         timeout: timeout_seconds,
         wait: 5,
@@ -66,10 +66,11 @@ RSpec.describe "Session refresh claim bound", :concurrency, truncate: %w[core_se
       ).call
     end
     Timeout.timeout(5) { sleep 0.01 until mutex.synchronize { requests.any? } }
+    second_session = Rafelo::Core::Session.find(session.id)
 
     expect do
       Rafelo::Core::SessionRefresher.new(
-        session: Rafelo::Core::Session.find(session.id),
+        session: second_session,
         gateway: gateway,
         timeout: timeout_seconds,
         wait: 0.001,
@@ -81,7 +82,7 @@ RSpec.describe "Session refresh claim bound", :concurrency, truncate: %w[core_se
     elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
     expect(elapsed).to be < timeout_seconds
     expect(mutex.synchronize { requests.length }).to eq(1)
-    expect(Rafelo::Core::Session.find(session.id).refreshing_since).to be_nil
+    expect(Rafelo::Core::Session.where(id: session.id).pick(:refreshing_since)).to be_nil
   ensure
     WebMock.disable_net_connect!
     first&.kill
