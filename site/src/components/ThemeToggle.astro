@@ -10,7 +10,7 @@ const { class: className = "" } = Astro.props;
   type="button"
   class:list={["theme-toggle", className]}
   data-theme-toggle
-  aria-label="Switch color theme"
+  aria-label="Dark theme — switch to light theme"
   aria-pressed="false"
 >
   <span class="theme-toggle-icon" aria-hidden="true">☾</span>
@@ -39,9 +39,11 @@ const { class: className = "" } = Astro.props;
       const label = button.querySelector<HTMLElement>("[data-theme-label]");
       const icon = button.querySelector<HTMLElement>(".theme-toggle-icon");
       const next = theme === "dark" ? "light" : "dark";
+      const currentLabel = theme === "dark" ? "Dark" : "Light";
+      const nextLabel = next === "dark" ? "Dark" : "Light";
       button.setAttribute("aria-pressed", theme === "light" ? "true" : "false");
-      button.setAttribute("aria-label", `Switch to ${next} theme`);
-      if (label) label.textContent = theme === "dark" ? "Dark" : "Light";
+      button.setAttribute("aria-label", `${currentLabel} theme — switch to ${nextLabel} theme`);
+      if (label) label.textContent = currentLabel;
       if (icon) icon.textContent = theme === "dark" ? "☾" : "☀";
     }
   }

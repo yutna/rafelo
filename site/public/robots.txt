@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://yutna.github.io/rafelo/sitemap-index.xml
