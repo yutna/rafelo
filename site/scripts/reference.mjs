@@ -18,7 +18,7 @@ const referenceRoot = join(docsRoot, "reference");
 const publicRoot = join(siteRoot, "public");
 const facts = JSON.parse(readFileSync(join(siteRoot, "src/generated/facts.json"), "utf8"));
 
-const BASE = "https://yutna.github.io/rafelo/";
+const BASE = "https://yutna.xyz/rafelo/";
 const ruleById = new Map(facts.rules.items.map((rule) => [rule.id, rule]));
 
 function read(path) {
