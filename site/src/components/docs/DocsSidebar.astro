@@ -178,12 +178,17 @@ const sideGroup = guideGroups.find((group) => group.side);
             ...generatedReferencePages.filter((page) => page.slug !== "index"),
             ...referencePages,
           ].map((page) => {
-            const current = route.entry.id.split("/").at(-1) === page.slug;
+            const current =
+              page.slug === "index"
+                ? route.entry.id === "docs/reference" || route.entry.id === "docs/reference/index"
+                : route.entry.id.split("/").at(-1) === page.slug;
+            const referenceHref =
+              page.slug === "index" ? "docs/reference/" : `docs/reference/${page.slug}/`;
             return (
               <li>
                 <a
                   class:list={["rail-step", { current }]}
-                  href={href(`docs/reference/${page.slug}/`)}
+                  href={href(referenceHref)}
                   aria-current={current ? "page" : undefined}
                 >
                   <span class="rail-step-mark" aria-hidden="true">
