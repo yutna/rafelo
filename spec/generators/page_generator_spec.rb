@@ -247,6 +247,56 @@ RSpec.describe Rafelo::Generators::PageGenerator do
     end
   end
 
+  it "generates a complete default index-only slice with edit copy, hrefs in the item type and no unused bindings" do
+    Dir.mktmpdir do |dir|
+      root = Pathname(dir)
+      FileUtils.mkdir_p(root.join("engines/billing/config/locales"))
+      FileUtils.mkdir_p(root.join("engines/billing/config/contracts"))
+      File.write(root.join("engines/billing/config/routes.rb"), "Rafelo::Billing::Engine.routes.draw do\nend\n")
+      File.write(root.join("engines/billing/config/permissions.yml"), "billing: {}\n")
+      %w[en th].each { |loc| File.write(root.join("engines/billing/config/locales/#{loc}.yml"), "#{loc}:\n  billing: {}\n") }
+
+      generator_class.start([ "billing", "invoices" ], destination_root: dir)
+
+      locale = YAML.safe_load_file(root.join("engines/billing/config/locales/en.yml"))
+      expect(locale.dig("en", "billing", "invoices", "edit")).to eq("Edit Invoice")
+      types = root.join("engines/billing/app/frontend/pages/invoices/types.ts").read
+      expect(types).to include('import type { Href } from "@design_system/safe_url";')
+      expect(types).to include("showHref: Href | null;")
+      expect(types).to include("editHref: Href | null;")
+      container = root.join("engines/billing/app/frontend/containers/invoices/index_container.tsx").read
+      expect(container).not_to include('import { Link } from "@design_system/link";')
+      expect(container).not_to match(/^\s+newHref,$/m)
+      expect(container).not_to match(/^\s+can,$/m)
+      expect(container).to include('editLabel={t("invoices.edit")}')
+      props = root.join("engines/billing/app/props/rafelo/billing/invoices_index_props.rb").read
+      expect(props).to include("can: {}")
+      expect(props).not_to include("capability")
+    end
+  end
+
+  it "gates the index edit link on the update capability and lists it in the page schema" do
+    Dir.mktmpdir do |dir|
+      root = Pathname(dir)
+      FileUtils.mkdir_p(root.join("engines/billing/config/locales"))
+      FileUtils.mkdir_p(root.join("engines/billing/config/contracts"))
+      File.write(root.join("engines/billing/config/routes.rb"), "Rafelo::Billing::Engine.routes.draw do\nend\n")
+      File.write(root.join("engines/billing/config/permissions.yml"), "billing: {}\n")
+      %w[en th].each { |loc| File.write(root.join("engines/billing/config/locales/#{loc}.yml"), "#{loc}:\n  billing: {}\n") }
+
+      generator_class.start([ "billing", "invoices", "--actions=index,edit" ], destination_root: dir)
+
+      props = root.join("engines/billing/app/props/rafelo/billing/invoices_index_props.rb").read
+      expect(props).to include("INVOICE_UPDATE, :update?")
+      expect(props).to include("can: capabilities(Rafelo::Billing::Permissions::INVOICE_UPDATE)")
+      schema = root.join("engines/billing/app/frontend/pages/invoices/index.schema.ts").read
+      expect(schema).to include('can: ["invoice.update"] as const')
+      container = root.join("engines/billing/app/frontend/containers/invoices/index_container.tsx").read
+      expect(container).to include('const canEdit = can["invoice.update"]?.allowed ?? false;')
+      expect(container).to include("editHref: canEdit ? item.editHref : null")
+    end
+  end
+
   it "adds a page's actions to the singular manifest resource" do
     Dir.mktmpdir do |dir|
       root = Pathname(dir)
@@ -471,7 +521,7 @@ RSpec.describe Rafelo::Generators::PageGenerator do
       expect(controller).to include('notice: t("billing.widgets.updated")')
 
       index_schema = root.join("engines/billing/app/frontend/pages/widgets/index.schema.ts").read
-      expect(index_schema).to include('can: ["widget.create"] as const')
+      expect(index_schema).to include('can: ["widget.create", "widget.update"] as const')
       expect(index_schema).not_to include("billing:widgets:create")
       expect(index_schema).not_to include("paginated: false")
       index_props = root.join("engines/billing/app/props/rafelo/billing/widgets_index_props.rb").read

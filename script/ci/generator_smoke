@@ -86,6 +86,17 @@ if [ -e engines/drift ]; then
   exit 1
 fi
 bin/rails generate rafelo:page smoke_check widgets --actions=index,new,edit
+bin/rails generate rafelo:page smoke_check notes
+ruby -ryaml -e '
+  locale = YAML.safe_load_file("engines/smoke_check/config/locales/en.yml")
+  abort "generated index-only slice misses edit copy (CT-08)" unless locale.dig("en", "smoke_check", "notes", "edit")
+  types = File.read("engines/smoke_check/app/frontend/pages/notes/types.ts")
+  abort "generated item type misses its hrefs (GEN-02)" unless types.include?("showHref: Href | null;") && types.include?("editHref: Href | null;")
+'
+if grep -q 'import { Link } from "@design_system/link";' engines/smoke_check/app/frontend/containers/notes/index_container.tsx; then
+  echo "generated read-only page imports an unused Link (GEN-02)" >&2
+  exit 1
+fi
 grep -q '^  widget:$' engines/smoke_check/config/permissions.yml || {
   echo "the first page did not declare its resource in the permission manifest (GEN-01, BE-03)" >&2
   exit 1
