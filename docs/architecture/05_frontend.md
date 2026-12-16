@@ -871,7 +871,8 @@ export function FlashStatus() {
   or the viewer's own zone when the upstream provides one), never silently in
   the browser's zone. Core sends the IANA identifier (`Time.zone.tzinfo.name`,
   so a Rails friendly name like `Bangkok` becomes `Asia/Bangkok`), and the
-  shared props schema refuses a name `Intl` does not accept.
+  shared props schema refuses a name `Intl` does not accept. Rails formats a
+  timestamp in the same zone (FE-20, `DateFormatter`).
 
 ### FE-15 — Every page has an error boundary (MUST · ADR-14)
 
@@ -1060,6 +1061,12 @@ tables, charts, date fields, flash messages, and exports.
 - **One formatter per side.** Dates are formatted only by
   `@design_system/formatters` in React and by `Rafelo::Core::DateFormatter` in
   Rails (flash interpolation, exports). Both use the same +543 rule as ICU.
+  Both also take a timestamp's date in the same zone, the display zone
+  (FE-14): `DateFormatter` converts a timestamp (a `Time`, a `DateTime`, or an
+  ISO 8601 string with a time) to `Time.zone`, the zone shared props send as
+  `app.timeZone`, before it takes the date, so an export and the page show
+  the same day and, at New Year, the same Buddhist Era year. A calendar date
+  (a `Date`, or a `YYYY-MM-DD` string) has no zone and is formatted as it is.
 - **Enforcement.** ESLint bans `Intl.DateTimeFormat`, `Intl.NumberFormat`,
   `Intl.RelativeTimeFormat`, `toLocaleDateString`, `toLocaleTimeString`,
   `toLocaleString`, and `toFixed` (the usual way money gets formatted by hand)
