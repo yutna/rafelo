@@ -1,12 +1,128 @@
 ---
-import Logo from "../components/Logo.astro";
 import ThemeInit from "../components/ThemeInit.astro";
 import ThemeToggle from "../components/ThemeToggle.astro";
+import Logo from "../components/Logo.astro";
+import MotionControls from "../components/site/MotionControls.astro";
+import RuleChip from "../components/site/RuleChip.astro";
+import CopyButton from "../components/site/CopyButton.astro";
 import facts from "../generated/facts.json";
 import "../styles/base.css";
+import "../styles/landing.css";
 
 const base = import.meta.env.BASE_URL;
 const version = facts.latestTag ?? `v${facts.version}`;
+const rails = facts.stack.find((item) => item.name === "Rails");
+const railsShort = rails?.version?.split(".").slice(0, 2).join(".") ?? "8.1";
+const maxFamily = Math.max(...facts.rules.families.map((family) => family.count));
+const quickstart = facts.quickstart;
+
+const terminalStories = [
+  {
+    title: "engines/billing · npm run lint",
+    lines: [
+      { at: 0.2, kind: "comment", text: "// the agent adds a delete control" },
+      { at: 1.3, kind: "code", text: "<button onClick={onDelete}>Delete</button>" },
+      { at: 2.4, kind: "cmd", text: "npm run lint" },
+      {
+        at: 3.5,
+        kind: "err",
+        text: "  12:7  error  Use Button from @design_system/ (FE-07)\n                react/forbid-elements",
+      },
+      { at: 4.6, kind: "comment", text: "// fix: the design-system control" },
+      {
+        at: 5.7,
+        kind: "code",
+        text: '<Button testId="invoice-delete" variant="danger" onPress={onDelete}>…',
+      },
+      { at: 6.8, kind: "ok", text: "✓ lint passed" },
+    ],
+  },
+  {
+    title: "engines/billing · bin/rubocop",
+    lines: [
+      { at: 1.0, kind: "comment", text: "# a shortcut in a controller" },
+      { at: 2.1, kind: "code", text: 'Faraday.get("https://billing.internal/invoices")' },
+      { at: 3.2, kind: "cmd", text: "bin/rubocop engines/billing" },
+      {
+        at: 4.3,
+        kind: "err",
+        text: "  Rafelo/FaradayOnlyInUpstreamClient: use Rafelo::Core::UpstreamClient;\n  only it may reference Faraday (ARCH-01).",
+      },
+      { at: 5.4, kind: "comment", text: "# fix: go through the gateway" },
+      { at: 6.5, kind: "code", text: "gateway(InvoicesGateway).list(query)" },
+      { at: 7.6, kind: "ok", text: "✓ no offenses" },
+    ],
+  },
+];
+
+const contrastRows = [
+  {
+    key: "Upstream tokens",
+    without: "Often end up in the browser, in local storage or a JS client.",
+    with: "Stay in Rails; the browser only talks to Rails.",
+    chips: ["ARCH-02", "SEC-02"],
+  },
+  {
+    key: "A new page",
+    without: "Copy a neighbour, hope nothing was missed.",
+    with: "One generator writes the whole slice, tests passing.",
+    chips: ["GEN-02", "TS-02"],
+  },
+  {
+    key: "An AI agent's change",
+    without: "Read every line, guess what it broke.",
+    with: "Guards fail the build on a broken rule; skills show the way.",
+    chips: ["WF-02", "TS-07"],
+  },
+  {
+    key: "Template updates",
+    without: "A fork that drifts further each month.",
+    with: "bin/kernel_update merges each release; CI proves N-1 → N.",
+    chips: ["GEN-07"],
+  },
+  {
+    key: "Translations",
+    without: "Missing strings found by users.",
+    with: "Every string in every locale, checked in CI.",
+    chips: ["CT-08"],
+  },
+];
+
+const layers = [
+  {
+    title: "Rails",
+    desc: "controller · policy · gateway · props",
+    chip: "BE-01",
+  },
+  {
+    title: "Frontend",
+    desc: "page · screen · container · components",
+    chip: "FE-01",
+  },
+  {
+    title: "Copy",
+    desc: "en and th, placeholders marked",
+    chip: "CT-08",
+  },
+  {
+    title: "Contract",
+    desc: "the page's JSON Schema",
+    chip: "CT-01",
+  },
+  {
+    title: "Tests",
+    desc: "request spec at max page size · fixture",
+    chip: "TS-02",
+  },
+];
+
+const fanPaths = [
+  "M0 180 C 66 180, 54 32, 120 32",
+  "M0 180 C 66 180, 54 106, 120 106",
+  "M0 180 C 66 180, 54 180, 120 180",
+  "M0 180 C 66 180, 54 254, 120 254",
+  "M0 180 C 66 180, 54 328, 120 328",
+];
 ---
 
 <!doctype html>
@@ -14,138 +130,440 @@ const version = facts.latestTag ?? `v${facts.version}`;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Rafelo</title>
+    <title>Rafelo — a Rails BFF template</title>
     <meta
       name="description"
-      content="Rafelo is a Rails template for backend-for-frontend apps."
+      content="Rafelo is a Rails template for backend-for-frontend apps. One command writes a complete, tested page, and numbered rules checked in CI keep every change inside the lines."
     />
     <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
     <ThemeInit />
   </head>
-  <body>
-    <header class="topbar">
+  <body class="landing">
+    <header class="site-header site-wrap">
       <a class="brand" href={base} aria-label="Rafelo home">
         <Logo size={30} />
         <span>Rafelo</span>
       </a>
-      <nav class="nav" aria-label="Main">
+      <nav class="site-nav" aria-label="Main">
         <a href={`${base}docs/`}>Docs</a>
         <a href={`${base}docs/`}>Quickstart</a>
         <a href={`${base}docs/`}>Reference</a>
         <a href="https://github.com/yutna/rafelo">GitHub</a>
+        <span class="version-badge">{version}</span>
+        <ThemeToggle />
       </nav>
-      <span class="version mono">{version}</span>
-      <ThemeToggle />
     </header>
 
-    <main class="intro">
-      <p class="eyebrow mono">Rails BFF template · MIT</p>
-      <h1>Put a real web app in front of your APIs.</h1>
-      <p class="lede">
-        Rafelo is a Rails template for backend-for-frontend apps. It ships
-        {facts.rules.total} numbered rules in {facts.rules.families.length} families,
-        {facts.decisions.total} recorded decisions and {facts.taskSkills.total} task skills for AI
-        agents.
-      </p>
-      <div class="actions">
-        <a class="primary" href={`${base}docs/`}>Read the docs</a>
-        <a class="secondary" href="https://github.com/yutna/rafelo">View on GitHub</a>
+    <main>
+      <div class="hero-shell" data-motion data-motion-state="idle">
+        <div class="hero-glow" aria-hidden="true"></div>
+        <section class="hero" aria-labelledby="hero-title">
+          <div class="site-wrap">
+            <p class="hero-badge fade-up">
+              <span class="hero-badge-dot">●</span> Rails {railsShort} template ·
+              backend-for-frontend · MIT
+            </p>
+            <h1 id="hero-title" class="fade-up" style="--delay:0.1s">
+              Put a real web app in front of your APIs.<br />
+              <span class="hero-grad">Let AI build it. Let the guards keep it right.</span>
+            </h1>
+            <p class="hero-lede fade-up" style="--delay:0.2s">
+              Rafelo is a Rails template for backend-for-frontend apps. One command writes a
+              complete, tested page. {facts.rules.total} numbered rules, checked in CI, keep every
+              change inside the lines — yours or your agent's.
+            </p>
+            <div class="hero-actions fade-up" style="--delay:0.3s">
+              <a class="btn btn-primary" href={`${base}docs/`}>▶ Run it in 15 minutes</a>
+              <a class="btn btn-secondary" href={`${base}docs/`}>Read the docs</a>
+            </div>
+            <div class="hero-stats fade-up" style="--delay:0.4s">
+              <div class="hero-stat">
+                <strong>{facts.rules.total}</strong>
+                <span>rules, checked in CI</span>
+              </div>
+              <div class="hero-stat">
+                <strong>{facts.decisions.total}</strong>
+                <span>recorded decisions</span>
+              </div>
+              <div class="hero-stat">
+                <strong>{facts.taskSkills.total}</strong>
+                <span>AI task skills</span>
+              </div>
+              <div class="hero-stat">
+                <strong>1</strong>
+                <span>command per tested page</span>
+              </div>
+            </div>
+            <div class="hero-chips fade-up" style="--delay:0.5s">
+              <span><RuleChip id="TS-07" /> every guard proves it fires</span>
+              <span><RuleChip id="GEN-02" /> one command, a passing slice</span>
+              <span><RuleChip id="ARCH-02" /> the browser never calls an upstream</span>
+            </div>
+          </div>
+        </section>
+
+        <div class="site-wrap hero-flow-wrap">
+          <div class="flow-caption">
+            <span><span class="c-red">●</span> request</span>
+            <span>ONE REQUEST, LIVE</span>
+            <span><span class="c-green">■</span> props back</span>
+          </div>
+          <div class="flow">
+            <div class="flow-track flow-track-h" aria-hidden="true">
+              <span class="flow-dot flow-dot-req"></span>
+              <span class="flow-dot flow-dot-props"></span>
+            </div>
+            <div class="flow-track flow-track-v" aria-hidden="true">
+              <span class="flow-dot flow-dot-req"></span>
+              <span class="flow-dot flow-dot-props"></span>
+            </div>
+            <article class="flow-node">
+              <div class="flow-node-title">Browser</div>
+              <div class="flow-node-sub">React · Inertia</div>
+              <p class="flow-node-note">gets props and links, never tokens</p>
+            </article>
+            <article class="flow-node flow-node-rails">
+              <div class="flow-node-title">Rails BFF</div>
+              <div class="flow-node-sub">session · authorize · props</div>
+              <p class="flow-node-note">
+                the token stays here <span aria-hidden="true">🔒</span>
+              </p>
+            </article>
+            <article class="flow-node">
+              <div class="flow-node-title">Gateway</div>
+              <div class="flow-node-sub">named client · call budget</div>
+              <p class="flow-node-note">one per upstream</p>
+            </article>
+            <article class="flow-node">
+              <div class="flow-node-title">Upstream API</div>
+              <div class="flow-node-sub">your services</div>
+              <p class="flow-node-note">own the data and rules</p>
+            </article>
+          </div>
+          <div class="flow-chips">
+            <span><RuleChip id="ARCH-02" /> browser never calls an upstream</span>
+            <span><RuleChip id="SEC-02" /> tokens stay server-side</span>
+            <span><RuleChip id="BE-16" /> every call inside a budget</span>
+          </div>
+          <div class="hero-controls">
+            <MotionControls label="Live request flow animation" />
+          </div>
+        </div>
       </div>
-    </main>
+
+    <section class="section" id="guards" data-motion data-motion-state="idle">
+      <div class="site-wrap">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">01 · watch a guard catch it</p>
+            <h2>Mistakes fail the build,<br />not production.</h2>
+          </div>
+          <MotionControls label="Guard terminal animations" />
+        </div>
+        <p class="section-lede">
+          Every rule that a tool can check, a tool checks: custom RuboCop cops, ESLint rules and
+          Packwerk boundaries. Each guard ships with canaries it must reject, so a broken guard
+          turns CI red too.
+        </p>
+        <div class="chip-line">
+          <RuleChip id="FE-07" /> design-system controls
+          <RuleChip id="ARCH-01" /> one upstream client
+          <RuleChip id="TS-07" /> every enforcement rule has a canary
+        </div>
+        <div class="terminals">
+          {
+            terminalStories.map((terminal) => (
+              <div class="terminal">
+                <div class="terminal-bar">
+                  <span class="terminal-dots" aria-hidden="true">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                  </span>
+                  <span class="terminal-title">{terminal.title}</span>
+                </div>
+                <div class="terminal-body" tabindex="0" aria-label={`${terminal.title} output`}>
+                  {terminal.lines.map((line) => (
+                    <div class:list={["term-line", `term-${line.kind}`]} style={`--delay:${line.at}s`}>
+                      {line.kind === "cmd" ? (
+                        <>
+                          <span class="term-prompt">$</span>{" "}
+                          <span class="term-typed" style={`--cols:${line.text.length}`}>
+                            {line.text}
+                          </span>
+                        </>
+                      ) : (
+                        line.text
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="difference" data-motion data-motion-state="idle">
+      <div class="site-wrap">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">02 · the difference</p>
+            <h2>Without Rafelo. With Rafelo.</h2>
+          </div>
+          <MotionControls label="Comparison animation" />
+        </div>
+        <div class="contrast">
+          <div class="contrast-head" aria-hidden="true">
+            <div></div>
+            <div>STARTING FROM rails new</div>
+            <div>STARTING FROM RAFELO</div>
+          </div>
+          {
+            contrastRows.map((row, index) => (
+              <div class="contrast-row fade-up" style={`--delay:${0.2 + index * 0.15}s`}>
+                <div class="contrast-key">{row.key}</div>
+                <div class="contrast-without" data-label="Starting from rails new">
+                  <span class="contrast-no" aria-hidden="true">
+                    ✕
+                  </span>{" "}
+                  {row.without}
+                </div>
+                <div class="contrast-with" data-label="Starting with Rafelo">
+                  <span class="contrast-with-text">
+                    <span class="contrast-yes" aria-hidden="true">
+                      ✓
+                    </span>{" "}
+                    {row.with}
+                  </span>
+                  <span class="chip-line" style="margin-top: 0; flex-shrink: 0">
+                    {row.chips.map((chip) => (
+                      <RuleChip id={chip} />
+                    ))}
+                  </span>
+                </div>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="page-command" data-motion data-motion-state="idle">
+      <div class="site-wrap">
+        <div class="section-heading">
+          <div style="max-width: 680px">
+            <p class="eyebrow">03 · one command</p>
+            <h2>A complete page.<br />Already passing.</h2>
+            <p class="section-lede">
+              The page generator writes every layer the rules ask for, with tests that check the
+              schema, the budgets at the largest page size, every link and every permission. If any
+              step fails, it rolls back every file.
+            </p>
+            <div class="chip-line">
+              <RuleChip id="GEN-02" /> complete slice
+              <RuleChip id="GEN-09" /> all or nothing
+              <RuleChip id="TS-02" /> budgets in every page spec
+            </div>
+          </div>
+          <MotionControls label="Generator fan-out animation" />
+        </div>
+
+        <div class="fanout">
+          <div class="command-card fade-up" style="--delay:0.1s">
+            <div class="command-card-label">YOU RUN</div>
+            <code><span class="prompt">$</span> bin/rails generate rafelo:page billing invoices</code>
+            <CopyButton value="bin/rails generate rafelo:page billing invoices" />
+          </div>
+          <svg class="fan-svg" viewBox="0 0 120 360" aria-hidden="true">
+            {fanPaths.map((path, index) => (
+              <path class="fan-path" style={`--delay:${0.4 + index * 0.2}s`} d={path} />
+            ))}
+          </svg>
+          <div class="layer-list">
+            {
+              layers.map((layer, index) => (
+                <div class="layer-card fade-up" style={`--delay:${0.7 + index * 0.2}s`}>
+                  <div>
+                    <span class="layer-card-title">{layer.title}</span>{" "}
+                    <span class="layer-card-desc">· {layer.desc}</span>
+                  </div>
+                  <RuleChip id={layer.chip} />
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="ai" data-motion data-motion-state="idle">
+      <div class="site-wrap">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">04 · built for AI agents</p>
+            <h2>Say what you want.<br />The agent follows the rules.</h2>
+          </div>
+          <MotionControls label="AI conversation animation" />
+        </div>
+        <div class="ai-panel">
+          <div>
+            <p class="section-lede" style="margin-top: 0">
+              AGENTS.md, an engine guide per engine and {facts.taskSkills.total} task skills ship
+              in your repository. The deliver-request workflow takes a plain request to a merged
+              pull request, and stops for the decisions only a person may make.
+            </p>
+            <div class="chip-line">
+              <RuleChip id="WF-01" />
+              <RuleChip id="WF-02" />
+              <RuleChip id="WF-03" />
+              <RuleChip id="WF-04" />
+            </div>
+            <div class="ai-actions">
+              {facts.taskSkills.items.map((skill) => <span class="skill-chip">{skill.name}</span>)}
+            </div>
+          </div>
+          <div class="conversation">
+            <div class="bubble bubble-person fade-up" style="--delay:0.3s">
+              Add an invoice list to billing. Only finance can see it.
+            </div>
+            <div class="bubble bubble-agent fade-up" style="--delay:1.6s">
+              <span class="agent-tag">agent · </span>Loading skill <strong>deliver-request</strong> →
+              opened an issue
+            </div>
+            <div class="bubble bubble-agent fade-up" style="--delay:2.9s">
+              <span class="agent-tag">agent · </span>Running <code>rafelo:page billing invoices</code>
+              {" "}· permission <strong>billing:invoice:read</strong>
+            </div>
+            <div class="bubble bubble-agent fade-up" style="--delay:4.2s">
+              <span class="agent-tag">agent · </span><code>bin/check billing</code> → ok ·{" "}
+              <code>bin/ci</code> → green
+            </div>
+            <div class="bubble bubble-agent fade-up" style="--delay:5.5s">
+              <span class="agent-tag">agent · </span>Pull request ready:
+              <code>feat(billing): add the invoice list</code>
+            </div>
+            <div class="bubble bubble-person fade-up" style="--delay:6.8s">Merged. ✓</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="proof" data-motion data-motion-state="idle">
+      <div class="site-wrap">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">05 · proof, not promises</p>
+            <h2>{facts.rules.total} rules in {facts.rules.families.length} families.</h2>
+            <p class="section-lede">
+              Each rule has an ID, a reason and the tool that enforces it. {facts.decisions.total}
+              {" "}decisions record why.
+            </p>
+            <div class="chip-line">
+              <RuleChip id="TS-07" /> every rule proves it fires
+              <RuleChip id="GEN-07" /> adoption and updates tested in CI
+            </div>
+          </div>
+          <MotionControls label="Proof charts animation" />
+        </div>
+
+        <div class="proof">
+          <div>
+            {facts.rules.families.map((family, index) => (
+              <div class="bar-row">
+                <span class="bar-label">{family.family}</span>
+                <span
+                  class:list={[
+                    "bar-fill",
+                    index < 2 ? "bar-hot" : index < 5 ? "bar-mid" : "bar-dim",
+                  ]}
+                  style={`--w:${(family.count / maxFamily) * 100}%; --delay:${(index * 0.1).toFixed(1)}s`}
+                ></span>
+                <span class="bar-count">{family.count}</span>
+              </div>
+            ))}
+          </div>
+          <div class="proof-right">
+            <p class="proof-label">CANARY SUITES · AT {version.toUpperCase()}</p>
+            {facts.canarySuites.map((suite, index) => (
+              <div class="canary-row fade-up" style={`--delay:${0.2 + index * 0.1}s`}>
+                <span>{suite.name}</span>
+                <span class="canary-cases">{suite.cases} cases</span>
+              </div>
+            ))}
+            <div class="stack-chips">
+              {facts.stack.map((item) => (
+                <span class="stack-chip">
+                  {item.version ? `${item.name} ${item.version}` : item.name}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta" id="quickstart" data-motion data-motion-state="idle">
+      <div class="site-wrap">
+        <h2 class="fade-up">Run it in fifteen minutes.</h2>
+        <p class="cta-lede fade-up" style="--delay:0.1s">
+          Docker and an editor with Dev Containers are all you need. Nothing else is installed on
+          your machine.
+        </p>
+        <div class="chip-line" style="justify-content: center">
+          <RuleChip id="OPS-09" /> Dev Container
+          <RuleChip id="GEN-07" /> application template adoption
+        </div>
+        <div class="cta-terminal fade-up" style="--delay:0.2s">
+          <div class="terminal">
+            <div class="terminal-bar">
+              <span class="terminal-dots" aria-hidden="true">
+                <span></span>
+                <span></span>
+                <span></span>
+              </span>
+              <span class="terminal-title">~/work</span>
+            </div>
+            <div class="terminal-body" tabindex="0" aria-label="Quickstart terminal output">
+              {quickstart.commands.map((command, index) => (
+                <div class="cmd-row fade-up" style={`--delay:${0.3 + index * 0.15}s`}>
+                  <div class="cmd-text"><span class="cmd-prompt">$</span> {command}</div>
+                  <CopyButton value={command} />
+                </div>
+              ))}
+              <div class="cmd-success fade-up" style="--delay:0.8s">
+                ✓ the untouched template is green
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="cta-actions fade-up" style="--delay:0.3s">
+          <a class="btn btn-primary" href={`${base}docs/`}>Open the Quickstart →</a>
+          <a class="btn btn-secondary" href={`${base}docs/`}>Read the docs</a>
+        </div>
+        <div class="hero-controls">
+          <MotionControls label="Quickstart animation" />
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+      <div class="site-wrap site-footer-inner">
+        <span class="site-footer-brand">
+          <Logo size={20} label="Rafelo" /> rafelo · MIT
+        </span>
+        <span class="site-footer-links">
+          <a href={`${base}docs/`}>docs</a>
+          <a href="https://github.com/yutna/rafelo/tree/main/docs/architecture">rules</a>
+          <a href="https://github.com/yutna/rafelo">github</a>
+        </span>
+      </div>
+    </footer>
+
+    <script>
+      import "../scripts/landing";
+    </script>
   </body>
 </html>
-
-<style>
-  .topbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 14px 24px;
-    max-width: 1240px;
-    margin: 0 auto;
-    padding: 22px 24px;
-  }
-
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    text-decoration: none;
-    font-weight: 800;
-    font-size: 21px;
-  }
-
-  .nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 18px;
-    margin-left: auto;
-    color: var(--ns-muted);
-    font-size: 14px;
-  }
-
-  .nav a {
-    text-decoration: none;
-  }
-
-  .nav a:hover {
-    color: var(--ns-text);
-  }
-
-  .version {
-    border: 1px solid var(--ns-line-strong);
-    border-radius: 8px;
-    padding: 6px 10px;
-    color: var(--ns-muted);
-    font-size: 12px;
-  }
-
-  .intro {
-    max-width: 920px;
-    margin: 0 auto;
-    padding: 112px 24px 120px;
-  }
-
-  .eyebrow {
-    color: var(--ns-red);
-    font-size: 13px;
-  }
-
-  h1 {
-    margin: 14px 0 0;
-    font-size: clamp(42px, 8vw, 80px);
-    line-height: 0.98;
-    letter-spacing: -0.045em;
-  }
-
-  .lede {
-    max-width: 680px;
-    margin: 26px 0 0;
-    color: var(--ns-muted);
-    font-size: 19px;
-  }
-
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-top: 32px;
-  }
-
-  .actions a {
-    border-radius: 10px;
-    padding: 14px 22px;
-    font-weight: 600;
-    text-decoration: none;
-  }
-
-  .primary {
-    background: var(--ns-red-ink);
-    color: #fff;
-  }
-
-  .secondary {
-    border: 1px solid var(--ns-line-strong);
-    color: var(--ns-text);
-  }
-</style>
