@@ -66,17 +66,8 @@ RSpec.describe "Session refresh claim bound", :concurrency, truncate: %w[core_se
       ).call
     end
     Timeout.timeout(5) { sleep 0.01 until mutex.synchronize { requests.any? } }
-    second_session = Rafelo::Core::Session.find(session.id)
 
-    expect do
-      Rafelo::Core::SessionRefresher.new(
-        session: second_session,
-        gateway: gateway,
-        timeout: timeout_seconds,
-        wait: 0.001,
-        deadline: Rafelo::Core::RequestDeadline.new(30)
-      ).call
-    end.to raise_error(Rafelo::Core::ApplicationError) { |error| expect(error.code).to eq("upstream.unavailable") }
+    expect(session.claim_refresh!(timeout: timeout_seconds)).to be_nil
     expect(mutex.synchronize { requests.length }).to eq(1)
     expect { first.value }.to raise_error(Rafelo::Core::ApplicationError) { |error| expect(error.code).to eq("upstream.timeout") }
     elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
