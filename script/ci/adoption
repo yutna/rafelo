@@ -226,19 +226,19 @@ run_update() {
   generate_legacy_slice "$work/smoke_shop_prev"
   # The generated slice's permission keys belong to the app-owned grant catalog
   # (BE-03). The v0.37 generator syncs it; older N-1 generators need this merge.
-  "$ruby_bin" -rjson -ryaml -e '
-    root, module_name = ARGV
+  "$ruby_bin" -rjson -e '
+    root, module_name, reader = ARGV
+    require reader
     grants_path = File.join(root, "config/grants.json")
     abort "adoption: #{grants_path} is missing" unless File.file?(grants_path)
-    manifest = YAML.safe_load_file(File.join(root, "engines", module_name, "config/permissions.yml"), aliases: false) || {}
+    manifest_path = File.join(root, "engines", module_name, "config/permissions.yml")
+    manifest = Rafelo::Core::PermissionManifest.load_file(
+      manifest_path, display_path: manifest_path.delete_prefix("#{root}/")
+    )
     grants = JSON.parse(File.read(grants_path)).fetch("grants")
-    manifest.each do |prefix, resources|
-      (resources || {}).each do |resource, actions|
-        Array(actions).each { |action| grants << "#{prefix}:#{resource}:#{action}" }
-      end
-    end
+    manifest.keys.each { |key| grants << key }
     File.write(grants_path, JSON.pretty_generate("grants" => grants.uniq.sort) + "\n")
-  ' "$work/smoke_shop_prev" legacy_check
+  ' "$work/smoke_shop_prev" legacy_check "$current_src/engines/core/lib/rafelo/core/permission_manifest.rb"
   if [ ! -f "$work/smoke_shop_prev/bin/kernel_update" ]; then
     cp "$current_src/bin/kernel_update" "$work/smoke_shop_prev/bin/kernel_update"
     cp "$current_src/script/ci/kernel_update" "$work/smoke_shop_prev/script/ci/kernel_update"

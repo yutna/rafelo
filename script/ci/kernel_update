@@ -14,6 +14,7 @@ require "tmpdir"
 require "yaml"
 
 require_relative "payload_paths"
+require_relative "../../engines/core/lib/rafelo/core/permission_manifest"
 
 # Three-way merge of a new Rafelo kernel release into an adopted app (GEN-07,
 # ADR-27, ADR-28). Both releases are rendered with the adopter's namespace
@@ -451,8 +452,12 @@ module KernelUpdate
     def manifest_problem(problem, context = nil)
       return unless problem
 
-      reason = problem.fetch(:reason) == :missing ? "missing" : "malformed"
-      "#{problem.fetch(:path)} is #{reason}#{context ? " in #{context}" : ""}"
+      if problem.fetch(:reason) == :missing
+        "#{problem.fetch(:path)} is missing#{context ? " in #{context}" : ""}"
+      else
+        message = problem.fetch(:message, "#{problem.fetch(:path)} is malformed")
+        "#{message}#{context ? " in #{context}" : ""}"
+      end
     end
 
     # v0.60.0 renamed the app-owned Renovate config to strict JSON. Move an
@@ -1141,22 +1146,9 @@ module KernelUpdate
     Dir[File.join(root, "engines", "*", "config", "permissions.yml")].sort.each do |path|
       relative = path.delete_prefix("#{root}/")
       begin
-        manifest = YAML.safe_load_file(path, aliases: false) || {}
-        return [ nil, { path: relative, reason: :malformed } ] unless manifest.is_a?(Hash)
-
-        manifest.each do |prefix, resources|
-          return [ nil, { path: relative, reason: :malformed } ] unless resources.nil? || resources.is_a?(Hash)
-
-          (resources || {}).each do |resource, actions|
-            unless actions.is_a?(Array) && actions.all? { |action| action.is_a?(String) }
-              return [ nil, { path: relative, reason: :malformed } ]
-            end
-
-            actions.each { |action| keys << "#{prefix}:#{resource}:#{action}" }
-          end
-        end
-      rescue SystemCallError, Psych::Exception, TypeError
-        return [ nil, { path: relative, reason: :malformed } ]
+        keys.concat(Rafelo::Core::PermissionManifest.load_file(path, display_path: relative).keys)
+      rescue Rafelo::Core::PermissionManifest::Invalid => error
+        return [ nil, { path: relative, reason: :malformed, message: error.message } ]
       end
     end
     [ keys.uniq, nil ]

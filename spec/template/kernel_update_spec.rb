@@ -1431,7 +1431,7 @@ RSpec.describe "bin/kernel_update" do
 
           expect(status).to be_success, err
           expect(out).to include(
-            "skipped the synthetic grants: engines/example_orders/config/permissions.yml is malformed; " \
+            "skipped the synthetic grants: engines/example_orders/config/permissions.yml is malformed [PM11]:",
             "fix it and run bin/kernel_update 0.2.0 --root #{app_root} --base-version 0.1.0 --source #{target_root} --base-source #{base_root}"
           )
           expect(File.read(File.join(app_root, "config/grants.json")))
@@ -1460,7 +1460,10 @@ RSpec.describe "bin/kernel_update" do
       "a number" => "example_orders:\n  order: 7\n",
       "false" => "example_orders:\n  order: false\n",
       "null" => "example_orders:\n  order: null\n",
-      "a non-string action" => "example_orders:\n  order: [read, 7]\n"
+      "a scalar action" => "example_orders:\n  order: read\n",
+      "a non-string action" => "example_orders:\n  order: [read, 7]\n",
+      "a duplicate action" => "example_orders:\n  order: [read, read]\n",
+      "a bad segment" => "example_orders:\n  order: [Read]\n"
     }
 
     broken_manifests.each do |label, broken|
@@ -1482,7 +1485,7 @@ RSpec.describe "bin/kernel_update" do
 
             expect(status).to be_success, "#{label}: #{err}"
             expect(out).to include(
-              "skipped the synthetic grants: engines/example_orders/config/permissions.yml is malformed; " \
+              "skipped the synthetic grants: engines/example_orders/config/permissions.yml at example_orders.order is malformed",
               "fix it and run bin/kernel_update 0.2.0 --root #{app_root} --base-version 0.1.0 --source #{target_root} --base-source #{base_root}"
             ), "expected #{label} to be refused"
             expect(File.read(File.join(app_root, "config/grants.json")))

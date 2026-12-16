@@ -2,7 +2,7 @@
 
 require "json"
 require "pathname"
-require "yaml"
+require_relative "../../../rafelo/core/permission_manifest"
 
 module Rafelo
   module Generators
@@ -35,13 +35,10 @@ module Rafelo
       end
 
       def manifest_keys(root)
+        root = Pathname(root)
         Dir[root.join("engines/*/config/permissions.yml")].flat_map do |manifest_path|
-          manifest = YAML.safe_load_file(manifest_path, aliases: false) || {}
-          manifest.flat_map do |prefix, resources|
-            (resources || {}).flat_map do |resource, actions|
-              Array(actions).map { |action| "#{prefix}:#{resource}:#{action}" }
-            end
-          end
+          relative = manifest_path.to_s.delete_prefix("#{root}/")
+          Rafelo::Core::PermissionManifest.load_file(manifest_path.to_s, display_path: relative).keys
         end
       end
     end

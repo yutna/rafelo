@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "../../../../engines/core/lib/rafelo/core/permission_manifest"
+
 module RuboCop
   module Cop
     module Rafelo
@@ -17,7 +19,12 @@ module RuboCop
 
           key = pair_value(hash, :key)
           declared = declared_prefixes(hash, key)
-          unexpected = manifest_prefixes - declared
+          manifest, error = manifest_data
+          if error
+            add_offense(node, message: "Rafelo/OwnPermissionPrefixes: #{error.message}")
+            return
+          end
+          unexpected = (manifest ? manifest.prefixes : []) - declared
           return if unexpected.empty?
 
           add_offense(declared_node(hash) || node,
@@ -42,16 +49,17 @@ module RuboCop
           value.nil? ? [] : [ value.to_s ]
         end
 
-        def manifest_prefixes
+        def manifest_data
           engine = processed_source.file_path[%r{(?:\A|/)engines/([^/]+)/config/module\.rb\z}, 1]
-          return [] unless engine
+          return [ nil, nil ] unless engine
 
           path = File.join(Dir.pwd, "engines", engine, "config", "permissions.yml")
-          return [] unless File.file?(path)
+          return [ nil, nil ] unless File.file?(path)
 
-          YAML.safe_load_file(path, aliases: false).keys
-        rescue Psych::Exception
-          []
+          display = path.delete_prefix("#{Dir.pwd}/")
+          [ ::Rafelo::Core::PermissionManifest.load_file(path, display_path: display), nil ]
+        rescue ::Rafelo::Core::PermissionManifest::Invalid => error
+          [ nil, error ]
         end
       end
     end

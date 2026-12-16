@@ -441,7 +441,7 @@ RSpec.describe Rafelo::Generators::MovePageGenerator do
 
       expect do
         described_class.new([ "billing", "payments", "widgets" ], {}, destination_root: dir).move
-      end.to raise_error(Thor::Error, /generator rolled back after/)
+      end.to raise_error(Thor::Error, /engines\/payments\/config\/permissions\.yml is malformed \[PM11\]/)
 
       expect(File.read(root.join("engines/billing/config/budgets.yml"))).to eq(source_budgets)
       expect(File.read(root.join("engines/payments/config/budgets.yml"))).to eq(target_budgets)

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "../../../../lib/rafelo/core/permission_manifest"
+
 module Rafelo
   module Core
     module Modules
@@ -23,16 +25,7 @@ module Rafelo
           path = engine.root.join("config/permissions.yml")
           return [] unless File.file?(path)
 
-          manifest = YAML.safe_load_file(path, aliases: false) || {}
-          return [] unless manifest.is_a?(Hash)
-
-          manifest.flat_map do |prefix, resources|
-            next [] unless resources.is_a?(Hash)
-
-            resources.flat_map do |resource, actions|
-              Array(actions).map { |action| "#{prefix}:#{resource}:#{action}" }
-            end
-          end
+          PermissionManifest.load_file(path.to_s, display_path: path.to_s).keys
         end
       end
 

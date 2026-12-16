@@ -5,6 +5,7 @@ require "yaml"
 require_relative "../base/grant_catalog"
 require_relative "../base/post_write"
 require_relative "../base/rollback"
+require_relative "../../../rafelo/core/permission_manifest"
 
 module Rafelo
   module Generators
@@ -52,6 +53,18 @@ module Rafelo
            File.exist?(root.join("engines", @target, "app/controllers/#{app_ns_underscore}/#{@target}/#{plural}_controller.rb"))
           raise Thor::Error, "resource already exists in target module: #{plural}"
         end
+
+        [ @source, @target ].each do |name|
+          path = root.join("engines", name, "config/permissions.yml")
+          next unless File.file?(path)
+
+          begin
+            Rafelo::Core::PermissionManifest.load_file(path.to_s,
+                                                       display_path: "engines/#{name}/config/permissions.yml")
+          rescue Rafelo::Core::PermissionManifest::Invalid => error
+            raise Thor::Error, error.message
+          end
+        end
       end
 
       def app_namespace = Rails.application.class.module_parent_name
@@ -71,8 +84,10 @@ module Rafelo
         path = root.join("engines", name, "config/permissions.yml")
         return permission_prefix_for(name) unless File.file?(path)
 
-        manifest = YAML.safe_load(File.read(path), aliases: false) || {}
-        manifest.find { |_prefix, resources| resources.is_a?(Hash) && resources.key?(resource) }&.first ||
+        manifest = Rafelo::Core::PermissionManifest.load_file(
+          path.to_s, display_path: "engines/#{name}/config/permissions.yml"
+        )
+        manifest.data.find { |_prefix, resources| resources.is_a?(Hash) && resources.key?(resource) }&.first ||
           permission_prefix_for(name)
       end
 
@@ -381,8 +396,12 @@ module Rafelo
       def move_permissions
         src_path = root.join("engines", @source, "config/permissions.yml")
         tgt_path = root.join("engines", @target, "config/permissions.yml")
-        src = YAML.safe_load(File.read(src_path), aliases: false) || {}
-        tgt = YAML.safe_load(File.read(tgt_path), aliases: false) || {}
+        src = Rafelo::Core::PermissionManifest.load_file(
+          src_path.to_s, display_path: "engines/#{@source}/config/permissions.yml"
+        ).data
+        tgt = Rafelo::Core::PermissionManifest.load_file(
+          tgt_path.to_s, display_path: "engines/#{@target}/config/permissions.yml"
+        ).data
         src_prefix = source_permission_prefix
         # v0.42 keys a page's permission by the singular resource; a page
         # generated before that keeps its plural key and must move as it is.
