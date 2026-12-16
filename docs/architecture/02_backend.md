@@ -1101,7 +1101,10 @@ converts keys inside nested hashes and inside arrays of hashes
   in typed configuration) reset only when a chunk is written, plus an absolute
   cap sized from `downloads.max_bytes` at a slow acceptable rate. A steady
   viewer may take longer than the request deadline; a viewer that stops
-  draining still fails with `DownloadStalled`.
+  draining still fails with `DownloadStalled`. The shipped deployment profiles
+  carry that cap through the edge (`proxy.response_timeout` and Thruster's
+  `HTTP_WRITE_TIMEOUT`, both 900 s for the 800 s default cap), so no proxy
+  cuts a steady download at its 30 s default (BE-21).
 - Exports expire after a few hours; a job purges expired records and their
   files in batches (OPS-07).
 - Download links are plain links (not Inertia visits); the design system
@@ -1168,7 +1171,8 @@ spec therefore checks the arithmetic, reading the files that define it
 (`config/deploy.yml`, `config/puma.rb`, `config/database.yml` with both
 database roles (OPS-08), `config/queue.yml`, `config/upstreams.yml`,
 `executor.size` and `requests.upstream_deadline_seconds` (BE-16),
-`sessions.refresh_timeout_seconds` (SEC-03), the download cap (BE-18), and
+`sessions.refresh_timeout_seconds` (SEC-03), the download cap and
+`downloads.max_bytes` and `downloads.idle_timeout_seconds` (BE-18), and
 `config/budgets.yml` → `connections:`). The Puma thread count has one source,
 `RAILS_MAX_THREADS`: `config/puma.rb`, `config/database.yml`, and
 `config/core.yml` → `puma_threads` all read it. The config spec computes
@@ -1187,8 +1191,9 @@ in total           Σ over process kinds (count × pool) + headroom ≤ connecti
                    e.g. per host: Puma workers 2 × 12 + Solid Queue supervisor 1 × 2
                         + workers 2 × 5 + dispatcher 1 × 2 + scheduler 1 × 2 = 40
                         2 hosts × 40 + headroom 10 = 90 ≤ 90 < 100
-timeouts           proxy response timeout > request deadline (BE-16) > each upstream's read timeout
-                   e.g. 30 s > 10 s > 8 s
+timeouts           proxy response timeout and Thruster write timeout ≥ stored-stream absolute cap (BE-18)
+                   > request deadline (BE-16) > each upstream's read timeout
+                   e.g. 900 s ≥ 800 s > 10 s > 8 s
 refresh takeover   sessions.refresh_timeout_seconds (SEC-03) > read timeout of the upstream that
                    issues the tokens (api unless the app names another)
                    e.g. 15 s > 8 s
@@ -1247,8 +1252,10 @@ connections:
   the server's limit (`server_max_connections`) are recorded in
   `config/budgets.yml` → `connections:`, beside the other budgets.
 - Every proxy in front of Puma (load balancer, kamal-proxy, Thruster) has a
-  response timeout above the request deadline; verify the option names when
-  adopting.
+  response timeout at or above the stored-stream absolute cap (BE-18) and above
+  the request deadline (BE-16): kamal-proxy's `proxy.response_timeout` and
+  Thruster's `HTTP_WRITE_TIMEOUT` in the shipped profiles are 900 s; verify the
+  option names when adopting.
 - Solid Queue, Solid Cache, and Solid Cable live in the primary database by
   default, so each process holds one pool instead of four. ADR-10 names the
   trigger for giving them their own databases (measured queue or cache load on

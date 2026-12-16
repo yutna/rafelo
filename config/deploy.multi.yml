@@ -37,6 +37,9 @@ servers:
 proxy:
   buffering:
     max_request_body: 1_048_576
+  # A stored export may stream up to its 800 s absolute cap (BE-18); the
+  # BE-21 check keeps both edge timeouts at or above it.
+  response_timeout: 900
 
 registry:
   server: localhost:5555
@@ -61,6 +64,10 @@ env:
     RAILS_MAX_THREADS: 5
     WEB_CONCURRENCY: 2
     JOB_CONCURRENCY: 1
+
+    # Thruster's default write timeout is 30 s; keep it at or above the
+    # stored-export absolute cap (BE-18, BE-21).
+    HTTP_WRITE_TIMEOUT: 900
 
     # S3-compatible Active Storage service. The bucket and region are clear
     # settings; the access keys are in the production credentials (BE-08).

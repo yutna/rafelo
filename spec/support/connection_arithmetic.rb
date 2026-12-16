@@ -78,6 +78,20 @@ class ConnectionArithmetic
     Integer(deploy.dig("proxy", "response_timeout") || KAMAL_DEFAULT_RESPONSE_TIMEOUT)
   end
 
+  # The absolute cap for a stored export stream (BE-18): max_bytes divided by
+  # the slow acceptable rate, with two idle windows as a floor.
+  def stored_stream_cap_seconds
+    @stored_stream_cap_seconds ||= Rafelo::Core::Downloads.max_stream_seconds(
+      runtime.fetch(:download_max_bytes),
+      runtime.fetch(:download_idle_timeout_seconds)
+    )
+  end
+
+  # Thruster's default HTTP_WRITE_TIMEOUT is 30 s (BE-21).
+  def thruster_write_timeout
+    Integer(env["HTTP_WRITE_TIMEOUT"] || 30)
+  end
+
   private
 
   def puma_kinds
@@ -148,6 +162,14 @@ class ConnectionArithmetic
     deadline = request_deadline
     unless proxy_response_timeout > deadline
       raise "BE-21: #{name}: proxy response timeout #{proxy_response_timeout} must exceed the request deadline #{deadline}"
+    end
+
+    cap = stored_stream_cap_seconds
+    unless thruster_write_timeout >= cap
+      raise "BE-21: #{name}: Thruster write timeout #{thruster_write_timeout} must be at or above the stored-stream absolute cap #{cap}"
+    end
+    unless proxy_response_timeout >= cap
+      raise "BE-21: #{name}: proxy response timeout #{proxy_response_timeout} must be at or above the stored-stream absolute cap #{cap}"
     end
 
     upstreams.each do |upstream, config|

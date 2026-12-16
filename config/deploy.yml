@@ -29,6 +29,9 @@ proxy:
   # Rack cap, and uploads will use their own path (SEC-13).
   buffering:
     max_request_body: 1_048_576
+  # A stored export may stream up to its 800 s absolute cap (BE-18); the
+  # BE-21 check keeps both edge timeouts at or above it.
+  response_timeout: 900
 
 # Where you keep your container images.
 registry:
@@ -60,6 +63,10 @@ env:
     WEB_CONCURRENCY: 2
     JOB_CONCURRENCY: 1
     KAMAL_ROLE: web
+
+    # Thruster's default write timeout is 30 s; keep it at or above the
+    # stored-export absolute cap (BE-18, BE-21).
+    HTTP_WRITE_TIMEOUT: 900
 
 # Aliases are triggered with "bin/kamal <alias>". You can overwrite arguments on invocation:
 # "bin/kamal logs -r job" will tail logs from the first server in the job section.
