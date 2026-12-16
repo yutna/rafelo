@@ -1,0 +1,25 @@
+const now = new Date();
+const amount = 12.345;
+const toFixed = "toString";
+const NumberFormat = "String";
+const DateTimeFormat = "String";
+const RelativeTimeFormat = "String";
+const toLocaleString = "toString";
+const toLocaleDateString = "toString";
+const toLocaleTimeString = "toString";
+const getFullYear = "toString";
+const getUTCFullYear = "toString";
+const getMonth = "toString";
+const getDate = "toString";
+
+export const fixed = amount[toFixed](2);
+export const number = new Intl[NumberFormat]("en").format(amount);
+export const date = new Intl[DateTimeFormat]("en").format(now);
+export const relative = new Intl[RelativeTimeFormat]("en").format(-1, "day");
+export const local = amount[toLocaleString]("en");
+export const localDate = now[toLocaleDateString]("en");
+export const localTime = now[toLocaleTimeString]("en");
+export const year = now[getFullYear]();
+export const utcYear = now[getUTCFullYear]();
+export const month = now[getMonth]();
+export const day = now[getDate]();
