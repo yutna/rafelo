@@ -3223,7 +3223,7 @@ reran on the new candidate below in a fresh adoption.
 - **Issue / PR:** #258 / #259, merged as `be6f8f3`.
 - **Generator:** `bin/rails generate rafelo:module billing --icon receipt`.
 - **Questions:** none.
-- **Guard failures:** `guard_approval` failed only on the `@OWNER` placeholder for `Gemfile.lock`, `engines/billing/package.yml` and `engines/billing/config/budgets.yml`; recorded as the adoption fallback in the PR body, no guard edited, merged on the other green checks. Draft CI run `49851447299` success; ready CI run `49854324615` success including `gate`, `ci-ok` and all jobs.
+- **Guard failures:** `guard_approval` failed only on the `@OWNER` placeholder for `Gemfile.lock`, engines/billing/package.yml and engines/billing/config/budgets.yml; recorded as the adoption fallback in the PR body, no guard edited, merged on the other green checks. Draft CI run `49851447299` success; ready CI run `49854324615` success including `gate`, `ci-ok` and all jobs.
 - **Files outside billing:** generated wiring `.dependency-cruiser.engines.generated.json`, `Gemfile.lock`, `app/frontend/tsconfig.json`, `config/frontend_aliases.mts`, `tsconfig.base.json`, `tsconfig.json`, `tsconfig.tooling.json`.
 - **Gate findings:** none. Observations: nav metadata exists before a root route can render (ARCH-06 keeps the module out of the nav until its first index page); Thai nav title is the `[th] Billing` placeholder from the generator; generated module guard paths trigger `@OWNER`; draft runs skip `gate`; PR body edits rerun only the Pull request workflow.
 - **Result:** pass with the `guard_approval` exception. Local `bin/ci` 11m55.30s.
@@ -3279,7 +3279,7 @@ reran on the new candidate below in a fresh adoption.
 - **Issue / PR:** #266 / #268, merged as `d1305fc`.
 - **Questions:** none.
 - **Guard failures and fixes:** first draft push (`dff0b9b`) failed `guard_approval` on inherited interim slice guard paths with `@OWNER`, `test` on the stale interim `home_spec`, and `ci-ok`; after #265 merged it rebased onto `c974149` (`c38411b`) — the interim `912209a` commit conflicted and was skipped, keeping merged locale content and removing the obsolete `newHref` test prop — and all checks passed. After #271 merged it rebased cleanly (`a7e6f89`) and merged. No guard edited.
-- **Files outside billing:** none. The final diff is only `engines/billing/app/frontend/screens/invoices/index_screen.test.tsx`: the merged #265 slice already carried both empty-state strings, so the trial pins them in a screen test loading the real `en`/`th` catalogs.
+- **Files outside billing:** none. The final diff is only engines/billing/app/frontend/screens/invoices/index_screen.test.tsx: the merged #265 slice already carried both empty-state strings, so the trial pins them in a screen test loading the real `en`/`th` catalogs.
 - **Gate findings:** none. Observations: interim commits based on pre-merge slices carry add/add conflicts and inherited `guard_approval` placeholder failures until rebased; a follow-up mention of another trial's PR number was handled by checking its own PR.
 - **Result:** pass. Local `bin/ci`: first pre-rebase run failed 11m24.85s on inherited `home_spec`, post-rebase green 11m38.93s, final green 10m37.42s.
 
@@ -3290,11 +3290,9 @@ reran on the new candidate below in a fresh adoption.
 - **Issue / PR:** #267 / #271, merged as `240d130`.
 - **Questions:** none asked; the trial found and used the prior recorded answer on #236/#237: email only from a flat non-empty `customer_email` on every `GET /invoices` item; every viewer with `billing:invoice:read` sees it (no new permission, masking or `can` entry); required non-nullable schema, no placeholder; plain text, in the existing customer cell name first and email beneath in muted secondary text with its own test id and no label.
 - **Guard failures and fixes:** local `bin/check billing` initially failed `TS-04` for a `querySelector` in its test, fixed in the test. First CI push (`788c203`) failed `guard_approval` on interim slice `@OWNER` paths and `test` on the stale interim `home_spec`; after #259/#265 merged and it was reset onto `round-19` (`c974149`), all draft checks passed (`4b8bbcc`), and the ready run passed `gate` 16m57s and `ci-ok`. No guard edited.
-- **Files outside billing:** none; the merged PR changed only 10 files under `engines/billing/`.
+- **Files outside billing:** none; the merged PR changed only 10 files under engines/billing/.
 - **Gate findings:** none. Observations: the interim scaffold had placeholder data (`Item N`) before #265 implemented the real invoices domain; old trial artifacts (open issue #254 with unanswered questions and closed #236/#237 with the answer) remain visible in the trials repo and can mislead a fresh adopter; unmerged slice guard paths trip `guard_approval` until rebased.
 - **Result:** pass. Local `bin/ci` 11m34.02s (694s).
-
-### Trial 2 — write action
 
 ### Trial 2 — write action
 
