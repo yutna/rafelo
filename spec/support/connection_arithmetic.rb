@@ -74,6 +74,14 @@ class ConnectionArithmetic
     Integer(runtime.fetch(:refresh_timeout_seconds))
   end
 
+  def job_deadline
+    Integer(runtime.fetch(:job_deadline_seconds))
+  end
+
+  def refresh_margin
+    Rafelo::Core::SessionRefresher::CLAIM_MARGIN_SECONDS
+  end
+
   def proxy_response_timeout
     Integer(deploy.dig("proxy", "response_timeout") || KAMAL_DEFAULT_RESPONSE_TIMEOUT)
   end
@@ -179,11 +187,11 @@ class ConnectionArithmetic
       raise "BE-21: #{name}: request deadline #{deadline} must exceed the #{upstream} read timeout #{read_timeout}"
     end
 
-    token_upstream = runtime.fetch(:token_upstream, "api").to_s
-    read_timeout = Integer(upstreams.fetch(token_upstream).fetch("read_timeout"))
-    return if refresh_timeout > read_timeout
+    margin = refresh_margin
+    refresh_deadline = [ deadline, job_deadline, refresh_timeout - margin ].min
+    return if refresh_timeout > margin && refresh_deadline.positive? && refresh_deadline < refresh_timeout
 
-    raise "BE-21: #{name}: refresh timeout #{refresh_timeout} must exceed the #{token_upstream} read timeout #{read_timeout}"
+    raise "BE-21: #{name}: refresh call deadline #{refresh_deadline} must stay below sessions.refresh_timeout_seconds #{refresh_timeout} with margin #{margin}"
   end
 
   def check_pools!

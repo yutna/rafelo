@@ -92,11 +92,14 @@ no surrounding transaction. It uses optimistic concurrency instead:
   requests that both get a `401` on a locally valid token: one refresh call
   is made, both resent calls carry the new token, and the session survives.
 - **Takeover.** The refresh timeout, `sessions.refresh_timeout_seconds` in
-  typed configuration (BE-08), is longer than the read timeout of the upstream
-  that issues the tokens (`api` unless the app names another), and BE-21's
-  arithmetic checks it, so a live winner is never overtaken. A claim older
-  than that belongs to a process that died, and the next request may claim
-  over it.
+  typed configuration (BE-08), bounds both the claim and the winner's refresh
+  call. The call's deadline is the earlier of the caller's deadline and
+  `refreshing_since` plus `sessions.refresh_timeout_seconds` minus a margin
+  (one second), for a request and for a viewer job (BE-19). BE-21's arithmetic
+  checks that the margin leaves a positive bound and that the call's deadline
+  stays below `sessions.refresh_timeout_seconds`, so a live winner's call ends
+  before its claim goes stale and is never overtaken. A claim older than that
+  belongs to a process that died, and the next request may claim over it.
 
 Treat the access token as expired a short margin (for example 60 seconds)
 before its stated expiry, so it never expires while a call is in flight and
