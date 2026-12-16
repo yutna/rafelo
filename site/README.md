@@ -21,7 +21,8 @@ npm run preview   # serve site/dist/
 The site never types a repository fact or keeps a copy of the reference by hand.
 
 - `scripts/facts.mjs` reads the repository at build time and writes `src/generated/facts.json` (ignored): rule counts and families, rule anchors, ADRs, task skills, canary suite counts, stack versions, generators, and the Quickstart commands from `README.md` and `template/adopter/README.md` at the latest release tag.
-- `scripts/reference.mjs` copies `docs/architecture/*.md` into the Starlight content collection under `src/content/docs/docs/reference/` (ignored), adds "Used in" links from each rule to the guides that cite it, and generates the rules, glossary and versions pages. It also writes Markdown versions of every page under `public/docs/` plus `public/llms.txt` and `public/llms-full.txt` (ignored).
+- `scripts/reference.mjs` copies `docs/architecture/*.md` into the Starlight content collection under `src/content/docs/docs/reference/` (ignored), adds "Used in" links from each rule to the guides that cite it, and generates the rules and glossary pages. It also writes Markdown versions of every page under `public/docs/` plus `public/llms.txt` and `public/llms-full.txt` (ignored).
+- `scripts/releases.mjs` reads every GitHub release from the API (with `GITHUB_TOKEN` in CI; without one locally it falls back to a warning and an unavailable note) and generates the Versions and changelog index plus one page per release under `src/content/docs/docs/reference/`, with their Markdown versions under `public/docs/reference/` (both ignored).
 - Never edit generated files. Edit the page sources under `src/content/docs/docs/`, the components under `src/components/`, or the repository docs it renders.
 
 ## Layout

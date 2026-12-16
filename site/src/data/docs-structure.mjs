@@ -265,7 +265,7 @@ export const generatedReferencePages = [
   {
     slug: "versions",
     title: "Versions and changelog",
-    description: "The current release and where the changelog lives.",
+    description: "The current release, the latest release notes and every release.",
   },
 ];
 

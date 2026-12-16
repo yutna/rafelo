@@ -315,25 +315,6 @@ ${glossaryTerms.map(([term, meaning]) => `**${term}.** ${meaning}`).join("\n\n")
 `,
 );
 
-const versionsBody = `This site is built from the repository at **VERSION ${facts.version}**. The latest release tag is **${facts.latestTag ?? `v${facts.version}`}**.
-
-## Release history
-
-GitHub Releases are the changelog: [rafelo releases](https://github.com/yutna/rafelo/releases). \`VERSION\` holds the release being prepared; the release pull request sets it and CI proves the release (\`script/ci/release --check\`, WF-05).
-
-## Updating an adopted app
-
-An adopted app records the release it came from in \`KERNEL_VERSION\` and merges each release with \`bin/kernel_update\` (\`GEN-07\`). The CI adoption job adopts N-1, updates to N, and runs the full gate.
-`;
-write(
-  join(referenceRoot, "versions.md"),
-  `${frontmatter({
-    title: "Versions and changelog",
-    description: "The current release and where the changelog lives.",
-    tableOfContents: false,
-  })}${versionsBody}`,
-);
-
 const referenceIndexBody = `Reference is for looking things up, not reading in order. Each rule page links back to the guides that use it.
 
 ## Look up
@@ -515,6 +496,7 @@ for (const page of referencePages) {
   );
 }
 for (const page of generatedReferencePages) {
+  if (page.slug === "versions") continue;
   const source = readFileSync(join(referenceRoot, `${page.slug}.md`), "utf8");
   if (page.slug === "index") {
     write(join(publicDocsRoot, "reference", "index.md"), referenceIndexBody);
@@ -524,11 +506,6 @@ for (const page of generatedReferencePages) {
     write(
       join(publicDocsRoot, "reference", "glossary.md"),
       `# Glossary\n\n${glossaryTerms.map(([term, meaning]) => `**${term}.** ${meaning}`).join("\n\n")}\n`,
-    );
-  } else if (page.slug === "versions") {
-    write(
-      join(publicDocsRoot, "reference", "versions.md"),
-      `# Versions and changelog\n\n${versionsBody}`,
     );
   } else {
     const { body } = readFrontmatter(source);
@@ -581,7 +558,7 @@ for (const group of guideGroups) {
   }
 }
 for (const page of generatedReferencePages) {
-  if (page.slug === "index") continue;
+  if (page.slug === "index" || page.slug === "versions") continue;
   full += `\n\n---\n\n${readFileSync(join(publicDocsRoot, "reference", `${page.slug}.md`), "utf8")}`;
 }
 for (const page of referencePages) {
