@@ -176,7 +176,10 @@ module Rafelo
 
           content[locale][@destination_name] = content[locale].delete(@source_name)
           nav = content[locale][@destination_name]["nav"]
-          if nav.is_a?(Hash) && nav["title"] == LocalizedCopy.call(locale, @source_name.humanize)
+          if nav.is_a?(Hash) && [
+            LocalizedCopy.call(locale, @source_name.humanize),
+            @source_name.humanize
+          ].include?(nav["title"])
             nav["title"] = LocalizedCopy.call(locale, @destination_name.humanize)
           end
           File.write(path, YAML.dump(content))
