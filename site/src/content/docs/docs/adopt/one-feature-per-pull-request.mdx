@@ -1,0 +1,60 @@
+---
+title: "Ship one feature per pull request"
+description: "Move the remaining features one at a time and keep the app releasable throughout."
+group: "adopt"
+step: 3
+time: "15 min"
+level: 4
+needs: "one moved exemplar module"
+outcome: "Move the remaining features one at a time and keep the app releasable throughout."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 3 · EACH MOVE IS ONE REVIEWABLE PULL REQUEST">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">ISSUE</span>
+      <b>One deliverable outcome</b>
+      <span>acceptance checks and scope</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">PR</span>
+      <b>One feature moved</b>
+      <span>old path removed · new engine passes</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">GATE</span>
+      <b>bin/ci green</b>
+      <span>merge · next feature</span>
+    </div>
+  </div>
+</DocsFigure>
+
+Move each remaining feature in its own pull request <RuleChip id="WF-02" />. One feature means one reviewable change: an issue states the outcome, acceptance checks and out-of-scope work <RuleChip id="WF-01" />, and the pull request links it.
+
+Use the same loop each time: pick a feature from the approved map, load `migrate-a-feature`, run the generator, move the slice, remove the old code, then run `bin/check <engine>` and `bin/ci`. Keep the app releasable after every merge; do not batch two moves to save time.
+
+When a feature reveals a product rule the code and docs do not settle, stop and hand it to a person <RuleChip id="WF-04" />.
+
+<Checkpoint>
+
+Each pull request moves exactly one feature, removes the old copy, and merges on green before the next move starts.
+
+</Checkpoint>
+
+<WhyNote rules={["WF-01", "WF-02", "WF-04"]}>
+
+Small moves are reviewable and reversible. One feature per pull request keeps the old app working while the new engines grow, and makes each regression easy to attribute.
+
+</WhyNote>

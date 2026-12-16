@@ -1,0 +1,69 @@
+---
+title: "Open it in the Dev Container, then run bin/setup and bin/ci"
+description: "Open the app in its Dev Container and get a green first build."
+group: "quickstart"
+step: 3
+time: "4 min"
+level: 1
+needs: "my-app from the previous step"
+outcome: "Open the app in its Dev Container and get a green first build."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 3 · THE FIRST RUN IS GREEN BEFORE YOU CHANGE ANYTHING">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">OPEN</span>
+      <b>Dev Container</b>
+      <span>my-app in your editor</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">SETUP</span>
+      <b>bin/setup --skip-server</b>
+      <span>gems, packages, database</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">CHECK</span>
+      <b>bin/ci</b>
+      <span>the untouched template is green</span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Open `my-app` in the Dev Container.** Use your editor's "Reopen in Container" command and wait for the post-create setup to finish.
+2. **Install dependencies and prepare the database.** In a Dev Container terminal, run:
+
+```sh
+bin/setup --skip-server
+```
+
+3. **Run the full gate before changing anything.** The untouched template is green:
+
+```sh
+bin/ci
+```
+
+`bin/ci` runs the style, security, contract, docs, frontend, RSpec and seed checks against your app.
+
+<Checkpoint>
+
+`bin/ci` finishes with the checks green on the untouched template, and `bin/check <engine>` is the faster inner loop you will use after each change.
+
+</Checkpoint>
+
+<WhyNote rules={["OPS-09", "WF-03"]}>
+
+The template ships guards for its own rules and proves them on adoption. Running the gate first means any later failure is a change you made, not a broken starting point.
+
+</WhyNote>

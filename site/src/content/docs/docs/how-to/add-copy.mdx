@@ -1,0 +1,66 @@
+---
+title: "Add copy and translations"
+description: "Add a user-facing string in every configured locale and keep Buddhist Era dates in Thai."
+group: "how-to"
+step: 4
+time: "5 min"
+level: 3
+needs: "a running Rafelo app"
+outcome: "Add a user-facing string in every configured locale and keep Buddhist Era dates in Thai."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 1 · ADD COPY AND TRANSLATIONS">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">YAML</span>
+      <b>en.yml · th.yml per engine</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">GENERATE</span>
+      <b>i18n:generate → JSON</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">CHECK</span>
+      <b>i18n:check · no placeholder</b>
+      <span></span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Add the string in every locale file.** Rails YAML is the source of truth for server and UI copy; each engine owns its namespace under `config/locales/<locale>.yml` <RuleChip id="CT-08" />. The `add-copy` skill lists the files and checks to run.
+2. **Generate the client catalogs.** Run `npm run i18n:generate` and use the generated key through the i18n helper; no literal copy ships in feature components.
+3. **Format dates with the formatters.** In `th`, every year shown or typed is a Buddhist Era year; the wire stays Gregorian ISO 8601, and only `@design_system/formatters` (React) or `Rafelo::Core::DateFormatter` (Rails) format dates <RuleChip id="FE-20" />.
+
+<Checkpoint>
+
+`npm run i18n:check` passes with one new key present in every locale, no placeholder remains, and Thai dates show Buddhist Era years.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { mark: "~", path: "engines/<engine>/config/locales/en.yml · th.yml" },
+    { mark: "~", path: "engines/<engine>/app/frontend/locales/en.json · th.json" },
+  ]}
+/>
+
+<WhyNote rules={["CT-08", "FE-20"]}>
+
+Copy has one source per locale and is generated for the client, so missing, extra or placeholder strings fail CI before users see them.
+
+</WhyNote>

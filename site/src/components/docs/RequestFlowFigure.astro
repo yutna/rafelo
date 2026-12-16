@@ -1,0 +1,46 @@
+---
+import DocsFigure from "./DocsFigure.astro";
+
+const caption = "FIG. 1 · ONE REQUEST, LEFT TO RIGHT";
+---
+
+<DocsFigure caption={caption} animated>
+  <div class="bp-request-flow">
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">BROWSER</span>
+      <b>React · Inertia</b>
+      <span>gets props and links, never tokens</span>
+    </div>
+    <div class="bp-flow-arrow" aria-hidden="true">
+      <span class="bp-arrow-line"></span>
+      <span class="bp-arrow-pulse"></span>
+      <span class="bp-arrow-head">→</span>
+    </div>
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">RAILS BFF</span>
+      <b>session · authorize · props</b>
+      <span>the token stays here</span>
+    </div>
+    <div class="bp-flow-arrow" aria-hidden="true">
+      <span class="bp-arrow-line"></span>
+      <span class="bp-arrow-pulse"></span>
+      <span class="bp-arrow-head">→</span>
+    </div>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">GATEWAY</span>
+      <b>named client · call budget</b>
+      <span>one per upstream</span>
+    </div>
+    <div class="bp-flow-arrow" aria-hidden="true">
+      <span class="bp-arrow-line"></span>
+      <span class="bp-arrow-pulse"></span>
+      <span class="bp-arrow-head">→</span>
+    </div>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">UPSTREAM API</span>
+      <b>your services</b>
+      <span>own the data and rules</span>
+    </div>
+  </div>
+  <div class="bp-return-flow mono">← props flow back to the browser</div>
+</DocsFigure>

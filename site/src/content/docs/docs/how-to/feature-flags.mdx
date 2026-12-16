@@ -1,0 +1,66 @@
+---
+title: "Put a feature behind a flag"
+description: "Hide a module or capability until a server-side feature flag allows it."
+group: "how-to"
+step: 6
+time: "5 min"
+level: 3
+needs: "a running Rafelo app"
+outcome: "Hide a module or capability until a server-side feature flag allows it."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 1 · PUT A FEATURE BEHIND A FLAG">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">FLAG</span>
+      <b>config/flags.yml</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">SERVER</span>
+      <b>evaluated in Rails</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">UI</span>
+      <b>page can map</b>
+      <span></span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Declare the flag.** Add it to `config/flags.yml` and read it on the server. A module with a `flag:` in its registry entry stays dark: out of navigation and answering 404 until the flag is on for the viewer <RuleChip id="ARCH-06" />.
+2. **Send only the answer in `can`.** Feature flags are evaluated on the server and reach the UI only through the page's `can` map <RuleChip id="BE-25" />; React never evaluates a flag or derives permission itself.
+3. **Test both states.** Add request specs for the flag on and off; the page schema lists the capability key so the contract checks both.
+
+<Checkpoint>
+
+With the flag off the route and navigation entry are hidden and the page is denied; with it on the page renders and the spec passes.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { mark: "~", path: "config/flags.yml" },
+    { mark: "~", path: "engines/<module>/config/module.rb" },
+  ]}
+/>
+
+<WhyNote rules={["BE-25", "ARCH-06", "CT-01"]}>
+
+Server-side evaluation means a flag cannot be bypassed by a client, and exposing only the `can` answer keeps React a rendering layer.
+
+</WhyNote>

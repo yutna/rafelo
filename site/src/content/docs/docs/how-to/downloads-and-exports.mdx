@@ -1,0 +1,66 @@
+---
+title: "Add downloads and exports"
+description: "Stream or store an export in Active Storage and return a short-lived signed URL."
+group: "how-to"
+step: 8
+time: "5 min"
+level: 3
+needs: "a running Rafelo app"
+outcome: "Stream or store an export in Active Storage and return a short-lived signed URL."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 1 · ADD DOWNLOADS AND EXPORTS">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">CLICK</span>
+      <b>action builds export</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">STORE</span>
+      <b>Active Storage blob</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">ANSWER</span>
+      <b>303 to short-lived signed URL</b>
+      <span></span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Use the core export base class.** Exports are stored in Active Storage and expire; they never live on local disk <RuleChip id="ARCH-13" />, <RuleChip id="BE-18" />. A finished export answers `303` to a short-lived signed URL created at click time, with the URL kept out of logs.
+2. **Stream large downloads inside the deadline.** Use the download stream helper and the request deadline so a slow upstream cannot hold a Puma thread past the call budget <RuleChip id="BE-16" />, <RuleChip id="BE-21" />. Never put an upstream call inside a database transaction <RuleChip id="BE-20" />.
+3. **Check permissions and audit.** Authorize the export and record the audit event from the write path <RuleChip id="OPS-08" />. The export's contents and retention are product rules: confirm them before adding a new export.
+
+<Checkpoint>
+
+The export finishes with a 303 to a signed URL, the file expires, and request specs cover permission, timeout and log redaction.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { mark: "+", path: "engines/<engine>/app/models/<app>/<engine>/<export>.rb" },
+    { mark: "+", path: "engines/<engine>/app/controllers/<app>/<engine>/exports_controller.rb" },
+  ]}
+/>
+
+<WhyNote rules={["BE-18", "BE-16", "ARCH-13", "OPS-08"]}>
+
+Stored exports survive between requests because the BFF has no host-local state; a short-lived URL keeps access narrow and a signed link avoids streaming through the app server.
+
+</WhyNote>

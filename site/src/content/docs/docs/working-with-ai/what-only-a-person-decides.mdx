@@ -1,0 +1,63 @@
+---
+title: "What only a person decides"
+description: "Recognise the decisions an AI agent must hand over instead of choosing defaults."
+group: "working-with-ai"
+step: 4
+time: "3 min"
+level: 2
+needs: "nothing"
+outcome: "Recognise the decisions an AI agent must hand over instead of choosing defaults."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 4 · TOOLS GUARD, PEOPLE DECIDE, AI BUILDS">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">GUARDS</span>
+      <b>Tools enforce rules</b>
+      <span>CI fails the build</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">PEOPLE</span>
+      <b>Own decisions</b>
+      <span>guard changes · budgets · ADRs · secrets · product rules</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">AI</span>
+      <b>Drafts and builds</b>
+      <span>may assist review, never is a guard</span>
+    </div>
+  </div>
+</DocsFigure>
+
+Rafelo's principle is **tools guard, people decide, AI builds** <RuleChip id="ADR-32" />. An agent hands over a request before writing code when it needs a person's decision:
+
+- a guard-file change, including a guard-owned fixture, or a budget, ratchet or baseline raise;
+- an ADR or a framework-level library, including a new gem, npm package, renderer, font or file-format library;
+- a real secret;
+- a product rule the code, the spec and the upstream docs do not settle: what an export shows or sums, its format, title, layout, permission, delivery or retention.
+
+The agent prepares the options and a recommendation, keeps the pull request as a draft, and waits. An AI review may assist a person, but it never counts as a guard or approves a loosening <RuleChip id="WF-04" />.
+
+<Checkpoint>
+
+You can list the five kinds of decisions that stop an agent and ask for a person.
+
+</Checkpoint>
+
+<WhyNote rules={["WF-04", "WF-03"]}>
+
+Tools enforce what can be checked and fail the build; people own what tools cannot check. Stopping before writing code keeps a decision with the person who is accountable for it.
+
+</WhyNote>

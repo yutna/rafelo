@@ -1,0 +1,60 @@
+---
+title: "Give the agent its own identity"
+description: "Run the agent as a machine user or GitHub App, never as a person's account."
+group: "working-with-ai"
+step: 3
+time: "3 min"
+level: 2
+needs: "a repository where the agent will open pull requests"
+outcome: "Run the agent as a machine user or GitHub App, never as a person's account."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 3 · THE AGENT IS A SEPARATE ACTOR">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">AGENT</span>
+      <b>Machine user or GitHub App</b>
+      <span>own identity · write access</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">CI</span>
+      <b>Checks run on its PRs</b>
+      <span>ratchet token when needed</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">PERSON</span>
+      <b>Reviews and decides</b>
+      <span>never share a person's login</span>
+    </div>
+  </div>
+</DocsFigure>
+
+Work under the agent's own GitHub identity, a machine user or a GitHub App with write access to the repository; never use a person's account <RuleChip id="WF-03" />. This keeps reviews and audit records honest and lets a person tell agent work from their own.
+
+For the scheduled ratchet job in an adopted app, set the repository's `RATCHET_TOKEN` secret to a GitHub App or a fine-grained token limited to the repository with contents and pull-request write. A pull request opened with the workflow's `GITHUB_TOKEN` does not start CI, so its required checks never report.
+
+Read the agent's own access the same way you would a teammate's: least privilege, revoked when the work is done.
+
+<Checkpoint>
+
+Pull requests from the agent show its own author, and a person remains the reviewer and decision maker.
+
+</Checkpoint>
+
+<WhyNote rules={["WF-03", "WF-04"]}>
+
+Separate identities make provenance clear and let the guard approval check count only an owner who is not the pull request's author. Sharing a person's login hides who made the change.
+
+</WhyNote>

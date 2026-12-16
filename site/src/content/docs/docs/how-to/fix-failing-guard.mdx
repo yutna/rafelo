@@ -1,0 +1,61 @@
+---
+title: "Fix a failing guard"
+description: "Read a failing guard's message, fix the code, and rerun the check without loosening the guard."
+group: "how-to"
+step: 10
+time: "5 min"
+level: 3
+needs: "a running Rafelo app"
+outcome: "Read a failing guard's message, fix the code, and rerun the check without loosening the guard."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 1 · FIX A FAILING GUARD">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">FAIL</span>
+      <b>read the rule ID and message</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">FIX</span>
+      <b>change code, not the guard</b>
+      <span></span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">RERUN</span>
+      <b>bin/check &lt;engine&gt; then bin/ci</b>
+      <span></span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Read the message.** Every guard names its rule ID and what it found. Load the `fix-failing-guard` skill: fix the code at the cause, then rerun the check.
+2. **Never loosen a guard to pass.** Do not edit a guard, ratchet, budget or baseline to make CI green. A guard change needs a person's approval in the pull request <RuleChip id="WF-04" />. A suspected guard bug is a proposal for a person, not a workaround <RuleChip id="ADR-32" />.
+3. **Prove the fix at the cheapest level.** Add or adjust the smallest test that covers the behaviour, then run `bin/check <engine>` and `bin/ci` <RuleChip id="TS-01" />.
+
+<Checkpoint>
+
+The original guard passes without changing its configuration, and the covering test or canary proves the fixed behaviour.
+
+</Checkpoint>
+
+<FileTree items={[{ mark: "~", path: "<the file named by the guard message>" }]} />
+
+<WhyNote rules={["WF-04", "TS-07", "TS-01"]}>
+
+A guard only protects the repository while it stays trustworthy. Fixing the code keeps the guard's proof intact; loosening it hides the failure for everyone after you.
+
+</WhyNote>

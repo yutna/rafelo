@@ -1,0 +1,58 @@
+---
+title: "Audit the events that matter"
+description: "Know which actions write an audit row and where to read it."
+group: "operate"
+step: 4
+time: "5 min"
+level: 3
+needs: "a running app"
+outcome: "Know which actions write an audit row and where to read it."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 4 · ONE AUDIT ROW FROM THE WRITE PATH">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">WRITE</span>
+      <b>Write path or error responder</b>
+      <span>actor · action · target</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">STORE</span>
+      <b>core_audit_events</b>
+      <span>own statement · no transaction around upstream</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">READ</span>
+      <b>Operators</b>
+      <span>query by actor and target</span>
+    </div>
+  </div>
+</DocsFigure>
+
+Core writes exactly one audit row from the write path or the error responder <RuleChip id="OPS-08" />. The row is its own statement; no transaction spans an upstream call <RuleChip id="BE-20" />, and the audit is not an aggregate in a use-case object.
+
+Audit the events that matter to your deployment: sign-in and sign-out, permission changes, writes and exports. Read `engines/core/db/migrate` for the `core_audit_events` table and `docs/architecture/13_operations.md` for the rule. Keep personal data out of audit payloads and never log parameters, props, headers or tokens <RuleChip id="OPS-01" />.
+
+<Checkpoint>
+
+A write action leaves exactly one audit row naming the actor, the action and the target, and no upstream call holds a database transaction open.
+
+</Checkpoint>
+
+<WhyNote rules={["OPS-08", "BE-20", "OPS-01"]}>
+
+An audit row per write is a stable record of who did what. Writing it as its own statement keeps an upstream outage or slow call from holding a transaction open.
+
+</WhyNote>

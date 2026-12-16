@@ -1,0 +1,68 @@
+---
+title: "Move one exemplar module"
+description: "Move one coherent module from app/ into an engine as the example later moves follow."
+group: "adopt"
+step: 2
+time: "20 min"
+level: 4
+needs: "the guards running on the existing app"
+outcome: "Move one coherent module from app/ into an engine as the example later moves follow."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 2 · ONE MODULE FROM app/ INTO AN ENGINE">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">PICK</span>
+      <b>One bounded feature</b>
+      <span>the exemplar</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">MOVE</span>
+      <b>Generator + engine layout</b>
+      <span>routes · props · pages · policy</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">PROVE</span>
+      <b>bin/check &lt;engine&gt; · bin/ci</b>
+      <span>same behaviour, new boundary</span>
+    </div>
+  </div>
+</DocsFigure>
+
+Choose one bounded feature as the exemplar and move it end to end with the `migrate-a-feature` skill and the approved migration map. Do not combine it with another feature.
+
+1. **Start from the generator.** Generate the target engine kind (`rafelo:module` for a product module, `rafelo:domain` for a shared concept) <RuleChip id="GEN-01" />, <RuleChip id="GEN-05" />.
+2. **Move the slice layer by layer.** Keep the action shape authorize → gateway → props → render <RuleChip id="BE-01" />; move URLs into props via `context.urls` <RuleChip id="ARCH-10" />; use design-system controls <RuleChip id="FE-07" />. Remove the old code in the same pull request so two copies never live side by side.
+3. **Keep the public URL and permissions working.** Registry prefixes preserve paths and permission prefixes when the module moves <RuleChip id="ARCH-06" />; confirm old bookmarks still resolve.
+
+<Checkpoint>
+
+The exemplar feature behaves the same from its engine, the old files are gone, and `bin/check <engine>` plus `bin/ci` pass.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { mark: "+", path: "engines/<module>/ (the new engine)" },
+    { mark: "-", path: "app/ code moved from the old location" },
+  ]}
+/>
+
+<WhyNote rules={["GEN-01", "GEN-05", "BE-01", "ARCH-06", "ARCH-10"]}>
+
+One exemplar proves the boundary, the generators and the guards on real code before the team repeats the move. Removing old code in the same pull request prevents two sources of truth.
+
+</WhyNote>

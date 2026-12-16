@@ -1,0 +1,62 @@
+---
+title: "Start with the guards"
+description: "Bring the guard layer into an existing Rails app before moving features."
+group: "adopt"
+step: 1
+time: "10 min"
+level: 4
+needs: "an existing Rails app"
+outcome: "Bring the guard layer into an existing Rails app before moving features."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 1 · GUARDS FIRST, THEN FEATURES">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">1</span>
+      <b>Guards and CI</b>
+      <span>ESLint · cops · Packwerk · canaries</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">2</span>
+      <b>One exemplar module</b>
+      <span>move one slice end to end</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">3</span>
+      <b>One feature per PR</b>
+      <span>the approved migration map</span>
+    </div>
+  </div>
+</DocsFigure>
+
+Adopt into an existing Rails app in a deliberate order: guards first, then one exemplar module, then one feature per pull request <RuleChip id="WF-02" />.
+
+1. **Bring the guard configuration in first.** Copy the lint, boundary, contract and CI configurations from the template release, and keep the repository's own checks passing. The guard files are reviewed like code: changing one needs a person's approval <RuleChip id="WF-04" />.
+2. **Prove each guard fires.** Every enforcement rule ships with canary fixtures that must fail; run the canaries before trusting a guard <RuleChip id="TS-07" />.
+3. **Do not move features yet.** A guard-only pull request keeps the change reviewable. Once the guards are green, move one exemplar module in its own pull request.
+
+The migration map and the `migrate-a-feature` skill guide each feature move in reading order; never move a feature that is not on the approved map.
+
+<Checkpoint>
+
+The existing app runs the template's guards and canaries green, and no feature was moved in the same pull request.
+
+</Checkpoint>
+
+<WhyNote rules={["WF-04", "WF-02", "TS-07"]}>
+
+Guards make every later move safer and show where the old code breaks the target architecture. Putting them first avoids moving features into a tree whose checks are not yet trustworthy.
+
+</WhyNote>

@@ -1,0 +1,71 @@
+---
+title: "The deliver-request workflow"
+description: "Take a plain-language request to a merged pull request without inventing product rules."
+group: "working-with-ai"
+step: 2
+time: "5 min"
+level: 2
+needs: "an agent session with the project"
+outcome: "Take a plain-language request to a merged pull request without inventing product rules."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 2 · FROM REQUEST TO MERGED SLICE, OR A HAND-OVER">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">1</span>
+      <b>Understand</b>
+      <span>restate outcome · ask only what code cannot answer</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">2</span>
+      <b>Plan</b>
+      <span>one issue per deliverable outcome</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">3</span>
+      <b>Build</b>
+      <span>task skill · bin/check · bin/ci</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">4</span>
+      <b>Hand over</b>
+      <span>decisions a person owns</span>
+    </div>
+  </div>
+</DocsFigure>
+
+`deliver-request` is the workflow from a plain-language request to a merged pull request <RuleChip id="WF-01" />, <RuleChip id="WF-02" />. It has four steps:
+
+1. **Understand.** Restate the outcome in a sentence or two, answer what the code and docs can, and ask the user only what they can answer.
+2. **Plan.** Split the request into deliverable outcomes and open one issue per outcome <RuleChip id="WF-01" />. Pick the task skills the outcome needs.
+3. **Build.** One issue at a time: branch, open a draft pull request, start from the generator the task skill names, write the test at the cheapest useful level, run `bin/check <engine>` then `bin/ci`.
+4. **Hand over.** A green pull request that needs no person's decision is marked ready and squash-merged when checks pass. One that needs a person stays a draft with the decisions listed at the top <RuleChip id="WF-03" />, <RuleChip id="WF-04" />.
+
+The workflow stops before writing code when the request needs a person's decision: a guard-file change, a budget or baseline raise, an ADR or framework library, a secret, or a product rule the code and docs do not settle.
+
+<Checkpoint>
+
+You can describe the four steps and name the cases where the agent must stop and ask a person.
+
+</Checkpoint>
+
+<WhyNote rules={["WF-01", "WF-02", "WF-03", "WF-04"]}>
+
+The workflow makes the agent ask early instead of choosing defaults for decisions a person owns. Issues, tests and the gate keep the change reviewable and the history one outcome per pull request.
+
+</WhyNote>

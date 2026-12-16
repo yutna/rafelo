@@ -1,0 +1,77 @@
+---
+title: "Decide who may see it"
+description: "Make the invoice list visible only to viewers with billing:invoice:read."
+group: "tutorial"
+step: 5
+time: "6 min"
+level: 2
+needs: "the invoices index page (step 4)"
+outcome: "Make the invoice list visible only to viewers with billing:invoice:read."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 5 · ONE MANIFEST, GENERATED CONSTANTS, POLICY AND CAN">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">MANIFEST</span>
+      <b>permissions.yml</b>
+      <span>resources × actions</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">GENERATED</span>
+      <b>Ruby constants + TS</b>
+      <span>billing:invoice:read</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">ENFORCED</span>
+      <b>Policy + can</b>
+      <span>server decides, page renders</span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Declare the permissions.** In `engines/billing/config/permissions.yml`, each resource lists its actions under the module's prefix:
+
+```yaml
+# engines/billing/config/permissions.yml
+billing:
+  invoice: [read, create, update]
+```
+
+The manifest generates Ruby constants and TypeScript, and CI fails when they drift <RuleChip id="BE-03" />. Run `npm run permissions:generate` after editing it.
+
+2. **Use the generated constants.** Policies and props objects use constants such as `Acme::Billing::Permissions::INVOICE_READ`; a cop forbids string literals in authorization checks. A required key never contains a wildcard; only grants do.
+
+3. **Expose only capabilities the page declares.** The page schema lists its `can` keys, and React renders from that server-owned map rather than deriving permission itself <RuleChip id="CT-01" />. The request spec checks that every capability matches the policy through `match_policy_capabilities` <RuleChip id="TS-02" />.
+
+<Checkpoint>
+
+A viewer without `billing:invoice:read` is denied, a permitted viewer sees the invoice list, and `bin/check billing` passes.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { mark: "~", path: "engines/billing/config/permissions.yml" },
+    { mark: "+", path: "engines/billing/app/public/acme/billing/permissions.rb" },
+    { mark: "+", path: "engines/billing/app/frontend/permissions.generated.ts" },
+  ]}
+/>
+
+<WhyNote rules={["BE-02", "BE-03", "CT-01", "TS-02"]}>
+
+Permissions have one declaration and generated constants on both sides. The policy answers on the server, props carry the answer in `can`, and the spec proves the page and the policy cannot disagree.
+
+</WhyNote>

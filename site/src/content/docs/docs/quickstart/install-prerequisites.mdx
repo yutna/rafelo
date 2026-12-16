@@ -1,0 +1,61 @@
+---
+title: "Install the two prerequisites"
+description: "Have Docker and an editor with Dev Containers ready on your machine."
+group: "quickstart"
+step: 1
+time: "2 min"
+level: 1
+needs: "a computer with a terminal"
+outcome: "Have Docker and an editor with Dev Containers ready on your machine."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 1 · THE ONLY TWO THINGS YOU INSTALL">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">ONE</span>
+      <b>Docker</b>
+      <span>runs the template container</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">TWO</span>
+      <b>An editor with Dev Containers</b>
+      <span>VS Code or a compatible editor</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">NOTHING ELSE</span>
+      <b>No cloud service</b>
+      <span>no database or account to create</span>
+    </div>
+  </div>
+</DocsFigure>
+
+Rafelo runs inside a Dev Container, so your host needs only two tools:
+
+1. **Docker.** Install Docker Desktop or Docker Engine for your platform and make sure `docker --version` works in a terminal.
+2. **An editor with Dev Containers.** Install an editor such as VS Code with the Dev Containers extension. You will open `my-app` in its container in step 3.
+
+No cloud account or hosted service is required <RuleChip id="OPS-09" />. Node, Ruby and PostgreSQL are installed inside the Dev Container image.
+
+<Checkpoint>
+
+Docker answers `docker --version`, and your editor offers to reopen a folder in a Dev Container.
+
+</Checkpoint>
+
+<WhyNote rules={["OPS-09"]}>
+
+The same container image runs in development and CI, so the pinned Ruby, Node, npm and PostgreSQL versions in `mise.toml` and the Dev Container definition are the versions you actually use.
+
+</WhyNote>

@@ -1,0 +1,58 @@
+---
+title: "Back up and restore"
+description: "Know what must be backed up, how often, and how a restore is proven."
+group: "operate"
+step: 3
+time: "5 min"
+level: 3
+needs: "a deployed app"
+outcome: "Know what must be backed up, how often, and how a restore is proven."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 3 · BACK UP ONLY WHAT THE BFF OWNS">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">POSTGRESQL</span>
+      <b>Primary database</b>
+      <span>sessions · audit · jobs · cache</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">ACTIVE STORAGE</span>
+      <b>Export files</b>
+      <span>expire by retention</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">UPSTREAMS</span>
+      <b>Business data</b>
+      <span>owned and backed up by the upstream</span>
+    </div>
+  </div>
+</DocsFigure>
+
+Rails stores only what the BFF owns: sessions, audit records, idempotency keys, jobs, cache, cable messages and export files <RuleChip id="ARCH-03" />. Back up PostgreSQL and the Active Storage service; your upstream APIs own and back up the business data.
+
+The template's operations docs cover backups and retention <RuleChip id="OPS-07" />. Define the backup schedule and restore drill for your deployment: a backup is not proven until a restore has been tested. Export files in Active Storage expire by rule <RuleChip id="BE-18" />, so do not rely on them as an archive.
+
+<Checkpoint>
+
+A recent PostgreSQL backup restores into a test environment, and the backup retention is written down for your deployment.
+
+</Checkpoint>
+
+<WhyNote rules={["OPS-07", "ARCH-03", "BE-18"]}>
+
+A BFF holds sessions and transient records, not the business data. Backing up the wrong store wastes effort and gives false confidence; restoring PostgreSQL and Active Storage restores what the app actually owns.
+
+</WhyNote>

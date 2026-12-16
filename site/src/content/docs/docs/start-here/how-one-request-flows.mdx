@@ -1,0 +1,36 @@
+---
+title: "How one request flows"
+description: "Remember the one path every page follows: Browser → Rails BFF → Gateway → Upstream API, and props back."
+group: "start-here"
+step: 2
+time: "2 min"
+level: 0
+needs: "nothing"
+outcome: "Remember the one path every page follows: Browser → Rails BFF → Gateway → Upstream API, and props back."
+tableOfContents: false
+---
+
+import RequestFlowFigure from "../../../../components/docs/RequestFlowFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<RequestFlowFigure />
+
+Every page follows one path. The browser sends a request to Rails; Rails authenticates the viewer, authorizes the page, calls a gateway, builds props and returns an Inertia response. The gateway calls the named upstream with the server-side token and returns value objects; props carry only what the page may show.
+
+The action shape is **authorize → gateway → props → render** <RuleChip id="BE-01" />. A page never calls an upstream from React <RuleChip id="ARCH-02" />, and upstream tokens never reach props, logs, URLs or browser storage <RuleChip id="SEC-02" />. Every upstream call stays inside a call budget and deadline <RuleChip id="BE-16" />.
+
+The same path is drawn left to right everywhere in these docs: **Browser → Rails BFF → Gateway → Upstream API**, with props flowing back.
+
+<Checkpoint>
+
+You can trace a request from the browser to an upstream and explain what travels back in props.
+
+</Checkpoint>
+
+<WhyNote rules={["BE-01", "ARCH-02", "SEC-02", "BE-16"]}>
+
+One path means one place to enforce sessions, permissions and token handling. Rails is the only component that speaks to an upstream; React stays a rendering layer and receives everything through page props.
+
+</WhyNote>

@@ -1,0 +1,65 @@
+---
+title: "Generate your first page"
+description: "One command gives you a working, tested invoice list: Rails, React, copy, a contract and its tests, already passing."
+group: "tutorial"
+step: 4
+time: "8 min"
+level: 2
+needs: "the billing module (step 2) · an upstream (step 3)"
+outcome: "One command gives you a working, tested invoice list: Rails, React, copy, a contract and its tests, already passing."
+tableOfContents: false
+---
+
+import SliceFigure from "../../../../components/docs/SliceFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<SliceFigure />
+
+1. **Run the generator.** Create the invoice index page:
+
+```sh
+bin/rails generate rafelo:page billing invoices
+```
+
+2. **See it in the browser.** Start `bin/dev` and open **Billing → Invoices** from the navigation. The module's first index page adds its root route, so the link is already there. The Thai labels show as `[th] Invoices` until step 6 replaces them.
+3. **Check the engine.**
+
+```sh
+bin/check billing
+```
+
+The command runs Packwerk, dependency-cruiser, TypeScript, Vitest, RSpec, ESLint and Prettier for the billing engine.
+
+<Checkpoint animated>
+
+An invoice list rendered from the fixture, `bin/check billing: ok`, and a request spec that checks the schema, budgets at the largest page size, every link and every `can` key.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { path: "engines/billing/" },
+    { mark: "+", path: "app/controllers/acme/billing/invoices_controller.rb", indent: 1 },
+    { mark: "+", path: "app/policies/acme/billing/invoice_policy.rb", indent: 1 },
+    { mark: "+", path: "app/gateways/acme/billing/invoices_gateway.rb", indent: 1 },
+    { mark: "+", path: "app/props/acme/billing/invoices_index_props.rb", indent: 1 },
+    { mark: "+", path: "app/frontend/pages/invoices/index.tsx · index.schema.ts", indent: 1 },
+    { mark: "+", path: "app/frontend/screens/invoices/index_screen.tsx", indent: 1 },
+    { mark: "+", path: "app/frontend/containers/invoices/index_container.tsx", indent: 1 },
+    { mark: "+", path: "app/frontend/components/invoices/list.tsx · list.test.tsx", indent: 1 },
+    { mark: "+", path: "config/contracts/pages/invoices/index.json", indent: 1 },
+    { mark: "+", path: "spec/requests/invoices_spec.rb", indent: 1 },
+    { mark: "+", path: "spec/fixtures/upstream/api/invoices/index.json", indent: 1 },
+    { mark: "~", path: "config/routes.rb · permissions.yml · locales/en.yml · th.yml", indent: 1 },
+  ]}
+  animated
+/>
+
+<WhyNote rules={["BE-01", "GEN-02", "CT-01", "TS-02", "BE-04", "GEN-09"]}>
+
+Every page action has the same four steps: authorize, call a gateway, build props, render. The generator writes that shape for you, so a review only has to read what is different. It also creates the schema, the JSON Schema contract and the request spec with budgets at the maximum page size, so the first slice is already passing [[GEN-02]].
+
+</WhyNote>

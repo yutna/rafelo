@@ -1,0 +1,69 @@
+---
+title: "Make your first change"
+description: "Make one small change by hand or through your AI agent and see it pass the same gate."
+group: "quickstart"
+step: 5
+time: "2 min"
+level: 1
+needs: "the app running with bin/dev"
+outcome: "Make one small change by hand or through your AI agent and see it pass the same gate."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 5 · THE LOOP YOU WILL REPEAT">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">1</span>
+      <b>Change one thing</b>
+      <span>by hand or ask your agent</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">2</span>
+      <b>bin/check &lt;engine&gt;</b>
+      <span>fast checks for the engine</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">3</span>
+      <b>bin/ci and a pull request</b>
+      <span>the same gate for everyone</span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Pick one small change.** For example, add a line of copy using the `add-copy` skill or edit one string in an engine's locale file. If you have an AI agent, give it a plain-language request; it loads `deliver-request` and follows the same steps <RuleChip id="WF-01" />.
+2. **Run the fast checks for the engine you touched.**
+
+```sh
+bin/check <engine>
+```
+
+3. **Run the full gate before you open a pull request.**
+
+```sh
+bin/ci
+```
+
+Open a pull request with a Conventional Commits title and wait for CI to be green before merging <RuleChip id="WF-03" />.
+
+<Checkpoint>
+
+`bin/check <engine>` passes, then `bin/ci` is green, and your change is ready for a pull request.
+
+</Checkpoint>
+
+<WhyNote rules={["WF-01", "WF-02", "WF-03", "CT-08"]}>
+
+The same checks run locally and in CI. A small change proves the loop early: edit, check the engine, run the gate, open the pull request.
+
+</WhyNote>

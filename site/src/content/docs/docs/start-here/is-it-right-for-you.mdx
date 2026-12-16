@@ -1,0 +1,66 @@
+---
+title: "Is Rafelo right for your project?"
+description: "Decide in two minutes whether Rafelo fits the app you have in mind."
+group: "start-here"
+step: 3
+time: "1 min"
+level: 0
+needs: "a product idea and a team"
+outcome: "Decide in two minutes whether Rafelo fits the app you have in mind."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 2 · TWO STARTING POINTS, ONE TEMPLATE">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">NEW APP</span>
+      <b>Start from the template</b>
+      <span>Quickstart · 15 min</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">EXISTING APP</span>
+      <b>Adopt one feature at a time</b>
+      <span>Guards first, then modules</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">BOTH</span>
+      <b>A Rails BFF in front of APIs</b>
+      <span>Rails 8.1 · Inertia · React · PostgreSQL</span>
+    </div>
+  </div>
+</DocsFigure>
+
+Choose Rafelo when you have one or more HTTP APIs and want a Rails web app in front of them, with sessions, edge authorization, page props and translations owned by Rails. It fits teams that want one deployable, declared engine boundaries, and guards and AI instructions shipped from day one.
+
+Rafelo is a good fit when:
+
+- your business data and rules already live in an upstream API, or will;
+- you want server-rendered pages with React through Inertia, not a separate SPA;
+- your team uses Docker and an editor with Dev Containers <RuleChip id="OPS-09" />.
+
+It is probably not the right starting point when you want Rails itself to own all domain persistence and business logic, or when you do not have an upstream API to put a front end in front of.
+
+The template is adopted through its Rails application template and updated with `bin/kernel_update`, which merges each release into your copy <RuleChip id="GEN-07" />.
+
+<Checkpoint>
+
+You know whether to start with the Quickstart or with the adoption path in the docs.
+
+</Checkpoint>
+
+<WhyNote rules={["GEN-07", "OPS-09", "ARCH-02", "ARCH-04"]}>
+
+Rafelo is built for the BFF shape. Adopting it when the shape fits gives you the guard layer, generators and update path without fighting the architecture; if the shape does not fit, a plain Rails app is simpler.
+
+</WhyNote>

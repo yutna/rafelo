@@ -1,0 +1,22 @@
+---
+import MotionControls from "../site/MotionControls.astro";
+
+interface Props {
+  caption: string;
+  animated?: boolean;
+}
+
+const { caption, animated = false } = Astro.props;
+---
+
+<figure
+  class="bp-figure"
+  data-motion={animated ? "" : undefined}
+  data-motion-state={animated ? "idle" : undefined}
+>
+  <div class="bp-figure-head">
+    <figcaption class="bp-caption mono">{caption}</figcaption>
+    {animated && <MotionControls label={`${caption} animation`} />}
+  </div>
+  <div class="bp-figure-body"><slot /></div>
+</figure>

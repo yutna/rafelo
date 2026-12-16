@@ -1,0 +1,25 @@
+---
+import RuleChip from "../site/RuleChip.astro";
+
+interface Props {
+  rules?: string[];
+}
+
+const { rules = [] } = Astro.props;
+---
+
+<details class="bp-why">
+  <summary>Why it works this way</summary>
+  <div class="bp-why-body"><slot /></div>
+  {
+    rules.length > 0 && (
+      <div class="bp-why-rules">
+        {rules.map((id) => (
+          <span class="bp-rule-pill">
+            <RuleChip id={id} />
+          </span>
+        ))}
+      </div>
+    )
+  }
+</details>

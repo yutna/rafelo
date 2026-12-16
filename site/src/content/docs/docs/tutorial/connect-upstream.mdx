@@ -1,0 +1,87 @@
+---
+title: "Connect your upstream"
+description: "Point the app at your billing API and let one gateway return typed invoice values."
+group: "tutorial"
+step: 3
+time: "10 min"
+level: 2
+needs: "the billing module (step 2)"
+outcome: "Point the app at your billing API and let one gateway return typed invoice values."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import FileTree from "../../../../components/docs/FileTree.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 3 · CONFIGURATION IN, TYPED VALUE OBJECTS OUT">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">CONFIG</span>
+      <b>config/upstreams.yml</b>
+      <span>base URL, timeouts, budget</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">RAILS</span>
+      <b>InvoicesGateway</b>
+      <span>upstream :api · token :viewer</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">UPSTREAM</span>
+      <b>Billing API</b>
+      <span>JSON mapped to Invoice values</span>
+    </div>
+  </div>
+</DocsFigure>
+
+1. **Describe the upstream.** `config/upstreams.yml` names each upstream and holds its timeouts, call budget, response size limit, retry budget and breaker settings. For a first run, point the shipped `api` upstream at your service; production reads its base URL from `ACME_API_BASE_URL` in this example.
+2. **Write the gateway.** Each upstream resource has one gateway in the engine that owns it. The gateway declares its upstream by name and maps upstream JSON into `Data` value objects; raw JSON never leaves it <RuleChip id="BE-06" />.
+
+```ruby
+# engines/billing/app/gateways/acme/billing/invoices_gateway.rb (excerpt)
+module Acme::Billing
+  class InvoicesGateway < Rafelo::Core::Gateway
+    upstream :api
+    token :viewer
+
+    # list(query), find(id), create(payload, idempotency_key:) map upstream JSON into Invoice values
+  end
+end
+```
+
+```ruby
+# engines/billing/app/gateways/acme/billing/invoice.rb
+module Acme::Billing
+  Invoice = Data.define(:id, :number, :status, :total_minor, :currency, :issued_on)
+end
+```
+
+3. **Check it.** Render the gateway through Rails, never from React: the browser has no upstream URL or token <RuleChip id="ARCH-02" />, and every call runs inside the request deadline and budget <RuleChip id="BE-16" />.
+
+<Checkpoint>
+
+`bin/check billing` passes and a Rails request can call `gateway(InvoicesGateway).list(query)` and receive typed invoice values.
+
+</Checkpoint>
+
+<FileTree
+  items={[
+    { mark: "+", path: "engines/billing/app/gateways/acme/billing/invoices_gateway.rb" },
+    { mark: "+", path: "engines/billing/app/gateways/acme/billing/invoice.rb" },
+    { mark: "~", path: "config/upstreams.yml" },
+  ]}
+/>
+
+<WhyNote rules={["BE-06", "ARCH-02", "BE-16", "SEC-02"]}>
+
+One gateway per resource keeps upstream shapes out of controllers and props. The named client owns timeouts, retries, the breaker and the call budget, while the gateway only maps data into value objects.
+
+</WhyNote>

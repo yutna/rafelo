@@ -1,0 +1,19 @@
+---
+interface Props {
+  title?: string;
+  animated?: boolean;
+}
+
+const { title = "CHECKPOINT · YOU SHOULD SEE", animated = false } = Astro.props;
+---
+
+<div
+  class:list={["bp-checkpoint", { animated }]}
+  data-motion={animated ? "" : undefined}
+  data-motion-state={animated ? "idle" : undefined}
+>
+  <div class="bp-checkpoint-title mono">
+    <span class="bp-checkmark" aria-hidden="true">✓</span> {title}
+  </div>
+  <div class="bp-checkpoint-body"><slot /></div>
+</div>

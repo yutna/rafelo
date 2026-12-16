@@ -1,0 +1,60 @@
+---
+title: "How an agent reads the project"
+description: "Know which instruction files and skills an agent loads before it changes code."
+group: "working-with-ai"
+step: 1
+time: "3 min"
+level: 2
+needs: "nothing"
+outcome: "Know which instruction files and skills an agent loads before it changes code."
+tableOfContents: false
+---
+
+import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import Checkpoint from "../../../../components/docs/Checkpoint.astro";
+import WhyNote from "../../../../components/docs/WhyNote.astro";
+import RuleChip from "../../../../components/docs/RuleChip.astro";
+
+<DocsFigure caption="FIG. 1 · THE AGENT READS NARROWER GUIDES AS IT GOES">
+  <div class="bp-diagram">
+    <div class="bp-box bp-box-accent">
+      <span class="bp-box-kicker mono">ALWAYS ON</span>
+      <b>AGENTS.md</b>
+      <span>what the app is · commands · rules you touch most</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">PER ENGINE</span>
+      <b>Engine AGENTS.md</b>
+      <span>read before changing that engine</span>
+    </div>
+    <span class="bp-diagram-arrow" aria-hidden="true">
+      →
+    </span>
+    <div class="bp-box">
+      <span class="bp-box-kicker mono">PER TASK</span>
+      <b>Task skills</b>
+      <span>the checklist and the rules that apply</span>
+    </div>
+  </div>
+</DocsFigure>
+
+An agent starts from `AGENTS.md`, the always-on guide. It states what the app is, the commands, how to decide, the rule IDs you will touch most and what never to do. Each engine has its own `AGENTS.md`; an agent reads it before changing that engine.
+
+When a task matches, the agent loads a task skill from `.opencode/skills/`: `deliver-request`, `add-module`, `add-read-page`, `add-write-action`, `add-copy`, `add-design-system-component`, `expose-public-interface`, `fix-failing-guard` and `migrate-a-feature`. Each skill starts from the mechanical part the task already has: a generator, a guard message, the existing locale files or the component catalogue. The design skills pack in `oo-*` is also vendored.
+
+The decision order matters: current library docs, then the ADRs in `docs/architecture/10_decisions.md`, then the topic rules, then this project's AI instruction files, then general advice. A project rule wins over a skill.
+
+<Checkpoint>
+
+You can name the file an agent reads first, where engine rules live, and where task skills come from.
+
+</Checkpoint>
+
+<WhyNote rules={["WF-01", "ADR-32"]}>
+
+Instructions are layered so an agent loads a small always-on guide and reads narrower rules as needed. Pointing at rule IDs instead of restating them keeps the guide from drifting away from the spec.
+
+</WhyNote>

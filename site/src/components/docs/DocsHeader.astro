@@ -1,0 +1,30 @@
+---
+import Search from "@astrojs/starlight/components/Search.astro";
+import Logo from "../Logo.astro";
+import ThemeToggle from "../ThemeToggle.astro";
+import facts from "../../generated/facts.json";
+
+const base = import.meta.env.BASE_URL;
+const version = facts.latestTag ?? `v${facts.version}`;
+---
+
+<div class="docs-header">
+  <a class="docs-brand" href={`${base}docs/`}>
+    <Logo size={28} />
+    <span>Rafelo</span>
+    <span class="docs-brand-sub mono">docs</span>
+  </a>
+  <span class="docs-version mono">{version}</span>
+  <div class="docs-search"><Search /></div>
+  <nav class="docs-nav mono" aria-label="Docs">
+    <a href={`${base}docs/`}>Guides</a>
+    <a href="https://github.com/yutna/rafelo">GitHub</a>
+  </nav>
+  <div class="docs-header-tools docs-theme-toggle">
+    <ThemeToggle />
+  </div>
+</div>
+
+<script>
+  import "../../scripts/docs";
+</script>
