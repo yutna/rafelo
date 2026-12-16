@@ -869,7 +869,9 @@ export function FlashStatus() {
   convert to the Gregorian calendar before submitting (FE-20).
 - Times display in `app.timeZone` from shared props (the app's configured zone,
   or the viewer's own zone when the upstream provides one), never silently in
-  the browser's zone.
+  the browser's zone. Core sends the IANA identifier (`Time.zone.tzinfo.name`,
+  so a Rails friendly name like `Bangkok` becomes `Asia/Bangkok`), and the
+  shared props schema refuses a name `Intl` does not accept.
 
 ### FE-15 — Every page has an error boundary (MUST · ADR-14)
 

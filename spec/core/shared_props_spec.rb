@@ -27,10 +27,22 @@ RSpec.describe Rafelo::Core::SharedProps do
         localeHrefs: [ { locale: "en", href: "/en" }, { locale: "th", href: "/th" } ],
         homeHref: "/th",
         signInHref: "/th/sign_in",
-        timeZone: Time.zone.name
+        timeZone: Time.zone.tzinfo.name
       },
       nav: []
     )
+  end
+
+  it "sends the IANA time zone for a friendly Rails zone name" do
+    Time.use_zone("Bangkok") do
+      expect(props.to_h.dig(:app, :timeZone)).to eq("Asia/Bangkok")
+    end
+    Time.use_zone("Central Time (US & Canada)") do
+      expect(props.to_h.dig(:app, :timeZone)).to eq("America/Chicago")
+    end
+    Time.use_zone("UTC") do
+      expect(props.to_h.dig(:app, :timeZone)).to eq("Etc/UTC")
+    end
   end
 
   it "follows an extra configured locale in the shared props" do
