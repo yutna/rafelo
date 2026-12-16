@@ -96,6 +96,8 @@ ruby -ryaml -e '
   abort "generated index-only slice misses edit copy (CT-08)" unless locale.dig("en", "smoke_check", "notes", "edit")
   types = File.read("engines/smoke_check/app/frontend/pages/notes/types.ts")
   abort "generated item type misses its hrefs (GEN-02)" unless types.include?("showHref: Href | null;") && types.include?("editHref: Href | null;")
+  th_locale = YAML.safe_load_file("engines/smoke_check/config/locales/th.yml")
+  abort "generated module Thai nav title misses the [th] placeholder (CT-08)" unless th_locale.dig("th", "smoke_check", "nav", "title") == "[th] Smoke check"
 '
 if grep -q 'import { Link } from "@design_system/link";' engines/smoke_check/app/frontend/containers/notes/index_container.tsx; then
   echo "generated read-only page imports an unused Link (GEN-02)" >&2

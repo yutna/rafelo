@@ -232,6 +232,7 @@ RSpec.describe Rafelo::Generators::RenameModuleGenerator do
           retryable: false
       YAML
       write_file(root, "engines/billing/config/locales/en.yml", YAML.dump("en" => { "billing" => { "nav" => { "title" => "Billing" }, "widgets" => { "title" => "Billing widgets" } } }))
+      write_file(root, "engines/billing/config/locales/th.yml", YAML.dump("th" => { "billing" => { "nav" => { "title" => "[th] Billing" }, "widgets" => { "title" => "[th] Billing widgets" } } }))
       write_file(root, "engines/billing/app/frontend/public/index.ts", "export const MODULE_NAME = \"billing\";\n")
       write_file(root, "engines/billing/app/frontend/i18n.ts", <<~TS)
         import i18next from "i18next";
@@ -345,6 +346,7 @@ RSpec.describe Rafelo::Generators::RenameModuleGenerator do
       expect(budgets).not_to include("billing/widgets")
       expect(File.read(target.join("config/errors.yml"))).to include("invoicing.widget_missing").and include("invoicing.errors.widget_missing")
       expect(File.read(target.join("config/locales/en.yml"))).to include("invoicing:").and include('title: Invoicing')
+      expect(YAML.safe_load_file(target.join("config/locales/th.yml")).dig("th", "invoicing", "nav", "title")).to eq("[th] Invoicing")
       expect(File.read(target.join("config/module.rb"))).to include("key: :invoicing").and include('label_key: "invoicing.nav.title"')
       expect(File.read(target.join("config/module.rb"))).to include('path: "/billing"').and include('permission_prefixes: [ "billing", "shared" ]')
       expect(File.read(target.join("app/controllers/#{app_ns_underscore}/invoicing/widgets_controller.rb"))).to include('render_page "invoicing/widgets/index"').and include('t("invoicing.widgets.title")').and include("route(:invoicing").and include('name: "invoicing/write"')

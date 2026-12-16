@@ -4,6 +4,7 @@ require "json"
 require "rails/generators"
 require "yaml"
 require_relative "../base/base_generator"
+require_relative "../base/localized_copy"
 require_relative "../base/post_write"
 require_relative "../base/rollback"
 require_relative "../../../rafelo/core/permission_manifest"
@@ -1443,8 +1444,7 @@ import { Link } from "@design_system/link";
       end
 
       def localized_copy(locale, text)
-        value = locale == default_locale ? text : "[#{locale}] #{text}"
-        value.inspect
+        LocalizedCopy.call(locale, text).inspect
       end
 
       def write_permissions

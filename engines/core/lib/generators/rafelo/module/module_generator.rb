@@ -2,6 +2,7 @@
 
 require "json"
 require_relative "../base/base_generator"
+require_relative "../base/localized_copy"
 
 module Rafelo
   module Generators
@@ -113,7 +114,8 @@ module Rafelo
 
       def write_config
         locales.each do |locale|
-          create_file "#{engine_dir}/config/locales/#{locale}.yml", "#{locale}:\n  #{name}:\n    nav:\n      title: \"#{name.humanize}\"\n"
+          title = LocalizedCopy.call(locale, name.humanize)
+          create_file "#{engine_dir}/config/locales/#{locale}.yml", "#{locale}:\n  #{name}:\n    nav:\n      title: #{title.inspect}\n"
         end
         create_file "#{engine_dir}/config/errors.yml", "{}\n"
         # The manifest starts empty: the first page declares its resource and
