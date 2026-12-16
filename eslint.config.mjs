@@ -230,6 +230,7 @@ export default [
   {
     ignores: [
       "spec/enforcement/fixtures/**",
+      "site/**",
       "node_modules/**",
       "public/**",
       "tmp/**",

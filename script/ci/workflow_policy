@@ -26,6 +26,7 @@ WRITE_ALLOW_LIST = {
   "issue-check" => %w[issues],
   "pr-check" => %w[pull-requests issues],
   "release" => %w[contents issues],
+  "deploy" => %w[id-token pages],
   "ratchet_update" => %w[contents pull-requests],
   "audits" => %w[issues],
   "repo_rules" => %w[issues],

@@ -1,0 +1,13 @@
+<script is:inline>
+  (() => {
+    const key = "rafelo-theme";
+    let theme = "dark";
+    try {
+      const stored = localStorage.getItem(key);
+      if (stored === "dark" || stored === "light") theme = stored;
+    } catch {
+      // Storage can be blocked; dark is the default.
+    }
+    document.documentElement.dataset.theme = theme;
+  })();
+</script>

@@ -81,6 +81,15 @@
         "eslint-plugin-unicorn"
       ],
       "allowedVersions": "<66.0.0"
+    },
+    {
+      "description": "site track: keep dependency updates for site/ labelled site",
+      "matchFileNames": [
+        "site/**"
+      ],
+      "addLabels": [
+        "site"
+      ]
     }
   ]
 }
