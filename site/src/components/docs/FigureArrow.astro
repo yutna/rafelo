@@ -1,0 +1,13 @@
+---
+interface Props {
+  pulse?: boolean;
+  class?: string;
+}
+
+const { pulse = false, class: className } = Astro.props;
+---
+
+<span class:list={["bp-diagram-arrow", className]} aria-hidden="true">
+  <span class="bp-arrow-line">{pulse && <span class="bp-arrow-pulse"></span>}</span>
+  <span class="bp-arrow-head"></span>
+</span>

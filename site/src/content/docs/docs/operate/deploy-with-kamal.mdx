@@ -11,6 +11,7 @@ tableOfContents: false
 ---
 
 import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import FigureArrow from "../../../../components/docs/FigureArrow.astro";
 import Checkpoint from "../../../../components/docs/Checkpoint.astro";
 import FileTree from "../../../../components/docs/FileTree.astro";
 import WhyNote from "../../../../components/docs/WhyNote.astro";
@@ -23,17 +24,13 @@ import RuleChip from "../../../../components/docs/RuleChip.astro";
       <b>config/deploy.yml</b>
       <span>PostgreSQL accessory · web Puma runs jobs</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box">
       <span class="bp-box-kicker mono">MULTI HOST</span>
       <b>config/deploy.multi.yml</b>
       <span>managed PostgreSQL · S3 storage · separate job role</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box bp-box-accent">
       <span class="bp-box-kicker mono">IMAGE</span>
       <b>Thruster + Puma</b>
