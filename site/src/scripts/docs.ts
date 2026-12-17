@@ -61,13 +61,19 @@ for (const section of document.querySelectorAll<HTMLElement>("[data-motion]")) {
 }
 
 function labelCodeRegions() {
-  const all = document.querySelectorAll<HTMLElement>(".expressive-code pre[role='region']");
-  const unlabelled = [...all].filter((pre) => !pre.getAttribute("aria-label"));
-  let next = all.length - unlabelled.length;
-  for (const pre of unlabelled) {
-    next += 1;
-    const title = pre.closest("figure")?.querySelector(".title")?.textContent?.trim();
-    pre.setAttribute("aria-label", `${title ? `${title} — ` : ""}code block ${next}`);
+  const all = document.querySelectorAll<HTMLElement>(".expressive-code pre");
+  let next = 0;
+  for (const pre of all) {
+    if (pre.getAttribute("role") !== "region") pre.setAttribute("role", "region");
+    if (!pre.hasAttribute("tabindex")) pre.setAttribute("tabindex", "0");
+    if (!pre.getAttribute("aria-label")) {
+      next += 1;
+      const title = pre.closest("figure")?.querySelector(".title")?.textContent?.trim();
+      pre.setAttribute("aria-label", `${title ? `${title} — ` : ""}code block ${next}`);
+    }
+  }
+  for (const pre of document.querySelectorAll<HTMLElement>(".mermaid-source pre")) {
+    if (!pre.hasAttribute("tabindex")) pre.setAttribute("tabindex", "0");
   }
 }
 
