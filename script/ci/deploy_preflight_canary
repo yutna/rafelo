@@ -1320,8 +1320,17 @@ an env --split-string cat over the key path|$(env --split-string='cat config/mas
 an env -iS cat over the key path|$(env -iS'cat config/master.key' op read x)
 an env -uX -S cat over the key path|$(env -uX -S'cat config/master.key' op read x)
 a brace spelling of the key path|$(cat config/master{.key,})
+a nested brace list naming the key path|$(cat config/{master,{credentials/production}}.key)
+a brace sequence naming the key path|$(cat config/mast{e..e}r.key)
 an ANSI-C file reference to the key path|$(op read $'file://config/master.key')
 CASES
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(cat config/{master.key})
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "a brace group without a comma stays literal"
 
 reset
 cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
