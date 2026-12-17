@@ -723,7 +723,8 @@ html:root[data-theme="light"] .sl-markdown-content :not(pre) > code {
   padding-top: 3rem;
 }
 
-.content-panel:has(.docs-home-hero) .sl-container {
+.content-panel:has(.docs-home-hero) .sl-container,
+.content-panel:has(.docs-home-hero) + .content-panel .sl-container {
   max-width: 1376px;
 }
 
@@ -914,7 +915,6 @@ html:root[data-theme="light"] .sl-markdown-content :not(pre) > code {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  margin-top: auto;
   padding-top: 10px;
   border-top: 1px dashed var(--bp-line);
   color: var(--bp-text-soft);
@@ -964,6 +964,10 @@ html:root[data-theme="light"] .sl-markdown-content :not(pre) > code {
   margin-top: 56px;
 }
 
+.journey-bottom .bp-caption {
+  margin: 0 0 12px;
+}
+
 .journey-guarantees {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -994,7 +998,8 @@ html:root[data-theme="light"] .sl-markdown-content :not(pre) > code {
   margin-top: 8px;
 }
 
-.journey-reference ul {
+.journey-reference ul,
+.journey-for-ai ul {
   margin: 0;
   padding: 14px 16px;
   border: 1px solid var(--bp-line);
@@ -1004,26 +1009,31 @@ html:root[data-theme="light"] .sl-markdown-content :not(pre) > code {
   font-size: 14px;
 }
 
-.journey-reference ul.mono {
+.journey-reference ul.mono,
+.journey-for-ai ul.mono {
   font-family: "IBM Plex Mono", ui-monospace, monospace;
   font-size: 13px;
 }
 
-.journey-reference li {
+.journey-reference li,
+.journey-for-ai li {
   padding: 3px 0;
   border-bottom: 1px solid var(--bp-line);
 }
 
-.journey-reference li:last-child {
+.journey-reference li:last-child,
+.journey-for-ai li:last-child {
   border-bottom: 0;
 }
 
-.journey-reference a {
+.journey-reference a,
+.journey-for-ai a {
   color: inherit;
   text-decoration: none;
 }
 
-.journey-reference a:hover {
+.journey-reference a:hover,
+.journey-for-ai a:hover {
   color: var(--bp-text);
 }
 

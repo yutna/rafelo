@@ -10,7 +10,7 @@ const sideGroup = guideGroups.find((group) => group.side);
 const pad = (value: number) => String(value).padStart(2, "0");
 ---
 
-<div class="journey-map" data-motion data-motion-state="idle">
+<div class="journey-map not-content" data-motion data-motion-state="idle">
   <div class="journey-caption-row">
     <p class="bp-caption mono">FIG. 1 · YOUR PATH THROUGH THE DOCS · EASY → ADVANCED</p>
     <MotionControls label="Journey map animation" />
@@ -26,7 +26,7 @@ const pad = (value: number) => String(value).padStart(2, "0");
               <span>{group.number}</span>
               <span class:list={["level-badge", `level-${group.level}`]}>L{group.level}</span>
             </span>
-            <span class="journey-card-title">{group.title}</span>
+            <span class="journey-card-title">{group.shortTitle ?? group.title}</span>
             <span class="journey-card-time mono">⏱ {group.time}</span>
             <span class="journey-card-promise">{group.promise}</span>
             <span class="journey-card-steps">
@@ -79,9 +79,10 @@ const pad = (value: number) => String(value).padStart(2, "0");
           <li>{entry.href ? <a href={href(entry.href)}>{entry.label}</a> : entry.label}</li>
         ))}
       </ul>
-      <p class="bp-caption mono" style="margin-top: 22px">
-        8 · FOR AI AGENTS
-      </p>
+    </div>
+
+    <div class="journey-for-ai">
+      <p class="bp-caption mono">8 · FOR AI AGENTS</p>
       <ul class="mono">
         {forAiEntries.map((entry) => (
           <li>
