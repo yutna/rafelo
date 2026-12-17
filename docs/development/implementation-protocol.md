@@ -643,6 +643,16 @@ E7 S2 Plural permission keys; the drift catalog lives in engines/core (every
       (the failure scenario written in a comment).
     - The Claude spec-owner session checks each of these closures, labels,
       and downgrades. It reopens any that lack the evidence, with a comment.
+      When the issue's milestone is already closed, it comments instead.
+    - A closure, label, or downgrade the session disputes stays disputed
+      until the evidence it asked for is in a comment, or the closure, label,
+      or downgrade is undone. Until then the finding counts in its gate's
+      line, and in the exit bar's open-issue limit. Answer the dispute on the
+      issue in your next run. A merged pull request that `Closes` the issue
+      does not settle it: reopen the issue and keep the label question open.
+      When the dispute changes a gate's count, correct that gate issue's
+      count line, even if the gate is closed (owner decision 2026-12-17,
+      #2786).
   - Exit bar. Round 5 is complete when all of these hold:
     - the two most recent gates each count 0;
     - at most 5 plan issues stay open, not counting `dependencies` issues;
