@@ -52,8 +52,9 @@ Concurrent requests with an expired access token must trigger at most one
 refresh. A refresh is an upstream call, and no row lock or open transaction is
 ever held across an upstream call (BE-20): it would keep a database connection
 checked out and block every other request for that session for as long as the
-upstream takes. So the refresh uses no `lock!`, no `SELECT ... FOR UPDATE`, and
-no surrounding transaction. It uses optimistic concurrency instead:
+upstream takes. The claim uses optimistic concurrency instead of a lock; only
+after the upstream call returns does the winner take a short row lock to
+compare and save, as the Winner bullet describes:
 
 - **Claim.** The session row has a `refresh_version` counter and a
   `refreshing_since` timestamp. A request claims the refresh with one
@@ -66,15 +67,18 @@ no surrounding transaction. It uses optimistic concurrency instead:
   request wins. The column is deliberately not named `lock_version`: that name
   turns on Active Record's optimistic locking, which would make later saves of
   the row raise.
-- **Winner.** It calls the upstream with the refresh token, then reloads the
-  row and writes the new token set through the model (an ordinary save, never
-  a bulk statement such as `update_all`) so that Active Record Encryption
-  applies, clearing `refreshing_since` in the same save. The save carries the
+- **Winner.** It calls the upstream with the refresh token. After that call
+  returns, the winner reloads the row and compares `refresh_version` with the
+  version it claimed under a short row lock (`with_lock`), then writes the new
+  token set through the model (an ordinary save, never a bulk statement such
+  as `update_all`) so that Active Record Encryption applies, clearing
+  `refreshing_since` in the same save. The lock compares and saves without
+  spanning the upstream call, and prevents a takeover claim from reading the
+  old refresh token between the compare and the save. The save carries the
   tokens only; the grants a refresh re-fetches are written as SEC-15
-  describes, never by this save. Verify on the pinned
-  Rails whether bulk updates bypass encryption, and keep a spec that reads the
-  raw columns after a refresh and finds ciphertext. If the refresh fails, the
-  winner clears `refreshing_since` and follows SEC-04.
+  describes, never by this save. Keep a spec that reads the raw columns after
+  a refresh and finds ciphertext. If the refresh fails, the winner clears
+  `refreshing_since` and follows SEC-04.
 - **Losers.** A request that loses the claim remembers the access token its
   own call used and re-reads the row for a bounded time (for example up to 2
   seconds) until `refreshing_since` is `NULL`. Expiry is not the signal: after
