@@ -82,6 +82,18 @@ cases << [ "unquoted expiry date", <<~YAML, audit({ "picomatch" => { "severity" 
       issue: https://github.com/yutna/rafelo/issues/535
       expires_on: 2099-01-31
 YAML
+cases << [ "malformed YAML", "exceptions: [unterminated\n", audit({}), 1, "not valid YAML" ]
+cases << [ "YAML timestamp expiry", <<~YAML, audit({}), 1, "unsupported YAML value" ]
+  exceptions:
+    - id: GHSA-fc5q-39xc-vjpf
+      packages:
+        - picomatch
+      reason: build-only advisory with no patch
+      issue: https://github.com/yutna/rafelo/issues/535
+      expires_on: 2099-01-31T00:00:00Z
+YAML
+cases << [ "YAML alias", "defaults: &x\n  id: GHSA-fc5q-39xc-vjpf\nexceptions:\n  - *x\n", audit({}), 1, "not valid YAML" ]
+cases << [ "top-level list", "- id: GHSA-fc5q-39xc-vjpf\n", audit({}), 1, "must contain an exceptions list" ]
 
 failures = 0
 cases.each do |name, config_entries, audit_hash, expected, expected_output|
