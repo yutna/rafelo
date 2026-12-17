@@ -41,7 +41,7 @@ export const guideGroups = [
     title: "Tutorial",
     level: 2,
     time: "about 60 min",
-    promise: "Build an invoices feature in a billing module: list, detail, form, tested.",
+    promise: "A real feature: list, detail and form, tested.",
     steps: [
       { slug: "plan-the-module", title: "Plan the module", time: "5 min" },
       { slug: "generate-module", title: "Generate the module", time: "5 min" },
@@ -61,7 +61,7 @@ export const guideGroups = [
     title: "How-to guides",
     level: 3,
     time: "one task",
-    promise: "Pick the task you need; every guide stands alone.",
+    promise: "Solve one task at a time, in any order.",
     steps: [
       { slug: "add-read-page", title: "Add a read page", time: "5 min" },
       { slug: "add-write-action", title: "Add a write action", time: "8 min" },
@@ -104,7 +104,7 @@ export const guideGroups = [
     title: "Operate",
     level: 3,
     time: "as you deploy",
-    promise: "Deploy, observe, back up and update a Rafelo app.",
+    promise: "Ship it, watch it, keep it current.",
     steps: [
       { slug: "deploy-with-kamal", title: "Deploy with Kamal", time: "10 min" },
       { slug: "logs-traces-errors", title: "Read logs, traces and errors", time: "6 min" },
@@ -118,9 +118,10 @@ export const guideGroups = [
     id: "adopt",
     number: 6,
     title: "Adopt into an existing Rails app",
+    shortTitle: "Existing Rails app",
     level: 4,
     time: "one feature at a time",
-    promise: "Move an existing Rails app into engines without stopping delivery.",
+    promise: "Move legacy code in, one feature at a time.",
     steps: [
       { slug: "guards-first", title: "Start with the guards", time: "10 min" },
       { slug: "one-exemplar-module", title: "Move one exemplar module", time: "20 min" },
