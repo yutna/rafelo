@@ -870,10 +870,6 @@ html:root[data-theme="light"] .sl-markdown-content :not(pre) > code {
   box-sizing: border-box;
 }
 
-.journey-station.current .journey-card {
-  border-color: var(--bp-red);
-}
-
 .journey-card {
   display: flex;
   flex: 1;
@@ -1140,8 +1136,11 @@ html:root[data-theme="light"] .sl-markdown-content :not(pre) > code {
 }
 
 .bp-box-accent {
-  border-width: 2px;
-  border-color: var(--bp-red);
+  box-shadow: inset 3px 0 0 var(--bp-red);
+}
+
+.bp-box-accent .bp-box-kicker {
+  color: var(--bp-red);
 }
 
 .bp-request-flow {

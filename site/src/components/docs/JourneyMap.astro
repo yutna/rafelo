@@ -18,8 +18,8 @@ const pad = (value: number) => String(value).padStart(2, "0");
   <div class="journey-line">
     <span class="journey-track" aria-hidden="true"></span>
     {
-      lineGroups.map((group, index) => (
-        <a class:list={["journey-station", { current: group.number === 1 }]} href={href(groupPath(group))}>
+      lineGroups.map((group) => (
+        <a class="journey-station" href={href(groupPath(group))}>
           <span class="journey-dot" aria-hidden="true" />
           <span class="journey-card">
             <span class="journey-card-top mono">
