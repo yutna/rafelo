@@ -190,6 +190,21 @@ Dir.mktmpdir("rafelo-release-canary-") do |dir|
                            output, /locale placeholders/)
   File.write(File.join(dir, "config", "locales", "th.yml"), "th:\n  invoices: \"Thai\"\n")
 
+  # Engine locale files are scanned too: a generated module's untranslated
+  # navigation placeholder must fail both the check and release paths (CT-08).
+  FileUtils.mkdir_p(File.join(dir, "engines", "smoke_check", "config", "locales"))
+  File.write(File.join(dir, "engines", "smoke_check", "config", "locales", "th.yml"),
+             "th:\n  smoke_check:\n    nav:\n      title: \"[th] Smoke check\"\n")
+  cases += 1
+  status, output = run_case(script, dir, "0.20.0", tags, [ "--check" ])
+  cases, failures = expect("an engine locale placeholder", cases - 1, failures, status, 1,
+                           output, /locale placeholders/)
+  cases += 1
+  status, output = run_case(script, dir, "0.20.0", tags, [ "--release-exists", "no", "--dry-run" ])
+  cases, failures = expect("an engine locale placeholder on the release path", cases - 1, failures, status, 1,
+                           output, /locale placeholders/)
+  FileUtils.rm_rf(File.join(dir, "engines"))
+
   # An empty available list fails closed.
   File.write(File.join(dir, "config", "locales.yml"),
              "available: []\ndefault: en\nsegment_pattern: \"[a-z]{2}\"\n")
