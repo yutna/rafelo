@@ -11,6 +11,7 @@ tableOfContents: false
 ---
 
 import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import FigureArrow from "../../../../components/docs/FigureArrow.astro";
 import Checkpoint from "../../../../components/docs/Checkpoint.astro";
 import FileTree from "../../../../components/docs/FileTree.astro";
 import WhyNote from "../../../../components/docs/WhyNote.astro";
@@ -23,17 +24,13 @@ import RuleChip from "../../../../components/docs/RuleChip.astro";
       <b>InvoicesIndexProps</b>
       <span>ListQuery · pagination · can</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box">
       <span class="bp-box-kicker mono">TABLE</span>
       <b>design_system table</b>
       <span>columns, rows, empty state</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box bp-box-accent">
       <span class="bp-box-kicker mono">DETAIL</span>
       <b>InvoicesShowProps</b>

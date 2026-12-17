@@ -11,6 +11,7 @@ tableOfContents: false
 ---
 
 import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import FigureArrow from "../../../../components/docs/FigureArrow.astro";
 import Checkpoint from "../../../../components/docs/Checkpoint.astro";
 import FileTree from "../../../../components/docs/FileTree.astro";
 import WhyNote from "../../../../components/docs/WhyNote.astro";
@@ -23,17 +24,13 @@ import RuleChip from "../../../../components/docs/RuleChip.astro";
       <b>is it shared by 2+ engines?</b>
       <span></span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box bp-box-accent">
       <span class="bp-box-kicker mono">PUBLIC SURFACE</span>
       <b>engines/&lt;owner&gt;/app/public/</b>
       <span></span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box">
       <span class="bp-box-kicker mono">CONSUMER</span>
       <b>declare dependency in package.yml</b>
