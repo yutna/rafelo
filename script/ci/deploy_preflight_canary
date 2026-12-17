@@ -1017,7 +1017,7 @@ reset
 cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 edit_yaml "$tmp/config/deploy.staging.yml" 'config["asset_path"] = "/rails/public/assets"'
 mkdir -p "$tmp/script/ci"
-cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
+cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$root/script/ci/preflight_expansion.rb" "$tmp/script/ci/"
 cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
 bump
 if (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
@@ -1038,7 +1038,7 @@ cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 edit_yaml "$tmp/config/deploy.staging.yml" 'config["servers"]["web"] = ["192.168.0.9", 10]'
 edit_yaml "$tmp/config/deploy.staging.yml" 'config["env"]["secret"] << "OTHER_SECRET"'
 mkdir -p "$tmp/script/ci"
-cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
+cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$root/script/ci/preflight_expansion.rb" "$tmp/script/ci/"
 cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
 bump
 if (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
@@ -1057,7 +1057,7 @@ done
 reset
 cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 mkdir -p "$tmp/script/ci"
-cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
+cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$root/script/ci/preflight_expansion.rb" "$tmp/script/ci/"
 cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
 bump
 if ! (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then

@@ -10,6 +10,7 @@ require "erb"
 require "dotenv"
 require "kamal"
 require_relative "env_file"
+require_relative "preflight_expansion"
 
 deploy = false
 root_argument = nil
@@ -771,192 +772,10 @@ def expand_secret_variables(text, assignments)
   out
 end
 
-# `$'…'` is ANSI-C quoting: the shell decodes its escapes and keeps it one
-# word. Decode it before the words are split (#2373).
-def decode_ansi_c(text)
-  out = +""
-  index = 0
-  while index < text.length
-    if text[index] == "$" && text[index + 1] == "'" && (index.zero? || text[index - 1] != "\\")
-      close = text.index("'", index + 2)
-      return out << text[index..] unless close
-
-      out << decode_ansi_c_body(text[(index + 2)...close])
-      index = close + 1
-    else
-      out << text[index]
-      index += 1
-    end
-  end
-  out
-end
-
-class InvalidAnsiCError < StandardError; end
-
-def ansi_c_character(codepoint)
-  codepoint.chr(Encoding::UTF_8)
-rescue RangeError
-  raise InvalidAnsiCError, "a secret value has an invalid ANSI-C escape"
-end
-
-def decode_ansi_c_body(body)
-  body.gsub(/\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|[0-7]{1,3}|.)/) do
-    escape = Regexp.last_match(1)
-    case escape
-    when /\Ax(.+)\z/ then ansi_c_character(Regexp.last_match(1).hex)
-    when /\Au(.+)\z/ then ansi_c_character(Regexp.last_match(1).hex)
-    when /\A[0-7]+\z/ then ansi_c_character(escape.to_i(8))
-    when "n" then "\n"
-    when "t" then "\t"
-    when "r" then "\r"
-    when "a" then "\a"
-    when "b" then "\b"
-    when "e" then "\e"
-    when "f" then "\f"
-    when "v" then "\v"
-    else escape
-    end
-  end
-end
-
-# Brace expansion applies to unquoted parts of a word only, as bash does it:
-# comma lists (nested lists included) and sequences expand, while a group
-# with neither stays literal (#2373, #2441).
-def brace_variants(text)
-  quote = nil
-  index = 0
-  while index < text.length
-    char = text[index]
-    if char == "\\" && quote != "'"
-      index += 2
-      next
-    elsif char == "'"
-      quote = quote == "'" ? nil : (quote.nil? ? "'" : quote)
-    elsif char == '"'
-      quote = quote == '"' ? nil : (quote.nil? ? '"' : quote)
-    elsif char == "{" && quote.nil?
-      close = matching_brace(text, index)
-      if close
-        alternatives = brace_alternatives(text[(index + 1)...close])
-        if alternatives
-          return alternatives.flat_map do |part|
-            brace_variants(text[0...index] + part + text[(close + 1)..])
-          end
-        end
-      end
-    end
-    index += 1
-  end
-  [ text ]
-end
-
-def brace_alternatives(body)
-  sequence = brace_sequence(body)
-  return sequence if sequence
-
-  parts = []
-  start = 0
-  depth = 0
-  quote = nil
-  index = 0
-  while index < body.length
-    char = body[index]
-    if char == "\\" && quote != "'"
-      index += 2
-      next
-    elsif char == "'"
-      quote = quote == "'" ? nil : (quote.nil? ? "'" : quote)
-    elsif char == '"'
-      quote = quote == '"' ? nil : (quote.nil? ? '"' : quote)
-    elsif quote.nil?
-      case char
-      when "{" then depth += 1
-      when "}"
-        depth -= 1 if depth.positive?
-      when ","
-        if depth.zero?
-          parts << body[start...index]
-          start = index + 1
-        end
-      end
-    end
-    index += 1
-  end
-  return nil if parts.empty?
-
-  parts << body[start..]
-  parts
-end
-
-def brace_sequence(body)
-  numeric = /\A(-?\d+)\.\.(-?\d+)(?:\.\.(-?\d+))?\z/.match(body)
-  if numeric
-    from, to, step = numeric.captures
-    return brace_sequence_values(from.to_i, to.to_i, step, numeric: true, zero_pad: zero_padded?(from, to))
-  end
-
-  alpha = /\A([A-Za-z])\.\.([A-Za-z])(?:\.\.(-?\d+))?\z/.match(body)
-  return nil unless alpha
-
-  from, to, step = alpha.captures
-  brace_sequence_values(from.ord, to.ord, step, numeric: false, zero_pad: false)
-end
-
-def zero_padded?(*bounds)
-  bounds.any? { |bound| bound.sub(/\A-/, "").match?(/\A0\d/) }
-end
-
-def brace_sequence_values(from, to, step, numeric:, zero_pad:)
-  increment = step&.to_i
-  return nil if increment&.zero?
-
-  direction = from <= to ? 1 : -1
-  delta = increment ? increment.abs * direction : direction
-  width = zero_pad ? [ from.to_s.sub(/\A-/, "").length, to.to_s.sub(/\A-/, "").length ].max : 0
-  values = []
-  current = from
-  while direction.positive? ? current <= to : current >= to
-    values << if numeric
-      zero_pad ? format("%0#{width}d", current) : current.to_s
-    else
-      current.chr
-    end
-    current += delta
-  end
-  values
-end
-
-def matching_brace(text, open)
-  depth = 0
-  quote = nil
-  index = open
-  while index < text.length
-    char = text[index]
-    if char == "\\" && quote != "'"
-      index += 2
-      next
-    elsif char == "'"
-      quote = quote == "'" ? nil : (quote.nil? ? "'" : quote)
-    elsif char == '"'
-      quote = quote == '"' ? nil : (quote.nil? ? '"' : quote)
-    elsif quote.nil?
-      case char
-      when "{" then depth += 1
-      when "}"
-        depth -= 1
-        return index if depth.zero?
-      end
-    end
-    index += 1
-  end
-  nil
-end
-
 def secret_variants(value, assignments)
   text = dotenv_value(value)
   text = expand_secret_variables(text, assignments)
-  text = decode_ansi_c(text)
-  brace_variants(text)
+  PreflightExpansion.expand(text)
 end
 
 # Resolve a shell word as a path before comparing it to the key paths, so a
@@ -1075,7 +894,7 @@ def secret_leak?(path, errors, assignments = {})
       key == "RAILS_MASTER_KEY" &&
         names_key_path?(value, assignments) &&
         !password_manager_reference?(value, assignments)
-    rescue InvalidAnsiCError => error
+    rescue PreflightExpansion::InvalidAnsiCError, PreflightExpansion::InvalidBraceExpansionError => error
       errors << "#{path}: #{error.message}"
       false
     end
