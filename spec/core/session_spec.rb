@@ -32,6 +32,22 @@ RSpec.describe Rafelo::Core::Session do
     expect(json.to_s).not_to include("access-secret")
   end
 
+  it "uses config.x.sessions.absolute_timeout_seconds when ttl is not passed" do
+    config = Rails.application.config.x
+    original = config.sessions.absolute_timeout_seconds
+    config.sessions.absolute_timeout_seconds = 3600
+    session, = described_class.start(
+      viewer: viewer,
+      access_token: "access-secret",
+      refresh_token: "refresh-secret",
+      access_expires_at: 5.minutes.from_now
+    )
+
+    expect(session.expires_at).to be_within(30).of(1.hour.from_now)
+  ensure
+    config.sessions.absolute_timeout_seconds = original
+  end
+
   it "lets exactly one caller claim a refresh and clears the claim on completion" do
     session, = start
     first = described_class.find(session.id)

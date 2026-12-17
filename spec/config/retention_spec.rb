@@ -5,8 +5,18 @@ RSpec.describe "Retention policies" do
   let(:config) { Rails.application.config.x }
 
   it "keeps idempotency keys at least one margin beyond the absolute session lifetime" do
-    expect(config.idempotency.retention_seconds).to be > config.sessions.absolute_timeout_seconds
-    expect(config.idempotency.retention_seconds - config.sessions.absolute_timeout_seconds).to be >= 3600
+    retention = Rafelo::Core::FormToken.retention.to_i
+    expect(retention).to be > config.sessions.absolute_timeout_seconds
+    expect(retention - config.sessions.absolute_timeout_seconds).to be >= 3600
+  end
+
+  it "moves the idempotency retention when the absolute session lifetime changes" do
+    original = config.sessions.absolute_timeout_seconds
+    config.sessions.absolute_timeout_seconds = 3600
+
+    expect(Rafelo::Core::FormToken.retention.to_i).to eq(7200)
+  ensure
+    config.sessions.absolute_timeout_seconds = original
   end
 
   it "expires export files after a few hours" do

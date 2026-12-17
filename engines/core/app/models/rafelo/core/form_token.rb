@@ -31,7 +31,10 @@ module Rafelo
       end
 
       def self.retention
-        Rails.application.config.x.idempotency.retention_seconds.seconds
+        config = Rails.application.config.x
+        seconds = config.idempotency.retention_seconds ||
+          (config.sessions.absolute_timeout_seconds + 60 * 60)
+        seconds.seconds
       end
 
       def self.verifier
