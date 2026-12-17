@@ -17,21 +17,22 @@ module Rafelo
       # renamed permission cannot leave a stale grant. Grants under any other
       # prefix belong to the app (kernel fixtures, synthetic test keys) and are
       # kept untouched.
-      def sync(root)
+      def sync(root, write: true)
         root = Pathname(root)
         path = root.join("config/grants.json")
-        return unless path.file?
+        return false unless path.file?
 
         document = JSON.parse(path.read)
         grants = document.fetch("grants")
         generated = manifest_keys(root).uniq.sort
         owned = generated.map { |key| key.split(":").first }.uniq
         rebuilt = (grants.reject { |grant| owned.include?(grant.split(":").first) } + generated).uniq.sort
-        return if rebuilt == grants
+        return false if rebuilt == grants
 
         # The file is app-owned: replace only its `grants` member and keep every
         # other top-level key and the document's order (#2577).
-        path.write(JSON.pretty_generate(document.merge("grants" => rebuilt)) + "\n")
+        path.write(JSON.pretty_generate(document.merge("grants" => rebuilt)) + "\n") if write
+        true
       end
 
       def manifest_keys(root)

@@ -3,6 +3,7 @@
 
 require "fileutils"
 require "optparse"
+require_relative "../../engines/core/lib/generators/rafelo/base/grant_catalog"
 require_relative "../../engines/core/lib/rafelo/core/permission_manifest"
 
 def camelize(string)
@@ -88,7 +89,11 @@ manifests.each do |engine, manifest|
 end
 
 if check
+  if Rafelo::Generators::GrantCatalog.sync(root, write: false)
+    errors << "config/grants.json is stale; run npm run permissions:generate"
+  end
   errors.each { |error| warn "permissions: #{error}" }
   exit(errors.empty? ? 0 : 1)
 end
+Rafelo::Generators::GrantCatalog.sync(root)
 puts "permissions: generated #{manifests.length} manifest(s)"

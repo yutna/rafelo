@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "json"
 require "open3"
 require "tmpdir"
 require "rails_helper"
@@ -96,6 +97,30 @@ RSpec.describe "script/contracts/permissions" do
       expect(status).to be_success, err
       expect(out).to be_empty
       expect(err).to be_empty
+    end
+  end
+
+  it "syncs config/grants.json in permissions:generate and fails check when it is stale (BE-03)" do
+    Dir.mktmpdir("rafelo-permissions-") do |root|
+      write_manifest(root, "billing", "billing:\n  invoice: [read, create]\n")
+      FileUtils.mkdir_p(File.join(root, "config"))
+      grants_path = File.join(root, "config/grants.json")
+      File.write(grants_path, JSON.pretty_generate("grants" => [ "billing:invoice:read" ]) + "\n")
+
+      _out, err, status = run_script(root, "--check")
+      expect(status).not_to be_success
+      expect(err).to include("config/grants.json is stale")
+      expect(err).to include("npm run permissions:generate")
+      expect(JSON.parse(File.read(grants_path)).fetch("grants")).to eq([ "billing:invoice:read" ])
+
+      _out, err, status = run_script(root)
+      expect(status).to be_success, err
+      expect(JSON.parse(File.read(grants_path)).fetch("grants")).to eq(
+        [ "billing:invoice:create", "billing:invoice:read" ]
+      )
+
+      _out, err, status = run_script(root, "--check")
+      expect(status).to be_success, err
     end
   end
 end
