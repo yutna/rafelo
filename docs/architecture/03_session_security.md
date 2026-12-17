@@ -46,7 +46,7 @@ two opaque session cookies, the BFF session cookie and Rails' own session
   none of them. A model spec calls `as_json` on a session with every token
   set and finds none of their values.
 
-### SEC-03 — Single-flight refresh without row locks (MUST · ADR-09, ADR-10)
+### SEC-03 — Single-flight refresh with a short completion lock (MUST · ADR-09, ADR-10)
 
 Concurrent requests with an expired access token must trigger at most one
 refresh. A refresh is an upstream call, and no row lock or open transaction is
