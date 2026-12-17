@@ -810,8 +810,9 @@ def decode_ansi_c_body(body)
   end
 end
 
-# Brace expansion applies to unquoted parts of a word only. One group per
-# variant, so `config/master{.key,}` becomes both spellings (#2373).
+# Brace expansion applies to unquoted parts of a word only, as bash does it:
+# comma lists (nested lists included) and sequences expand, while a group
+# with neither stays literal (#2373, #2441).
 def brace_variants(text)
   quote = nil
   index = 0
@@ -827,9 +828,9 @@ def brace_variants(text)
     elsif char == "{" && quote.nil?
       close = matching_brace(text, index)
       if close
-        body = text[(index + 1)...close]
-        if body.include?(",") && !body.include?("{") && !body.include?("}")
-          return body.split(",", -1).flat_map do |part|
+        alternatives = brace_alternatives(text[(index + 1)...close])
+        if alternatives
+          return alternatives.flat_map do |part|
             brace_variants(text[0...index] + part + text[(close + 1)..])
           end
         end
@@ -840,15 +841,104 @@ def brace_variants(text)
   [ text ]
 end
 
+def brace_alternatives(body)
+  sequence = brace_sequence(body)
+  return sequence if sequence
+
+  parts = []
+  start = 0
+  depth = 0
+  quote = nil
+  index = 0
+  while index < body.length
+    char = body[index]
+    if char == "\\" && quote != "'"
+      index += 2
+      next
+    elsif char == "'"
+      quote = quote == "'" ? nil : (quote.nil? ? "'" : quote)
+    elsif char == '"'
+      quote = quote == '"' ? nil : (quote.nil? ? '"' : quote)
+    elsif quote.nil?
+      case char
+      when "{" then depth += 1
+      when "}"
+        depth -= 1 if depth.positive?
+      when ","
+        if depth.zero?
+          parts << body[start...index]
+          start = index + 1
+        end
+      end
+    end
+    index += 1
+  end
+  return nil if parts.empty?
+
+  parts << body[start..]
+  parts
+end
+
+def brace_sequence(body)
+  numeric = /\A(-?\d+)\.\.(-?\d+)(?:\.\.(-?\d+))?\z/.match(body)
+  if numeric
+    from, to, step = numeric.captures
+    return brace_sequence_values(from.to_i, to.to_i, step, numeric: true, zero_pad: zero_padded?(from, to))
+  end
+
+  alpha = /\A([A-Za-z])\.\.([A-Za-z])(?:\.\.(-?\d+))?\z/.match(body)
+  return nil unless alpha
+
+  from, to, step = alpha.captures
+  brace_sequence_values(from.ord, to.ord, step, numeric: false, zero_pad: false)
+end
+
+def zero_padded?(*bounds)
+  bounds.any? { |bound| bound.sub(/\A-/, "").match?(/\A0\d/) }
+end
+
+def brace_sequence_values(from, to, step, numeric:, zero_pad:)
+  increment = step&.to_i
+  return nil if increment&.zero?
+
+  direction = from <= to ? 1 : -1
+  delta = increment ? increment.abs * direction : direction
+  width = zero_pad ? [ from.to_s.sub(/\A-/, "").length, to.to_s.sub(/\A-/, "").length ].max : 0
+  values = []
+  current = from
+  while direction.positive? ? current <= to : current >= to
+    values << if numeric
+      zero_pad ? format("%0#{width}d", current) : current.to_s
+    else
+      current.chr
+    end
+    current += delta
+  end
+  values
+end
+
 def matching_brace(text, open)
   depth = 0
-  (open...text.length).each do |index|
-    case text[index]
-    when "{" then depth += 1
-    when "}"
-      depth -= 1
-      return index if depth.zero?
+  quote = nil
+  index = open
+  while index < text.length
+    char = text[index]
+    if char == "\\" && quote != "'"
+      index += 2
+      next
+    elsif char == "'"
+      quote = quote == "'" ? nil : (quote.nil? ? "'" : quote)
+    elsif char == '"'
+      quote = quote == '"' ? nil : (quote.nil? ? '"' : quote)
+    elsif quote.nil?
+      case char
+      when "{" then depth += 1
+      when "}"
+        depth -= 1
+        return index if depth.zero?
+      end
     end
+    index += 1
   end
   nil
 end
