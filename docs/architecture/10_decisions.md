@@ -612,13 +612,17 @@ the Ruby measure included spec files under `app/`.
 
 `script/ci/growth` now measures the public surface directly. For Ruby it
 counts each distinct fully qualified name once: every class and module, and
-every constant assignment (`X =`, `X ||=`, `Foo::X =`), with nesting resolved
-(a compact `class Rafelo::Core::Foo` is the same name as the nested form) and
-`class << self` excluded. The files are `engines/core/app/**/*.rb` outside
-`internal/` and spec files for core, and `engines/<e>/app/public/**/*.rb` for
-a domain engine, read through Prism. A reopened namespace adds zero; a new
-class or constant adds one; a name under `internal/` adds zero; one class
-reopened in two files counts once.
+every constant assignment form (`=`, `||=`, `&&=`, operator assignment, and
+multiple assignment targets), with nesting resolved (a compact
+`class Rafelo::Core::Foo` is the same name as the nested form, a leading `::`
+is the top-level name, and `self::Foo` resolves under the enclosing
+namespace). A constant path whose parent is a dynamic expression has no
+static name and is not counted. `class << self` is not a constant and
+definitions inside its body are not attributed to the outer class. The files
+are `engines/core/app/**/*.rb` outside `internal/` and spec files for core,
+and `engines/<e>/app/public/**/*.rb` for a domain engine, read through Prism.
+A reopened namespace adds zero; a new class or constant adds one; a name under
+`internal/` adds zero; one class reopened in two files counts once.
 
 For TypeScript it counts exported names through the TypeScript compiler API
 (`checker.getExportsOfModule`), so `export { a, b }` is two and a multiline

@@ -54,17 +54,44 @@ def typescript_export_counts(surfaces)
   [ parsed.fetch("counts"), parsed.fetch("errors") ]
 end
 
+def constant_path_parts(path, namespace)
+  case path
+  when Prism::ConstantReadNode
+    namespace + [ path.name.to_s ]
+  when Prism::ConstantPathNode, Prism::ConstantPathTargetNode
+    parent = path.parent
+    if parent.nil?
+      [ path.name.to_s ]
+    elsif parent.is_a?(Prism::SelfNode)
+      namespace + [ path.name.to_s ]
+    else
+      prefix = constant_path_parts(parent, namespace)
+      prefix && prefix + [ path.name.to_s ]
+    end
+  end
+end
+
 def collect_constants(node, namespace, names)
   case node
-  when Prism::ModuleNode, Prism::ClassNode
-    qualified = namespace + node.constant_path.full_name_parts.map(&:to_s)
-    names << qualified.join("::")
-    collect_constants(node.body, qualified, names) if node.body
+  when Prism::SingletonClassNode
     return
-  when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode
+  when Prism::ModuleNode, Prism::ClassNode
+    parts = constant_path_parts(node.constant_path, namespace)
+    if parts
+      names << parts.join("::")
+      collect_constants(node.body, parts, names) if node.body
+    end
+    return
+  when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode,
+       Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode
     names << (namespace + [ node.name.to_s ]).join("::")
-  when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode
-    names << (namespace + node.target.full_name_parts.map(&:to_s)).join("::")
+  when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode,
+       Prism::ConstantPathOperatorWriteNode
+    parts = constant_path_parts(node.target, namespace)
+    names << parts.join("::") if parts
+  when Prism::ConstantPathTargetNode
+    parts = constant_path_parts(node, namespace)
+    names << parts.join("::") if parts
   end
   node.compact_child_nodes.each { |child| collect_constants(child, namespace, names) }
 end
