@@ -23,7 +23,7 @@ RSpec.describe Rafelo::Core::IdempotencyClaim do
 
   it "keeps the row retention at least one session lifetime plus a margin" do
     config = Rails.application.config.x
-    expect(config.idempotency.retention_seconds)
+    expect(Rafelo::Core::FormToken.retention.to_i)
       .to be >= (config.sessions.absolute_timeout_seconds + 60)
   end
   it "records an ambiguous failure as unknown without an idempotent upstream" do
