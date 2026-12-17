@@ -229,6 +229,14 @@ expect_fail() {
   fi
 }
 
+rule_failure_output() {
+  local expected="$1" output="$2"
+  [[ "$output" == *".rb:"* || "$output" == *":in "* ]] && return 1
+  [[ "$output" == *"$expected"* ]] || return 1
+  [[ "$output" == *"deploy_preflight:"* ]] || return 1
+  return 0
+}
+
 expect_fail_with() {
   bump
   local name="$1" expected="$2" output
@@ -236,8 +244,8 @@ expect_fail_with() {
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
   fi
-  if [[ "$output" != *"$expected"* ]]; then
-    echo "deploy_preflight_canary: $name did not name $expected" >&2
+  if ! rule_failure_output "$expected" "$output"; then
+    echo "deploy_preflight_canary: $name did not give a rule message naming $expected" >&2
     echo "$output" >&2
     exit 1
   fi
@@ -3244,6 +3252,24 @@ servers:
     - <%= ENV.fetch("STAGING_HOST") %>
 YAML
 expect_fail_with_destination "a selected deploy-only ERB overlay is checked" "production" "deploy_timeout must be a positive integer"
+
+# TS-07, #2804: the expect_fail_with rule guard rejects a Ruby backtrace even
+# when the exception message carries the expected rule text, and accepts a
+# real rule message with the preflight summary line. Keep both self-tests
+# beside the helper so a future edit cannot silently accept a crash.
+bump
+crash_output=$'script/ci/deploy_preflight:12:in `<main>\': InvalidAnsiCError: a secret value has an invalid ANSI-C escape\ndeploy_preflight: checked=8 tracked_paths profiles=2 errors=1'
+if rule_failure_output "invalid ANSI-C escape" "$crash_output"; then
+  echo "deploy_preflight_canary: a Ruby backtrace passed the rule guard" >&2
+  exit 1
+fi
+
+bump
+rule_output=$'deploy_preflight: .kamal/secrets must read RAILS_MASTER_KEY from the deploy environment or a password manager, never config/master.key\ndeploy_preflight: checked=8 tracked_paths profiles=2 errors=1'
+if ! rule_failure_output "never config/master.key" "$rule_output"; then
+  echo "deploy_preflight_canary: a rule message with its summary failed the rule guard" >&2
+  exit 1
+fi
 
 # The count comes from bump(), so it is the number of assertions that ran,
 # including one inside a condition, and a new case cannot leave a
