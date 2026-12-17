@@ -3,6 +3,20 @@ th:
     unsupported_browser:
       title: "เบราว์เซอร์ของคุณไม่รองรับ"
       body: "โปรดอัปเดตเป็น Chrome, Safari, Firefox หรือ Edge เวอร์ชันปัจจุบันเพื่อใช้งานแอปพลิเคชันนี้"
+    date:
+      months:
+        january: "มกราคม"
+        february: "กุมภาพันธ์"
+        march: "มีนาคม"
+        april: "เมษายน"
+        may: "พฤษภาคม"
+        june: "มิถุนายน"
+        july: "กรกฎาคม"
+        august: "สิงหาคม"
+        september: "กันยายน"
+        october: "ตุลาคม"
+        november: "พฤศจิกายน"
+        december: "ธันวาคม"
     idempotency:
       invalid_token: "โทเคนแบบฟอร์มไม่ถูกต้อง โปรดโหลดหน้าใหม่แล้วลองอีกครั้ง"
       still_processing: "แบบฟอร์มนี้กำลังดำเนินการ โปรดรอสักครู่แล้วลองอีกครั้ง"
