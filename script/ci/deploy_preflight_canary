@@ -409,6 +409,30 @@ reset
 expect_pass_with_root_output "the --root option with the inspected count" "$tmp" "checked=8 tracked_paths"
 
 reset
+bump
+missing_root="$tmp-no-such-root"
+if output=$("$root/script/ci/deploy_preflight" --root "$missing_root" 2>&1); then
+  echo "deploy_preflight_canary: a missing --root passed" >&2
+  exit 1
+fi
+if [[ "$output" != *"root is not a directory"* || "$output" == *".rb:"* ]]; then
+  echo "deploy_preflight_canary: a missing --root did not give a rule message" >&2
+  echo "$output" >&2
+  exit 1
+fi
+
+bump
+if output=$("$root/script/ci/deploy_preflight" --root "$tmp/config/deploy.yml" 2>&1); then
+  echo "deploy_preflight_canary: a file --root passed" >&2
+  exit 1
+fi
+if [[ "$output" != *"root is not a directory"* || "$output" == *".rb:"* ]]; then
+  echo "deploy_preflight_canary: a file --root did not give a rule message" >&2
+  echo "$output" >&2
+  exit 1
+fi
+
+reset
 edit_yaml "$tmp/config/deploy.yml" 'config.delete("deploy_timeout")'
 bump
 if output=$("$root/script/ci/deploy_preflight" --root "$tmp" 2>&1); then
@@ -573,6 +597,13 @@ expect_pass "a CR-only secrets file"
 reset
 printf 'RAILS_MASTER_KEY=\xff\xfe\nPOSTGRES_PASSWORD=$POSTGRES_PASSWORD\n' > "$tmp/.kamal/secrets"
 expect_fail_with "a secrets file with invalid UTF-8" "is not valid UTF-8"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$'\ud800'
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a secrets value with an invalid ANSI-C code point" "invalid ANSI-C escape"
 
 # A checkout reached through a symlink must still normalize to the physical
 # repo, or a tracked secret under an absolute logical path is hidden (SEC-07).
@@ -1839,6 +1870,10 @@ expect_fail_with "a space after = in .env.ci.production" "a space after \`=\` st
 reset
 printf '\xEF\xBB\xBFRAFELO_API_BASE_URL=https://api.example.com\n' > "$tmp/.env.ci.production"
 expect_fail_with "a UTF-8 BOM in .env.ci.production" "a UTF-8 BOM before the first key is not a shell assignment"
+
+reset
+printf 'RAFELO_API_BASE_URL=http://127.0.0.1:9\n\xff\n' > "$tmp/.env.ci.production"
+expect_fail_with "an invalid UTF-8 .env.ci.production" ".env.ci.production is not valid UTF-8"
 
 # V1: a missing file fails.
 reset

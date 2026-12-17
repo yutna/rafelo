@@ -23,6 +23,7 @@ end.parse!
 
 root_argument ||= ARGV[0]
 root = root_argument ? File.expand_path(root_argument) : File.expand_path("../..", __dir__)
+abort "deploy_preflight: root is not a directory: #{root}" unless File.directory?(root)
 Dir.chdir(root)
 
 # The two documented profiles keep their names so their specific checks still
@@ -790,13 +791,21 @@ def decode_ansi_c(text)
   out
 end
 
+class InvalidAnsiCError < StandardError; end
+
+def ansi_c_character(codepoint)
+  codepoint.chr(Encoding::UTF_8)
+rescue RangeError
+  raise InvalidAnsiCError, "a secret value has an invalid ANSI-C escape"
+end
+
 def decode_ansi_c_body(body)
   body.gsub(/\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|[0-7]{1,3}|.)/) do
     escape = Regexp.last_match(1)
     case escape
-    when /\Ax(.+)\z/ then Regexp.last_match(1).hex.chr(Encoding::UTF_8)
-    when /\Au(.+)\z/ then Regexp.last_match(1).hex.chr(Encoding::UTF_8)
-    when /\A[0-7]+\z/ then escape.to_i(8).chr(Encoding::UTF_8)
+    when /\Ax(.+)\z/ then ansi_c_character(Regexp.last_match(1).hex)
+    when /\Au(.+)\z/ then ansi_c_character(Regexp.last_match(1).hex)
+    when /\A[0-7]+\z/ then ansi_c_character(escape.to_i(8))
     when "n" then "\n"
     when "t" then "\t"
     when "r" then "\r"
@@ -1062,9 +1071,14 @@ def secret_leak?(path, errors, assignments = {})
   return false unless content
 
   content.gsub(/\r\n?/, "\n").scan(Dotenv::Parser::LINE).any? do |_export, key, value|
-    leak = key == "RAILS_MASTER_KEY" &&
-      names_key_path?(value, assignments) &&
-      !password_manager_reference?(value, assignments)
+    leak = begin
+      key == "RAILS_MASTER_KEY" &&
+        names_key_path?(value, assignments) &&
+        !password_manager_reference?(value, assignments)
+    rescue InvalidAnsiCError => error
+      errors << "#{path}: #{error.message}"
+      false
+    end
     assignments[key] = expand_secret_variables(dotenv_value(value), assignments) if key
     leak
   end
@@ -1639,12 +1653,17 @@ env_keys =
     []
   else
     content = File.read(env_file, encoding: "UTF-8")
-    env_file_shell_form_errors(content).each { |form_error| fail_with(errors, "#{env_file}: #{form_error}") }
-    begin
-      EnvFile.parse(content).keys
-    rescue Dotenv::FormatError
-      # A bare export line is the one malformed form; never echo the line.
-      fail_with(errors, "#{env_file} is not a valid env file: a bare export line needs an assignment of the same key")
+    if content.valid_encoding?
+      env_file_shell_form_errors(content).each { |form_error| fail_with(errors, "#{env_file}: #{form_error}") }
+      begin
+        EnvFile.parse(content).keys
+      rescue Dotenv::FormatError
+        # A bare export line is the one malformed form; never echo the line.
+        fail_with(errors, "#{env_file} is not a valid env file: a bare export line needs an assignment of the same key")
+        []
+      end
+    else
+      fail_with(errors, "#{env_file} is not valid UTF-8")
       []
     end
   end
