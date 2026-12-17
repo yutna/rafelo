@@ -348,8 +348,8 @@ raises when it is set.
   redirect errors in `session[:inertia_errors]` until the next render
   consumes them).
 - **Timeouts.** Each session has an idle timeout (for example 30 minutes) and
-  an absolute lifetime (for example 12 hours), enforced on the server. The
-  first one reached ends the session. Idle expiry is measured from
+  an absolute lifetime from `sessions.absolute_timeout_seconds` (for example
+  12 hours), enforced on the server. The first one reached ends the session. Idle expiry is measured from
   `last_seen_at`, which is written at most once per touch interval (below),
   so it can lag the last request by up to that interval: a session ends
   between `idle timeout − touch interval` and `idle timeout` after its last
