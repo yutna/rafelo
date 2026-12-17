@@ -322,10 +322,12 @@ raises when it is set.
   approves: the advisory id, the affected packages, the reason, the
   tracking issue, and an expiry. The audit keeps running and prints every
   active entry; it fails on any advisory no entry covers, on an expired
-  entry, and on an entry missing a field. Only an owner approves or extends
+  entry, on an entry missing a field, and on a malformed, aliased or
+  unsupported YAML exception file. Only an owner approves or extends
   an entry. The pull request that pins a patched release, or removes the
   affected packages, removes the entry. Canaries (TS-07): an uncovered high
-  advisory, an expired entry, an entry without an issue or expiry, and an
+  advisory, an expired entry, an entry without an issue or expiry, a
+  malformed, aliased, unsupported-timestamp or non-mapping file, and an
   active entry that passes.
 - Log only fields from the OPS-01 allow-list. Never log props, tokens, or
   upstream bodies.
