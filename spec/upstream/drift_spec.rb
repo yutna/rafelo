@@ -12,7 +12,8 @@ RSpec.describe "Fixture drift" do
 
     manifests.each do |path|
       manifest_keys(path).each do |key|
-        expect(grants).to include(key), "#{path}: #{key}"
+        expect(grants).to include(key),
+                           "config/grants.json is missing #{key} declared by #{path}; run npm run permissions:generate"
       end
     end
   end
@@ -25,6 +26,8 @@ RSpec.describe "Fixture drift" do
     owned = declared.map { |key| key.split(":").first }.uniq
 
     stale = grants.select { |grant| owned.include?(grant.split(":").first) } - declared
-    expect(stale).to eq([])
+    expect(stale).to eq([]),
+                       "config/grants.json keeps #{stale.join(", ")} for a manifest prefix that no longer declares it; " \
+                       "run npm run permissions:generate"
   end
 end
