@@ -1139,6 +1139,7 @@ reset
 edit_yaml "$tmp/config/deploy.yml" 'config["deploy_timeout"] = %q{<%= ENV["DEPLOY_TIMEOUT"] || 120 %>}; config["image"] = %q{<%= ENV.fetch("DEPLOY_IMAGE") %>}'
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["deploy_timeout"] = %q{<%= ENV["DEPLOY_TIMEOUT"] || 120 %>}; config["image"] = %q{<%= ENV.fetch("DEPLOY_IMAGE") %>}'
 DEPLOY_TIMEOUT=180 expect_pass "a set variable keeps its value in the permissive render"
+DEPLOY_TIMEOUT=0 expect_fail_with "a set variable keeps its value in the permissive render (an invalid value fails)" "deploy_timeout must be a positive integer"
 
 reset
 sed -i 's#asset_path: /rails/public/vite#asset_path: <%= ENV.fetch("ASSET_PATH") %>#' "$tmp/config/deploy.yml"
