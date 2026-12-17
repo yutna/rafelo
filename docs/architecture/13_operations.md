@@ -584,7 +584,8 @@ stores `nil` for a value that does not parse. Its spec covers all three forms.
   runs it before its first deploy. It also clears an existing role's elevated
   attributes and every role membership (a predefined role such as
   `pg_read_all_data` or `pg_execute_server_program` would defeat the
-  ownership boundary), and fails with the named attribute or membership when
+  ownership boundary), removes `CREATE` on schema `public` from `PUBLIC` and
+  from the runtime role, and fails with the named attribute or membership when
   only a superuser can clear it. A database still owned by the runtime role
   is moved to the migration role (the owner is an implicit member of
   `pg_database_owner` and can drop it). A real-database spec runs it twice on
