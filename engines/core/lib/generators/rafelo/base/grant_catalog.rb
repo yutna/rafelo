@@ -11,6 +11,12 @@ module Rafelo
     # module or page must add its keys here or the generated slice fails
     # `bin/ci` before anyone can learn from it.
     module GrantCatalog
+      class Malformed < StandardError
+        def initialize(file:, reason:)
+          super("#{file} is malformed: #{reason}; fix it or delete it and run npm run permissions:generate")
+        end
+      end
+
       module_function
 
       # Rebuilds the keys of every prefix a manifest declares, so a removed or
@@ -22,7 +28,7 @@ module Rafelo
         path = root.join("config/grants.json")
         return false unless path.file?
 
-        document = JSON.parse(path.read)
+        document = read_document(path)
         grants = document.fetch("grants")
         documents = manifests(root)
         generated = documents.flat_map(&:keys).uniq.sort
@@ -46,6 +52,31 @@ module Rafelo
 
       def manifest_keys(root)
         manifests(root).flat_map(&:keys)
+      end
+
+      class << self
+        private
+
+        def read_document(path)
+          document = JSON.parse(path.read)
+          raise_malformed("expected a JSON object") unless document.is_a?(Hash)
+
+          grants = document["grants"]
+          unless grants.is_a?(Array) && grants.all? { |grant| grant.is_a?(String) }
+            reason = document.key?("grants") ? '"grants" must be an array of strings' : 'missing "grants"'
+            raise_malformed(reason)
+          end
+
+          document
+        rescue JSON::ParserError => error
+          raise_malformed("invalid JSON: #{error.message}")
+        rescue SystemCallError => error
+          raise_malformed("cannot read: #{error.message}")
+        end
+
+        def raise_malformed(reason)
+          raise Malformed.new(file: "config/grants.json", reason: reason)
+        end
       end
     end
   end

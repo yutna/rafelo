@@ -56,6 +56,7 @@ unless errors.empty?
 end
 
 namespace = app_namespace(root)
+outputs = []
 manifests.each do |engine, manifest|
   # The app, its product modules and domain engines, and the example engines
   # all use the adopter's namespace (GEN-07, decision 1).
@@ -82,18 +83,31 @@ manifests.each do |engine, manifest|
     if check
       errors << "#{target.delete_prefix("#{root}/")} is stale" unless File.file?(target) && File.read(target) == content
     else
-      FileUtils.mkdir_p(File.dirname(target))
-      File.write(target, content)
+      outputs << [ target, content ]
     end
   end
 end
 
 if check
-  if Rafelo::Generators::GrantCatalog.sync(root, write: false)
-    errors << "config/grants.json is stale; run npm run permissions:generate"
+  begin
+    if Rafelo::Generators::GrantCatalog.sync(root, write: false)
+      errors << "config/grants.json is stale; run npm run permissions:generate"
+    end
+  rescue Rafelo::Generators::GrantCatalog::Malformed => error
+    errors << error.message
   end
   errors.each { |error| warn "permissions: #{error}" }
   exit(errors.empty? ? 0 : 1)
 end
-Rafelo::Generators::GrantCatalog.sync(root)
+
+begin
+  Rafelo::Generators::GrantCatalog.sync(root)
+rescue Rafelo::Generators::GrantCatalog::Malformed => error
+  warn "permissions: #{error.message}"
+  exit 1
+end
+outputs.each do |target, content|
+  FileUtils.mkdir_p(File.dirname(target))
+  File.write(target, content)
+end
 puts "permissions: generated #{manifests.length} manifest(s)"
