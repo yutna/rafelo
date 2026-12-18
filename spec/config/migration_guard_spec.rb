@@ -3,7 +3,7 @@ require "yaml"
 
 RSpec.describe "Migration guard" do
   it "pins strong_migrations and its short lock timeout" do
-    expect(Gem.loaded_specs.fetch("strong_migrations").version.to_s).to eq("2.8.0")
+    expect(Gem.loaded_specs.fetch("strong_migrations").version.to_s).to eq("3.0.0")
     expect(StrongMigrations.lock_timeout).to eq(10.seconds)
     expect(StrongMigrations.remove_invalid_indexes).to be(true)
   end
