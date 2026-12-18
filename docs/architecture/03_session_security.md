@@ -365,10 +365,11 @@ The canary follows the table (TS-07):
 
 - Each failing case expects exit 1 and finds its expected text on a line that
   starts with `npm_audit: `. It refuses output that holds a backtrace line
-  (`.rb:<n>:in` or a line starting with `from `). Ruby 3.4 echoes the
-  crashing source line, which can hold the expected text, so the text must
-  sit on the `npm_audit:` line itself (#2820). A self-test feeds that crash
-  shape and expects the guard to refuse it.
+  (a line holding Ruby's `<file>:<n>:in ` frame, or a line whose first
+  non-blank text is `from `). Ruby 3.4 echoes the crashing source line, which
+  can hold the expected text, so the text must sit on the `npm_audit:` line
+  itself (#2820). A self-test feeds that crash shape and expects the guard to
+  refuse it.
 - Fixture dates are relative to the run date: the default active entry
   expires 30 days after today, and the boundary case expires today. A fixed
   date is allowed only where no run can reach it soon: far in the past for
