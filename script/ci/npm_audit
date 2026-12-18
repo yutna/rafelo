@@ -15,13 +15,13 @@ OptionParser.new do |parser|
   parser.on("--audit FILE") { |value| audit_file = value }
 end.parse!
 
-root = File.expand_path(root)
-abort "npm_audit: root does not exist: #{root}; checked 0" unless Dir.exist?(root)
-
 def fail!(message)
   warn "npm_audit: #{message}"
   exit 1
 end
+
+root = File.expand_path(root)
+fail!("root does not exist: #{root}; checked 0") unless Dir.exist?(root)
 
 def advisory_id(entry)
   entry["url"].to_s[/(GHSA-[A-Za-z0-9-]+)/, 1]
@@ -96,20 +96,26 @@ raw = if audit_file
   File.read(audit_file)
 else
   output, error, _status = Open3.capture3("npm", "audit", "--json", chdir: root)
-  fail!("npm audit did not run: #{error.strip}") if output.strip.empty?
+  fail!("npm audit did not run: #{error.strip.lines.first.to_s.strip}") if output.strip.empty?
   output
 end
 
 begin
   audit = JSON.parse(raw)
 rescue JSON::ParserError => error
-  fail!("npm audit returned invalid JSON: #{error.message}")
+  fail!("npm audit returned invalid JSON: #{error.message.lines.first.to_s.strip}")
 end
 
-total = audit.dig("metadata", "dependencies", "total").to_i
-fail!("checked 0 dependencies") if total.zero?
+fail!("is not an npm audit report") unless audit.is_a?(Hash)
+vulnerabilities = audit.key?("vulnerabilities") ? audit["vulnerabilities"] : {}
+unless vulnerabilities.is_a?(Hash) && vulnerabilities.values.all? { |entry| entry.is_a?(Hash) }
+  fail!("is not an npm audit report")
+end
 
-vulnerabilities = audit["vulnerabilities"] || {}
+metadata = audit["metadata"]
+dependencies = metadata.is_a?(Hash) ? metadata["dependencies"] : nil
+total = dependencies.is_a?(Hash) ? dependencies["total"].to_i : 0
+fail!("checked 0 dependencies") if total.zero?
 high = vulnerabilities.select { |_package, entry| %w[high critical].include?(entry["severity"]) }
 uncovered = []
 
