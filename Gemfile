@@ -53,7 +53,7 @@ end
 
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
-  gem "debug", "1.11.1", platforms: %i[ mri windows ], require: "debug/prelude"
+  gem "debug", "1.11.2", platforms: %i[ mri windows ], require: "debug/prelude"
 
   # Audits gems for known security defects (use config/bundler-audit.yml to ignore issues)
   gem "bundler-audit", "0.9.3", require: false
@@ -80,7 +80,7 @@ end
 group :test do
   gem "json_schemer", "2.5.0"
   gem "prosopite", "2.5.0"
-  gem "webmock", "4.4.0"
+  gem "webmock", "5.1.0"
 end
 
 gem "strong_migrations", "= 2.8.0"
