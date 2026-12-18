@@ -155,4 +155,30 @@ RSpec.describe "script/contracts/permissions" do
       expect(status).to be_success, err
     end
   end
+
+  it "fails check and generate cleanly on a malformed config/grants.json without writing generated files (BE-03)" do
+    [ "{not json\n", "{}\n", "{\"grants\":\"billing:invoice:read\"}\n" ].each do |content|
+      Dir.mktmpdir("rafelo-permissions-") do |root|
+        write_manifest(root, "billing", "billing:\n  invoice: [read]\n")
+        FileUtils.mkdir_p(File.join(root, "config"))
+        grants_path = File.join(root, "config/grants.json")
+        File.write(grants_path, content)
+
+        _out, err, status = run_script(root, "--check")
+        expect(status).not_to be_success
+        expect(err).to include("permissions: config/grants.json is malformed")
+        expect(err).to include("fix it or delete it and run npm run permissions:generate")
+        expect(File).not_to exist(File.join(root, "engines/billing/app/frontend/permissions.generated.ts"))
+
+        out, err, status = run_script(root)
+        expect(status).not_to be_success
+        expect(out).to be_empty
+        expect(err).to include("permissions: config/grants.json is malformed")
+        expect(err).to include("fix it or delete it and run npm run permissions:generate")
+        expect(File).not_to exist(File.join(root, "engines/billing/app/frontend/permissions.generated.ts"))
+        expect(File).not_to exist(File.join(root, "engines/billing/app/public/rafelo/billing/permissions.rb"))
+        expect(File.read(grants_path)).to eq(content)
+      end
+    end
+  end
 end
