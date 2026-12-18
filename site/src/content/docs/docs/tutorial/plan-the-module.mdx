@@ -11,29 +11,26 @@ tableOfContents: false
 ---
 
 import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import FigureArrow from "../../../../components/docs/FigureArrow.astro";
 import Checkpoint from "../../../../components/docs/Checkpoint.astro";
 import WhyNote from "../../../../components/docs/WhyNote.astro";
 import RuleChip from "../../../../components/docs/RuleChip.astro";
 
 <DocsFigure caption="FIG. 1 · PRODUCT MODULE OR DOMAIN ENGINE?">
   <div class="bp-diagram">
-    <div class="bp-box bp-box-accent">
+    <div class="bp-box">
       <span class="bp-box-kicker mono">HAS PAGES</span>
       <b>Product module</b>
       <span>routes, pages, registry entry</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box">
       <span class="bp-box-kicker mono">SHARED CONCEPT</span>
       <b>Domain engine</b>
       <span>gateway, value objects, public components</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
-    <div class="bp-box">
+    <FigureArrow />
+    <div class="bp-box bp-box-accent">
       <span class="bp-box-kicker mono">THE DECISION</span>
       <b>Start with a product module</b>
       <span>billing owns the invoices pages</span>

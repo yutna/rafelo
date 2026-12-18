@@ -77,6 +77,15 @@ RSpec.describe "affected selection in CI" do
         )
       end
 
+      it "pulls every postgres service image through mirror.gcr.io by digest" do
+        images = jobs.values.filter_map { |job| job.dig("services", "postgres", "image") }
+
+        expect(images).not_to be_empty
+        images.each do |image|
+          expect(image).to match(%r{\Amirror\.gcr\.io/library/postgres:\d+\.\d+@sha256:[0-9a-f]{64}\z})
+        end
+      end
+
       # FE-21: the gate restores every module's RSpec suite on every
       # non-lockfile run once the pull request is ready, but the narrowed e2e
       # lane is not restored, so module Playwright suites stay unrun until the

@@ -27,7 +27,7 @@ growth:
   core:
     max_files: 400
     max_public_exports: 120
-    max_public_constants: 80
+    max_public_constants: 325
   design_system:
     max_public_exports: 150
   domain_engine:

@@ -14,11 +14,43 @@ module Rafelo
       def self.load(path, display_path: FILE)
         return new({}, path: display_path) unless File.exist?(path)
 
-        document = YAML.safe_load_file(path, aliases: false)
-        new(document, path: display_path)
+        content = File.read(path)
+        new(parse_document(content, display_path), path: display_path)
       rescue Psych::Exception, SystemCallError => error
         raise ArgumentError, "#{display_path}: YAML error: #{error.message}"
       end
+
+      def self.parse_document(content, display_path)
+        documents = Psych.parse_stream(content).children || []
+        return {} if documents.empty?
+        raise ArgumentError, "#{display_path}: must contain one YAML document" unless documents.length == 1
+
+        root = documents.first.root
+        raise ArgumentError, "#{display_path}: top level must be a mapping" unless root.is_a?(Psych::Nodes::Mapping)
+
+        check_duplicate_keys(root, nil, display_path)
+        YAML.safe_load(content, aliases: false)
+      end
+
+      def self.check_duplicate_keys(mapping, path, display_path)
+        seen = {}
+        Array(mapping.children).each_slice(2) do |key_node, value_node|
+          next unless key_node.is_a?(Psych::Nodes::Scalar)
+
+          key = key_node.value
+          line = key_node.start_line + 1
+          if seen.key?(key)
+            where = path ? "#{path}.#{key}" : key
+            raise ArgumentError, "#{display_path}: duplicate key #{where.inspect} at lines #{seen[key]} and #{line}"
+          end
+          seen[key] = line
+          next unless value_node.is_a?(Psych::Nodes::Mapping)
+
+          nested = path ? "#{path}.#{key}" : key
+          check_duplicate_keys(value_node, nested, display_path)
+        end
+      end
+      private_class_method :parse_document, :check_duplicate_keys
 
       def self.current
         Rails.application.config.x.permission_mapping || new({})
@@ -45,8 +77,6 @@ module Rafelo
       end
 
       def validate(document)
-        return {} if document.nil?
-
         refuse!("top level must be a mapping") unless document.is_a?(Hash)
 
         document.each_with_object({}) do |(key, value), mapping|

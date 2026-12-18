@@ -11,28 +11,25 @@ tableOfContents: false
 ---
 
 import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import FigureArrow from "../../../../components/docs/FigureArrow.astro";
 import Checkpoint from "../../../../components/docs/Checkpoint.astro";
 import WhyNote from "../../../../components/docs/WhyNote.astro";
 import RuleChip from "../../../../components/docs/RuleChip.astro";
 
 <DocsFigure caption="FIG. 5 · THE LOOP YOU WILL REPEAT">
   <div class="bp-diagram">
-    <div class="bp-box bp-box-accent">
+    <div class="bp-box">
       <span class="bp-box-kicker mono">1</span>
       <b>Change one thing</b>
       <span>by hand or ask your agent</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box">
       <span class="bp-box-kicker mono">2</span>
       <b>bin/check &lt;engine&gt;</b>
       <span>fast checks for the engine</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box">
       <span class="bp-box-kicker mono">3</span>
       <b>bin/ci and a pull request</b>

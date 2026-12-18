@@ -30,7 +30,7 @@ module Rafelo
         app.config.x.sessions.refresh_timeout_seconds = 15
         app.config.x.sessions.idle_timeout_seconds = 30 * 60
         app.config.x.sessions.absolute_timeout_seconds = 12 * 60 * 60
-        app.config.x.idempotency.retention_seconds = app.config.x.sessions.absolute_timeout_seconds + 60 * 60
+        app.config.x.idempotency.retention_seconds = nil
         app.config.x.idempotency.stale_margin_seconds = 5
         app.config.x.jobs.upstream_deadline_seconds = 30
         app.config.x.exports.ttl_seconds = 6 * 60 * 60

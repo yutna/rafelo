@@ -1,7 +1,12 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
+require "json"
+require "open3"
 require "optparse"
+require "pathname"
+require "prism"
+require "set"
 require "yaml"
 
 root = Dir.pwd
@@ -21,53 +26,139 @@ def files(path)
   Dir[File.join(path, "**", "*")].select { |file| File.file?(file) }
 end
 
-def exports(path)
-  files(path).sum do |file|
-    next 0 unless file.end_with?(".ts", ".tsx")
+def internal_file?(path, file)
+  Pathname.new(file).relative_path_from(Pathname.new(path)).each_filename.include?("internal")
+end
 
-    File.readlines(file).count { |line| line.start_with?("export ") }
+def typescript_files(path, skip_internal:)
+  files(path).select do |file|
+    next false unless file.end_with?(".ts", ".tsx")
+    next false if file.match?(/\.(test|spec)\.(ts|tsx)\z/)
+    next false if skip_internal && internal_file?(path, file)
+
+    true
   end
 end
 
-def constants(path)
-  files(path).sum do |file|
-    next 0 unless file.end_with?(".rb")
-    next 0 if file.include?("/internal/")
+def typescript_export_counts(surfaces)
+  active = surfaces.reject { |surface| surface[:files].empty? }
+  return [ {}, [] ] if active.empty?
 
-    File.readlines(file).count { |line| line.match?(/^\s*[A-Z][A-Z0-9_]*\s*=/) }
+  helper = File.join(__dir__, "growth_exports.mjs")
+  output, error, status = Open3.capture3(
+    "node", helper, stdin_data: JSON.generate(active)
+  )
+  abort "growth: TypeScript export scan failed: #{error.strip}" unless status.success?
+
+  parsed = JSON.parse(output)
+  [ parsed.fetch("counts"), parsed.fetch("errors") ]
+end
+
+def constant_path_parts(path, namespace)
+  case path
+  when Prism::ConstantReadNode
+    namespace + [ path.name.to_s ]
+  when Prism::ConstantPathNode, Prism::ConstantPathTargetNode
+    parent = path.parent
+    if parent.nil?
+      [ path.name.to_s ]
+    elsif parent.is_a?(Prism::SelfNode)
+      namespace + [ path.name.to_s ]
+    else
+      prefix = constant_path_parts(parent, namespace)
+      prefix && prefix + [ path.name.to_s ]
+    end
   end
+end
+
+def collect_constants(node, namespace, names)
+  case node
+  when Prism::SingletonClassNode
+    return
+  when Prism::ModuleNode, Prism::ClassNode
+    parts = constant_path_parts(node.constant_path, namespace)
+    if parts
+      names << parts.join("::")
+      collect_constants(node.body, parts, names) if node.body
+    end
+    return
+  when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode,
+       Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode
+    names << (namespace + [ node.name.to_s ]).join("::")
+  when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode,
+       Prism::ConstantPathOperatorWriteNode
+    parts = constant_path_parts(node.target, namespace)
+    names << parts.join("::") if parts
+  when Prism::ConstantPathTargetNode
+    parts = constant_path_parts(node, namespace)
+    names << parts.join("::") if parts
+  end
+  node.compact_child_nodes.each { |child| collect_constants(child, namespace, names) }
+end
+
+def ruby_public_constants(path)
+  names = Set.new
+  files(path).each do |file|
+    next unless file.end_with?(".rb")
+    next if file.end_with?("_spec.rb")
+    next if internal_file?(path, file)
+
+    collect_constants(Prism.parse_file(file).value, [], names)
+  end
+  names.length
 end
 
 core_files = files(File.join(root, "engines", "core")).reject { |file| file.include?("/spec/") || file.include?("/lib/generators/") }
 checks += 1
 errors << "core files #{core_files.length} > #{budgets.dig("core", "max_files")}" if core_files.length > budgets.dig("core", "max_files")
 
-core_exports = exports(File.join(root, "engines", "core", "app", "frontend"))
-checks += 1
-errors << "core public exports #{core_exports} > #{budgets.dig("core", "max_public_exports")}" if core_exports > budgets.dig("core", "max_public_exports")
-
-core_constants = constants(File.join(root, "engines", "core", "app"))
+core_frontend = File.join(root, "engines", "core", "app", "frontend")
+core_constants = ruby_public_constants(File.join(root, "engines", "core", "app"))
 checks += 1
 errors << "core public constants #{core_constants} > #{budgets.dig("core", "max_public_constants")}" if core_constants > budgets.dig("core", "max_public_constants")
 
-design_exports = exports(File.join(root, "engines", "design_system", "app", "frontend"))
+design_frontend = File.join(root, "engines", "design_system", "app", "frontend")
+surfaces = [
+  { key: "core", label: "core public exports", root: root, files: typescript_files(core_frontend, skip_internal: true) },
+  { key: "design_system", label: "design_system public exports", root: root, files: typescript_files(design_frontend, skip_internal: true) }
+]
+
+engine_names = Dir[File.join(root, "engines", "*", "package.yml")].map { |path| File.basename(File.dirname(path)) }.sort
+engine_entries = (engine_names - %w[core design_system]).map do |engine|
+  engine_path = File.join(root, "engines", engine)
+  kind = File.file?(File.join(engine_path, "config", "module.rb")) ? :module : :domain
+  if kind == :domain
+    frontend = File.join(engine_path, "app", "frontend", "public")
+    surfaces << {
+      key: engine,
+      label: "#{engine} public exports",
+      root: root,
+      files: typescript_files(frontend, skip_internal: false)
+    }
+  end
+  [ engine, engine_path, kind ]
+end
+export_counts, scan_errors = typescript_export_counts(surfaces)
+errors.concat(scan_errors)
+
+core_exports = export_counts.fetch("core", 0)
+checks += 1
+errors << "core public exports #{core_exports} > #{budgets.dig("core", "max_public_exports")}" if core_exports > budgets.dig("core", "max_public_exports")
+
+design_exports = export_counts.fetch("design_system", 0)
 checks += 1
 errors << "design_system public exports #{design_exports} > #{budgets.dig("design_system", "max_public_exports")}" if design_exports > budgets.dig("design_system", "max_public_exports")
 
-engine_names = Dir[File.join(root, "engines", "*", "package.yml")].map { |path| File.basename(File.dirname(path)) }
-(engine_names - %w[core design_system]).each do |engine|
-  next if engine.start_with?("example_")
-
-  engine_path = File.join(root, "engines", engine)
-  if File.file?(File.join(engine_path, "config", "module.rb"))
+engine_entries.each do |engine, engine_path, kind|
+  if kind == :module
     module_files = files(engine_path)
     module_pages = files(File.join(engine_path, "app", "frontend", "pages")).count { |file| file.end_with?(".tsx") }
     checks += 2
     errors << "#{engine} files #{module_files.length} > #{budgets.dig("module", "max_files")}" if module_files.length > budgets.dig("module", "max_files")
     errors << "#{engine} pages #{module_pages} > #{budgets.dig("module", "max_pages")}" if module_pages > budgets.dig("module", "max_pages")
   else
-    domain_exports = exports(File.join(engine_path, "app", "frontend", "public"))
-    domain_constants = constants(File.join(engine_path, "app", "public"))
+    domain_exports = export_counts.fetch(engine, 0)
+    domain_constants = ruby_public_constants(File.join(engine_path, "app", "public"))
     checks += 2
     errors << "#{engine} public exports #{domain_exports} > #{budgets.dig("domain_engine", "max_public_exports")}" if domain_exports > budgets.dig("domain_engine", "max_public_exports")
     errors << "#{engine} public constants #{domain_constants} > #{budgets.dig("domain_engine", "max_public_constants")}" if domain_constants > budgets.dig("domain_engine", "max_public_constants")

@@ -202,7 +202,7 @@ end
 
 Several tools read each module's `config/permissions.yml`:
 
-- `npm run permissions:generate` and `permissions:check` (`script/contracts/permissions`);
+- `npm run permissions:generate` and `permissions:check` (`script/contracts/permissions`); `permissions:generate` syncs `config/grants.json` through `Rafelo::Generators::GrantCatalog`, and `permissions:check` fails when it differs;
 - boot validation (`Rafelo::Core::Modules::Entry#permission_keys`);
 - `Rafelo::Generators::GrantCatalog`;
 - `rafelo:page` and `rafelo:move_page`;

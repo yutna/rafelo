@@ -11,6 +11,7 @@ tableOfContents: false
 ---
 
 import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import FigureArrow from "../../../../components/docs/FigureArrow.astro";
 import Checkpoint from "../../../../components/docs/Checkpoint.astro";
 import WhyNote from "../../../../components/docs/WhyNote.astro";
 import RuleChip from "../../../../components/docs/RuleChip.astro";
@@ -22,25 +23,19 @@ import RuleChip from "../../../../components/docs/RuleChip.astro";
       <b>Packwerk · dependency-cruiser</b>
       <span>declared graph only</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box">
       <span class="bp-box-kicker mono">TYPES + UI</span>
       <b>tsc · Vitest</b>
       <span>contracts and components</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
-    <div class="bp-box bp-box-accent">
+    <FigureArrow />
+    <div class="bp-box">
       <span class="bp-box-kicker mono">BEHAVIOUR</span>
       <b>RSpec · budgets · contracts</b>
       <span>the page slice proves it</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box">
       <span class="bp-box-kicker mono">STYLE</span>
       <b>ESLint · Prettier</b>

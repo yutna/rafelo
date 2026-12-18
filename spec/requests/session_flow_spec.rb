@@ -30,6 +30,24 @@ RSpec.describe "Session flow", type: :request do
     expect(Rafelo::Core::AuditEvent.where(event: "sign_out", outcome: "success").count).to eq(1)
   end
 
+  it "sets the session cookie expiry from the configured absolute lifetime" do
+    config = Rails.application.config.x
+    original = config.sessions.absolute_timeout_seconds
+    config.sessions.absolute_timeout_seconds = 3600
+
+    post "/en/sign_in", params: { email: "ada@example.test", password: "secret" }
+
+    headers = Array(response.headers["Set-Cookie"]).flat_map { |value| value.split("\n") }
+    cookie = headers.find { |value| value.start_with?("session_token=") }
+    expires = cookie.to_s[/expires=([^;]+)/i, 1]
+    session = Rafelo::Core::Session.order(:id).last
+    expect(response).to have_http_status(:see_other)
+    expect(expires).to be_present
+    expect(Time.httpdate(expires)).to be_within(2.seconds).of(session.expires_at)
+  ensure
+    config.sessions.absolute_timeout_seconds = original
+  end
+
   it "carries a return_to target into the form and back after sign-in" do
     get "/en/sign_in", params: { return_to: "/en/dummy/widgets" }
     page = JSON.parse(response.body[/<script[^>]*data-page="app"[^>]*>(.*?)<\/script>/m, 1])

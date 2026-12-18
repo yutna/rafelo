@@ -46,14 +46,15 @@ two opaque session cookies, the BFF session cookie and Rails' own session
   none of them. A model spec calls `as_json` on a session with every token
   set and finds none of their values.
 
-### SEC-03 — Single-flight refresh without row locks (MUST · ADR-09, ADR-10)
+### SEC-03 — Single-flight refresh with a short completion lock (MUST · ADR-09, ADR-10)
 
 Concurrent requests with an expired access token must trigger at most one
 refresh. A refresh is an upstream call, and no row lock or open transaction is
 ever held across an upstream call (BE-20): it would keep a database connection
 checked out and block every other request for that session for as long as the
-upstream takes. So the refresh uses no `lock!`, no `SELECT ... FOR UPDATE`, and
-no surrounding transaction. It uses optimistic concurrency instead:
+upstream takes. The claim uses optimistic concurrency instead of a lock; only
+after the upstream call returns does the winner take a short row lock to
+compare and save, as the Winner bullet describes:
 
 - **Claim.** The session row has a `refresh_version` counter and a
   `refreshing_since` timestamp. A request claims the refresh with one
@@ -66,15 +67,18 @@ no surrounding transaction. It uses optimistic concurrency instead:
   request wins. The column is deliberately not named `lock_version`: that name
   turns on Active Record's optimistic locking, which would make later saves of
   the row raise.
-- **Winner.** It calls the upstream with the refresh token, then reloads the
-  row and writes the new token set through the model (an ordinary save, never
-  a bulk statement such as `update_all`) so that Active Record Encryption
-  applies, clearing `refreshing_since` in the same save. The save carries the
+- **Winner.** It calls the upstream with the refresh token. After that call
+  returns, the winner reloads the row and compares `refresh_version` with the
+  version it claimed under a short row lock (`with_lock`), then writes the new
+  token set through the model (an ordinary save, never a bulk statement such
+  as `update_all`) so that Active Record Encryption applies, clearing
+  `refreshing_since` in the same save. The lock compares and saves without
+  spanning the upstream call, and prevents a takeover claim from reading the
+  old refresh token between the compare and the save. The save carries the
   tokens only; the grants a refresh re-fetches are written as SEC-15
-  describes, never by this save. Verify on the pinned
-  Rails whether bulk updates bypass encryption, and keep a spec that reads the
-  raw columns after a refresh and finds ciphertext. If the refresh fails, the
-  winner clears `refreshing_since` and follows SEC-04.
+  describes, never by this save. Keep a spec that reads the raw columns after
+  a refresh and finds ciphertext. If the refresh fails, the winner clears
+  `refreshing_since` and follows SEC-04.
 - **Losers.** A request that loses the claim remembers the access token its
   own call used and re-reads the row for a bounded time (for example up to 2
   seconds) until `refreshing_since` is `NULL`. Expiry is not the signal: after
@@ -318,13 +322,64 @@ raises when it is set.
   approves: the advisory id, the affected packages, the reason, the
   tracking issue, and an expiry. The audit keeps running and prints every
   active entry; it fails on any advisory no entry covers, on an expired
-  entry, and on an entry missing a field. Only an owner approves or extends
+  entry, on an entry missing a field, and on a malformed, aliased or
+  unsupported YAML exception file. Only an owner approves or extends
   an entry. The pull request that pins a patched release, or removes the
   affected packages, removes the entry. Canaries (TS-07): an uncovered high
-  advisory, an expired entry, an entry without an issue or expiry, and an
+  advisory, an expired entry, an entry without an issue or expiry, a
+  malformed, aliased, unsupported-timestamp or non-mapping file, and an
   active entry that passes.
 - Log only fields from the OPS-01 allow-list. Never log props, tokens, or
   upstream bodies.
+
+#### npm audit cases (SEC-07)
+
+This table is the complete behaviour of `script/ci/npm_audit` and its canary
+`script/ci/npm_audit_canary`. The component drew findings in two gates in a
+row (#2811, #2820), so under the loop rule of implementation protocol
+section 5 the spec owner writes this table before any more code. A change to
+the script or the canary changes a row first, in a spec pull request that the
+spec owner approves. Every failure prints one line `npm_audit: <message>` and
+exits 1, never a Ruby backtrace. "new" marks a canary that the redesign adds.
+
+| #   | Input | Result | Source | Canary |
+| --- | ----- | ------ | ------ | ------ |
+| N1 | `--root DIR` | Runs in DIR. A DIR that does not exist fails with `root does not exist`. | template | new: "a missing root fails" |
+| N2 | `--audit FILE`, or no `--audit` | With it, the npm audit report is read from FILE (the canary's input), and a missing FILE fails with `audit file does not exist`. Without it, `npm audit --json` runs in the root, and an empty output fails with `npm audit did not run`. | template | new: "a missing audit file fails" |
+| N3 | No `config/audit_exceptions.yml` | Fail: `missing config/audit_exceptions.yml`. | SEC-07 | new: "a missing exceptions file fails" |
+| N4 | An exceptions file that is not valid YAML, is not valid UTF-8, or holds an alias | Fail: `is not valid YAML`, with the parser's first line. | SEC-07 (#2816) | "malformed YAML", "YAML alias"; new: "an invalid UTF-8 exceptions file fails" |
+| N5 | A YAML value whose class is not a string, number, boolean, null, list, mapping or `Date`: a timestamp, a symbol, a tagged object | Fail: `has an unsupported YAML value`. | `YAML.safe_load_file` with `permitted_classes: [Date]` | "YAML timestamp expiry"; new: "a symbol value fails" |
+| N6 | An empty file, a top level that is not a mapping, or an `exceptions` key that is missing or is not a list | Fail: `must contain an exceptions list`. | SEC-07 | "top-level list"; new: "an empty exceptions file fails", "a missing exceptions key fails", "a scalar exceptions value fails" |
+| N7 | `exceptions: []` | Pass, printing `no active exceptions`. | SEC-07 | new: "no exceptions and no advisories passes" |
+| N8 | An entry that is not a mapping; an `id` that is not `GHSA-…`; `packages` that is not a non-empty list of non-empty strings; a blank `reason`; an `issue` that is neither `https://github.com/<owner>/<repo>/issues/<n>` nor `#<n>`; an `expires_on` that is not an ISO date, quoted or as an unquoted YAML date | Fail, naming the field and, when the entry has one, its id: `an exception must be a mapping`, `has no GHSA id`, `has no packages`, `has no reason`, `has no issue reference`, `has no ISO expires_on`. | SEC-07 ("an entry missing a field") | "missing issue", "missing expiry", "unquoted expiry date" (passes); new: "a list entry fails", "a non-GHSA id fails", "empty packages fail", "a blank reason fails" |
+| N9 | Two entries with the same `id` | Fail: `duplicate exception ids`. | SEC-07 | new: "duplicate ids fail" |
+| N10 | An entry whose `expires_on` is before today (the runner's date, UTC on CI) | Fail: `expired exception`. An entry that expires today is still active. | SEC-07 | "expired exception", "exception expiring today is active" |
+| N11 | Every valid entry | Printed as `active exception <id> packages=… issue=… expires=…` on every run. | SEC-07 ("prints every active entry") | new: "active entries are printed" |
+| N12 | Audit output that is not JSON, or JSON that is not an object; a `vulnerabilities` value or entry that is not a mapping | Fail: `npm audit returned invalid JSON` or `is not an npm audit report`. Never a backtrace, and never a silent pass. | npm audit `--json` report shape | new: "a JSON list report fails", "a string vulnerability entry fails" |
+| N13 | `metadata.dependencies.total` that is 0 or missing | Fail: `checked 0 dependencies`. | SEC-07 | "empty audit" |
+| N14 | A vulnerable package whose severity is `moderate` or `low` | Ignored. | SEC-07 (`--audit-level=high`) | "moderate only" |
+| N15 | A `high` or `critical` package. Its advisory ids are the GHSA ids of its `high` and `critical` `via` advisories, followed through `via` package names, each package once. When none is found, the id is `unknown`. | Covered only when one active entry lists both the advisory id and that package (#2798). Otherwise fail: `<n> high advisories not covered: <package> (not listed in an exception)` or `<package> (<ids>)`. | SEC-07 (#2798) | "active exception" (vite through picomatch), "other high advisory", "package not listed", "cross-paired exceptions", "one exception covers both packages"; new: "an advisory without a GHSA id is not covered" |
+| N16 | A run that passes | Prints `checked <n> dependencies; high=<h>; active exceptions=<a>`. | template | new: "a passing run prints its summary" |
+
+The canary follows the table (TS-07):
+
+- Each failing case expects exit 1 and finds its expected text on a line that
+  starts with `npm_audit: `. It refuses output that holds a backtrace line
+  (`.rb:<n>:in` or a line starting with `from `). Ruby 3.4 echoes the
+  crashing source line, which can hold the expected text, so the text must
+  sit on the `npm_audit:` line itself (#2820). A self-test feeds that crash
+  shape and expects the guard to refuse it.
+- Fixture dates are relative to the run date: the default active entry
+  expires 30 days after today, and the boundary case expires today. A fixed
+  date is allowed only where no run can reach it soon: far in the past for
+  an expired entry (`2020-01-01`) or far ahead for a YAML spelling case
+  (`2099-01-31`). A near fixed date turned every run red on the day after it (ledger #2833, 2026-12-18; #2840). One
+  run builds every case from one date, and a run whose date changed while
+  a case failed runs again (#2842).
+- The canary cell of each row lists the quoted label of every case for that
+  row, and each case belongs to one row. The canary reads this table and
+  fails when a quoted label ran no case, or when a case it ran is quoted in
+  no row.
 
 ### SEC-08 — Session lifecycle (MUST · ADR-09)
 
@@ -348,8 +403,8 @@ raises when it is set.
   redirect errors in `session[:inertia_errors]` until the next render
   consumes them).
 - **Timeouts.** Each session has an idle timeout (for example 30 minutes) and
-  an absolute lifetime (for example 12 hours), enforced on the server. The
-  first one reached ends the session. Idle expiry is measured from
+  an absolute lifetime from `sessions.absolute_timeout_seconds` (for example
+  12 hours), enforced on the server. The first one reached ends the session. Idle expiry is measured from
   `last_seen_at`, which is written at most once per touch interval (below),
   so it can lag the last request by up to that interval: a session ends
   between `idle timeout − touch interval` and `idle timeout` after its last

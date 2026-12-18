@@ -1,0 +1,52 @@
+[
+  {
+    "id": 87416,
+    "token_digest": "a5ceff0a25f67f48684c1f341f64c45898d0fa305f6cd1154e63f7438ab57b60",
+    "viewer_id": "fixture-1",
+    "viewer_name": "Fixture 1",
+    "access_token": "fixture-access-1",
+    "refresh_token": "fixture-refresh-1",
+    "access_expires_at": "2026-12-17 17:26:46 UTC",
+    "refreshing_since": null,
+    "refresh_version": 0,
+    "expires_at": "2026-12-18 05:21:46 UTC",
+    "locale": "en",
+    "created_at": "2026-12-17 17:21:46 UTC",
+    "updated_at": "2026-12-17 17:21:46 UTC",
+    "permission_grants": [
+      "fixture:read"
+    ],
+    "grant_digest": "77ba666e9f2b01f1b026d9eb2896dca2bd5fea93bd8f997ab9a80fc5c936ff82",
+    "grants_refreshed_at": "2026-12-17 17:21:46 UTC",
+    "last_seen_at": "2026-12-17 17:21:46 UTC",
+    "grants_generation": 0,
+    "grants_fetched_generation": 0,
+    "format_version": 1,
+    "token": "s0oPGMW6eOegzPG83ff7fncbNTkS2vf13HE1K-a0Rts"
+  },
+  {
+    "id": 87417,
+    "token_digest": "11db932cde89b85106ee0923a10b40759a759186a01001df00c939ea330eb79d",
+    "viewer_id": "fixture-2",
+    "viewer_name": "Fixture 2",
+    "access_token": "fixture-access-2",
+    "refresh_token": "fixture-refresh-2",
+    "access_expires_at": "2026-12-17 17:26:46 UTC",
+    "refreshing_since": null,
+    "refresh_version": 0,
+    "expires_at": "2026-12-18 05:21:46 UTC",
+    "locale": "en",
+    "created_at": "2026-12-17 17:21:46 UTC",
+    "updated_at": "2026-12-17 17:21:46 UTC",
+    "permission_grants": [
+      "fixture:read"
+    ],
+    "grant_digest": "77ba666e9f2b01f1b026d9eb2896dca2bd5fea93bd8f997ab9a80fc5c936ff82",
+    "grants_refreshed_at": "2026-12-17 17:21:46 UTC",
+    "last_seen_at": "2026-12-17 17:21:46 UTC",
+    "grants_generation": 0,
+    "grants_fetched_generation": 0,
+    "format_version": 1,
+    "token": "dpHVn99Q7X6zFFd-izhVIYHH3JztQoIPG6J82Mu4694"
+  }
+]
