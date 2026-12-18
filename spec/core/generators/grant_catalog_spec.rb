@@ -107,14 +107,14 @@ RSpec.describe Rafelo::Generators::GrantCatalog do
       expect { described_class.sync(dir) }
         .to raise_error(
           Rafelo::Generators::GrantCatalog::Malformed,
-          %r{config/grants\.json is malformed: .*fix it or delete it and run npm run permissions:generate}
+          %r{config/grants\.json is malformed: .*restore the valid file or fix it and run npm run permissions:generate \(BE-03\)}
         )
       expect(File.read(grants_path)).to eq("{not json\n")
     end
   end
 
   it "raises a named error on a missing or wrong-shaped grants member" do
-    [ "{}\n", "[]\n", "{\"grants\":\"billing:invoice:read\"}\n" ].each do |content|
+    [ "{}\n", "[]\n", "{\"grants\":\"billing:invoice:read\"}\n", "{\"grants\":[1]}\n" ].each do |content|
       Dir.mktmpdir("rafelo-grant-catalog-") do |dir|
         grants_path = grants_fixture(
           dir,
@@ -126,10 +126,25 @@ RSpec.describe Rafelo::Generators::GrantCatalog do
         expect { described_class.sync(dir) }
           .to raise_error(
             Rafelo::Generators::GrantCatalog::Malformed,
-            /config\/grants\.json is malformed: .*fix it or delete it and run npm run permissions:generate/
+            /config\/grants\.json is malformed: .*restore the valid file or fix it and run npm run permissions:generate \(BE-03\)/
           )
         expect(File.read(grants_path)).to eq(content)
       end
+    end
+  end
+
+  it "raises a named error when config/grants.json is missing" do
+    Dir.mktmpdir("rafelo-grant-catalog-") do |dir|
+      manifest_path = File.join(dir, "engines/billing/config/permissions.yml")
+      FileUtils.mkdir_p(File.dirname(manifest_path))
+      File.write(manifest_path, "billing:\n  invoice:\n    - read\n")
+
+      expect { described_class.sync(dir) }
+        .to raise_error(
+          Rafelo::Generators::GrantCatalog::Malformed,
+          /config\/grants\.json is malformed: file is missing; restore the valid file or fix it and run npm run permissions:generate \(BE-03\)/
+        )
+      expect(File).not_to exist(File.join(dir, "config/grants.json"))
     end
   end
 

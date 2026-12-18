@@ -13,7 +13,7 @@ module Rafelo
     module GrantCatalog
       class Malformed < StandardError
         def initialize(file:, reason:)
-          super("#{file} is malformed: #{reason}; fix it or delete it and run npm run permissions:generate")
+          super("#{file} is malformed: #{reason}; restore the valid file or fix it and run npm run permissions:generate (BE-03)")
         end
       end
 
@@ -26,7 +26,7 @@ module Rafelo
       def sync(root, write: true)
         root = Pathname(root)
         path = root.join("config/grants.json")
-        return false unless path.file?
+        raise_malformed("file is missing") unless path.file?
 
         document = read_document(path)
         grants = document.fetch("grants")

@@ -15,6 +15,11 @@ RSpec.describe "script/contracts/permissions" do
     File.write(File.join(dir, "permissions.yml"), content)
   end
 
+  def write_grants(root, grants = [])
+    FileUtils.mkdir_p(File.join(root, "config"))
+    File.write(File.join(root, "config/grants.json"), JSON.pretty_generate("grants" => grants) + "\n")
+  end
+
   def run_script(root, *args)
     Open3.capture3(RbConfig.ruby, script, "--root", root, *args)
   end
@@ -22,6 +27,7 @@ RSpec.describe "script/contracts/permissions" do
   it "PM1 generates every constant and fails check when a generated file is stale" do
     Dir.mktmpdir("rafelo-permissions-") do |root|
       write_manifest(root, "billing", "billing:\n  invoice: [read, create]\n")
+      write_grants(root)
 
       out, err, status = run_script(root)
       expect(status).to be_success, err
@@ -47,6 +53,7 @@ RSpec.describe "script/contracts/permissions" do
   it "PM2 accepts an empty manifest and generates empty constants" do
     Dir.mktmpdir("rafelo-permissions-") do |root|
       write_manifest(root, "billing", "billing: {}\n")
+      write_grants(root)
 
       _out, err, status = run_script(root)
       expect(status).to be_success, err
@@ -92,6 +99,7 @@ RSpec.describe "script/contracts/permissions" do
     Dir.mktmpdir("rafelo-permissions-") do |root|
       FileUtils.mkdir_p(File.join(root, "engines/catalog/config"))
       File.write(File.join(root, "engines/catalog/config/errors.yml"), "{}\n")
+      write_grants(root)
 
       out, err, status = run_script(root, "--check")
       expect(status).to be_success, err
@@ -167,18 +175,48 @@ RSpec.describe "script/contracts/permissions" do
         _out, err, status = run_script(root, "--check")
         expect(status).not_to be_success
         expect(err).to include("permissions: config/grants.json is malformed")
-        expect(err).to include("fix it or delete it and run npm run permissions:generate")
+        expect(err).to include("restore the valid file or fix it and run npm run permissions:generate (BE-03)")
         expect(File).not_to exist(File.join(root, "engines/billing/app/frontend/permissions.generated.ts"))
 
         out, err, status = run_script(root)
         expect(status).not_to be_success
         expect(out).to be_empty
         expect(err).to include("permissions: config/grants.json is malformed")
-        expect(err).to include("fix it or delete it and run npm run permissions:generate")
+        expect(err).to include("restore the valid file or fix it and run npm run permissions:generate (BE-03)")
         expect(File).not_to exist(File.join(root, "engines/billing/app/frontend/permissions.generated.ts"))
         expect(File).not_to exist(File.join(root, "engines/billing/app/public/rafelo/billing/permissions.rb"))
         expect(File.read(grants_path)).to eq(content)
+
+        File.delete(grants_path)
+        out, err, status = run_script(root)
+        expect(status).not_to be_success
+        expect(out).to be_empty
+        expect(err).to include("permissions: config/grants.json is malformed: file is missing")
+        expect(File).not_to exist(grants_path)
+        expect(File).not_to exist(File.join(root, "engines/billing/app/frontend/permissions.generated.ts"))
       end
+    end
+  end
+
+  it "fails check and generate when config/grants.json is missing, without recreating it or writing generated files (BE-03)" do
+    Dir.mktmpdir("rafelo-permissions-") do |root|
+      write_manifest(root, "billing", "billing:\n  invoice: [read]\n")
+
+      _out, err, status = run_script(root, "--check")
+      expect(status).not_to be_success
+      expect(err).to include("permissions: config/grants.json is malformed: file is missing")
+      expect(err).to include("restore the valid file or fix it and run npm run permissions:generate (BE-03)")
+      expect(File).not_to exist(File.join(root, "config/grants.json"))
+      expect(File).not_to exist(File.join(root, "engines/billing/app/frontend/permissions.generated.ts"))
+
+      out, err, status = run_script(root)
+      expect(status).not_to be_success
+      expect(out).to be_empty
+      expect(err).to include("permissions: config/grants.json is malformed: file is missing")
+      expect(err).to include("restore the valid file or fix it and run npm run permissions:generate (BE-03)")
+      expect(File).not_to exist(File.join(root, "config/grants.json"))
+      expect(File).not_to exist(File.join(root, "engines/billing/app/frontend/permissions.generated.ts"))
+      expect(File).not_to exist(File.join(root, "engines/billing/app/public/rafelo/billing/permissions.rb"))
     end
   end
 end
