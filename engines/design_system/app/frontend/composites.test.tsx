@@ -65,6 +65,38 @@ describe("design-system composites", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
+  it("ignores confirm, cancel and Escape while the confirm is pending", async () => {
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <ConfirmDialog
+        testId="confirm"
+        title="Delete item?"
+        message="This cannot be undone."
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        open
+        isPending
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+        destructive
+      />,
+    );
+
+    const confirm = screen.getByTestId("confirm.confirm");
+    confirm.focus();
+    await userEvent.click(confirm);
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(confirm).toHaveFocus();
+
+    await userEvent.click(screen.getByTestId("confirm.cancel"));
+    expect(onCancel).not.toHaveBeenCalled();
+
+    await userEvent.keyboard("{Escape}");
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.getByTestId("confirm")).toBeVisible();
+  });
+
   it("renders an empty state with its action", () => {
     render(
       <EmptyState

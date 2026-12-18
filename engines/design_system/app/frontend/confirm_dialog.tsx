@@ -11,6 +11,7 @@ type ConfirmDialogProps = {
   onConfirm: () => void;
   onCancel: () => void;
   destructive?: boolean;
+  isPending?: boolean;
 };
 
 export function ConfirmDialog({
@@ -23,25 +24,36 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
   destructive = false,
+  isPending = false,
 }: ConfirmDialogProps) {
+  const cancel = () => {
+    if (!isPending) onCancel();
+  };
+
   return (
     <Dialog
       testId={testId}
       title={title}
       open={open}
-      onClose={onCancel}
+      onClose={cancel}
       closeLabel={cancelLabel}
       showClose={false}
     >
       <p>{message}</p>
       <div className="mt-6 flex justify-end gap-2">
-        <Button testId={`${testId}.cancel`} variant="secondary" onPress={onCancel}>
+        <Button
+          testId={`${testId}.cancel`}
+          variant="secondary"
+          onPress={cancel}
+          isDisabled={isPending}
+        >
           {cancelLabel}
         </Button>
         <Button
           testId={`${testId}.confirm`}
           variant={destructive ? "danger" : "primary"}
           onPress={onConfirm}
+          isPending={isPending}
         >
           {confirmLabel}
         </Button>

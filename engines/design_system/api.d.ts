@@ -164,8 +164,9 @@ declare module "@design_system/confirm_dialog" {
       onConfirm: () => void;
       onCancel: () => void;
       destructive?: boolean;
+      isPending?: boolean;
   };
-  export function ConfirmDialog({ testId, title, message, confirmLabel, cancelLabel, open, onConfirm, onCancel, destructive, }: ConfirmDialogProps): import("react").JSX.Element;
+  export function ConfirmDialog({ testId, title, message, confirmLabel, cancelLabel, open, onConfirm, onCancel, destructive, isPending, }: ConfirmDialogProps): import("react").JSX.Element;
   export {};
 }
 

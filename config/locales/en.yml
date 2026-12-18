@@ -49,6 +49,7 @@ en:
       paid: "Paid"
       archive: "Archive"
       delete: "Delete"
+      pending_delete: "Delete (pending)"
       confirm_title: "Delete item?"
       confirm_message: "This cannot be undone."
       cancel: "Cancel"

@@ -9,6 +9,7 @@ export function ComponentCatalogPrimitivesContainer() {
     tab: "details",
     search: "",
     confirmOpen: false,
+    confirmPending: false,
   });
 
   return <ComponentCatalogPrimitives primitives={primitives} onChange={setPrimitives} />;
