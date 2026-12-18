@@ -11,30 +11,28 @@ tableOfContents: false
 ---
 
 import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import FigureArrow from "../../../../components/docs/FigureArrow.astro";
 import Checkpoint from "../../../../components/docs/Checkpoint.astro";
 import FileTree from "../../../../components/docs/FileTree.astro";
 import WhyNote from "../../../../components/docs/WhyNote.astro";
 import RuleChip from "../../../../components/docs/RuleChip.astro";
 import QuickstartCommand from "../../../../components/docs/QuickstartCommand.astro";
+import facts from "../../../../generated/facts.json";
 
 <DocsFigure caption="FIG. 2 · FROM RELEASE TAG TO A NAMESPACED APP">
   <div class="bp-diagram">
-    <div class="bp-box bp-box-accent">
+    <div class="bp-box">
       <span class="bp-box-kicker mono">1 · CLONE</span>
-      <b>rafelo v0.94.0</b>
+      <b>rafelo {facts.quickstart.tag}</b>
       <span>latest release tag</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box">
       <span class="bp-box-kicker mono">2 · RUN</span>
       <b>rails new my-app</b>
       <span>inside a throwaway container</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box">
       <span class="bp-box-kicker mono">3 · WRITE</span>
       <b>my-app/</b>

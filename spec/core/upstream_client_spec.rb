@@ -153,7 +153,7 @@ RSpec.describe Rafelo::Core::UpstreamClient do
   it "does not retry a 429 whose Retry-After cannot fit in the deadline" do
     short = config.with(retry_budget: 1.0)
     deadline_client = described_class.new(
-      name: :deadline, config: short, token_provider: token, deadline: Rafelo::Core::RequestDeadline.new(0.05)
+      name: :deadline, config: short, token_provider: token, deadline: Rafelo::Core::RequestDeadline.new(5)
     )
     stub = stub_request(:get, "http://upstream.test/throttled")
            .to_return(status: 429, headers: { "Retry-After" => "60" }, body: "{}")

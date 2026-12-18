@@ -11,28 +11,25 @@ tableOfContents: false
 ---
 
 import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import FigureArrow from "../../../../components/docs/FigureArrow.astro";
 import Checkpoint from "../../../../components/docs/Checkpoint.astro";
 import WhyNote from "../../../../components/docs/WhyNote.astro";
 import RuleChip from "../../../../components/docs/RuleChip.astro";
 
 <DocsFigure caption="FIG. 3 · EACH MOVE IS ONE REVIEWABLE PULL REQUEST">
   <div class="bp-diagram">
-    <div class="bp-box bp-box-accent">
+    <div class="bp-box">
       <span class="bp-box-kicker mono">ISSUE</span>
       <b>One deliverable outcome</b>
       <span>acceptance checks and scope</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
-    <div class="bp-box">
+    <FigureArrow />
+    <div class="bp-box bp-box-accent">
       <span class="bp-box-kicker mono">PR</span>
       <b>One feature moved</b>
       <span>old path removed · new engine passes</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box">
       <span class="bp-box-kicker mono">GATE</span>
       <b>bin/ci green</b>

@@ -482,7 +482,7 @@ The root holds only aggregation and kernel files:
 The Gemfile loads engines by a glob over `engines/*/*.gemspec`, so adding a
 module does not edit it (the lockfile still changes).
 
-### ARCH-12 — Growth has budgets (MUST · ADR-29)
+### ARCH-12 — Growth has budgets (MUST · ADR-29, ADR-34)
 
 A codebase built this way fails slowly: shared code is promoted into the
 kernel because two modules needed it, the kernel grows, every change touches
@@ -493,9 +493,9 @@ root `config/budgets.yml`, which `07_testing.md` shows; the connection budget
 
 | Budget | Measures | Default | Checked by | On breach |
 | --- | --- | --- | --- | --- |
-| Core size | files, not counting `spec/` and `lib/generators/`; public exports (frontend) and public constants (Ruby) | set at adoption | `script/ci/growth` | fails |
-| design_system size | public exports | set at adoption | `script/ci/growth` | fails |
-| Domain engine size | public surface: public exports (frontend) and public constants (Ruby), `growth.domain_engine.max_public_exports` and `max_public_constants` | set at adoption | `script/ci/growth` | fails |
+| Core size | files, not counting `spec/` and `lib/generators/`; public exports (frontend: exported names outside `internal/` and tests) and public constants (Ruby: distinct fully qualified class, module and constant names outside `internal/` and specs, ADR-34) | set at adoption | `script/ci/growth` | fails |
+| design_system size | public exports (frontend: exported names outside `internal/` and tests) | set at adoption | `script/ci/growth` | fails |
+| Domain engine size | public surface: public exports (frontend: exported names) and public constants (Ruby: distinct fully qualified class, module and constant names), `growth.domain_engine.max_public_exports` and `max_public_constants` | set at adoption | `script/ci/growth` | fails |
 | Module size | files and pages per engine | set at adoption | `script/ci/growth` | fails; split with `rafelo:module` and `rafelo:move_page` (GEN-06) |
 | Fan-in | `max_dependents` per product module | 5 | `script/ci/fan_in` over the `package.yml` files | fails; extract the shared part into a domain engine (ARCH-05) or write an ADR |
 | Touch rate | share of merged pull requests over 30 days that touch `engines/core` or `engines/design_system`; the job is enabled once there are at least 3 product modules, not counting the examples (`growth.touch_rate.min_modules: 3`) | 0.15 (`growth.touch_rate.max`) | scheduled `script/ci/touch_rate` over `git log` | opens an issue; a metric, not a merge gate |

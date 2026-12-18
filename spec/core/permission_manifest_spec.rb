@@ -25,6 +25,8 @@ RSpec.describe Rafelo::Core::PermissionManifest do
     [
       "",
       "# comment only\n",
+      "---\n",
+      "# comment plus marker\n---\n",
       "billing: {}\n",
       "billing:\n",
       "billing:\n  invoice: []\n"
@@ -127,6 +129,18 @@ RSpec.describe Rafelo::Core::PermissionManifest do
     end
 
     expect(parse("billing:\n  invoice: &actions [!!str read]\n").keys).to eq([ "billing:invoice:read" ])
+  end
+
+  it "PM11 refuses a stream with more than one YAML document" do
+    [
+      "billing:\n  invoice: [read]\n---\nother:\n  item: [read]\n",
+      "---\nbilling: {}\n---\n"
+    ].each do |content|
+      error = invalid(content)
+
+      expect(error.row).to eq("PM11")
+      expect(error.message).to include("expected one YAML document")
+    end
   end
 
   it "PM12 exposes the manifest prefixes for the cop" do

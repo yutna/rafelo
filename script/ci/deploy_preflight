@@ -10,6 +10,7 @@ require "erb"
 require "dotenv"
 require "kamal"
 require_relative "env_file"
+require_relative "preflight_expansion"
 
 deploy = false
 root_argument = nil
@@ -23,6 +24,7 @@ end.parse!
 
 root_argument ||= ARGV[0]
 root = root_argument ? File.expand_path(root_argument) : File.expand_path("../..", __dir__)
+abort "deploy_preflight: root is not a directory: #{root}" unless File.directory?(root)
 Dir.chdir(root)
 
 # The two documented profiles keep their names so their specific checks still
@@ -770,94 +772,10 @@ def expand_secret_variables(text, assignments)
   out
 end
 
-# `$'…'` is ANSI-C quoting: the shell decodes its escapes and keeps it one
-# word. Decode it before the words are split (#2373).
-def decode_ansi_c(text)
-  out = +""
-  index = 0
-  while index < text.length
-    if text[index] == "$" && text[index + 1] == "'" && (index.zero? || text[index - 1] != "\\")
-      close = text.index("'", index + 2)
-      return out << text[index..] unless close
-
-      out << decode_ansi_c_body(text[(index + 2)...close])
-      index = close + 1
-    else
-      out << text[index]
-      index += 1
-    end
-  end
-  out
-end
-
-def decode_ansi_c_body(body)
-  body.gsub(/\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|[0-7]{1,3}|.)/) do
-    escape = Regexp.last_match(1)
-    case escape
-    when /\Ax(.+)\z/ then Regexp.last_match(1).hex.chr(Encoding::UTF_8)
-    when /\Au(.+)\z/ then Regexp.last_match(1).hex.chr(Encoding::UTF_8)
-    when /\A[0-7]+\z/ then escape.to_i(8).chr(Encoding::UTF_8)
-    when "n" then "\n"
-    when "t" then "\t"
-    when "r" then "\r"
-    when "a" then "\a"
-    when "b" then "\b"
-    when "e" then "\e"
-    when "f" then "\f"
-    when "v" then "\v"
-    else escape
-    end
-  end
-end
-
-# Brace expansion applies to unquoted parts of a word only. One group per
-# variant, so `config/master{.key,}` becomes both spellings (#2373).
-def brace_variants(text)
-  quote = nil
-  index = 0
-  while index < text.length
-    char = text[index]
-    if char == "\\" && quote != "'"
-      index += 2
-      next
-    elsif char == "'"
-      quote = quote == "'" ? nil : (quote.nil? ? "'" : quote)
-    elsif char == '"'
-      quote = quote == '"' ? nil : (quote.nil? ? '"' : quote)
-    elsif char == "{" && quote.nil?
-      close = matching_brace(text, index)
-      if close
-        body = text[(index + 1)...close]
-        if body.include?(",") && !body.include?("{") && !body.include?("}")
-          return body.split(",", -1).flat_map do |part|
-            brace_variants(text[0...index] + part + text[(close + 1)..])
-          end
-        end
-      end
-    end
-    index += 1
-  end
-  [ text ]
-end
-
-def matching_brace(text, open)
-  depth = 0
-  (open...text.length).each do |index|
-    case text[index]
-    when "{" then depth += 1
-    when "}"
-      depth -= 1
-      return index if depth.zero?
-    end
-  end
-  nil
-end
-
 def secret_variants(value, assignments)
   text = dotenv_value(value)
   text = expand_secret_variables(text, assignments)
-  text = decode_ansi_c(text)
-  brace_variants(text)
+  PreflightExpansion.expand(text)
 end
 
 # Resolve a shell word as a path before comparing it to the key paths, so a
@@ -972,9 +890,14 @@ def secret_leak?(path, errors, assignments = {})
   return false unless content
 
   content.gsub(/\r\n?/, "\n").scan(Dotenv::Parser::LINE).any? do |_export, key, value|
-    leak = key == "RAILS_MASTER_KEY" &&
-      names_key_path?(value, assignments) &&
-      !password_manager_reference?(value, assignments)
+    leak = begin
+      key == "RAILS_MASTER_KEY" &&
+        names_key_path?(value, assignments) &&
+        !password_manager_reference?(value, assignments)
+    rescue PreflightExpansion::InvalidAnsiCError, PreflightExpansion::InvalidBraceExpansionError => error
+      errors << "#{path}: #{error.message}"
+      false
+    end
     assignments[key] = expand_secret_variables(dotenv_value(value), assignments) if key
     leak
   end
@@ -1549,12 +1472,17 @@ env_keys =
     []
   else
     content = File.read(env_file, encoding: "UTF-8")
-    env_file_shell_form_errors(content).each { |form_error| fail_with(errors, "#{env_file}: #{form_error}") }
-    begin
-      EnvFile.parse(content).keys
-    rescue Dotenv::FormatError
-      # A bare export line is the one malformed form; never echo the line.
-      fail_with(errors, "#{env_file} is not a valid env file: a bare export line needs an assignment of the same key")
+    if content.valid_encoding?
+      env_file_shell_form_errors(content).each { |form_error| fail_with(errors, "#{env_file}: #{form_error}") }
+      begin
+        EnvFile.parse(content).keys
+      rescue Dotenv::FormatError
+        # A bare export line is the one malformed form; never echo the line.
+        fail_with(errors, "#{env_file} is not a valid env file: a bare export line needs an assignment of the same key")
+        []
+      end
+    else
+      fail_with(errors, "#{env_file} is not valid UTF-8")
       []
     end
   end

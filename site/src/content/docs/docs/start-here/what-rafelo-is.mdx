@@ -11,28 +11,25 @@ tableOfContents: false
 ---
 
 import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import FigureArrow from "../../../../components/docs/FigureArrow.astro";
 import Checkpoint from "../../../../components/docs/Checkpoint.astro";
 import WhyNote from "../../../../components/docs/WhyNote.astro";
 import RuleChip from "../../../../components/docs/RuleChip.astro";
 
 <DocsFigure caption="FIG. 1 · WHAT RAFELO OWNS, AND WHAT YOUR UPSTREAMS OWN">
   <div class="bp-diagram">
-    <div class="bp-box bp-box-accent">
+    <div class="bp-box">
       <span class="bp-box-kicker mono">YOUR UPSTREAMS</span>
       <b>Business data and rules</b>
       <span>the source of truth</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
-    <div class="bp-box">
+    <FigureArrow />
+    <div class="bp-box bp-box-accent">
       <span class="bp-box-kicker mono">RAILS BFF</span>
       <b>Sessions · props · i18n</b>
       <span>every upstream call</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box">
       <span class="bp-box-kicker mono">BROWSER</span>
       <b>React through Inertia</b>

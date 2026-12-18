@@ -42,7 +42,8 @@ audit-only `INSERT`/`SELECT` grants to `core_audits` as well as
 
 The script is also the repair path for an existing database. It clears
 `SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION` and `BYPASSRLS` on both
-roles, and revokes every role membership from them; a predefined role such as
+roles, revokes `CREATE` on schema `public` from `PUBLIC` and the runtime role,
+and revokes every role membership from them; a predefined role such as
 `pg_read_all_data` or `pg_execute_server_program` would otherwise defeat the
 ownership boundary. A managed admin can clear `CREATEROLE` with `ADMIN OPTION`
 but needs a superuser for `SUPERUSER`, `CREATEDB`, `REPLICATION`,

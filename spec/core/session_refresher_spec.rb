@@ -156,4 +156,33 @@ RSpec.describe Rafelo::Core::SessionRefresher do
       described_class.new(session: session, gateway: gateway, timeout: 15, deadline: Rafelo::Core::RequestDeadline.new(30)).call
     end.to raise_error(Rafelo::Core::ApplicationError) { |error| expect(error.code).to eq("auth.expired") }
   end
+
+  it "stores the refreshed tokens encrypted through the model" do
+    session = start_session
+    gateway = Class.new do
+      def initialize(result)
+        @result = result
+      end
+
+      def refresh(refresh_token:, deadline: nil)
+        @result
+      end
+    end.new(result)
+
+    described_class.new(
+      session: session, gateway: gateway, timeout: 15,
+      deadline: Rafelo::Core::RequestDeadline.new(30)
+    ).call
+
+    reloaded = Rafelo::Core::Session.find(session.id)
+    expect(reloaded.access_token).to eq("winner-access")
+    expect(reloaded.refresh_token).to eq("winner-refresh")
+    raw = Rafelo::Core::Session.connection.select_one(
+      "SELECT access_token, refresh_token FROM core_sessions WHERE id = #{session.id}"
+    )
+    expect(raw["access_token"]).not_to eq("winner-access")
+    expect(raw["refresh_token"]).not_to eq("winner-refresh")
+    expect(raw["access_token"]).to be_present
+    expect(raw["refresh_token"]).to be_present
+  end
 end

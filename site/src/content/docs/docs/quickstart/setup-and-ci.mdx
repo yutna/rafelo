@@ -11,29 +11,26 @@ tableOfContents: false
 ---
 
 import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import FigureArrow from "../../../../components/docs/FigureArrow.astro";
 import Checkpoint from "../../../../components/docs/Checkpoint.astro";
 import WhyNote from "../../../../components/docs/WhyNote.astro";
 import RuleChip from "../../../../components/docs/RuleChip.astro";
 
 <DocsFigure caption="FIG. 3 · THE FIRST RUN IS GREEN BEFORE YOU CHANGE ANYTHING">
   <div class="bp-diagram">
-    <div class="bp-box bp-box-accent">
+    <div class="bp-box">
       <span class="bp-box-kicker mono">OPEN</span>
       <b>Dev Container</b>
       <span>my-app in your editor</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box">
       <span class="bp-box-kicker mono">SETUP</span>
       <b>bin/setup --skip-server</b>
       <span>gems, packages, database</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
-    <div class="bp-box">
+    <FigureArrow />
+    <div class="bp-box bp-box-accent">
       <span class="bp-box-kicker mono">CHECK</span>
       <b>bin/ci</b>
       <span>the untouched template is green</span>

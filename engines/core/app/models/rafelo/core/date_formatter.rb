@@ -4,18 +4,17 @@ module Rafelo
   module Core
     # One server-side formatter for flash messages and exports (FE-20).
     class DateFormatter
-      THAI_MONTHS = %w[
-        มกราคม กุมภาพันธ์ มีนาคม เมษายน พฤษภาคม มิถุนายน
-        กรกฎาคม สิงหาคม กันยายน ตุลาคม พฤศจิกายน ธันวาคม
+      MONTH_KEYS = %w[
+        january february march april may june
+        july august september october november december
       ].freeze
 
       def self.format(value, locale: I18n.locale)
         date = date_for(value)
-        if locale.to_s == "th"
-          "#{date.day} #{THAI_MONTHS.fetch(date.month - 1)} #{date.year + 543}"
-        else
-          date.strftime("%-d %B %Y")
-        end
+        locale = locale.to_s
+        month = I18n.t("core.date.months.#{MONTH_KEYS.fetch(date.month - 1)}", locale: locale)
+        year = locale == "th" ? date.year + 543 : date.year
+        "#{date.day} #{month} #{year}"
       end
 
       # A timestamp takes its date in the display zone (FE-14, FE-20); a

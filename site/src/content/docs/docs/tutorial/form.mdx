@@ -11,6 +11,7 @@ tableOfContents: false
 ---
 
 import DocsFigure from "../../../../components/docs/DocsFigure.astro";
+import FigureArrow from "../../../../components/docs/FigureArrow.astro";
 import Checkpoint from "../../../../components/docs/Checkpoint.astro";
 import FileTree from "../../../../components/docs/FileTree.astro";
 import WhyNote from "../../../../components/docs/WhyNote.astro";
@@ -18,31 +19,25 @@ import RuleChip from "../../../../components/docs/RuleChip.astro";
 
 <DocsFigure caption="FIG. 8 · A WRITE ACTION ALWAYS REDIRECTS WITH 303">
   <div class="bp-diagram">
-    <div class="bp-box bp-box-accent">
+    <div class="bp-box">
       <span class="bp-box-kicker mono">1 · FORM</span>
       <b>Form object</b>
       <span>shape only · issues()</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box">
       <span class="bp-box-kicker mono">2 · CLAIM</span>
       <b>IdempotencyClaim</b>
       <span>key from the form token</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
+    <FigureArrow />
     <div class="bp-box">
       <span class="bp-box-kicker mono">3 · GATEWAY</span>
       <b>create(payload, key)</b>
       <span>upstream 422 → field errors</span>
     </div>
-    <span class="bp-diagram-arrow" aria-hidden="true">
-      →
-    </span>
-    <div class="bp-box">
+    <FigureArrow />
+    <div class="bp-box bp-box-accent">
       <span class="bp-box-kicker mono">4 · REDIRECT</span>
       <b>303 to show/index</b>
       <span>flash once, never a prop</span>

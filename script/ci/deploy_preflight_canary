@@ -229,6 +229,14 @@ expect_fail() {
   fi
 }
 
+rule_failure_output() {
+  local expected="$1" output="$2"
+  [[ "$output" == *".rb:"* || "$output" == *":in "* ]] && return 1
+  [[ "$output" == *"$expected"* ]] || return 1
+  [[ "$output" == *"deploy_preflight:"* ]] || return 1
+  return 0
+}
+
 expect_fail_with() {
   bump
   local name="$1" expected="$2" output
@@ -236,8 +244,8 @@ expect_fail_with() {
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
   fi
-  if [[ "$output" != *"$expected"* ]]; then
-    echo "deploy_preflight_canary: $name did not name $expected" >&2
+  if ! rule_failure_output "$expected" "$output"; then
+    echo "deploy_preflight_canary: $name did not give a rule message naming $expected" >&2
     echo "$output" >&2
     exit 1
   fi
@@ -409,6 +417,30 @@ reset
 expect_pass_with_root_output "the --root option with the inspected count" "$tmp" "checked=8 tracked_paths"
 
 reset
+bump
+missing_root="$tmp-no-such-root"
+if output=$("$root/script/ci/deploy_preflight" --root "$missing_root" 2>&1); then
+  echo "deploy_preflight_canary: a missing --root passed" >&2
+  exit 1
+fi
+if [[ "$output" != *"root is not a directory"* || "$output" == *".rb:"* ]]; then
+  echo "deploy_preflight_canary: a missing --root did not give a rule message" >&2
+  echo "$output" >&2
+  exit 1
+fi
+
+bump
+if output=$("$root/script/ci/deploy_preflight" --root "$tmp/config/deploy.yml" 2>&1); then
+  echo "deploy_preflight_canary: a file --root passed" >&2
+  exit 1
+fi
+if [[ "$output" != *"root is not a directory"* || "$output" == *".rb:"* ]]; then
+  echo "deploy_preflight_canary: a file --root did not give a rule message" >&2
+  echo "$output" >&2
+  exit 1
+fi
+
+reset
 edit_yaml "$tmp/config/deploy.yml" 'config.delete("deploy_timeout")'
 bump
 if output=$("$root/script/ci/deploy_preflight" --root "$tmp" 2>&1); then
@@ -573,6 +605,13 @@ expect_pass "a CR-only secrets file"
 reset
 printf 'RAILS_MASTER_KEY=\xff\xfe\nPOSTGRES_PASSWORD=$POSTGRES_PASSWORD\n' > "$tmp/.kamal/secrets"
 expect_fail_with "a secrets file with invalid UTF-8" "is not valid UTF-8"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$'\ud800'
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a secrets value with an invalid ANSI-C code point" "invalid ANSI-C escape"
 
 # A checkout reached through a symlink must still normalize to the physical
 # repo, or a tracked secret under an absolute logical path is hidden (SEC-07).
@@ -986,7 +1025,7 @@ reset
 cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 edit_yaml "$tmp/config/deploy.staging.yml" 'config["asset_path"] = "/rails/public/assets"'
 mkdir -p "$tmp/script/ci"
-cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
+cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$root/script/ci/preflight_expansion.rb" "$tmp/script/ci/"
 cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
 bump
 if (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
@@ -1007,7 +1046,7 @@ cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 edit_yaml "$tmp/config/deploy.staging.yml" 'config["servers"]["web"] = ["192.168.0.9", 10]'
 edit_yaml "$tmp/config/deploy.staging.yml" 'config["env"]["secret"] << "OTHER_SECRET"'
 mkdir -p "$tmp/script/ci"
-cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
+cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$root/script/ci/preflight_expansion.rb" "$tmp/script/ci/"
 cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
 bump
 if (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
@@ -1026,7 +1065,7 @@ done
 reset
 cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 mkdir -p "$tmp/script/ci"
-cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
+cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$root/script/ci/preflight_expansion.rb" "$tmp/script/ci/"
 cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
 bump
 if ! (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
@@ -1108,6 +1147,7 @@ reset
 edit_yaml "$tmp/config/deploy.yml" 'config["deploy_timeout"] = %q{<%= ENV["DEPLOY_TIMEOUT"] || 120 %>}; config["image"] = %q{<%= ENV.fetch("DEPLOY_IMAGE") %>}'
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["deploy_timeout"] = %q{<%= ENV["DEPLOY_TIMEOUT"] || 120 %>}; config["image"] = %q{<%= ENV.fetch("DEPLOY_IMAGE") %>}'
 DEPLOY_TIMEOUT=180 expect_pass "a set variable keeps its value in the permissive render"
+DEPLOY_TIMEOUT=0 expect_fail_with "a set variable keeps its value in the permissive render (an invalid value fails)" "deploy_timeout must be a positive integer"
 
 reset
 sed -i 's#asset_path: /rails/public/vite#asset_path: <%= ENV.fetch("ASSET_PATH") %>#' "$tmp/config/deploy.yml"
@@ -1320,8 +1360,53 @@ an env --split-string cat over the key path|$(env --split-string='cat config/mas
 an env -iS cat over the key path|$(env -iS'cat config/master.key' op read x)
 an env -uX -S cat over the key path|$(env -uX -S'cat config/master.key' op read x)
 a brace spelling of the key path|$(cat config/master{.key,})
+a nested brace list naming the key path|$(cat config/{master,{credentials/production}}.key)
+a brace sequence naming the key path|$(cat config/mast{e..e}r.key)
+a brace sequence with step zero naming the key path|$(cat config/master.ke{y..y..0})
+a brace sequence with a plus step naming the key path|$(cat config/master.ke{y..y..+1})
+a bash \U escape naming the key path|$(cat config/master$'\U0000002e'key)
+a brace after an ANSI-C quote naming the key path|$(echo $'\x27'; cat config/{master,other}.key)
 an ANSI-C file reference to the key path|$(op read $'file://config/master.key')
 CASES
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(cat config/{master.key})
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "a brace group without a comma stays literal"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$'{a,b}'
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "a literal ANSI-C brace value passes"
+
+bump
+if ! ruby -I "$root/script/ci" -r preflight_expansion -e '
+  expected = {
+    "{01..03}" => %w[01 02 03],
+    "{-05..03}" => %w[-05 -04 -03 -02 -01 000 001 002 003],
+    "{001..5..2}" => %w[001 003 005],
+    "{+1..+3}" => %w[1 2 3],
+    "{a..c..0}" => %w[a b c]
+  }
+  expected.each do |word, values|
+    got = PreflightExpansion.brace_variants(word)
+    abort "#{word} => #{got.inspect}" unless got == values
+  end
+' >/dev/null 2>&1; then
+  echo "deploy_preflight_canary: zero-padded brace sequences match bash failed" >&2
+  exit 1
+fi
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read op://Vault/{1..100000000})
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a brace range over the limit" "more than 1024 brace values"
 
 reset
 cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
@@ -1830,6 +1915,10 @@ expect_fail_with "a space after = in .env.ci.production" "a space after \`=\` st
 reset
 printf '\xEF\xBB\xBFRAFELO_API_BASE_URL=https://api.example.com\n' > "$tmp/.env.ci.production"
 expect_fail_with "a UTF-8 BOM in .env.ci.production" "a UTF-8 BOM before the first key is not a shell assignment"
+
+reset
+printf 'RAFELO_API_BASE_URL=http://127.0.0.1:9\n\xff\n' > "$tmp/.env.ci.production"
+expect_fail_with "an invalid UTF-8 .env.ci.production" ".env.ci.production is not valid UTF-8"
 
 # V1: a missing file fails.
 reset
@@ -3163,6 +3252,24 @@ servers:
     - <%= ENV.fetch("STAGING_HOST") %>
 YAML
 expect_fail_with_destination "a selected deploy-only ERB overlay is checked" "production" "deploy_timeout must be a positive integer"
+
+# TS-07, #2804: the expect_fail_with rule guard rejects a Ruby backtrace even
+# when the exception message carries the expected rule text, and accepts a
+# real rule message with the preflight summary line. Keep both self-tests
+# beside the helper so a future edit cannot silently accept a crash.
+bump
+crash_output=$'script/ci/deploy_preflight:12:in `<main>\': InvalidAnsiCError: a secret value has an invalid ANSI-C escape\ndeploy_preflight: checked=8 tracked_paths profiles=2 errors=1'
+if rule_failure_output "invalid ANSI-C escape" "$crash_output"; then
+  echo "deploy_preflight_canary: a Ruby backtrace passed the rule guard" >&2
+  exit 1
+fi
+
+bump
+rule_output=$'deploy_preflight: .kamal/secrets must read RAILS_MASTER_KEY from the deploy environment or a password manager, never config/master.key\ndeploy_preflight: checked=8 tracked_paths profiles=2 errors=1'
+if ! rule_failure_output "never config/master.key" "$rule_output"; then
+  echo "deploy_preflight_canary: a rule message with its summary failed the rule guard" >&2
+  exit 1
+fi
 
 # The count comes from bump(), so it is the number of assertions that ran,
 # including one inside a condition, and a new case cannot leave a

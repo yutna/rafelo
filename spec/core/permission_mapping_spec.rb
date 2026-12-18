@@ -43,6 +43,27 @@ RSpec.describe Rafelo::Core::PermissionMapping do
       end
     end
 
+    it "refuses explicit null and empty documents instead of treating them as the identity" do
+      [ "null\n", "~\n", "---\n" ].each do |content|
+        expect { load_yaml(content) }
+          .to raise_error(ArgumentError, /config\/permission_mapping\.yml: top level must be a mapping/)
+      end
+    end
+
+    it "refuses duplicate keys instead of keeping the last value" do
+      content = "INVOICE_CLERK: [billing:invoice:read]\nINVOICE_CLERK: [billing:invoice:create]\n"
+
+      expect { load_yaml(content) }
+        .to raise_error(ArgumentError, /config\/permission_mapping\.yml: duplicate key "INVOICE_CLERK" at lines 1 and 2/)
+    end
+
+    it "refuses multiple YAML documents" do
+      content = "INVOICE_CLERK: [billing:invoice:read]\n---\nINVOICE_OTHER: [billing:invoice:create]\n"
+
+      expect { load_yaml(content) }
+        .to raise_error(ArgumentError, /config\/permission_mapping\.yml: must contain one YAML document/)
+    end
+
     it "refuses a key that is not a non-empty string" do
       [ "1: [billing:invoice:read]\n", "true: [billing:invoice:read]\n", "\"\": [billing:invoice:read]\n" ].each do |content|
         expect { load_yaml(content) }

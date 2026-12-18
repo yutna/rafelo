@@ -85,6 +85,17 @@ RSpec.describe "Database role script", :database_roles,
     expect(privilege("core_audits", "UPDATE", "acme_runtime")).to be(false)
   end
 
+  it "removes CREATE on schema public from PUBLIC and the runtime role" do
+    @connection.exec("GRANT CREATE ON SCHEMA public TO PUBLIC")
+    run_script
+    expect(schema_privilege("acme_runtime", "CREATE")).to be(false)
+
+    @connection.exec("GRANT CREATE ON SCHEMA public TO PUBLIC")
+    @connection.exec("GRANT CREATE ON SCHEMA public TO acme_runtime")
+    expect { run_script }.not_to raise_error
+    expect(schema_privilege("acme_runtime", "CREATE")).to be(false)
+  end
+
   it "resets elevated attributes and every role membership" do
     @connection.exec("CREATE ROLE acme_runtime SUPERUSER CREATEDB CREATEROLE REPLICATION LOGIN")
     @connection.exec("CREATE ROLE acme_migrator CREATEROLE LOGIN")
@@ -172,6 +183,13 @@ RSpec.describe "Database role script", :database_roles,
     @connection.exec_params(
       "SELECT has_sequence_privilege($1, $2, $3)",
       [ role, sequence, privilege ]
+    ).getvalue(0, 0) == "t"
+  end
+
+  def schema_privilege(role, privilege)
+    @connection.exec_params(
+      "SELECT has_schema_privilege($1, 'public', $2)",
+      [ role, privilege ]
     ).getvalue(0, 0) == "t"
   end
 end

@@ -4,9 +4,46 @@ require "yaml"
 RSpec.describe "Retention policies" do
   let(:config) { Rails.application.config.x }
 
-  it "keeps idempotency keys at least one margin beyond the absolute session lifetime" do
-    expect(config.idempotency.retention_seconds).to be > config.sessions.absolute_timeout_seconds
-    expect(config.idempotency.retention_seconds - config.sessions.absolute_timeout_seconds).to be >= 3600
+  def with_retention_override(value)
+    original = config.idempotency.retention_seconds
+    config.idempotency.retention_seconds = value
+    yield
+  ensure
+    config.idempotency.retention_seconds = original
+  end
+
+  it "keeps the derived idempotency retention at least one margin beyond the absolute session lifetime" do
+    with_retention_override(nil) do
+      retention = Rafelo::Core::FormToken.retention.to_i
+      expect(retention).to be > config.sessions.absolute_timeout_seconds
+      expect(retention - config.sessions.absolute_timeout_seconds).to be >= 3600
+    end
+  end
+
+  it "moves the derived idempotency retention when the absolute session lifetime changes" do
+    original = config.sessions.absolute_timeout_seconds
+    with_retention_override(nil) do
+      config.sessions.absolute_timeout_seconds = 3600
+
+      expect(Rafelo::Core::FormToken.retention.to_i).to eq(7200)
+    end
+  ensure
+    config.sessions.absolute_timeout_seconds = original
+  end
+
+  it "uses an explicit idempotency retention override that meets the absolute lifetime plus a margin" do
+    original = config.sessions.absolute_timeout_seconds
+    override = 24 * 60 * 60
+    with_retention_override(override) do
+      config.sessions.absolute_timeout_seconds = 3600
+      retention = Rafelo::Core::FormToken.retention.to_i
+
+      expect(retention).to eq(override)
+      expect(retention).to be > config.sessions.absolute_timeout_seconds
+      expect(retention - config.sessions.absolute_timeout_seconds).to be >= 3600
+    end
+  ensure
+    config.sessions.absolute_timeout_seconds = original
   end
 
   it "expires export files after a few hours" do

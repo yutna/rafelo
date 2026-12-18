@@ -49,9 +49,16 @@ end
 config_path = File.join(root, "config", "audit_exceptions.yml")
 fail!("missing config/audit_exceptions.yml; checked 0") unless File.file?(config_path)
 
-config = YAML.safe_load_file(config_path, aliases: false) || {}
+begin
+  loaded = YAML.safe_load_file(config_path, aliases: false, permitted_classes: [ Date ])
+rescue Psych::DisallowedClass => error
+  fail!("config/audit_exceptions.yml has an unsupported YAML value: #{error.message.lines.first.to_s.strip}")
+rescue Psych::Exception => error
+  fail!("config/audit_exceptions.yml is not valid YAML: #{error.message.lines.first.to_s.strip}")
+end
+config = loaded || {}
+fail!("config/audit_exceptions.yml must contain an exceptions list") unless config.is_a?(Hash) && config["exceptions"].is_a?(Array)
 entries = config["exceptions"]
-fail!("config/audit_exceptions.yml must contain an exceptions list") unless entries.is_a?(Array)
 
 exceptions = entries.map do |entry|
   fail!("an exception must be a mapping") unless entry.is_a?(Hash)
@@ -104,20 +111,20 @@ fail!("checked 0 dependencies") if total.zero?
 
 vulnerabilities = audit["vulnerabilities"] || {}
 high = vulnerabilities.select { |_package, entry| %w[high critical].include?(entry["severity"]) }
-allowed_ids = active.map { |entry| entry[:id] }
-allowed_packages = active.flat_map { |entry| entry[:packages] }.uniq
 uncovered = []
 
 high.each do |package, _entry|
   ids = ids_for(vulnerabilities, package)
   ids = [ "unknown" ] if ids.empty?
-  unless allowed_packages.include?(package)
+  eligible = active.select { |entry| entry[:packages].include?(package) }
+  if eligible.empty?
     uncovered << "#{package} (not listed in an exception)"
     next
   end
-  next if ids.all? { |id| allowed_ids.include?(id) }
+  missing = ids.reject { |id| eligible.any? { |entry| entry[:id] == id } }
+  next if missing.empty?
 
-  uncovered << "#{package} (#{ids.join(', ')})"
+  uncovered << "#{package} (#{missing.join(', ')})"
 end
 
 if uncovered.any?

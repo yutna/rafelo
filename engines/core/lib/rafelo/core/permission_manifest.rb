@@ -44,9 +44,12 @@ module Rafelo
         @prefixes = []
         @seen_constants = {}
 
-        document = parse_yaml(content)
-        root = document.is_a?(Psych::Nodes::Document) ? document.root : nil
-        if root.nil?
+        stream = parse_yaml(content)
+        documents = stream.children || []
+        raise invalid!("PM11", "expected one YAML document") if documents.length > 1
+
+        root = documents.first&.root
+        if root.nil? || empty_document?(root)
           @data = {}
           return
         end
@@ -71,9 +74,15 @@ module Rafelo
       end
 
       def parse_yaml(content)
-        Psych.parse(content)
+        Psych.parse_stream(content)
       rescue Psych::Exception, ArgumentError, TypeError => error
         raise invalid!("PM11", "YAML error: #{error.message}")
+      end
+
+      def empty_document?(root)
+        root.is_a?(Psych::Nodes::Scalar) &&
+          root.value.empty? &&
+          root.style == Psych::Nodes::Scalar::PLAIN
       end
 
       def load_yaml(content)

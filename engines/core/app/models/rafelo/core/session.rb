@@ -14,7 +14,8 @@ module Rafelo
 
       scope :readable_format, -> { where(format_version: READABLE_FORMAT_VERSIONS) }
 
-      def self.start(viewer:, access_token:, refresh_token:, access_expires_at:, locale: Locales.default, ttl: 12.hours, grants: [])
+      def self.start(viewer:, access_token:, refresh_token:, access_expires_at:, locale: Locales.default, ttl: nil, grants: [])
+        ttl ||= Rails.application.config.x.sessions.absolute_timeout_seconds.seconds
         grants = PermissionMapping.current.map(grants)
         token = SecureRandom.urlsafe_base64(32)
         session = create!(

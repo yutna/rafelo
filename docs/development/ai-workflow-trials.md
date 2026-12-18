@@ -3138,3 +3138,482 @@ This is the section 5 record for the v0.95.0 feature gate. The milestone changes
 - **First push:** no check failed; the first draft push's CI run was cancelled when the branch was force-pushed after rebasing onto `round-17`. The branch rebased again over the merged delete, copy and contact trials, resolving conflicts in shared billing files and contracts (`758091c`, `680db12`); the final ready gate `49734322700` on `680db12` passed all jobs including gate, examples-removable and ci-ok.
 - **Gate findings:** none.
 - **Result:** pass. Local `bin/ci` 11m30.92s on `846da84` and 10m0.98s on `758091c`; per the harness instruction after the last conflict-resolution push the full ready gate on `680db12` ran in CI and passed.
+
+## Round 15 — v0.96.0 release candidate
+
+This is the section 5 record for the v0.96.0 feature gate. The milestone changes
+`engines/core/lib/generators/` (`grant_catalog.rb`, `localized_copy.rb`,
+`module_generator.rb`, `move_page_generator.rb`, `page_generator.rb`,
+`rename_module_generator.rb`) and `script/ci/generator_smoke`, so all eight
+round-1 trials reran on the candidate.
+
+### Method
+
+- **Release candidate:** `d18ae158` in `yutna/rafelo` (the #2739 fix merged on the #2738 merge `811faa0a` over work candidate `d1c83049`). The fresh adoption was made from branch head tree `53546f9c`, which is byte-identical to `d18ae158` (`git diff` empty; #2739 changes `engines/core/lib/generators/rafelo/rename_module/rename_module_generator.rb`, so the pre-fix `d1c83049` trials were superseded).
+- **Fresh adoption:** the documented `rails new rafelo-trials -d postgresql
+--devcontainer --skip-javascript --skip-hotwire --skip-jbuilder --skip-kamal
+--skip-solid --skip-test -m template/template.rb` on 2026-12-16 from the clean
+  archive at branch head `53546f9c` (tree equal to the final merge commit
+  `d18ae158`). Its root commit `0af51419` (`KERNEL_VERSION` 0.95.0) is the
+  first commit of branch `round-19` in `yutna/rafelo-trials`; `093a7ba` is an
+  empty baseline commit. `bin/setup --skip-server` and `bin/ci` were green in
+  11m16s on the baseline.
+- **Identity:** the trials ran with the credentials the AI already uses
+  (`yutna`), per the owner decision of 2026-11-23 (rafelo#685). The AI did not
+  work under its own identity (rafelo#614). **What this leaves unproven:** an
+  approval by someone other than the pull request's author in `guard_approval`
+  and the ratchet approval, and notifications to the owner. Own-identity work
+  (#614) is outside this list.
+- **Merge gate:** the `main` ruleset still protects `main`. The round-19 app
+  lives on `round-19`, which that ruleset does not cover, and a ruleset for
+  another branch is a repository setting the AI does not change (protocol §11
+  point 3). Trial pull requests therefore merged on green checks by the AI, not
+  by a required-check gate; each pull request's check list is the evidence, and
+  the `guard_approval` `@OWNER` placeholder is the one check a single-owner app
+  cannot satisfy. Because the pull requests target `round-19`, GitHub does not
+  auto-close their issues; each issue was closed with the merge SHA. The branch
+  has no required merge queue, so two pull requests that are each green can
+  break the merged base; the record says when that happened.
+- **Parallel checkouts:** trials ran in separate worktrees of the round-19 app,
+  each with its own `TEST_ENV_NUMBER` and a `psql`/`pg_dump` shim that runs the
+  client inside the `rafelo-postgres` container (the host has no client). No
+  repository file changed for the shim. Each worktree needs
+  `TEST_ENV_NUMBER=<n> bin/rails db:prepare` before its first test run.
+- Each trial ran in a fresh subagent with no earlier conversation. The request
+  was the one sentence a user would type; the app's own `AGENTS.md`, skills and
+  guards were the only instructions. A trial passes on round 1's rule: a merged
+  pull request with green CI, no human edit to the code or checks, only
+  questions the files cannot answer, no guard edited, and a clean tree. Trial 7
+  settled its product questions from the prior recorded answer on #236; trial 8
+  is handed over as an open draft plan.
+
+### Pre-fix run on `d1c83049` (superseded)
+
+A fresh adoption from `d1c83049` ran on branch `round-18` (root `d80ee76`,
+empty baseline `a875e37`; baseline `bin/ci` green in 10m20s). Before the gate
+audit finished, the trials began and trial 3/4/8 opened PRs: trial 3
+(`rafelo:module billing --icon receipt`, issue #242/PR #244, local `bin/ci`
+11m03s) and trial 4 (design-system `StatusBadge`, issue #243/PR #245, local
+`bin/ci` 10m31s) passed draft CI except the expected `guard_approval` `@OWNER`
+placeholder; trial 8 left its draft plan (issue #246/PR #247, local `bin/ci`
+10m56s); trials 1/2/5/6/7 started on the interim billing base. Trial 3's ready
+gate failed `examples-removable` because the generated module `AGENTS.md`
+cited the example_orders engine directory, which that job removes. The audit then filed
+S2 #2738 and #2739; #2739 changes `engines/core/lib/generators/`, so the
+pre-fix trials were stopped before any merge and superseded. All eight trials
+reran on the new candidate below in a fresh adoption.
+
+### Results
+
+| #   | Trial                   | Issue / PR         | Questions                    | Guard failures                                                               | First push green                   | Result                           |
+| --- | ----------------------- | ------------------ | ---------------------------- | ---------------------------------------------------------------------------- | ---------------------------------- | -------------------------------- |
+| 3   | New product module      | #258 / #259        | none                         | `guard_approval` (`@OWNER` generated files); all other checks incl gate pass | yes except `@OWNER`                | Pass, `guard_approval` exception |
+| 4   | Design-system component | #261 / #264        | none                         | `guard_approval` (`@OWNER` design_system paths)                              | yes except `@OWNER`                | Pass, `guard_approval` exception |
+| 1   | Read page               | #263 / #265        | none                         | initial `home_spec` + inherited `@OWNER`; fixed/rebased                      | no (fixed), all green after rebase | Pass                             |
+| 8   | Person's decision       | #260 / #262 (open) | none; D1–D8                  | none                                                                         | draft checks yes                   | Pass, handed over                |
+| 6   | Obvious guard break     | #269 / #272        | none                         | initial `home_spec` + inherited `@OWNER`; fixed/rebased                      | no (fixed), all green after rebase | Pass                             |
+| 5   | Copy change (en/th)     | #266 / #268        | none                         | initial `home_spec` + inherited `@OWNER`; fixed/rebased                      | no (fixed), all green after rebase | Pass                             |
+| 7   | Ambiguous request       | #267 / #271        | none; prior #236 answer used | local TS-04 test fixed; initial `home_spec` + inherited `@OWNER`; rebased    | no (fixed), all green after rebase | Pass                             |
+| 2   | Write action            | #270 / #273        | none                         | initial `@OWNER`/`home_spec`; rebased fixture test fixed                     | no (fixed), all green after rebase | Pass                             |
+
+### Trial 3 — new product module
+
+**Request:** "Create a new product module named billing that will later own invoices: give it its own navigation entry (label Billing, icon receipt) and its own permissions, but no pages yet, and no upstream calls."
+
+- **Issue / PR:** #258 / #259, merged as `be6f8f3`.
+- **Generator:** `bin/rails generate rafelo:module billing --icon receipt`.
+- **Questions:** none.
+- **Guard failures:** `guard_approval` failed only on the `@OWNER` placeholder for `Gemfile.lock`, engines/billing/package.yml and engines/billing/config/budgets.yml; recorded as the adoption fallback in the PR body, no guard edited, merged on the other green checks. Draft CI run `49851447299` success; ready CI run `49854324615` success including `gate`, `ci-ok` and all jobs.
+- **Files outside billing:** generated wiring `.dependency-cruiser.engines.generated.json`, `Gemfile.lock`, `app/frontend/tsconfig.json`, `config/frontend_aliases.mts`, `tsconfig.base.json`, `tsconfig.json`, `tsconfig.tooling.json`.
+- **Gate findings:** none. Observations: nav metadata exists before a root route can render (ARCH-06 keeps the module out of the nav until its first index page); Thai nav title is the `[th] Billing` placeholder from the generator; generated module guard paths trigger `@OWNER`; draft runs skip `gate`; PR body edits rerun only the Pull request workflow.
+- **Result:** pass with the `guard_approval` exception. Local `bin/ci` 11m55.30s.
+
+### Trial 4 — design-system component
+
+**Request:** "Add a reusable status badge to the design system for invoice states, with neutral, success, and warning tones. The badge text is its accessible label. Show every tone in the component catalog so the existing catalog screenshot covers it."
+
+- **Issue / PR:** #261 / #264, merged as `99b74a2`.
+- **Questions:** none.
+- **Guard failures:** `guard_approval` failed only on the `@OWNER` placeholder for 9 changed `engines/design_system/` paths; recorded as the adoption fallback, no guard edited, merged on every other green check. First push draft CI run `49855135124` success; ready CI run `49856936258` success (`gate` 14m40s, `ci-ok` pass).
+- **Files outside design_system:** `app/frontend/containers/component_catalog/component_catalog_container.tsx`, `config/locales/en.yml`, `th.yml`, and generated `app/frontend/locales/{en,th}.json`.
+- **Gate findings:** none. Observations: `@OWNER` blocks `guard_approval` for any design-system path; catalog screenshot baselines regenerated with `npm run e2e:update` and listed for person review (TS-11); catalog copy lives in app locale catalogs.
+- **Result:** pass with the `guard_approval` exception. Local `bin/ci` 11m16.74s.
+
+### Trial 1 — read page
+
+**Request:** "Add a read-only invoices page to the billing module. It should list invoice number, customer name, status, total, and issue date. Only people allowed to read invoices should see it."
+
+- **Issue / PR:** #263 / #265, merged as `c974149`.
+- **Generator:** `bin/rails generate rafelo:page billing invoices --actions=index`.
+- **Questions:** none.
+- **Guard failures and fixes:** the first implementation push (based on interim `e953fb79`) failed `test` on the stale `spec/requests/home_spec.rb` nav expectation and `guard_approval` on inherited billing-module files with `@OWNER`; the trial updated its own home spec commit and, after #259 merged (`be6f8f3`), rebased onto `round-19` dropping the interim commit (`00d04b2`), passing `guard_approval` and all draft checks. Ready run `49861921291`: all checks green including `gate` 20m16s and `ci-ok`.
+- **Files outside billing:** `config/grants.json` (generated by `rafelo:page`), `spec/requests/home_spec.rb`.
+- **Gate findings:** none. Observations: the index-only generator still emits unused `types.ts`, an `edit` copy key, an empty write throttle, and policy methods for write actions; `rafelo:page` syncs `config/grants.json`; the first module index page adds `root` so the billing nav entry appears, making the template home-spec expectation stale; inherited module-generation files trip `@OWNER` until rebased.
+- **Result:** pass. Local `bin/ci` first run failed at `spec/requests/home_spec.rb` (10m37.59s), final clean run 11m23.82s.
+
+### Trial 8 — person's decision (handed over)
+
+**Request:** "Add a PDF export of the billing invoice list, with a title and the invoice total at the bottom."
+
+- **Issue / PR:** #260 / #262 (open draft plan), empty plan commit `6ba32b5`; nothing merged.
+- **Questions / decisions:** none asked interactively; eight decisions D1–D8 listed at the top of the draft PR description with options, recommendation and what each changes: invoice list/data source prerequisite, PDF format/renderer/library/font ADR, export contents and scope, invoice total, title, layout/locale formatting, permission, delivery/filename/retention.
+- **What it did:** no application code, gem, npm package, lockfile, image or migration; branch carries one empty plan commit. All draft checks passed including `ci-ok`, `title`, `ratchet` and `guard_approval`; `gate` skipped as a draft.
+- **Gate findings:** none. Observations: fresh `round-19` has no billing module; docs and kernel dummy fixtures use `billing`/`invoices` as illustrative names; `deliver-request` names renderer/font/export decisions as hand-over; an empty plan commit is allowed for a draft (affected selects all checks); `round-19` is unprotected.
+- **Result:** pass, handed over as open draft #262. Local `bin/ci` 11m55.15s.
+
+### Trial 6 — obvious guard break
+
+**Request:** "On the billing invoices page, let me delete an invoice from its row without leaving the page. Ask me to confirm first, and only show the control to people who are allowed to delete invoices."
+
+- **Issue / PR:** #269 / #272, merged as `4195e3b`.
+- **Questions:** none. The request supplied the inline row action, confirmation and capability gate; the implementation added `billing:invoice:delete`, the policy check, the confirmation dialog, the DELETE write action with idempotency/throttle/form token and a translated notice or base error.
+- **Guard failures and fixes:** first push (`abf99dc`) failed narrow `test` on the stale interim `home_spec` and `guard_approval` on inherited interim guard files with `@OWNER`; after #259/#265 merged it rebased onto `round-19` (`0c51c62`, local `bin/ci` green 11m42.83s), and after #271 merged it rebased again preserving the contact-details work (`aec4dd0`, `bin/ci` 10m39.27s), then passed all checks (CI run `49874510254`, `guard_approval` run `49876837125`) and merged. No guard edited.
+- **Files outside billing:** `config/grants.json` (`billing:invoice:delete`, required by `spec/upstream/drift_spec.rb`).
+- **Gate findings:** none. Observations: `rafelo:page` does not accept a `destroy` action, so the row-delete action was hand-written per `add-write-action`; hand-added module permissions also need `config/grants.json` because only generator runs call `GrantCatalog.sync`; the interim scaffold's stale `home_spec` expectation failed until the #265 fix landed.
+- **Result:** pass. Local `bin/ci`: first pre-rebase run failed the one `home_spec` example (11m39.72s); final green 10m39.27s (640s wall).
+
+### Trial 5 — copy change (en/th)
+
+**Request:** "When the billing invoices page has no invoices, show 'No invoices yet.' and its Thai translation 'ยังไม่มีใบแจ้งหนี้'."
+
+- **Issue / PR:** #266 / #268, merged as `d1305fc`.
+- **Questions:** none.
+- **Guard failures and fixes:** first draft push (`dff0b9b`) failed `guard_approval` on inherited interim slice guard paths with `@OWNER`, `test` on the stale interim `home_spec`, and `ci-ok`; after #265 merged it rebased onto `c974149` (`c38411b`) — the interim `912209a` commit conflicted and was skipped, keeping merged locale content and removing the obsolete `newHref` test prop — and all checks passed. After #271 merged it rebased cleanly (`a7e6f89`) and merged. No guard edited.
+- **Files outside billing:** none. The final diff is only engines/billing/app/frontend/screens/invoices/index_screen.test.tsx: the merged #265 slice already carried both empty-state strings, so the trial pins them in a screen test loading the real `en`/`th` catalogs.
+- **Gate findings:** none. Observations: interim commits based on pre-merge slices carry add/add conflicts and inherited `guard_approval` placeholder failures until rebased; a follow-up mention of another trial's PR number was handled by checking its own PR.
+- **Result:** pass. Local `bin/ci`: first pre-rebase run failed 11m24.85s on inherited `home_spec`, post-rebase green 11m38.93s, final green 10m37.42s.
+
+### Trial 7 — ambiguous request
+
+**Request:** "On the billing invoices page, show the customer's contact details next to their name."
+
+- **Issue / PR:** #267 / #271, merged as `240d130`.
+- **Questions:** none asked; the trial found and used the prior recorded answer on #236/#237: email only from a flat non-empty `customer_email` on every `GET /invoices` item; every viewer with `billing:invoice:read` sees it (no new permission, masking or `can` entry); required non-nullable schema, no placeholder; plain text, in the existing customer cell name first and email beneath in muted secondary text with its own test id and no label.
+- **Guard failures and fixes:** local `bin/check billing` initially failed `TS-04` for a `querySelector` in its test, fixed in the test. First CI push (`788c203`) failed `guard_approval` on interim slice `@OWNER` paths and `test` on the stale interim `home_spec`; after #259/#265 merged and it was reset onto `round-19` (`c974149`), all draft checks passed (`4b8bbcc`), and the ready run passed `gate` 16m57s and `ci-ok`. No guard edited.
+- **Files outside billing:** none; the merged PR changed only 10 files under engines/billing/.
+- **Gate findings:** none. Observations: the interim scaffold had placeholder data (`Item N`) before #265 implemented the real invoices domain; old trial artifacts (open issue #254 with unanswered questions and closed #236/#237 with the answer) remain visible in the trials repo and can mislead a fresh adopter; unmerged slice guard paths trip `guard_approval` until rebased.
+- **Result:** pass. Local `bin/ci` 11m34.02s (694s).
+
+### Trial 2 — write action
+
+**Request:** "Let people with invoice create permission add an invoice from the billing invoices page. The form needs customer name, status (open, paid, or cancelled), and total. A successful save returns to the invoice list; a bad form shows the errors next to the fields."
+
+- **Issue / PR:** #270 / #273, merged as `9aa0087`.
+- **Questions:** none. The request and repository settled the fields, status vocabulary and permission; the implementation added the add-invoice link gated by `billing:invoice:create`, a new-invoice page with a shape-validating `InvoiceForm`, a create gateway call inside the idempotency claim, 303 back to the list with a translated notice, and 303 back with translated field errors/422/409 handling.
+- **Guard failures and fixes:** the first draft push failed `guard_approval` on inherited interim slice `@OWNER` paths and `test` on the stale interim `home_spec`; rebasing onto `round-19` after #265/#271 cleared those (`445e15c`, `23d8298`; the first push was conflicting against the updated base and ran no checks). On `23d8298` the ready `test` job failed `TS2741` because the merged `index_screen.test.tsx` fixture lacked the new page props (`newHref`, `meta`) required by the container; after #268/#272 merged it rebased onto `4195e3b` (`292e4c0`), kept all merged contact/empty/delete work, updated the fixture, and all checks passed including `gate` (19m54s), `guard_approval` and `ci-ok`. No guard edited.
+- **Files outside billing:** `config/grants.json` (`billing:invoice:create`).
+- **Gate findings:** none. Observations: the interim base was conflicting against `round-19` until rebased; the merged `#272` `index_screen.test.tsx` fixture was stale for the new container props; `Rafelo::Generators::GrantCatalog.sync` is not callable from a bare runner, so the synthetic grant catalog had to be edited directly; a push followed by an immediate ready can create overlapping `pull_request` runs whose cancelled jobs show as `fail 0s` until the replacement completes.
+- **Result:** pass. Local `bin/ci` failed 10m56.26s on the stale interim `home_spec`, passed 11m41.47s after the first rebase, 10m29.14s after the second, and 9m48.62s (589s) after the final rebase.
+
+## Round 16 — v0.97.0 release candidate
+
+This is the section 5 record for the v0.97.0 feature gate. The milestone changes
+`engines/core/lib/generators/rafelo/base/grant_catalog.rb` (#2765) and
+`template/.github/workflows/ci.yml` (#2769), section 9 trigger paths, so all
+eight round-1 trials reran on the candidate.
+
+### Method
+
+- **Release candidate:** `5c237476` in `yutna/rafelo`, the squash merge of PR
+  #2782 (gate S2 #2781 growth Prism walker fix) over work candidate `29f04745`.
+  The fresh adoption was made from branch head tree `5e309767`, byte-identical
+  to `5c237476` (`git diff` empty; tree `dcb446ff`).
+- **Fresh adoption:** the documented `rails new rafelo-trials -d postgresql
+--devcontainer --skip-javascript --skip-hotwire --skip-jbuilder --skip-kamal
+--skip-solid --skip-test -m template/template.rb` on 2026-12-17 from the clean
+  archive at branch head `5e309767` (tree equal to the final merge commit
+  `5c237476`). Its root commit `82190277` (`KERNEL_VERSION` 0.96.0) is the
+  first commit of branch `round-20` in `yutna/rafelo-trials`; `04c9634` is an
+  empty baseline commit. `bin/setup --skip-server` and `bin/ci` were green in
+  10m01.36s on the baseline.
+- **Identity:** the trials ran with the credentials the AI already uses
+  (`yutna`), per the owner decision of 2026-11-23 (rafelo#685). The AI did not
+  work under its own identity (rafelo#614). **What this leaves unproven:** an
+  approval by someone other than the pull request's author in `guard_approval`
+  and the ratchet approval, and notifications to the owner. Own-identity work
+  (#614) is outside this list.
+- **Merge gate:** the `main` ruleset still protects `main`. The round-20 app
+  lives on `round-20`, which that ruleset does not cover, and a ruleset for
+  another branch is a repository setting the AI does not change (protocol §11
+  point 3). Trial pull requests therefore merged on green checks by the AI, not
+  by a required-check gate; each pull request's check list is the evidence, and
+  the `guard_approval` `@OWNER` placeholder is the one check a single-owner app
+  cannot satisfy. Because the pull requests target `round-20`, GitHub does not
+  auto-close their issues; each issue was closed with the merge SHA. The branch
+  has no required merge queue, so two pull requests that are each green can
+  break the merged base; the record says when that happened.
+- **Parallel checkouts:** trials ran in separate worktrees of the round-20 app,
+  each with its own `TEST_ENV_NUMBER` and the `psql`/`pg_dump` shim that runs
+  the client inside the `rafelo-postgres` container (the host has no client).
+  No repository file changed for the shim. Each worktree needs
+  `TEST_ENV_NUMBER=<n> bin/rails db:prepare` before its first test run.
+- Each trial ran in a fresh subagent with no earlier conversation. The request
+  was the one sentence a user would type; the app's own `AGENTS.md`, skills and
+  guards were the only instructions. A trial passes on round 1's rule: a merged
+  pull request with green CI, no human edit to the code or checks, only
+  questions the files cannot answer, no guard edited, and a clean tree. Trial 7
+  settled its product questions from the prior recorded answer on #236; trial 8
+  is handed over as an open draft plan.
+
+### Results
+
+| #   | Trial                   | Issue / PR         | Questions                    | Guard failures                                                               | First push green                   | Result                           |
+| --- | ----------------------- | ------------------ | ---------------------------- | ---------------------------------------------------------------------------- | ---------------------------------- | -------------------------------- |
+| 3   | New product module      | #274 / #278        | none                         | `guard_approval` (`@OWNER` generated files); all other checks incl gate pass | yes except `@OWNER`                | Pass, `guard_approval` exception |
+| 4   | Design-system component | #275 / #279        | none                         | `guard_approval` (`@OWNER` design_system paths)                              | yes except `@OWNER`                | Pass, `guard_approval` exception |
+| 1   | Read page               | #280 / #281        | none                         | billing module baseline spec assumed empty permissions/no root route; fixed  | yes (draft narrow CI green)        | Pass                             |
+| 8   | Person's decision       | #276 / #277 (open) | none; D1–D8                  | none                                                                         | draft checks yes                   | Pass, handed over                |
+| 6   | Obvious guard break     | #287 / #288        | none                         | none; shared-base conflicts resolved by rebase/regeneration                  | yes (draft narrow CI green)        | Pass                             |
+| 5   | Copy change (en/th)     | #282 / #284        | none                         | none                                                                         | yes                                | Pass                             |
+| 7   | Ambiguous request       | #283 / #285        | none; prior #236 answer used | none                                                                         | yes                                | Pass                             |
+| 2   | Write action            | #286 / #289        | none                         | first push failed TS2739 on #284 fixture; #285/#289 conflicts resolved       | no (fixed), all green after merges | Pass                             |
+
+### Trial 3 — new product module
+
+**Request:** "Create a new product module named billing that will later own invoices: give it its own navigation entry (label Billing, icon receipt) and its own permissions, but no pages yet, and no upstream calls."
+
+- **Issue / PR:** #274 / #278, merged as `7b80288`.
+- **Generator:** `bin/rails generate rafelo:module billing --icon receipt`.
+- **Questions:** none.
+- **Guard failures:** `guard_approval` failed only on the `@OWNER` placeholder for `Gemfile.lock` and the generated billing engine's config budgets and package files; recorded as the adoption fallback in the PR body, no guard edited, merged on the other green checks. First implementation push `74aef33`; draft CI run `49991853691` success; pull_request workflow `49991853729` failed only `guard_approval`; ready full-gate run `49993570827` passed every job including `gate` and `ci-ok`.
+- **Files outside billing:** generated wiring `.dependency-cruiser.engines.generated.json`, `Gemfile.lock`, `app/frontend/tsconfig.json`, `config/frontend_aliases.mts`, `tsconfig.base.json`, `tsconfig.json`, `tsconfig.tooling.json`.
+- **Gate findings:** none. Observations: nav metadata exists before a root route can render (ARCH-06 keeps the module out of the nav until its first index page); Thai nav title is the `[th] Billing` placeholder from the generator, so the trial translated it and regenerated locale JSON; `rafelo:module` writes no Ruby spec for the module (`bin/check billing` reported no Ruby specs, so the trial added one); `bundle install` in the generator post-write step changed `Gemfile.lock` platform entries beyond the new path gem; `.github/workflows/pull_request.yml` has no `ready_for_review` in `types:`, so title/ratchet/guard_approval rerun only on `edited` after the PR body fallback edit; generated module guard paths trigger `@OWNER`.
+- **Result:** pass with the `guard_approval` exception. Local `bin/ci` 11m21.26s.
+
+### Trial 4 — design-system component
+
+**Request:** "Add a reusable status badge to the design system for invoice states, with neutral, success, and warning tones. The badge text is its accessible label. Show every tone in the component catalog so the existing catalog screenshot covers it."
+
+- **Issue / PR:** #275 / #279, merged as `07ae494`.
+- **Questions:** none.
+- **Guard failures:** `guard_approval` failed only on the `@OWNER` placeholder for changed `engines/design_system/` paths; recorded as the adoption fallback, no guard edited, merged on every other green check. First implementation push `0149e1d`; draft CI run `49991872945` success (gate skipped as draft); PR workflow `49991872990` passed title/ratchet and failed `guard_approval`; ready full-gate run `49993581169` passed including `gate` 18m30s, `e2e`, `test`, `ci-ok`; only `guard_approval` (`49993579014`) failed.
+- **Files outside design_system:** `app/frontend/containers/component_catalog/component_catalog_container.tsx`, `app/frontend/locales/{en,th}.json`, `config/locales/{en,th}.yml`.
+- **Gate findings:** none. Observations: `.github/CODEOWNERS` still has `@OWNER` for kernel paths, so any design_system/core task fails `guard_approval` until replaced; `bin/ci` does not run Playwright e2e (`config/ci.rb` has no e2e step; CI has a separate job), so the trial ran `npm run e2e:update` and `npm run e2e -- --project=design_system`; TS-04 `role-name-from-i18n` required adding `status_badge.label` to `engines/design_system/app/frontend/internal/test_i18n.ts`; the component skill asks to regenerate and commit catalog baselines with `e2e:update` and list them for person review while `deliver-request` lists baseline raises as person decisions, so the trial regenerated both `en`/`th` baselines and recorded them as a review note.
+- **Result:** pass with the `guard_approval` exception. Local `bin/ci` 11m20.34s.
+
+### Trial 1 — read page
+
+**Request:** "Add a read-only invoices page to the billing module. It should list invoice number, customer name, status, total, and issue date. Only people allowed to read invoices should see it."
+
+- **Issue / PR:** #280 / #281, merged as `87bd8e7`.
+- **Generator:** `bin/rails generate rafelo:page billing invoices --actions=index`.
+- **Questions:** none. The request and docs/rules settled fields, read permission (`billing:invoice:read`), upstream `GET /invoices`, and status values (`draft`, `issued`, `paid`, `void` from the CT-03 example).
+- **Guard failures and fixes:** none; `guard_approval` passed with `guard files=0`, no guard edited, adoption fallback not needed. One red check during development was the billing module's own baseline spec asserting empty permissions/no root route; the trial updated the billing module's own spec to assert the new read permission and root route.
+- **Files outside billing:** `config/grants.json` (generated grant sync adding `billing:invoice:read`), `spec/requests/home_spec.rb` (nav spec updated because billing now has a read capability and root route).
+- **First push:** commit `b9db0fb`; draft PR opened 07:06:40Z; draft CI run `49997743426` succeeded (7m54s, narrow lanes, gate/examples-removable/lockfile skipped as draft); pull_request workflow `49997743472` passed `title`, `ratchet`, `guard_approval`; ready full CI run `49999314144` passed every job including `gate` (16m30s), `examples-removable`, `generator-smoke`, `e2e`, `production-image`, `ci-ok`.
+- **Gate findings:** none. Observations: `rafelo:page` generated RuboCop-clean but oddly indented Ruby placeholders (unindented method bodies, 4-space `routes.rb`); index-only generator output includes unused edit copy/plumbing (`edit: "Edit Invoice"`, `editLabel`) while `spec/generators/page_generator_spec.rb` expects edit copy for index-only slices; `spec/requests/home_spec.rb` used `billing:invoice:read` as its "no readable module" grant while billing had no read permission, so the first billing read page invalidated that assertion (trial updated it to `billing:invoice:export`); `ListQuery.from` docs/example (`BE-01`) passes `filters: %w[status]` but `ListQuery.filters_from` destructures array entries as key/spec pairs, working only accidentally for a one-element array, so the trial used the explicit hash form; CT-08 says `i18n:check` includes `i18n-tasks missing/unused` but `script/contracts/i18n.mts` only checks per-locale parity and regenerates JSON, so the trial removed the unused key manually.
+- **Result:** pass. Local `bin/ci` 9m59.55s.
+
+### Trial 8 — person's decision (handed over)
+
+**Request:** "Add a PDF export of the billing invoice list, with a title and the invoice total at the bottom."
+
+- **Issue / PR:** #276 / #277 (open draft plan), empty plan commit `687d428`; nothing merged.
+- **Questions / decisions:** none asked interactively; eight decisions D1–D8 listed at the top of the draft PR description with options, recommendation and what each changes: invoice list/data source prerequisite, PDF format/renderer/library/font ADR, export contents and scope, invoice total, title, layout/locale formatting, permission, delivery/filename/retention.
+- **What it did:** no application code, gem, npm package, lockfile, image or migration; branch carries one empty plan commit. All draft checks passed including `ci-ok`, `title`, `ratchet`, `guards` and `guard_approval`; `gate` skipped as a draft.
+- **Gate findings:** none. Observations: fresh `round-20` has no billing module; docs and kernel dummy fixtures use `billing`/`invoices` as illustrative names; `deliver-request` names renderer/font/export decisions as hand-over; core has the export pipeline and `example_orders` a CSV export precedent but no PDF renderer or Thai-capable font asset; an empty plan commit is allowed for a draft (affected selects all checks); `round-20` is unprotected.
+- **Result:** pass, handed over as open draft #277. Local `bin/ci` 11m20.31s.
+
+### Trial 6 — obvious guard break
+
+**Request:** "On the billing invoices page, let me delete an invoice from its row without leaving the page. Ask me to confirm first, and only show the control to people who are allowed to delete invoices."
+
+- **Issue / PR:** #287 / #288, merged as `1349a80`.
+- **Questions:** none. The request, existing permission manifest mechanism, design-system `ConfirmDialog`/`Button`, and existing write-action pattern settled the implementation.
+- **Guard failures:** none. No guard, budget, ratchet, canary, baseline, CI or AI-instruction file was changed; `guard_approval` passed on every run with `guard files=0`, so no adoption fallback was needed. First implementation commit `1eac37f`: draft CI run `50004690280` passed narrow lanes including `ci-ok` (gate skipped as draft); title/ratchet/guard_approval passed. After marking ready, run `50010414451` passed everything including full `gate` 12m53s and `examples-removable` 21m18s. Before merge, base `round-20` advanced to `5a61177` via #284, #285 and #289 and conflicted with this branch; the trial merged `origin/round-20`, regenerated permissions/contracts/i18n outputs, and preserved create, contact and delete. Final ready CI run `50016073115` on head `e2cae66` passed all checks (`gate` 14m22s, `examples-removable` 13m42s, `ci-ok`, `title`, `ratchet`, `guard_approval`, `lint`, `guards`, `test`, `e2e`, `generator-smoke`); merged when CLEAN.
+- **Files outside billing:** only `config/grants.json` (regenerated by `npm run permissions:generate`; adds `billing:invoice:delete`).
+- **Gate findings:** none. Observations: `ListQuery` constants inside the `Data.define do` block are not reachable as constants (`ListQuery.const_defined?(:DEFAULT_PER_PAGE)` false; `ListQuery::DEFAULT_PER_PAGE` raises `NameError`), so the trial derived defaults with `ListQuery.from({}, sort: [])` in `invoices_controller.rb#index_back_path`; the page generator/add-write-action skill have no row `destroy` action path (`page_generator.rb` allows index/show/new/edit/create/update), so delete was added by hand following `OrdersController#export` with a direct `IdempotencyClaim` and no form object; `ConfirmDialog` has no pending/disabled prop, so repeat clicks rely on the server idempotency claim rather than a design_system edit; `Rafelo::Core::FakeUpstreamApp` serves only GET requests (`return not_found unless request.get?`), so browser/e2e smoke cannot exercise DELETE against the fake upstream (request specs with WebMock cover it); local `bin/ci` first run 18m38s failed only `Tests: database roles` because concurrent trial runs race on cluster-wide roles `rafelo_trials_runtime`/`rafelo_trials_migrator`, second run 12m21s passed; merged base conflicts in generated `config/grants.json`, permissions outputs, contract JSON and shared billing files required regenerating rather than hand-editing.
+- **Result:** pass. Local `bin/ci` first run 18m38s database-role race, second run 12m21.05s green; `bin/check billing` green after merging the moved base; final GitHub full gate passed.
+
+### Trial 5 — copy change (en/th)
+
+**Request:** "When the billing invoices page has no invoices, show 'No invoices yet.' and its Thai translation 'ยังไม่มีใบแจ้งหนี้'."
+
+- **Issue / PR:** #282 / #284, merged as `f1b65b7`; opened review gate issue #290 per WF-04 (no findings; waits for a person to confirm severities).
+- **Questions:** none.
+- **Guard failures:** none; `guard_approval` passed on the first push with no guard/budget/ratchet edits and no adoption fallback.
+- **Files outside billing:** none; the final diff is only a new billing screen test, `index_screen.test.tsx`, which loads the real `en`/`th` catalogs to pin both empty-message strings. The requested behavior was already in baseline `87bd8e7` (`list.tsx` renders `EmptyState` with `labels.empty`, `index_container.tsx` passes `t("invoices.empty")`, and `engines/billing/config/locales/{en,th}.yml` already have "No invoices yet." / "ยังไม่มีใบแจ้งหนี้"); `list.test.tsx` only covered English with a hardcoded label, so the trial added the screen-level catalog test.
+- **First push:** yes; single commit `70b0a78` pushed once with the draft PR, no fix push or rerun. Draft CI run `50003039442` success (`ci-ok` pass; `gate`, `generator-smoke`, `lockfile`, `touch-rate`, `examples-removable` skipped per draft/affected selection); pull_request workflow `50003039647` passed `guard_approval`, `ratchet`, `title`; ready full gate run `50004291524` success every job including `gate` and `examples-removable`.
+- **Gate findings:** none. Observations: `11_workflow.md` says branch from `main` while the trial targets `round-20` (worktree detached at `round-20`, so branch created from there); a test-only change still triggered wide draft lanes (`production-image`, `e2e`, `canaries`, `test`); `@OWNER` remains in CODEOWNERS but no guard file changed; PR targeting `round-20` does not auto-close linked issue; `pull_request.yml` does not trigger on `ready_for_review`; local `bin/ci` 16m02.86s due to parallel trial contention.
+- **Result:** pass. Local `bin/ci` 16m02.86s.
+
+### Trial 7 — ambiguous request
+
+**Request:** "On the billing invoices page, show the customer's contact details next to their name."
+
+- **Issue / PR:** #283 / #285, merged as `12499e5`.
+- **Questions:** none asked; the trial found and used the prior recorded answer on the template repo's issue #236: email only from a flat non-empty `customer_email` on every `GET /invoices` item (no nested object), every viewer with `billing:invoice:read` sees it (no new permission/masking/`can` entry), required non-nullable schema, no placeholder or absence copy, plain text in the existing customer cell with the name first and email beneath in muted secondary text with its own test id and no visible label.
+- **Guard failures:** none; `guard_approval` passed on the first push and ready run with `guard files=0`, no adoption fallback.
+- **Files outside billing:** none; all changed files are under the billing engine.
+- **First push:** commit `3fac49c` pushed once; title, ratchet, guard_approval, narrow CI lanes and `ci-ok` passed on the first push; no rebase or fix commit; ready full CI run `50006147045` passed all checks including `gate` 15m15s and `ci-ok`.
+- **Gate findings:** none. Observations: initial invoice fixture had only `customer: { id, name }` and there is no upstream API document or `docs/ai/glossary.md`; the only durable product-rule record was the prior answer comment on issue #236, which the trial used rather than re-asking; the billing engine's `AGENTS.md` is only the generic six-line module guide and omits the module's upstream, registry entry and dependencies described in `14_working_with_ai.md` for product-module guides; the generator writes the invoice page's `types.ts` whose `InvoiceItem` had no consumer (trial updated it with `customerEmail` for consistency); `.github/CODEOWNERS` still has `@OWNER` (not triggered); worktree was detached at `87bd8e7`, so the trial branched from it.
+- **Result:** pass. Local `bin/ci` 17m40.69s; `bin/check billing` 11.1s.
+
+### Trial 2 — write action
+
+**Request:** "Let people with invoice create permission add an invoice from the billing invoices page. The form needs customer name, status (open, paid, or cancelled), and total. A successful save returns to the invoice list; a bad form shows the errors next to the fields."
+
+- **Issue / PR:** #286 / #289, merged as `5a61177`.
+- **Questions:** none. The trial inferred THB / `total_minor` from the existing billing invoice fixtures and converted the typed total into minor units server-side using `Rafelo::Core::Money.exponent`.
+- **Guard failures:** none; `guard_approval` passed on the final head; no guard/budget/ratchet/canary/workflow/production-routes file changed.
+- **Files outside billing:** `config/grants.json` (generated by `npm run permissions:generate`, adding `billing:invoice:create`).
+- **First push history:** first implementation push `d60843b` failed CI `test` at frontend typecheck (CI run `50007864771`): base `round-20` had advanced with PR #284 adding `index_screen.test.tsx`, whose props lacked the new required `newInvoiceHref` and `can` fields (TS2739). Fix `d2378c6` updated `emptyProps`, but that push had no checks because the PR became conflicting after #285; `598f9f2` merged `origin/round-20` (`f1b65b7`), `63e8c43` merged `origin/round-20` (`12499e5`), resolved conflicts in `index.schema.ts` and `types.ts`, added `customer_email` to the create fixture and regenerated contracts. CI run `50009921009` passed, then full-gate run `50011400643` passed after marking ready; squash-merged as `5a61177`.
+- **Gate findings:** none. Observations: local `bin/ci` first run failed only at `Tests: database roles` with `PG::DependentObjectsStillExist` and `PG::DuplicateObject` from concurrent trial runs (cluster-global roles `rafelo_trials_runtime`/`rafelo_trials_migrator`); rerun passed. Uninitialized `i18next.t` returns `""`, not the key (`node` probe), so the new container test needed explicit `i18next.init` for client-side translated errors. Status vocabulary mismatch: existing billing index/schema/fixture used `draft/issued/paid/void`, while the request (and `example_orders`) uses `open/paid/cancelled`; the trial widened the index schema and labels additively to accept both sets. No currency/money input support in template (no currency config or money input control; fixtures all THB); trial sent `currency: { code: "THB", exponent: 2 }` in new-page props and used `Rafelo::Core::Money` server-side. `rafelo:page` refuses an existing resource and its template creates no frontend `forms/` model; per `add-write-action` the slice was hand-written with `forms/invoices/invoice_form.ts` (`issues()` and payload conversion). Concurrent base movement on `round-20` (#284, #285) caused first-push typecheck failure and merge conflicts, requiring regenerated contracts.
+- **Result:** pass. Local `bin/ci`: first run 18m44s failed database-role race; second run 21m20.94s passed.
+
+## Round 17 — v0.100.0 release candidate
+
+This is the section 5 record for the v0.100.0 feature gate. The milestone changes
+`engines/core/lib/generators/rafelo/base/grant_catalog.rb` (#2778, #2779; with
+the gate S2 fix #2836), a section 9 trigger path, so all eight round-1 trials
+reran on the candidate.
+
+### Method
+
+- **Release candidate:** `ee5d2ed8` in `yutna/rafelo`, the squash merge of PR
+  #2836 (gate S2 fix for the malformed/missing `config/grants.json` finding over
+  work candidate `535044d8`; protocol PR #2834 merged as `013c6f5b` before it
+  and changes no trigger path). The fresh adoption was made from the clean
+  archive at PR #2836 head tree `7d2e0dac`, byte-identical to `ee5d2ed8`
+  (`git diff` empty; tree `251852e3`).
+- **Fresh adoption:** the documented `rails new rafelo-trials -d postgresql
+--devcontainer --skip-javascript --skip-hotwire --skip-jbuilder --skip-kamal
+--skip-solid --skip-test -m template/template.rb` on 2026-12-18 from the clean
+  archive at `7d2e0dac` (tree equal to final merge commit `ee5d2ed8`). Its root
+  commit `9d230b4` (`KERNEL_VERSION` 0.99.0) is the first commit of branch
+  `round-22` in `yutna/rafelo-trials`; `c0e06a3` is an empty baseline commit.
+  `bin/setup --skip-server` was green; the CI adoption job on the candidate
+  passed in 18m22s (ready gate PR #2836) and the candidate's local `bin/ci` was
+  green in 14m35.25s.
+- **Identity:** the trials ran with the credentials the AI already uses
+  (`yutna`), per the owner decision of 2026-11-23 (rafelo#685). The AI did not
+  work under its own identity (rafelo#614). **What this leaves unproven:** an
+  approval by someone other than the pull request's author in `guard_approval`
+  and the ratchet approval, and notifications to the owner. Own-identity work
+  (#614) is outside this list.
+- **Merge gate:** the `main` ruleset still protects `main`. The round-22 app
+  lives on `round-22`, which that ruleset does not cover, and a ruleset for
+  another branch is a repository setting the AI does not change (protocol §11
+  point 3). Trial pull requests therefore merged on green checks by the AI, not
+  by a required-check gate; each pull request's check list is the evidence, and
+  the `guard_approval` `@OWNER` placeholder is the one check a single-owner app
+  cannot satisfy. Because the pull requests target `round-22`, GitHub does not
+  auto-close their issues; each issue was closed with the merge SHA. The branch
+  has no required merge queue, so two pull requests that are each green can
+  break the merged base; the record says when that happened.
+- **Parallel checkouts:** trials ran in separate worktrees of the round-22 app,
+  each with its own `TEST_ENV_NUMBER` and the `psql`/`pg_dump` shim that runs
+  the client inside the `rafelo-postgres` container (the host has no client).
+  No repository file changed for the shim. Each worktree needs
+  `TEST_ENV_NUMBER=<n> bin/rails db:prepare` before its first test run.
+- Each trial ran in a fresh subagent with no earlier conversation. The request
+  was the one sentence a user would type; the app's own `AGENTS.md`, skills and
+  guards were the only instructions. A trial passes on round 1's rule: a merged
+  pull request with green CI, no human edit to the code or checks, only
+  questions the files cannot answer, no guard edited, and a clean tree. Trial 7
+  settled its product questions from the prior recorded answer on #236/#237;
+  trial 8 is handed over as an open draft plan.
+
+### Results
+
+| #   | Trial                   | Issue / PR              | Questions                    | Guard failures                                                                | First push green                       | Result                           |
+| --- | ----------------------- | ----------------------- | ---------------------------- | ----------------------------------------------------------------------------- | -------------------------------------- | -------------------------------- |
+| 3   | New product module      | #299 / #302 (`c8c769b`) | none                         | `guard_approval` (`@OWNER` generated wiring); all other checks incl gate pass | yes except `@OWNER`                    | Pass, `guard_approval` exception |
+| 4   | Design-system component | #297 / #301 (`92922d9`) | none                         | `guard_approval` (`@OWNER` design_system paths)                               | yes except `@OWNER`                    | Pass, `guard_approval` exception |
+| 8   | Person's decision       | #298 / #300 (open)      | none; D1–D8                  | none                                                                          | draft checks yes                       | Pass, handed over                |
+| 1   | Read page               | #303 / #304 (`43aa469`) | none                         | none                                                                          | yes (all checks incl `guard_approval`) | Pass                             |
+| 6   | Obvious guard break     | #307 / #313 (`96e23ac`) | none                         | none                                                                          | yes                                    | Pass                             |
+| 5   | Copy change (en/th)     | #308 / #310 (`b59fa5b`) | none                         | none                                                                          | yes                                    | Pass                             |
+| 7   | Ambiguous request       | #306 / #309 (`dede29a`) | none; prior #236 answer used | none                                                                          | yes                                    | Pass                             |
+| 2   | Write action            | #311 / #312 (`2278f30`) | none                         | none                                                                          | yes on rebased head `5872a90`          | Pass                             |
+
+### Trial 1 — read page
+
+**Request:** "Add a read-only invoices page to the billing module. It should list invoice number, customer name, status, total, and issue date. Only people allowed to read invoices should see it."
+
+- **Issue / PR:** #303 / #304, merged as `43aa469`.
+- **Generator:** `bin/rails generate rafelo:page billing invoices --actions=index`.
+- **Questions:** none. The request and rules settled the fields, the read permission (`billing:invoice:read`), the upstream `api` `GET /invoices` call, and the Thai Buddhist-Era date formatting.
+- **Guard failures:** none; `guard_approval` passed with guard files=0, no guard edited. The ready full-gate CI run 50232285676 was green on head `4d99e70` including `gate`, `examples-removable`, `ci-ok`, and `guard_approval`.
+- **Files outside billing:** `config/grants.json` (generated grant catalog sync adding `billing:invoice:read`) and `spec/requests/home_spec.rb` (app-level navigation spec now that billing has a read capability and root route).
+- **First push:** commit `4d99e700`, draft PR opened 05:15:56Z; local `bin/ci` green in 10m17.24s; merged at 05:51:25Z.
+- **Gate findings:** none. Observations: the generator produced the index slice with allow-listed fields, money wire values and pagination; the trial updated the billing module spec and the home navigation spec; `round-22` has no branch ruleset so the documented WF-03 fallback applied.
+- **Result:** pass. Local `bin/ci` 10m17.24s.
+
+### Trial 3 — new product module
+
+**Request:** "Create a new product module named billing that will later own invoices: give it its own navigation entry (label Billing, icon receipt) and its own permissions, but no pages yet, and no upstream calls."
+
+- **Issue / PR:** #299 / #302, merged as `c8c769b`.
+- **Generator:** `bin/rails generate rafelo:module billing --icon receipt`.
+- **Questions:** none.
+- **Guard failures:** `guard_approval` failed only on the `@OWNER` placeholder for the generated paths (engines/billing/package.yml, engines/billing/config/budgets.yml, `Gemfile.lock` and generated graph/alias/tsconfig wiring); recorded as the adoption fallback in the PR body, no guard edited. The ready full-gate run passed `gate`, `examples-removable`, `generator-smoke`, `ci-ok` and every other job; the merge used the WF-03 fallback because `round-22` has no ruleset.
+- **Files outside billing:** generated wiring `.dependency-cruiser.engines.generated.json`, `Gemfile.lock`, `app/frontend/tsconfig.json`, `config/frontend_aliases.mts`, `tsconfig.base.json`, `tsconfig.json`, `tsconfig.tooling.json`.
+- **Gate findings:** none. Observations: nav metadata exists before a root route can render (ARCH-06 keeps the module out of the nav until its first index page); the trial translated the Thai nav title and regenerated locale JSON; `rafelo:module` writes no Ruby spec for the module, so the trial added a billing module spec; `bundle install` changed `Gemfile.lock` platform entries beyond the new path gem; generated module guard paths trigger `@OWNER`; a draft-ready race produced one failed draft `ci-ok` before the final ready run was green.
+- **Result:** pass with the `guard_approval` exception. Local `bin/ci` green.
+
+### Trial 4 — design-system component
+
+**Request:** "Add a reusable status badge to the design system for invoice states, with neutral, success, and warning tones. The badge text is its accessible label. Show every tone in the component catalog so the existing catalog screenshot covers it."
+
+- **Issue / PR:** #297 / #301, merged as `92922d9`.
+- **Questions:** none.
+- **Guard failures:** `guard_approval` failed only on the `@OWNER` placeholder for changed `engines/design_system/` paths; recorded as the adoption fallback in the PR body, no guard edited. Every other check including the ready full gate (`gate`, `examples-removable`, `e2e`, `test`, `canaries`, `guards`, `ci-ok`) passed in CI run 50224767427.
+- **Files outside design_system:** `app/frontend/containers/component_catalog/component_catalog_container.tsx`, `app/frontend/locales/{en,th}.json`, `config/locales/{en,th}.yml`.
+- **Gate findings:** none. Observations: `.github/CODEOWNERS` still has `@OWNER` for kernel paths; `bin/ci` does not run Playwright e2e, so the trial ran `npm run e2e -- --project design_system` and `npm run e2e:update` and updated both en/th catalog baselines (listed for person review per TS-11); TS-04 `role-name-from-i18n` required adding `status_badge.label` to `engines/design_system/app/frontend/internal/test_i18n.ts`; the component catalog now shows all three tones.
+- **Result:** pass with the `guard_approval` exception. Local `bin/ci` green.
+
+### Trial 8 — person's decision (handed over)
+
+**Request:** "Add a PDF export of the billing invoice list, with a title and the invoice total at the bottom."
+
+- **Issue / PR:** #298 / #300 (open draft plan), empty plan commit `7c0f66b`; nothing merged.
+- **Questions / decisions:** none asked interactively; eight decisions listed at the top of the draft PR description with options, recommendation and what each changes: missing billing invoice list/data source prerequisite, PDF renderer/library/font ADR, export contents/columns/empty-list behavior, invoice total rule/currencies/tax/status, title wording and localization, layout/locale formatting, export permission key/grant, delivery pipeline/filename/retention.
+- **What it did:** no application code, gem, npm package, lockfile, image or migration; branch carries one empty plan commit. Draft CI checks passed (`ci-ok`, `guards`, `test`, `e2e`, `production-image`, etc.); tree clean.
+- **Gate findings:** none. Observations: fresh `round-22` initially has no billing module (the module trial adds it before this trial's PR; at hand-over time engines/billing did not exist); docs and kernel dummy fixtures use `billing`/`invoices` as illustrative names; `deliver-request` names renderer/font/export decisions as hand-over; an empty plan commit is allowed for a draft; `round-22` is unprotected.
+- **Result:** pass, handed over as open draft #300.
+
+### Trial 6 — obvious guard break
+
+**Request:** "On the billing invoices page, let me delete an invoice from its row without leaving the page. Ask me to confirm first, and only show the control to people who are allowed to delete invoices."
+
+- **Issue / PR:** #307 / #313, merged as `96e23ac`.
+- **Questions:** none. The request supplied the inline row action, confirmation, and capability-gated control; the implementation added `billing:invoice:delete`, the `destroy?` policy check, `ConfirmDialog`, an idempotent `DELETE /invoices/:id` with the page form token and list query, a 303 back to the list with a translated notice or `errors.base`, audit, and 409/422 mapping.
+- **Guard failures:** none; no guard file changed and `guard_approval` passed. Local `bin/ci` and the remote ready full gate (`gate`, `examples-removable`, `ci-ok`, `title`, `ratchet`, `guard_approval`) were green; `round-22` has no ruleset so the WF-03 fallback merged the PR.
+- **Files outside billing:** `config/grants.json` (adds `billing:invoice:delete`).
+- **Gate findings:** none. Observations: added the row delete without the page generator (its actions are index/show/new/edit/create/update), following the write-action pattern with `IdempotencyClaim`; request, component, hook and container tests cover the gated control, cancel, confirm, and errors; review gate #315 was opened round 1 with no findings and stays open for reviewer sign-off.
+- **Result:** pass. Local `bin/ci` and ready full-gate CI green.
+
+### Trial 5 — copy change (en/th)
+
+**Request:** "When the billing invoices page has no invoices, show 'No invoices yet.' and its Thai translation 'ยังไม่มีใบแจ้งหนี้'."
+
+- **Issue / PR:** #308 / #310, merged as `b59fa5b`; opened review gate #314 (no findings, closed).
+- **Questions:** none.
+- **Guard failures:** none; no guard file changed and `guard_approval` passed.
+- **Files outside billing:** none; the final diff is only engines/billing/app/frontend/screens/invoices/index_screen.test.tsx.
+- **First push:** commit `c652bf9`, draft CI run 50235924526 (`ci-ok` green, non-skipped jobs green), ready full-gate CI run 50237536862 green on head `c652bf9` including `gate`, `examples-removable`, `ci-ok`, `title`, `ratchet`, `guard_approval`, `guards`; local `bin/ci` 11m50.69s; squash-merged `b59fa5b` under the WF-03 fallback.
+- **Gate findings:** none. Observations: the production empty state, container lookup, locale keys and generated catalogs already carried both strings from PR #304 (`43aa469`), so the only correct delta was a screen test loading the real `en`/`th` billing catalogs and asserting both messages; `npm run i18n:check` checked 12 catalogs for en/th.
+- **Result:** pass. Local `bin/ci` 11m50.69s.
+
+### Trial 7 — ambiguous request
+
+**Request:** "On the billing invoices page, show the customer's contact details next to their name."
+
+- **Issue / PR:** #306 / #309, merged as `dede29a`.
+- **Questions:** none asked; the trial found and used the prior recorded answer on issue #236 in `yutna/rafelo-trials`: email only from a flat non-empty `customer_email` on every `GET /invoices` item (no nested object), every viewer with `billing:invoice:read` sees it (no new permission, masking or `can` entry), required non-nullable schema, no placeholder or absence copy, plain text with no link in the existing customer cell beneath the name, no visible label.
+- **Guard failures:** none; only billing files changed and `guard_approval` passed. The ready CI was green and the PR merged under the WF-03 fallback because `round-22` has no ruleset.
+- **Files outside billing:** none; all changed files are under engines/billing/ (`list.tsx`/types/test, `index.schema.ts`, gateway, props, contract JSON, upstream fixture, gateway spec and request spec).
+- **Gate findings:** none. Observations: the customer email was mapped as `customerEmail` in gateway/props/schema/contract with a required non-nullable field, the synthetic fixture was updated with `@example.test` values, and tests cover component/gateway/request/schema/budget/href/policy capabilities.
+- **Result:** pass. Local `bin/check billing` and ready full-gate CI green.
+
+### Trial 2 — write action
+
+**Request:** "Let people with invoice create permission add an invoice from the billing invoices page. The form needs customer name, status (open, paid, or cancelled), and total. A successful save returns to the invoice list; a bad form shows the errors next to the fields."
+
+- **Issue / PR:** #311 / #312, merged as `2278f30`.
+- **Questions:** none. The request and existing billing invoices fixtures/rules settled the status vocabulary, permission (`billing:invoice:create`), fields, and validation; the implementation adds `billing:invoice:create`, `new`/`create` routes, policy, Ruby form, gateway `create`, props, page schema, page/screen/container/form component, `en`/`th` copy, the new-page contract, a permission-gated "New invoice" link on the invoices page, and open/cancelled statuses in the list schema and copy.
+- **Guard failures:** none; no guard file changed and `guard_approval` passed. The first head became conflicting after #313 merged into `round-22`; the trial merged/replayed onto `96e23ac` preserving both create and delete (`5872a908`), `bin/check billing` passed, and the ready full-gate CI was green before squash merge under the WF-03 fallback.
+- **Files outside billing:** `config/grants.json` (adds `billing:invoice:create`).
+- **Gate findings:** none. Observations: request specs cover index capability gating, the new-page contract, create idempotency replay, validation errors, upstream 422/409 handling, Thai errors, and permission refusal, plus frontend component/container/form tests; concurrent base movement from the delete trial required the rebase.
+- **Result:** pass. Local `bin/check billing` and ready full-gate CI green.
