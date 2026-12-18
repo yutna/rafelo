@@ -10,6 +10,7 @@ require "yaml"
 
 root = File.expand_path("../..", __dir__)
 script = File.join(root, "script", "ci", "npm_audit")
+table = File.join(root, "docs", "architecture", "03_session_security.md")
 
 def config(entries)
   { "exceptions" => entries }
@@ -44,49 +45,44 @@ def audit(vulnerabilities, total = 10)
   }
 end
 
-def write_case(dir, config_entries, audit_hash)
+def write_case(dir, config_content, audit_content)
   FileUtils.mkdir_p(File.join(dir, "config"))
-  text = config_entries.is_a?(String) ? config_entries : YAML.dump(config(config_entries))
-  File.write(File.join(dir, "config", "audit_exceptions.yml"), text)
+  unless config_content == :missing
+    text = config_content.is_a?(String) ? config_content : YAML.dump(config_content)
+    File.binwrite(File.join(dir, "config", "audit_exceptions.yml"), text)
+  end
   path = File.join(dir, "audit.json")
-  File.write(path, JSON.generate(audit_hash))
+  unless audit_content == :missing
+    raw = audit_content.is_a?(String) ? audit_content : JSON.generate(audit_content)
+    File.binwrite(path, raw)
+  end
   path
 end
 
-def run(script, dir, path)
-  Open3.capture2e(script, "--root", dir, "--audit", path)
+def run_case(script, dir, path, missing_root: false)
+  args = [ "--root", missing_root ? File.join(dir, "missing-root") : dir, "--audit", path ]
+  Open3.capture2e(script, *args)
+end
+
+def rule_ok?(output, expected)
+  return false if output.lines.any? { |line| line.match?(/\.rb:[0-9]+:in/) || line.start_with?("from ") }
+
+  output.lines.any? { |line| line.start_with?("npm_audit: ") && line.include?(expected) }
 end
 
 def build_cases(today)
+  no_exceptions = config([])
+  active_entry = entry("expires_on" => (today + 30).iso8601)
+  invalid_utf8 = "exceptions: []\n# ".b + [ 0xff, 0xfe ].pack("C*")
   cases = []
-  cases << [ "active exception", [ entry ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] }, "vite" => { "severity" => "high", "via" => [ "picomatch" ] } }), 0, "active exception" ]
-  cases << [ "other high advisory", [ entry ], audit({ "other" => { "severity" => "high", "via" => [ advisory("GHSA-other-0000-0000") ] } }), 1, "not covered" ]
-  cases << [ "expired exception", [ entry("expires_on" => "2020-01-01") ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), 1, "expired" ]
-  cases << [ "exception expiring today is active", [ entry("expires_on" => today.iso8601) ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), 0, "checked" ]
-  cases << [ "missing issue", [ entry.except("issue") ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), 1, "no issue reference" ]
-  cases << [ "missing expiry", [ entry.except("expires_on") ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), 1, "no ISO expires_on" ]
-  cases << [ "moderate only", [], audit({ "other" => { "severity" => "moderate", "via" => [ advisory("GHSA-moderate-0000", severity: "moderate") ] } }), 0, "checked" ]
-  cases << [ "empty audit", [], audit({}, 0), 1, "checked 0" ]
-  cases << [ "package not listed", [ entry("packages" => %w[picomatch]) ], audit({ "vite" => { "severity" => "high", "via" => [ "picomatch" ] } }), 1, "not listed" ]
-  cases << [ "cross-paired exceptions", [
-    entry("id" => "GHSA-aaaa-aaaa-aaaa", "packages" => %w[pkg-x]),
-    entry("id" => "GHSA-bbbb-bbbb-bbbb", "packages" => %w[pkg-y])
-  ], audit({ "pkg-x" => { "severity" => "high", "via" => [ advisory("GHSA-aaaa-aaaa-aaaa"), advisory("GHSA-bbbb-bbbb-bbbb") ] } }), 1, "not covered" ]
-  cases << [ "one exception covers both packages", [ entry("packages" => %w[pkg-x pkg-y]) ], audit({
-    "pkg-x" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] },
-    "pkg-y" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] }
-  }), 0, "checked" ]
-  cases << [ "unquoted expiry date", <<~YAML, audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), 0, "checked" ]
-    exceptions:
-      - id: GHSA-fc5q-39xc-vjpf
-        packages:
-          - picomatch
-        reason: build-only advisory with no patch
-        issue: https://github.com/yutna/rafelo/issues/535
-        expires_on: 2099-01-31
-  YAML
-  cases << [ "malformed YAML", "exceptions: [unterminated\n", audit({}), 1, "not valid YAML" ]
-  cases << [ "YAML timestamp expiry", <<~YAML, audit({}), 1, "unsupported YAML value" ]
+
+  cases << { name: "a missing root fails", config: no_exceptions, audit: audit({}), expected: 1, text: "root does not exist", missing_root: true }
+  cases << { name: "a missing audit file fails", config: no_exceptions, audit: :missing, expected: 1, text: "audit file does not exist" }
+  cases << { name: "a missing exceptions file fails", config: :missing, audit: audit({}), expected: 1, text: "missing config/audit_exceptions.yml" }
+  cases << { name: "malformed YAML", config: "exceptions: [unterminated\n", audit: audit({}), expected: 1, text: "is not valid YAML" }
+  cases << { name: "YAML alias", config: "defaults: &x\n  id: GHSA-fc5q-39xc-vjpf\nexceptions:\n  - *x\n", audit: audit({}), expected: 1, text: "is not valid YAML" }
+  cases << { name: "an invalid UTF-8 exceptions file fails", config: invalid_utf8, audit: audit({}), expected: 1, text: "is not valid YAML" }
+  cases << { name: "YAML timestamp expiry", config: <<~YAML, audit: audit({}), expected: 1, text: "unsupported YAML value" }
     exceptions:
       - id: GHSA-fc5q-39xc-vjpf
         packages:
@@ -95,34 +91,165 @@ def build_cases(today)
         issue: https://github.com/yutna/rafelo/issues/535
         expires_on: 2099-01-31T00:00:00Z
   YAML
-  cases << [ "YAML alias", "defaults: &x\n  id: GHSA-fc5q-39xc-vjpf\nexceptions:\n  - *x\n", audit({}), 1, "not valid YAML" ]
-  cases << [ "top-level list", "- id: GHSA-fc5q-39xc-vjpf\n", audit({}), 1, "must contain an exceptions list" ]
+  cases << { name: "a symbol value fails", config: "exceptions: []\nother: :symbol\n", audit: audit({}), expected: 1, text: "unsupported YAML value" }
+  cases << { name: "top-level list", config: "- id: GHSA-fc5q-39xc-vjpf\n", audit: audit({}), expected: 1, text: "must contain an exceptions list" }
+  cases << { name: "an empty exceptions file fails", config: "", audit: audit({}), expected: 1, text: "must contain an exceptions list" }
+  cases << { name: "a missing exceptions key fails", config: "other: []\n", audit: audit({}), expected: 1, text: "must contain an exceptions list" }
+  cases << { name: "a scalar exceptions value fails", config: "exceptions: 3\n", audit: audit({}), expected: 1, text: "must contain an exceptions list" }
+  cases << { name: "no exceptions and no advisories passes", config: no_exceptions, audit: audit({}), expected: 0, text: "no active exceptions" }
+  cases << { name: "missing issue", config: config([ entry.except("issue") ]), audit: audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), expected: 1, text: "no issue reference" }
+  cases << { name: "missing expiry", config: config([ entry.except("expires_on") ]), audit: audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), expected: 1, text: "no ISO expires_on" }
+  cases << { name: "a list entry fails", config: "exceptions:\n  - just a string\n", audit: audit({}), expected: 1, text: "an exception must be a mapping" }
+  cases << { name: "a non-GHSA id fails", config: config([ entry("id" => "CVE-2024-0001") ]), audit: audit({}), expected: 1, text: "has no GHSA id" }
+  cases << { name: "empty packages fail", config: config([ entry("packages" => []) ]), audit: audit({}), expected: 1, text: "has no packages" }
+  cases << { name: "a blank reason fails", config: config([ entry("reason" => "   ") ]), audit: audit({}), expected: 1, text: "has no reason" }
+  cases << { name: "unquoted expiry date", config: <<~YAML, audit: audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), expected: 0, text: "checked 10 dependencies; high=1; active exceptions=1" }
+    exceptions:
+      - id: GHSA-fc5q-39xc-vjpf
+        packages:
+          - picomatch
+        reason: build-only advisory with no patch
+        issue: https://github.com/yutna/rafelo/issues/535
+        expires_on: 2099-01-31
+  YAML
+  cases << { name: "duplicate ids fail", config: config([ active_entry, entry("expires_on" => (today + 30).iso8601) ]), audit: audit({}), expected: 1, text: "duplicate exception ids" }
+  cases << { name: "expired exception", config: config([ entry("expires_on" => "2020-01-01") ]), audit: audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), expected: 1, text: "expired exception" }
+  cases << { name: "exception expiring today is active", config: config([ entry("expires_on" => today.iso8601) ]), audit: audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), expected: 0, text: "checked 10 dependencies; high=1; active exceptions=1" }
+  cases << { name: "active entries are printed", config: config([ active_entry ]), audit: audit({}), expected: 0, text: "active exception GHSA-fc5q-39xc-vjpf packages=picomatch,vite issue=https://github.com/yutna/rafelo/issues/535 expires=#{(today + 30).iso8601}" }
+  cases << { name: "a JSON list report fails", config: no_exceptions, audit: "[]", expected: 1, text: "is not an npm audit report" }
+  cases << { name: "a string vulnerability entry fails", config: no_exceptions, audit: audit({ "picomatch" => "not a mapping" }), expected: 1, text: "is not an npm audit report" }
+  cases << { name: "empty audit", config: no_exceptions, audit: audit({}, 0), expected: 1, text: "checked 0 dependencies" }
+  cases << { name: "moderate only", config: no_exceptions, audit: audit({ "other" => { "severity" => "moderate", "via" => [ advisory("GHSA-moderate-0000", severity: "moderate") ] } }), expected: 0, text: "checked 10 dependencies; high=0; active exceptions=0" }
+  cases << { name: "active exception", config: config([ active_entry ]), audit: audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] }, "vite" => { "severity" => "high", "via" => [ "picomatch" ] } }), expected: 0, text: "checked 10 dependencies; high=2; active exceptions=1" }
+  cases << { name: "other high advisory", config: config([ active_entry ]), audit: audit({ "other" => { "severity" => "high", "via" => [ advisory("GHSA-other-0000-0000") ] } }), expected: 1, text: "not covered" }
+  cases << { name: "package not listed", config: config([ entry("packages" => %w[picomatch], "expires_on" => (today + 30).iso8601) ]), audit: audit({ "vite" => { "severity" => "high", "via" => [ "picomatch" ] } }), expected: 1, text: "not listed" }
+  cases << { name: "cross-paired exceptions", config: config([
+    entry("id" => "GHSA-aaaa-aaaa-aaaa", "packages" => %w[pkg-x], "expires_on" => (today + 30).iso8601),
+    entry("id" => "GHSA-bbbb-bbbb-bbbb", "packages" => %w[pkg-y], "expires_on" => (today + 30).iso8601)
+  ]), audit: audit({ "pkg-x" => { "severity" => "high", "via" => [ advisory("GHSA-aaaa-aaaa-aaaa"), advisory("GHSA-bbbb-bbbb-bbbb") ] } }), expected: 1, text: "not covered" }
+  cases << { name: "one exception covers both packages", config: config([ entry("packages" => %w[pkg-x pkg-y], "expires_on" => (today + 30).iso8601) ]), audit: audit({
+    "pkg-x" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] },
+    "pkg-y" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] }
+  }), expected: 0, text: "checked 10 dependencies; high=2; active exceptions=1" }
+  cases << { name: "an advisory without a GHSA id is not covered", config: config([ active_entry ]), audit: audit({ "picomatch" => { "severity" => "high", "via" => [ { "severity" => "high", "url" => "https://example.test/advisory" } ] } }), expected: 1, text: "unknown" }
+  cases << { name: "a passing run prints its summary", config: no_exceptions, audit: audit({}), expected: 0, text: "checked 10 dependencies; high=0; active exceptions=0" }
   cases
+end
+
+def table_rows(path)
+  lines = File.readlines(path)
+  start = lines.index { |line| line.include?("#### npm audit cases (SEC-07)") }
+  finish = lines.index { |line| line.start_with?("### SEC-08") }
+  abort "npm_audit_canary: table section missing" unless start && finish
+  rows = {}
+  lines[start...finish].each do |line|
+    next unless line.start_with?("| ")
+    cells = line.strip.split(/(?<!\\)\|/)
+    next if cells.length < 6
+    id = cells[1].strip
+    next if id =~ /^-+$/ || id == "#"
+    cell = cells[5].gsub(/``.*?``|`[^`]*`/m, "")
+    rows[id] = cell.scan(/"([^"]+)"/).flatten
+  end
+  rows
+end
+
+def check_table_labels(path, ran_labels, quiet: false)
+  rows = table_rows(path)
+  errors = []
+  by_label = Hash.new { |hash, key| hash[key] = [] }
+  rows.each { |id, labels| labels.each { |label| by_label[label] << id } }
+  by_label.each do |label, ids|
+    errors << "label quoted in two rows: #{label} (#{ids.join(', ')})" if ids.length > 1
+  end
+  rows.each do |id, labels|
+    errors << "row #{id} quotes no case" if labels.empty?
+  end
+  expected = rows.values.flatten.uniq
+  ran = ran_labels.uniq
+  (expected - ran).sort.each { |label| errors << "quoted label ran no case: #{label}" }
+  (ran - expected).sort.each { |label| errors << "case label is quoted in no row: #{label}" }
+  if errors.any?
+    errors.each { |error| warn "npm_audit_canary: #{error}" } unless quiet
+    return false
+  end
+  true
 end
 
 attempts = 0
 failures = 0
 case_count = 0
+ran_labels = []
 loop do
   attempts += 1
   today = Date.today
   cases = build_cases(today)
   case_count = cases.length
+  ran_labels = cases.map { |item| item[:name] }
   failures = 0
-  cases.each do |name, config_entries, audit_hash, expected, expected_output|
+  cases.each do |item|
     Dir.mktmpdir("rafelo-npm-audit-") do |dir|
-      path = write_case(dir, config_entries, audit_hash)
-      output, status = run(script, dir, path)
-      next if status.exitstatus == expected && output.include?(expected_output)
+      path = write_case(dir, item[:config], item[:audit])
+      output, status = run_case(script, dir, path, missing_root: item[:missing_root])
+      if item[:expected].zero?
+        ok = status.exitstatus.zero? && rule_ok?(output, item[:text])
+      else
+        ok = status.exitstatus == 1 && rule_ok?(output, item[:text])
+      end
+      next if ok
 
       failures += 1
-      warn "npm_audit_canary: #{name} exited #{status.exitstatus}, expected #{expected}: #{output.lines.last}"
+      warn "npm_audit_canary: #{item[:name]} exited #{status.exitstatus}, expected #{item[:expected]} with #{item[:text]} on an npm_audit: line: #{output.lines.last}"
     end
+  end
+  unless check_table_labels(table, ran_labels)
+    failures += 1
   end
   break if failures.zero?
   next if Date.today != today && attempts < 3
 
   break
+end
+
+# Self-tests for the rule-message guard and the two-way label parity check.
+crash = "script/ci/npm_audit:60:in `<main>': TypeError: config/audit_exceptions.yml must contain an exceptions list\n" \
+        "from script/ci/npm_audit:127:in `<main>'\n"
+if rule_ok?(crash, "must contain an exceptions list")
+  warn "npm_audit_canary: a Ruby crash with the echoed source line passed the rule guard"
+  exit 1
+end
+if rule_ok?("npm_audit: config/audit_exceptions.yml must contain an exceptions list\n", "must contain an exceptions list") != true
+  warn "npm_audit_canary: a rule line failed the rule guard"
+  exit 1
+end
+
+Dir.mktmpdir("rafelo-npm-label-parity-") do |dir|
+  copy = File.join(dir, "03.md")
+  File.write(copy, File.read(table))
+  if !check_table_labels(copy, ran_labels, quiet: true)
+    warn "npm_audit_canary: a clean table failed the label parity check"
+    exit 1
+  end
+  missing = ran_labels.drop(1)
+  if check_table_labels(copy, missing, quiet: true)
+    warn "npm_audit_canary: removing one case passed the label parity check"
+    exit 1
+  end
+  if check_table_labels(copy, ran_labels + [ "a case no row quotes" ], quiet: true)
+    warn "npm_audit_canary: an unquoted case passed the label parity check"
+    exit 1
+  end
+  lines = File.readlines(copy)
+  start = lines.index { |line| line.include?("#### npm audit cases (SEC-07)") }
+  finish = lines.index { |line| line.start_with?("### SEC-08") }
+  target = (start...finish).find { |index| lines[index].start_with?("| ") && lines[index].strip.split(/(?<!\\)\|/)[1].to_s.strip == "N1" }
+  lines[target] = lines[target].sub(/\|[^|]*\|\s*$/) { "| |\n" }
+  empty = File.join(dir, "empty.md")
+  File.write(empty, lines.join)
+  if check_table_labels(empty, ran_labels, quiet: true)
+    warn "npm_audit_canary: a row with no case passed the label parity check"
+    exit 1
+  end
 end
 
 if failures.positive?
