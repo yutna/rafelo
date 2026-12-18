@@ -10,7 +10,6 @@ require "erb"
 require "dotenv"
 require "kamal"
 require_relative "env_file"
-require_relative "preflight_expansion"
 
 deploy = false
 root_argument = nil
@@ -534,13 +533,35 @@ def builder_settings(profile)
 end
 
 def check_dockerfile(profile, root, errors)
-  dockerfile, target, build_args, pack = profile ? builder_settings(profile) : [ "Dockerfile", nil, {}, false ]
+  builder = profile && profile.data.is_a?(Hash) ? profile.data["builder"] : nil
+  builder = {} unless builder.is_a?(Hash)
   label = profile&.name
+
+  if builder.key?("dockerfile")
+    value = builder["dockerfile"]
+    if !value.is_a?(String) || value.strip.empty?
+      fail_with(errors, "#{label || 'Dockerfile'}: builder.dockerfile must be a non-blank string")
+    end
+  end
+  if builder.key?("target")
+    value = builder["target"]
+    if value.is_a?(Numeric) || value == true || value == false
+      fail_with(errors, "#{label || 'Dockerfile'}: builder.target must be a stage name string")
+    end
+  end
+
+  dockerfile, target, build_args, pack = profile ? builder_settings(profile) : [ "Dockerfile", nil, {}, false ]
+  dockerfile_explicit = builder.key?("dockerfile") && builder["dockerfile"].is_a?(String) && !builder["dockerfile"].strip.empty?
 
   if pack
     fail_with(errors, "#{label}: builder.pack is set; a buildpack image has no Dockerfile to resolve")
   elsif !File.file?(File.expand_path(dockerfile, root))
-    fail_with(errors, label ? "#{label}: builder.dockerfile #{dockerfile} is missing" : "Dockerfile is missing")
+    if label
+      message = dockerfile_explicit ? "#{label}: builder.dockerfile #{dockerfile} is missing" : "#{label}: Dockerfile is missing (the default builder.dockerfile)"
+      fail_with(errors, message)
+    else
+      fail_with(errors, "Dockerfile is missing")
+    end
   else
     begin
       user = effective_user(File.read(File.expand_path(dockerfile, root)), target: target, build_args: build_args)
@@ -646,20 +667,82 @@ tracked_paths = tracked.lines(chomp: true)
 # not only the winner.
 
 # SEC-07: an invalid byte must be a rule message, not an ArgumentError from
-# the parser. The file is still refused; only the message changes.
+# the parser. The file is still refused; only the message changes. Dotenv
+# reads secrets files with `rb:bom|utf-8`, so a leading byte-order mark is
+# dropped before the first line is classified (M12).
 def read_secrets(path, errors)
   content = File.read(path, encoding: "UTF-8")
-  return content if content.valid_encoding?
+  unless content.valid_encoding?
+    errors << "#{path} is not valid UTF-8"
+    return nil
+  end
+  content.delete_prefix("\uFEFF")
+end
 
-  errors << "#{path} is not valid UTF-8"
-  nil
+# Step 1 of the RAILS_MASTER_KEY rules: Dotenv 3.2.0's own parser, with its
+# substitutions disabled so no `$VAR` or `$(...)` is evaluated or run. Each
+# assignment records its shell text after quote removal, expand_newlines and
+# unescape_characters, before any substitution (SEC-07, OPS-06, #2819).
+SecretRecord = Struct.new(:key, :shell_text, :single_quoted, keyword_init: true)
+
+class PreflightSecretsParser < Dotenv::Parser
+  attr_reader :records
+
+  class << self
+    def substitutions
+      []
+    end
+  end
+
+  def initialize(string, lenient: false)
+    super(string, overwrite: true)
+    @lenient = lenient
+    @records = []
+  end
+
+  def call
+    @string.scan(Dotenv::Parser::LINE) do
+      match = Regexp.last_match
+      key = match[:key]
+      if existing?(key)
+        @hash[key] = ENV[key]
+      elsif match[:export] && !match[:value]
+        if @lenient
+          @current_key = key
+          @hash[key] = parse_value("")
+        elsif !@hash.member?(key)
+          raise Dotenv::FormatError, "unset variable"
+        end
+      else
+        @current_key = key
+        @hash[key] = parse_value(match[:value] || "")
+      end
+    end
+    @hash
+  end
+
+  private
+
+  def parse_value(value)
+    stripped = value.to_s.strip
+    quote = Dotenv::Parser::QUOTED_STRING.match(stripped)&.[](1)
+    shell_text = super
+    @records << SecretRecord.new(
+      key: @current_key,
+      shell_text: shell_text,
+      single_quoted: quote == "'"
+    )
+    shell_text
+  end
 end
 
 def parse_secrets(path, errors)
   content = read_secrets(path, errors)
   return nil unless content
 
-  EnvFile.parse(content)
+  parser = PreflightSecretsParser.new(content)
+  parser.call
+  parser.records
 rescue Dotenv::FormatError
   # Never interpolate the gem's message: it contains the offending line, and a
   # comment on that line can hold a secret (SEC-07, OPS-01).
@@ -671,30 +754,25 @@ end
 # bare `export KEY` documentation line in it must not fail CI. It has to show
 # RAILS_MASTER_KEY with a non-empty value, and its key names are the accessory
 # fallback when no real source exists.
-def example_assignments(path, errors)
+def parse_example(path, errors)
   content = read_secrets(path, errors)
   return [] unless content
 
-  content.gsub(/\r\n?/, "\n").scan(Dotenv::Parser::LINE)
-    .map { |_export, key, value| [ key, value ] }
+  parser = PreflightSecretsParser.new(content, lenient: true)
+  parser.call
+  parser.records
+rescue Dotenv::FormatError
+  []
 end
 
-def example_names_master_key?(path, errors)
-  raw = example_assignments(path, errors).reverse.find { |key, _value| key == "RAILS_MASTER_KEY" }&.last.to_s.strip
-  raw = raw[1..-2] if raw.length >= 2 && raw[0] == raw[-1] && [ '"', "'" ].include?(raw[0])
-  !raw.strip.empty?
+def example_names_master_key?(records)
+  last = records.reverse.find { |record| record.key == "RAILS_MASTER_KEY" }
+  last && !last.shell_text.to_s.strip.empty?
 end
 
-# SEC-07, OPS-06: a value that names the key path is accepted only as one
-# password-manager **read** command from the documented list. The whole
-# substitution is classified, not its first word: a fallback (`||`), a second
-# command (`;`, `&`), a pipe, a newline, a backtick, or a nested `$(` can read
-# the file after the manager command fails; and a manager subcommand that runs
-# another command (`op run`, `op inject`) or takes a file (`file://`, `@path`,
-# `--file`, `--out-file`, `--data-file`, `--cli-input-json file://…`) reads
-# it even inside a manager command (#2336, #2358). The value is parsed as the
-# shell would, so quoted, escaped, brace, ANSI-C and `env -S` spellings are
-# classified too (#2373, #2374). The scan never executes the value.
+# SEC-07, OPS-06: a RAILS_MASTER_KEY value passes only as A1, A2 or A3 in the
+# table "Deploy preflight cases" (13_operations.md). The scan never executes a
+# value and never echoes it; every other value gets the one message below.
 PASSWORD_MANAGER_READERS = {
   "op" => [ %w[read] ],
   "bw" => [ %w[get] ],
@@ -707,9 +785,11 @@ PASSWORD_MANAGER_READERS = {
   "doppler" => [ %w[secrets get] ],
   "infisical" => [ %w[secrets get] ]
 }.freeze
-SUBSTITUTION_BREAKS = /[;&|\n\r`]/
-KEY_PATHS = %w[config/master.key config/credentials/production.key].freeze
-KEY_PATH = %r{config/(?:master\.key|credentials/production\.key)}
+KAMAL_SECRETS_ADAPTERS = %w[
+  1password one_password bitwarden bitwarden-sm bitwarden_secrets_manager
+  aws_secrets_manager gcp gcp_secret_manager lastpass last_pass doppler enpass passbolt
+].freeze
+PASSWORD_MANAGER_SHELL_SPECIAL = ";&|<>{}*?[#~"
 
 def file_reference?(token, next_token = nil)
   text = token.to_s
@@ -726,181 +806,165 @@ def file_reference?(token, next_token = nil)
   false
 end
 
-# Dotenv removes a matching outer quote pair before it runs the deploy (#2411).
-def dotenv_value(value)
-  text = value.to_s
-  return text unless text.length >= 2 && text[0] == text[-1] && [ '"', "'" ].include?(text[0])
+# A3: kamal secrets extract over a same-file kamal secrets fetch (the template's
+# documented form). An earlier assignment of NAME in the same file must be the
+# fetch; a quoted word, a test or unknown adapter, or another source fails.
+def kamal_secrets_fetch_accepted?(text)
+  match = /\A\$\(kamal secrets fetch ([A-Za-z0-9_\-.\/:=@,+%]+(?:[ \t]+[A-Za-z0-9_\-.\/:=@,+%]+)*)\)\z/.match(text.to_s)
+  return false unless match
 
-  text[1..-2]
-end
-
-# `$NAME` and `${NAME}` from earlier assignments in the same sources, as Dotenv
-# substitutes them before it runs a command. An unassigned name stays as
-# written; single quotes do not expand.
-def expand_secret_variables(text, assignments)
-  out = +""
-  quote = nil
+  words = match[1].split(/[ \t]+/)
+  adapter = nil
   index = 0
-  while index < text.length
-    char = text[index]
-    if char == "\\" && quote != "'"
-      out << char << text[index + 1].to_s
+  while index < words.length
+    word = words[index]
+    if word == "--adapter" || word == "-a"
+      adapter = words[index + 1]
+      return false unless adapter
       index += 2
-    elsif char == "'"
-      quote = quote == "'" ? nil : (quote.nil? ? "'" : quote)
-      out << char
+    elsif word.start_with?("--adapter=")
+      adapter = word.split("=", 2).last
       index += 1
-    elsif char == '"'
-      quote = quote == '"' ? nil : (quote.nil? ? '"' : quote)
-      out << char
+    else
       index += 1
-    elsif char == "$" && quote != "'"
-      match = /\A\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/.match(text[index..])
-      if match
-        name = match[1] || match[2]
-        out << assignments.fetch(name) { match[0] }
-        index += match[0].length
+    end
+  end
+  adapter && KAMAL_SECRETS_ADAPTERS.include?(adapter.downcase)
+end
+
+def kamal_secrets_extract_accepted?(text, earlier_records)
+  match = /\A\$\(kamal secrets extract ([A-Za-z0-9_.\/-]+) (?:(\$\{([A-Za-z_][A-Za-z0-9_]*)\})|\$([A-Za-z_][A-Za-z0-9_]*))\)\z/.match(text)
+  return false unless match
+
+  name = match[3] || match[4]
+  fetch = earlier_records.reverse.find { |record| record.key == name }
+  fetch && kamal_secrets_fetch_accepted?(fetch.shell_text)
+end
+
+# A2: one listed password-manager read as the whole shell text. No expansion
+# character appears anywhere; shell control and glob characters are refused
+# outside quotes; quotes only group words and are removed.
+def shell_words_without_expansion(command)
+  words = []
+  current = +""
+  has_word = false
+  quote = nil
+  command.each_char do |char|
+    if quote
+      if char == quote
+        quote = nil
       else
-        out << char
-        index += 1
+        current << char
       end
+    elsif char == "'" || char == '"'
+      quote = char
+      has_word = true
+    elsif char == " " || char == "\t"
+      if has_word
+        words << current
+        current = +""
+        has_word = false
+      end
+    elsif PASSWORD_MANAGER_SHELL_SPECIAL.include?(char)
+      return nil
     else
-      out << char
-      index += 1
+      current << char
+      has_word = true
     end
   end
-  out
+  return nil if quote
+
+  words << current if has_word
+  words
 end
 
-def secret_variants(value, assignments)
-  text = dotenv_value(value)
-  text = expand_secret_variables(text, assignments)
-  PreflightExpansion.expand(text)
+def env_word?(word)
+  word == "env" || (word.start_with?("/") && File.basename(word) == "env")
 end
 
-# Resolve a shell word as a path before comparing it to the key paths, so a
-# quoted, escaped, `./`- or `//`-spelled path is still the key file (#2363).
-def key_path_token?(token)
-  text = token.to_s
-  return true if text.match?(KEY_PATH)
+def password_manager_read_accepted?(text)
+  return false unless text.start_with?("$(") && text.end_with?(")")
+  return false if text.length < 4
 
-  candidate = text.sub(/\Afile:\/\//, "").sub(/\A@/, "")
-  path = Pathname.new(candidate).cleanpath.to_s
-  KEY_PATHS.any? do |key|
-    path == key || path.end_with?("/#{key}") ||
-      File.fnmatch?(path, key, File::FNM_PATHNAME)
-  end
-rescue ArgumentError
-  false
-end
+  command = text[2...-1]
+  return false if command.match?(/[\$`\\()\r\n]/)
 
-def names_key_path?(value, assignments = {})
-  secret_variants(value, assignments).any? do |text|
-    text.match?(KEY_PATH) ||
-      Shellwords.split(text.sub(/\A\$\((.*)\)\z/m, '\1')).any? { |token| key_path_token?(token) }
-  rescue ArgumentError
-    false
-  end
-end
+  words = shell_words_without_expansion(command)
+  return false unless words
+  return false if words.each_with_index.any? { |word, index| file_reference?(word, words[index + 1]) }
 
-# Drop leading `VAR=value` words and an `env` wrapper. `-S`/`--split-string`
-# is split again with Shellwords, as env runs it (#2374).
-def env_command_tokens(tokens)
-  tokens = tokens.dup
-  tokens.shift while tokens.first&.match?(/\A[A-Za-z_][A-Za-z0-9_]*=/)
-  return tokens unless tokens.first && File.basename(tokens.first) == "env"
-
-  tokens.shift
-  expanded = []
-  loop do
-    token = tokens.first
-    break unless token&.start_with?("-") && token != "-"
-
-    tokens.shift
-    case token
-    when "--"
-      break
-    when "-i", "--ignore-environment"
-      next
-    when "-S", "--split-string"
-      expanded.concat(Shellwords.split(tokens.shift.to_s))
-    when /\A--split-string=(.*)\z/m
-      expanded.concat(Shellwords.split(Regexp.last_match(1)))
-    when "-u", "--unset", "-C", "--chdir"
+  tokens = words.dup
+  consume_assignments = lambda do
+    while (word = tokens.first)
+      match = /\A([A-Za-z_][A-Za-z0-9_]*)=/.match(word)
+      break unless match
+      name = match[1]
+      return false if name == "PATH" || name.start_with?("LD_", "DYLD_")
       tokens.shift
-    when /\A-u.+\z/m, /\A--unset=.*\z/m, /\A--chdir=.*\z/m
-      nil
-    else
-      next unless token.match?(/\A-[^-]/)
+    end
+    true
+  end
+  return false unless consume_assignments.call
 
-      flags = token[1..]
-      while flags.length.positive?
-        flag = flags[0]
-        flags = flags[1..]
-        case flag
-        when "i"
-          next
-        when "u"
-          if flags.empty?
-            tokens.shift
-          else
-            flags = ""
-          end
-        when "S"
-          string = flags.empty? ? tokens.shift : flags
-          expanded.concat(Shellwords.split(string.to_s))
-          flags = ""
-        else
-          flags = ""
-        end
+  if tokens.first && env_word?(tokens.first)
+    tokens.shift
+    loop do
+      token = tokens.first
+      break unless token
+      if token == "-i" || token == "--ignore-environment"
+        tokens.shift
+      elsif token == "--"
+        tokens.shift
+        break
+      elsif token == "-u"
+        value = tokens[1]
+        return false unless value&.match?(/\A[A-Za-z_][A-Za-z0-9_]*\z/)
+        tokens.shift(2)
+      elsif token.match?(/\A-u[A-Za-z_][A-Za-z0-9_]*\z/)
+        tokens.shift
+      elsif token.match?(/\A--unset=[A-Za-z_][A-Za-z0-9_]*\z/)
+        tokens.shift
+      elsif token.start_with?("-")
+        return false
+      else
+        break
       end
     end
+    return false unless consume_assignments.call
   end
-  result = expanded + tokens
-  result.shift while result.first&.match?(/\A[A-Za-z_][A-Za-z0-9_]*=/)
-  result
+
+  program = tokens.shift
+  return false unless program
+  return false if program.include?("/") && !program.start_with?("/")
+  manager = File.basename(program)
+  readers = PASSWORD_MANAGER_READERS[manager]
+  return false unless readers
+  return false unless readers.any? { |reader| tokens.first(reader.length) == reader }
+
+  true
 end
 
-def password_manager_reference?(value, assignments = {})
-  secret_variants(value, assignments).all? do |text|
-    text = text.strip
-    next false unless text.start_with?("$(") && text.end_with?(")")
-    next false if text.match?(SUBSTITUTION_BREAKS)
-    next false unless text.scan("$(").length == 1
+def master_key_record_accepted?(record, earlier_records)
+  text = record.shell_text.to_s
+  return true if text.strip.empty?
+  return false if record.single_quoted
+  return true if text == "$RAILS_MASTER_KEY" || text == "${RAILS_MASTER_KEY}"
+  return true if kamal_secrets_extract_accepted?(text, earlier_records)
+  password_manager_read_accepted?(text)
+end
 
-    command = text[2...-1].strip
-    next false if command.include?(")")
+def secret_leak?(records)
+  return false unless records
 
-    tokens = env_command_tokens(Shellwords.split(command))
-    next false if tokens.empty?
-    next false if tokens.each_with_index.any? { |token, index| file_reference?(token, tokens[index + 1]) }
-
-    manager = File.basename(tokens.shift.to_s)
-    readers = PASSWORD_MANAGER_READERS[manager]
-    next false unless readers
-
-    readers.any? { |reader| tokens.first(reader.length) == reader }
-  rescue ArgumentError
-    false
+  records.each_with_index.any? do |record, index|
+    next false unless record.key == "RAILS_MASTER_KEY"
+    !master_key_record_accepted?(record, records[0...index])
   end
 end
 
-def secret_leak?(path, errors, assignments = {})
-  content = read_secrets(path, errors)
-  return false unless content
-
-  content.gsub(/\r\n?/, "\n").scan(Dotenv::Parser::LINE).any? do |_export, key, value|
-    leak = begin
-      key == "RAILS_MASTER_KEY" &&
-        names_key_path?(value, assignments) &&
-        !password_manager_reference?(value, assignments)
-    rescue PreflightExpansion::InvalidAnsiCError, PreflightExpansion::InvalidBraceExpansionError => error
-      errors << "#{path}: #{error.message}"
-      false
-    end
-    assignments[key] = expand_secret_variables(dotenv_value(value), assignments) if key
-    leak
-  end
+def master_key_rule_message(path)
+  "#{path} must read RAILS_MASTER_KEY as $RAILS_MASTER_KEY, one listed password-manager read, " \
+    "or kamal secrets extract over kamal secrets fetch (OPS-06 A1–A3), never config/master.key or a production key"
 end
 
 # Kamal resolves `secrets_path` with File, so `./.kamal/secrets`, a `..`
@@ -1324,16 +1388,17 @@ secret_paths.each do |path|
   end
 end
 secret_data = secret_sources.to_h { |path| [ path, parse_secrets(path, errors) ] }
+example_records_by_path = example_paths.to_h { |path| [ path, parse_example(path, errors) ] }
 example_keys =
   if secret_sources.empty? && example_paths.include?(effective_example)
-    example_assignments(effective_example, errors).map(&:first)
+    example_records_by_path[effective_example].map(&:key)
   else
     []
   end
 # Kamal merges the sources in order with overwrite: the last source that names
 # the key supplies the deployed value, so its value must be non-empty.
-effective_source = secret_sources.reverse.find { |path| secret_data[path]&.key?("RAILS_MASTER_KEY") }
-effective_value = effective_source ? secret_data[effective_source]["RAILS_MASTER_KEY"] : nil
+effective_source = secret_sources.reverse.find { |path| secret_data[path]&.any? { |record| record.key == "RAILS_MASTER_KEY" } }
+effective_value = effective_source ? secret_data[effective_source].reverse.find { |record| record.key == "RAILS_MASTER_KEY" }&.shell_text : nil
 if secret_sources.any? && effective_value.to_s.strip.empty?
   named = effective_source || secret_sources.last
   resolved = secret_paths.map { |path| File.file?(path) ? path : "#{path} (missing)" }
@@ -1346,7 +1411,7 @@ if secrets_path == ".kamal/secrets" && !File.file?(default_example)
   fail_with(errors, "OPS-06/SEC-07: #{default_example} must name RAILS_MASTER_KEY")
 end
 example_paths.each do |path|
-  next if example_names_master_key?(path, errors)
+  next if example_names_master_key?(example_records_by_path[path])
 
   fail_with(errors, "OPS-06/SEC-07: #{path} must name RAILS_MASTER_KEY")
 end
@@ -1356,18 +1421,13 @@ end
 if deploy && ENV["RAILS_MASTER_KEY"].to_s.strip.empty?
   fail_with(errors, "OPS-06/SEC-07: RAILS_MASTER_KEY must be set for a deploy; Kamal passes the resolved value to this hook")
 end
-secret_assignments = {}
 secret_sources.each do |path|
   next unless File.file?(path)
-  next unless secret_leak?(path, errors, secret_assignments)
 
-  fail_with(errors, "#{path} must read RAILS_MASTER_KEY from the deploy environment or a password manager, never config/master.key or a production key")
+  fail_with(errors, master_key_rule_message(path)) if secret_leak?(secret_data[path])
 end
 example_paths.each do |path|
-  next unless File.file?(path)
-  next unless secret_leak?(path, errors, {})
-
-  fail_with(errors, "#{path} must read RAILS_MASTER_KEY from the deploy environment or a password manager, never config/master.key or a production key")
+  fail_with(errors, master_key_rule_message(path)) if secret_leak?(example_records_by_path[path])
 end
 
 hook = ".kamal/hooks/pre-deploy"
@@ -1638,7 +1698,7 @@ end
 if single
   accessory_secrets = Array(dig_hash(single, "accessories", "db", "env", "secret"))
   available_secrets = if secret_sources.any?
-    secret_data.values.compact.flat_map(&:keys).uniq
+    secret_data.values.compact.flat_map { |records| records.map(&:key) }.uniq
   else
     example_keys
   end

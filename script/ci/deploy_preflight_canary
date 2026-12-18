@@ -3,7 +3,8 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+labels_file="$(mktemp)"
+trap 'rm -rf "$tmp" "$labels_file"' EXIT
 
 git init -q "$tmp"
 mkdir -p "$tmp/config" "$tmp/.kamal/hooks" "$tmp/.github/workflows" "$tmp/.devcontainer"
@@ -16,6 +17,10 @@ digest="$(printf 'a%.0s' {1..64})"
 CASES=0
 bump() {
   CASES=$((CASES + 1))
+}
+label_case() {
+  bump
+  printf '%s\n' "$1" >> "$labels_file"
 }
 
 write_env() {
@@ -167,8 +172,8 @@ edit_yaml() {
 }
 
 expect_pass() {
-  bump
   local name="$1"
+  label_case "$name"
   if ! "$root/script/ci/deploy_preflight" "$tmp" >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
     "$root/script/ci/deploy_preflight" "$tmp" >&2 || true
@@ -177,8 +182,8 @@ expect_pass() {
 }
 
 expect_pass_with_output() {
-  bump
   local name="$1" expected="$2" output
+  label_case "$name"
   if ! output=$("$root/script/ci/deploy_preflight" "$tmp" 2>&1); then
     echo "deploy_preflight_canary: $name failed" >&2
     echo "$output" >&2
@@ -192,8 +197,8 @@ expect_pass_with_output() {
 }
 
 expect_pass_with_root_output() {
-  bump
   local name="$1" dir="$2" expected="$3" output
+  label_case "$name"
   if ! output=$("$root/script/ci/deploy_preflight" --root "$dir" 2>&1); then
     echo "deploy_preflight_canary: $name failed" >&2
     echo "$output" >&2
@@ -207,8 +212,8 @@ expect_pass_with_root_output() {
 }
 
 expect_fail_with_root() {
-  bump
   local name="$1" dir="$2" expected="$3" output
+  label_case "$name"
   if output=$("$root/script/ci/deploy_preflight" --root "$dir" 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
@@ -221,8 +226,8 @@ expect_fail_with_root() {
 }
 
 expect_fail() {
-  bump
   local name="$1"
+  label_case "$name"
   if "$root/script/ci/deploy_preflight" "$tmp" >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
@@ -238,8 +243,8 @@ rule_failure_output() {
 }
 
 expect_fail_with() {
-  bump
   local name="$1" expected="$2" output
+  label_case "$name"
   if output=$("$root/script/ci/deploy_preflight" "$tmp" 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
@@ -252,8 +257,8 @@ expect_fail_with() {
 }
 
 expect_fail_with_deploy() {
-  bump
   local name="$1" expected="$2" output
+  label_case "$name"
   if output=$(RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
@@ -266,8 +271,8 @@ expect_fail_with_deploy() {
 }
 
 expect_pass_with_deploy() {
-  bump
   local name="$1"
+  label_case "$name"
   if ! RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
     RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy >&2 || true
@@ -276,8 +281,8 @@ expect_pass_with_deploy() {
 }
 
 expect_pass_with_config() {
-  bump
   local name="$1" config="$2"
+  label_case "$name"
   if ! "$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
     "$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" >&2 || true
@@ -286,8 +291,8 @@ expect_pass_with_config() {
 }
 
 expect_pass_with_config_destination() {
-  bump
   local name="$1" config="$2" destination="$3"
+  label_case "$name"
   if ! KAMAL_DESTINATION="$destination" "$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
     KAMAL_DESTINATION="$destination" "$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" >&2 || true
@@ -296,8 +301,8 @@ expect_pass_with_config_destination() {
 }
 
 expect_fail_with_config() {
-  bump
   local name="$1" config="$2" expected="$3" output
+  label_case "$name"
   if output=$("$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
@@ -310,8 +315,8 @@ expect_fail_with_config() {
 }
 
 expect_pass_with_deploy_destination() {
-  bump
   local name="$1" destination="$2"
+  label_case "$name"
   if ! KAMAL_DESTINATION="$destination" RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
     KAMAL_DESTINATION="$destination" RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy >&2 || true
@@ -320,8 +325,8 @@ expect_pass_with_deploy_destination() {
 }
 
 expect_pass_with_deploy_custom_path() {
-  bump
   local name="$1"
+  label_case "$name"
   if ! RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
     RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy >&2 || true
@@ -330,8 +335,8 @@ expect_pass_with_deploy_custom_path() {
 }
 
 expect_fail_with_destination() {
-  bump
   local name="$1" destination="$2" expected="$3" output
+  label_case "$name"
   if output=$(KAMAL_DESTINATION="$destination" "$root/script/ci/deploy_preflight" "$tmp" 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
@@ -344,8 +349,8 @@ expect_fail_with_destination() {
 }
 
 expect_pass_with_destination() {
-  bump
   local name="$1" destination="$2"
+  label_case "$name"
   if ! KAMAL_DESTINATION="$destination" "$root/script/ci/deploy_preflight" "$tmp" >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
     KAMAL_DESTINATION="$destination" "$root/script/ci/deploy_preflight" "$tmp" >&2 || true
@@ -354,8 +359,8 @@ expect_pass_with_destination() {
 }
 
 expect_fail_with_deploy_env() {
-  bump
   local name="$1" expected="$2" output
+  label_case "$name"
   if output=$(env -u RAILS_MASTER_KEY "$root/script/ci/deploy_preflight" "$tmp" --deploy 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
@@ -368,8 +373,8 @@ expect_fail_with_deploy_env() {
 }
 
 expect_fail_with_deploy_key() {
-  bump
   local name="$1" expected="$2" output
+  label_case "$name"
   if output=$(RAILS_MASTER_KEY=fixture "$root/script/ci/deploy_preflight" "$tmp" --deploy 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
@@ -382,8 +387,8 @@ expect_fail_with_deploy_key() {
 }
 
 expect_fail_with_deploy_destination() {
-  bump
   local name="$1" destination="$2" expected="$3" output
+  label_case "$name"
   if output=$(KAMAL_DESTINATION="$destination" RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
@@ -417,7 +422,7 @@ reset
 expect_pass_with_root_output "the --root option with the inspected count" "$tmp" "checked=8 tracked_paths"
 
 reset
-bump
+label_case "a missing --root"
 missing_root="$tmp-no-such-root"
 if output=$("$root/script/ci/deploy_preflight" --root "$missing_root" 2>&1); then
   echo "deploy_preflight_canary: a missing --root passed" >&2
@@ -429,7 +434,7 @@ if [[ "$output" != *"root is not a directory"* || "$output" == *".rb:"* ]]; then
   exit 1
 fi
 
-bump
+label_case "a file --root"
 if output=$("$root/script/ci/deploy_preflight" --root "$tmp/config/deploy.yml" 2>&1); then
   echo "deploy_preflight_canary: a file --root passed" >&2
   exit 1
@@ -476,7 +481,7 @@ RAILS_MASTER_KEY=$(touch marker)
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
 git -C "$tmp" add -A
-expect_pass "a command substitution in the example"
+expect_fail_with "a command substitution in the example" "never config/master.key"
 bump
 if [ -e "$tmp/marker" ]; then
   echo "deploy_preflight_canary: a command substitution in the example executed" >&2
@@ -488,7 +493,7 @@ cat > "$tmp/.kamal/secrets" <<'SECRETS'
 RAILS_MASTER_KEY=$(touch marker)
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
-expect_pass "a command substitution in a secrets source"
+expect_fail_with "a command substitution in a secrets source" "never config/master.key"
 bump
 if [ -e "$tmp/marker" ]; then
   echo "deploy_preflight_canary: a command substitution in a source executed" >&2
@@ -566,7 +571,7 @@ reset
 expect_fail_with_destination "a missing destination overlay" "production" "config/deploy.production.yml is missing"
 
 reset
-bump
+label_case "a missing -c destination overlay"
 output=$(KAMAL_DESTINATION=production "$root/script/ci/deploy_preflight" --root "$tmp" -c config/deploy.multi.yml 2>&1 || true)
 if [[ "$output" != *"config/deploy.multi.production.yml is missing"* ]]; then
   echo "deploy_preflight_canary: -c did not name its missing destination overlay" >&2
@@ -578,7 +583,7 @@ fi
 # exists in the file, and as a format error when it does not (OPS-06).
 reset
 cat > "$tmp/.kamal/secrets" <<'SECRETS'
-RAILS_MASTER_KEY=last
+RAILS_MASTER_KEY=$RAILS_MASTER_KEY
 export RAILS_MASTER_KEY
 POSTGRES_PASSWORD=last
 SECRETS
@@ -593,7 +598,7 @@ expect_fail_with "an export-only RAILS_MASTER_KEY" "is not a valid secrets file"
 
 reset
 cat > "$tmp/.kamal/secrets" <<'SECRETS'
-RAILS_MASTER_KEY=last
+RAILS_MASTER_KEY=$RAILS_MASTER_KEY
 export POSTGRES_PASSWORD
 SECRETS
 expect_fail_with "an export-only accessory secret" "is not a valid secrets file"
@@ -608,10 +613,10 @@ expect_fail_with "a secrets file with invalid UTF-8" "is not valid UTF-8"
 
 reset
 cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
-RAILS_MASTER_KEY=$'\ud800'
+RAILS_MASTER_KEY=$'\\ud800'
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
-expect_fail_with "a secrets value with an invalid ANSI-C code point" "invalid ANSI-C escape"
+expect_fail_with "a secrets value with an invalid ANSI-C code point" "never config/master.key"
 
 # A checkout reached through a symlink must still normalize to the physical
 # repo, or a tracked secret under an absolute logical path is hidden (SEC-07).
@@ -936,7 +941,7 @@ servers:
   web:
     - 192.168.0.9
 YAML
-bump
+label_case "a destination overlay of a missing profile adds no error"
 missing_base_output=$("$root/script/ci/deploy_preflight" "$tmp" 2>&1 || true)
 if [[ "$missing_base_output" != *"config/deploy.yml is missing"* ]]; then
   echo "deploy_preflight_canary: a missing documented base was not reported" >&2
@@ -1002,7 +1007,7 @@ reset
 cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 edit_yaml "$tmp/config/deploy.staging.yml" 'config["servers"]["web"] = ["192.168.0.9", 10]'
 edit_yaml "$tmp/config/deploy.staging.yml" 'config["env"]["secret"] << "OTHER_SECRET"; config["env"]["clear"]["SECRET_KEY_BASE"] = "x"'
-bump
+label_case "a dotted profile with a dropped host reports both violations"
 staging_output=$("$root/script/ci/deploy_preflight" "$tmp" 2>&1 || true)
 for expected in \
   "OPS-06/SEC-07: staging: servers.web must list hosts as strings" \
@@ -1025,9 +1030,9 @@ reset
 cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 edit_yaml "$tmp/config/deploy.staging.yml" 'config["asset_path"] = "/rails/public/assets"'
 mkdir -p "$tmp/script/ci"
-cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$root/script/ci/preflight_expansion.rb" "$tmp/script/ci/"
+cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
 cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
-bump
+label_case "the hook path reports a broken destination overlay"
 if (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
   echo "deploy_preflight_canary: the hook passed a broken third profile" >&2
   exit 1
@@ -1046,9 +1051,9 @@ cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 edit_yaml "$tmp/config/deploy.staging.yml" 'config["servers"]["web"] = ["192.168.0.9", 10]'
 edit_yaml "$tmp/config/deploy.staging.yml" 'config["env"]["secret"] << "OTHER_SECRET"'
 mkdir -p "$tmp/script/ci"
-cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$root/script/ci/preflight_expansion.rb" "$tmp/script/ci/"
+cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
 cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
-bump
+label_case "the hook path reports a dropped host and second violation"
 if (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
   echo "deploy_preflight_canary: the hook passed a dotted profile with a dropped host" >&2
   exit 1
@@ -1065,9 +1070,9 @@ done
 reset
 cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 mkdir -p "$tmp/script/ci"
-cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$root/script/ci/preflight_expansion.rb" "$tmp/script/ci/"
+cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
 cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
-bump
+label_case "the hook path passes a valid destination overlay"
 if ! (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
   echo "deploy_preflight_canary: the hook failed a valid third profile" >&2
   (cd "$tmp" && ./.kamal/hooks/pre-deploy) >&2 || true
@@ -1364,7 +1369,7 @@ a nested brace list naming the key path|$(cat config/{master,{credentials/produc
 a brace sequence naming the key path|$(cat config/mast{e..e}r.key)
 a brace sequence with step zero naming the key path|$(cat config/master.ke{y..y..0})
 a brace sequence with a plus step naming the key path|$(cat config/master.ke{y..y..+1})
-a bash \U escape naming the key path|$(cat config/master$'\U0000002e'key)
+a bash \U escape naming the key path|$(cat config/master$'\\U0000002e'key)
 a brace after an ANSI-C quote naming the key path|$(echo $'\x27'; cat config/{master,other}.key)
 an ANSI-C file reference to the key path|$(op read $'file://config/master.key')
 CASES
@@ -1374,39 +1379,21 @@ cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
 RAILS_MASTER_KEY=$(cat config/{master.key})
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
-expect_pass "a brace group without a comma stays literal"
+expect_fail_with "a brace group without a comma fails" "never config/master.key"
 
 reset
 cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
 RAILS_MASTER_KEY=$'{a,b}'
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
-expect_pass "a literal ANSI-C brace value passes"
-
-bump
-if ! ruby -I "$root/script/ci" -r preflight_expansion -e '
-  expected = {
-    "{01..03}" => %w[01 02 03],
-    "{-05..03}" => %w[-05 -04 -03 -02 -01 000 001 002 003],
-    "{001..5..2}" => %w[001 003 005],
-    "{+1..+3}" => %w[1 2 3],
-    "{a..c..0}" => %w[a b c]
-  }
-  expected.each do |word, values|
-    got = PreflightExpansion.brace_variants(word)
-    abort "#{word} => #{got.inspect}" unless got == values
-  end
-' >/dev/null 2>&1; then
-  echo "deploy_preflight_canary: zero-padded brace sequences match bash failed" >&2
-  exit 1
-fi
+expect_fail_with "a literal ANSI-C brace value fails" "never config/master.key"
 
 reset
 cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
 RAILS_MASTER_KEY=$(op read op://Vault/{1..100000000})
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
-expect_fail_with "a brace range over the limit" "more than 1024 brace values"
+expect_fail_with "a brace range over the limit" "never config/master.key"
 
 reset
 cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
@@ -1421,7 +1408,7 @@ cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
 RAILS_MASTER_KEY=$(env -S 'op read op://Vault/config/master.key')
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 SECRETS
-expect_pass "an env -S password-manager read"
+expect_fail_with "an env -S password-manager read fails" "never config/master.key"
 
 reset
 cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
@@ -1923,7 +1910,7 @@ expect_fail_with "an invalid UTF-8 .env.ci.production" ".env.ci.production is no
 # V1: a missing file fails.
 reset
 rm -f "$tmp/.env.ci.production"
-expect_fail_with "a missing .env.ci.production" ".env.ci.production is missing"
+expect_fail_with "a missing .env.ci.production fails" ".env.ci.production is missing"
 
 # V2: one allow-list rule for every form the shell and Dotenv read differently
 # (#2398). A comment after the value is fine, and the value may be empty.
@@ -3252,6 +3239,482 @@ servers:
     - <%= ENV.fetch("STAGING_HOST") %>
 YAML
 expect_fail_with_destination "a selected deploy-only ERB overlay is checked" "production" "deploy_timeout must be a positive integer"
+
+# SEC-07, OPS-06: the RAILS_MASTER_KEY allow-list A1-A3 and the M1-M12
+# cases from the table in 13_operations.md (#2819).
+reset
+expect_pass "the template example's environment read passes"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY="$RAILS_MASTER_KEY"
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "a double-quoted environment read passes"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=${RAILS_MASTER_KEY}
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "a braced environment read passes"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+export RAILS_MASTER_KEY=$RAILS_MASTER_KEY
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "an exported environment read passes"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY="$(op read op://Vault/key)"
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "a double-quoted manager read passes"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read "op://Vault/Item name/key")
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "a quoted item reference with a space passes"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read op://Vault\/Item\/key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "a backslash that Dotenv removes passes"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(env -u FOO op read op://Vault/key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "env -u before a manager read passes"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+SECRETS=$(kamal secrets fetch --adapter 1password --account acct --from Vault/Item KAMAL_REGISTRY_PASSWORD RAILS_MASTER_KEY)
+RAILS_MASTER_KEY=$(kamal secrets extract RAILS_MASTER_KEY ${SECRETS})
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "a kamal secrets extract over a fetch passes"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+SECRETS=$(kamal secrets fetch --adapter 1password --account acct --from Vault/Item RAILS_MASTER_KEY)
+RAILS_MASTER_KEY=$(kamal secrets extract RAILS_MASTER_KEY $SECRETS)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "the \$NAME spelling of extract passes"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(kamal secrets extract RAILS_MASTER_KEY ${SECRETS})
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "an extract without a fetch line fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+SECRETS=$(kamal secrets fetch --adapter test --account acct --from Vault/Item RAILS_MASTER_KEY)
+RAILS_MASTER_KEY=$(kamal secrets extract RAILS_MASTER_KEY ${SECRETS})
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "an extract over a test-adapter fetch fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+SECRETS=$(kamal secrets fetch --adapter 1password --account acct --from Vault/Item RAILS_MASTER_KEY)
+SECRETS=other
+RAILS_MASTER_KEY=$(kamal secrets extract RAILS_MASTER_KEY ${SECRETS})
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "an extract over a name reassigned after its fetch fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets-common" <<'SECRETS'
+SECRETS=$(kamal secrets fetch --adapter 1password --account acct --from Vault/Item RAILS_MASTER_KEY)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+cat > "$tmp/.kamal/secrets" <<'SECRETS'
+RAILS_MASTER_KEY=$(kamal secrets extract RAILS_MASTER_KEY ${SECRETS})
+SECRETS
+expect_fail_with "an extract over a fetch in another source fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+SECRETS=$(kamal secrets fetch --adapter '1password' --account acct --from Vault/Item RAILS_MASTER_KEY)
+RAILS_MASTER_KEY=$(kamal secrets extract RAILS_MASTER_KEY ${SECRETS})
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a fetch with a quoted word fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets-common" <<'SECRETS'
+SECRETS=$(kamal secrets fetch --adapter 1password --account acct --from Vault/Item RAILS_MASTER_KEY)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+cat > "$tmp/.kamal/secrets" <<'SECRETS'
+RAILS_MASTER_KEY=$(kamal secrets extract RAILS_MASTER_KEY ${SECRETS})
+SECRETS
+expect_fail_with "a name from another source is not resolved" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(cat config/master.ke\'y\')
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "an escaped single quote in a key path fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(cat config/master.ke\"y\")
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "an escaped double quote in a key path fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(cat config/master.ke$'\\x79')
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a doubled hex ANSI-C escape in a key path fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(cat config/master$'\\056'key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a doubled octal ANSI-C escape in a key path fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(cat config/mas$'\\0xx'ter.key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a doubled NUL ANSI-C escape in a key path fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(cat config/master.ke\{y,x\})
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "an escaped brace in a key path fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(cat config/$(echo master).key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a nested echo that builds the key path fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=literal
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a literal RAILS_MASTER_KEY value fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$OTHER_VALUE
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "another variable fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read op://Vault/{x})
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a brace in a manager read fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read $'op://Vault/key')
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "an ANSI-C quote in a manager read fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read $ITEM)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a variable in a manager read fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read op://Vault\\key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a doubled backslash in a manager read fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read op://Vault/key?x)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "an unquoted ? in a manager read fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read ~/key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a tilde in a manager read fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read op://Vault/key > out)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a redirect after a manager read fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read "op://Vault/key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "an unbalanced quote in a manager read fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY="$(op read op://Vault/key
+more)"
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a newline in a double-quoted manager read fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(./op read op://Vault/key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a relative manager path fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(PATH=/usr/bin op read op://Vault/key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a PATH prefix before a manager fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(env -C /tmp op read op://Vault/key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "an env -C before a manager fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read op://Vault/key) extra
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "text after a manager read fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read op://Vault/a) $(op read op://Vault/b)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "two substitutions fail" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=\$(op read op://Vault/key)
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "an escaped substitution fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=$(op read "op://Vault/Item (x)/key")
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a parenthesis inside a quoted item reference fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY='$RAILS_MASTER_KEY'
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a single-quoted environment read fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY='$(op read op://Vault/key)'
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a single-quoted manager read fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+RAILS_MASTER_KEY=`op read op://Vault/key`
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "a backtick manager read fails" "never config/master.key"
+
+reset
+printf '\357\273\277RAILS_MASTER_KEY=$(cat config/master.key)\nPOSTGRES_PASSWORD=$POSTGRES_PASSWORD\n' > "$tmp/.kamal/secrets"
+expect_fail_with "a byte-order mark before a master-key line that reads the key fails" "never config/master.key"
+
+reset
+printf '\357\273\277RAILS_MASTER_KEY=$RAILS_MASTER_KEY\nPOSTGRES_PASSWORD=$POSTGRES_PASSWORD\n' > "$tmp/.kamal/secrets"
+expect_pass "a byte-order mark before an environment read passes"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["args"] = ["FOO=bar"]'
+expect_fail_with "a list builder.args is refused by Kamal" "builder"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["dockerfile"] = nil'
+expect_fail_with "an empty builder.dockerfile fails" "builder.dockerfile"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["dockerfile"] = "  "'
+expect_fail_with "a blank builder.dockerfile fails" "builder.dockerfile must be a non-blank string"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["dockerfile"] = 123'
+expect_fail_with "a numeric builder.dockerfile fails" "builder.dockerfile must be a non-blank string"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["target"] = ""'
+expect_pass "a blank builder.target builds the last stage"
+
+reset
+edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["target"] = 123'
+expect_fail_with "a numeric builder.target fails" "builder.target must be a stage name string"
+
+reset
+rm -f "$tmp/Dockerfile"
+expect_fail_with "a missing default Dockerfile names the default" "Dockerfile is missing (the default builder.dockerfile)"
+
+# TS-07, #2365, #2366: the canary cells of the table are the complete list of
+# case labels. Every quoted label (outside a code span) must run exactly once,
+# every case must be quoted in one row, a label may appear in one row only, and
+# every row except the boundary rows and removed M9 quotes a label or names a
+# `see` row that quotes one.
+check_preflight_labels() {
+  local table="$1" cases="$2"
+  ruby - "$table" "$cases" <<'RUBY'
+table_path, cases_path = ARGV
+lines = File.readlines(table_path)
+start = lines.index { |l| l.include?("#### Deploy preflight cases") }
+finish = lines.index { |l| l.start_with?("### OPS-07") }
+abort "preflight_labels: table section missing" unless start && finish
+rows = {}
+lines[start...finish].each do |line|
+  next unless line.start_with?("| ")
+  cells = line.strip.split(/(?<!\\)\|/)
+  next if cells.length < 6
+  id = cells[1].strip
+  next if id =~ /^-+$/ || id == "#"
+  cell = cells[5].gsub(/``.*?``|`[^`]*`/m, "")
+  rows[id] = {
+    labels: cell.scan(/"([^"]+)"/).flatten,
+    sees: cell.scan(/\bsee\s+([A-Z][A-Za-z0-9]*)\b/).flatten
+  }
+end
+errors = []
+by_label = Hash.new { |h, k| h[k] = [] }
+rows.each do |id, row|
+  row[:labels].each { |label| by_label[label] << id }
+end
+by_label.each do |label, ids|
+  errors << "label quoted in two rows: #{label} (#{ids.join(", ")})" if ids.length > 1
+end
+rows.each do |id, row|
+  next if %w[B1 B2 B3 B4 B5 M9].include?(id)
+  if row[:labels].empty? && row[:sees].empty?
+    errors << "row #{id} has no case label or see row"
+  end
+  row[:sees].each do |target|
+    if !rows.key?(target)
+      errors << "row #{id} names unknown see row #{target}"
+    elsif rows[target][:labels].empty?
+      errors << "row #{id} names see row #{target} that quotes no label"
+    end
+  end
+end
+expected = rows.values.flat_map { |row| row[:labels] }.uniq
+ran = File.readlines(cases_path).map(&:strip).reject(&:empty?).uniq
+(expected - ran).sort.each { |label| errors << "quoted label ran no case: #{label}" }
+(ran - expected).sort.each { |label| errors << "case label is quoted in no row: #{label}" }
+if errors.any?
+  errors.each { |error| warn "preflight_labels: #{error}" }
+  exit 1
+end
+puts "preflight_labels: checked #{rows.length} rows, #{expected.length} labels"
+RUBY
+}
+
+check_preflight_labels "$root/docs/architecture/13_operations.md" "$labels_file" || exit 1
+
+# Self-test: removing a case, adding an unquoted case, quoting one label in a
+# second row, and emptying a row's canary cell must each fail the check.
+bump
+parity_dir="$(mktemp -d)"
+cp "$root/docs/architecture/13_operations.md" "$parity_dir/table.md"
+if ! check_preflight_labels "$parity_dir/table.md" "$labels_file" >/dev/null 2>&1; then
+  echo "deploy_preflight_canary: a clean table failed the label parity check" >&2
+  exit 1
+fi
+tail -n +2 "$labels_file" > "$parity_dir/cases-missing"
+if check_preflight_labels "$parity_dir/table.md" "$parity_dir/cases-missing" >/dev/null 2>&1; then
+  echo "deploy_preflight_canary: removing one case passed the label parity check" >&2
+  exit 1
+fi
+{ cat "$labels_file"; printf '%s\n' "a case no row quotes"; } > "$parity_dir/cases-extra"
+if check_preflight_labels "$parity_dir/table.md" "$parity_dir/cases-extra" >/dev/null 2>&1; then
+  echo "deploy_preflight_canary: an unquoted case passed the label parity check" >&2
+  exit 1
+fi
+ruby -e '
+path, out = ARGV
+lines = File.readlines(path)
+start = lines.index { |l| l.include?("#### Deploy preflight cases") }
+finish = lines.index { |l| l.start_with?("### OPS-07") }
+rows = []
+(start...finish).each do |index|
+  next unless lines[index].start_with?("| ")
+  cells = lines[index].strip.split(/(?<!\\)\|/)
+  next if cells.length < 6
+  id = cells[1].strip
+  next if id =~ /^-+$/ || id == "#" || %w[B1 B2 B3 B4 B5 M9].include?(id)
+  labels = cells[5].gsub(/``.*?``|`[^`]*`/m, "").scan(/"([^"]+)"/).flatten
+  rows << [index, id, labels.first] unless labels.empty?
+end
+first = rows.find { |_i, id, _l| id != "R1" } || rows.first
+second = rows.find { |_i, id, _l| id != first[1] }
+line = lines[second[0]].sub(/\|\s*$/) { ", \"#{first[2]}\" |\n" }
+lines[second[0]] = line
+File.write(out, lines.join)
+' "$parity_dir/table.md" "$parity_dir/table-dup.md"
+if check_preflight_labels "$parity_dir/table-dup.md" "$labels_file" >/dev/null 2>&1; then
+  echo "deploy_preflight_canary: a label quoted in two rows passed the label parity check" >&2
+  exit 1
+fi
+ruby -e '
+path, out = ARGV
+lines = File.readlines(path)
+start = lines.index { |l| l.include?("#### Deploy preflight cases") }
+finish = lines.index { |l| l.start_with?("### OPS-07") }
+line = lines[start...finish].find { |l| l.start_with?("| ") && l.strip.split(/(?<!\\)\|/)[1].strip == "R1" }
+index = lines.index(line)
+lines[index] = line.sub(/\|[^|]*\|\s*$/) { "| |\n" }
+File.write(out, lines.join)
+' "$parity_dir/table.md" "$parity_dir/table-empty.md"
+if check_preflight_labels "$parity_dir/table-empty.md" "$labels_file" >/dev/null 2>&1; then
+  echo "deploy_preflight_canary: a row with no case passed the label parity check" >&2
+  exit 1
+fi
+rm -rf "$parity_dir"
 
 # TS-07, #2804: the expect_fail_with rule guard rejects a Ruby backtrace even
 # when the exception message carries the expected rule text, and accepts a
