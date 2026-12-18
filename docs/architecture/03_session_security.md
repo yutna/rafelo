@@ -369,10 +369,11 @@ The canary follows the table (TS-07):
   crashing source line, which can hold the expected text, so the text must
   sit on the `npm_audit:` line itself (#2820). A self-test feeds that crash
   shape and expects the guard to refuse it.
-- Fixture dates are relative to the run date: an active entry expires 30
-  days after today, an expired one the day before today, and the boundary
-  case today. No fixture uses a fixed calendar date. A fixed date turned
-  every run red on the day after it (ledger #2833, 2026-12-18; #2840). One
+- Fixture dates are relative to the run date: the default active entry
+  expires 30 days after today, and the boundary case expires today. A fixed
+  date is allowed only where no run can reach it soon: far in the past for
+  an expired entry (`2020-01-01`) or far ahead for a YAML spelling case
+  (`2099-01-31`). A near fixed date turned every run red on the day after it (ledger #2833, 2026-12-18; #2840). One
   run builds every case from one date, and a run whose date changed while
   a case failed runs again (#2842).
 - The canary cell of each row lists the quoted label of every case for that
