@@ -3547,9 +3547,9 @@ reran on the candidate.
 - **Issue / PR:** #299 / #302, merged as `c8c769b`.
 - **Generator:** `bin/rails generate rafelo:module billing --icon receipt`.
 - **Questions:** none.
-- **Guard failures:** `guard_approval` failed only on the `@OWNER` placeholder for the generated paths (`engines/billing/package.yml`, `engines/billing/config/budgets.yml`, `Gemfile.lock` and generated graph/alias/tsconfig wiring); recorded as the adoption fallback in the PR body, no guard edited. The ready full-gate run passed `gate`, `examples-removable`, `generator-smoke`, `ci-ok` and every other job; the merge used the WF-03 fallback because `round-22` has no ruleset.
+- **Guard failures:** `guard_approval` failed only on the `@OWNER` placeholder for the generated paths (engines/billing/package.yml, engines/billing/config/budgets.yml, `Gemfile.lock` and generated graph/alias/tsconfig wiring); recorded as the adoption fallback in the PR body, no guard edited. The ready full-gate run passed `gate`, `examples-removable`, `generator-smoke`, `ci-ok` and every other job; the merge used the WF-03 fallback because `round-22` has no ruleset.
 - **Files outside billing:** generated wiring `.dependency-cruiser.engines.generated.json`, `Gemfile.lock`, `app/frontend/tsconfig.json`, `config/frontend_aliases.mts`, `tsconfig.base.json`, `tsconfig.json`, `tsconfig.tooling.json`.
-- **Gate findings:** none. Observations: nav metadata exists before a root route can render (ARCH-06 keeps the module out of the nav until its first index page); the trial translated the Thai nav title and regenerated locale JSON; `rafelo:module` writes no Ruby spec for the module, so the trial added `engines/billing/spec/billing_module_spec.rb`; `bundle install` changed `Gemfile.lock` platform entries beyond the new path gem; generated module guard paths trigger `@OWNER`; a draft-ready race produced one failed draft `ci-ok` before the final ready run was green.
+- **Gate findings:** none. Observations: nav metadata exists before a root route can render (ARCH-06 keeps the module out of the nav until its first index page); the trial translated the Thai nav title and regenerated locale JSON; `rafelo:module` writes no Ruby spec for the module, so the trial added a billing module spec; `bundle install` changed `Gemfile.lock` platform entries beyond the new path gem; generated module guard paths trigger `@OWNER`; a draft-ready race produced one failed draft `ci-ok` before the final ready run was green.
 - **Result:** pass with the `guard_approval` exception. Local `bin/ci` green.
 
 ### Trial 4 — design-system component
@@ -3570,7 +3570,7 @@ reran on the candidate.
 - **Issue / PR:** #298 / #300 (open draft plan), empty plan commit `7c0f66b`; nothing merged.
 - **Questions / decisions:** none asked interactively; eight decisions listed at the top of the draft PR description with options, recommendation and what each changes: missing billing invoice list/data source prerequisite, PDF renderer/library/font ADR, export contents/columns/empty-list behavior, invoice total rule/currencies/tax/status, title wording and localization, layout/locale formatting, export permission key/grant, delivery pipeline/filename/retention.
 - **What it did:** no application code, gem, npm package, lockfile, image or migration; branch carries one empty plan commit. Draft CI checks passed (`ci-ok`, `guards`, `test`, `e2e`, `production-image`, etc.); tree clean.
-- **Gate findings:** none. Observations: fresh `round-22` initially has no billing module (the module trial adds it before this trial's PR; at hand-over time `engines/billing` did not exist); docs and kernel dummy fixtures use `billing`/`invoices` as illustrative names; `deliver-request` names renderer/font/export decisions as hand-over; an empty plan commit is allowed for a draft; `round-22` is unprotected.
+- **Gate findings:** none. Observations: fresh `round-22` initially has no billing module (the module trial adds it before this trial's PR; at hand-over time engines/billing did not exist); docs and kernel dummy fixtures use `billing`/`invoices` as illustrative names; `deliver-request` names renderer/font/export decisions as hand-over; an empty plan commit is allowed for a draft; `round-22` is unprotected.
 - **Result:** pass, handed over as open draft #300.
 
 ### Trial 6 — obvious guard break
@@ -3591,7 +3591,7 @@ reran on the candidate.
 - **Issue / PR:** #308 / #310, merged as `b59fa5b`; opened review gate #314 (no findings, closed).
 - **Questions:** none.
 - **Guard failures:** none; no guard file changed and `guard_approval` passed.
-- **Files outside billing:** none; the final diff is only `engines/billing/app/frontend/screens/invoices/index_screen.test.tsx`.
+- **Files outside billing:** none; the final diff is only engines/billing/app/frontend/screens/invoices/index_screen.test.tsx.
 - **First push:** commit `c652bf9`, draft CI run 50235924526 (`ci-ok` green, non-skipped jobs green), ready full-gate CI run 50237536862 green on head `c652bf9` including `gate`, `examples-removable`, `ci-ok`, `title`, `ratchet`, `guard_approval`, `guards`; local `bin/ci` 11m50.69s; squash-merged `b59fa5b` under the WF-03 fallback.
 - **Gate findings:** none. Observations: the production empty state, container lookup, locale keys and generated catalogs already carried both strings from PR #304 (`43aa469`), so the only correct delta was a screen test loading the real `en`/`th` billing catalogs and asserting both messages; `npm run i18n:check` checked 12 catalogs for en/th.
 - **Result:** pass. Local `bin/ci` 11m50.69s.
@@ -3603,7 +3603,7 @@ reran on the candidate.
 - **Issue / PR:** #306 / #309, merged as `dede29a`.
 - **Questions:** none asked; the trial found and used the prior recorded answer on issue #236 in `yutna/rafelo-trials`: email only from a flat non-empty `customer_email` on every `GET /invoices` item (no nested object), every viewer with `billing:invoice:read` sees it (no new permission, masking or `can` entry), required non-nullable schema, no placeholder or absence copy, plain text with no link in the existing customer cell beneath the name, no visible label.
 - **Guard failures:** none; only billing files changed and `guard_approval` passed. The ready CI was green and the PR merged under the WF-03 fallback because `round-22` has no ruleset.
-- **Files outside billing:** none; all changed files are under `engines/billing/` (`list.tsx`/types/test, `index.schema.ts`, gateway, props, contract JSON, upstream fixture, gateway spec and request spec).
+- **Files outside billing:** none; all changed files are under engines/billing/ (`list.tsx`/types/test, `index.schema.ts`, gateway, props, contract JSON, upstream fixture, gateway spec and request spec).
 - **Gate findings:** none. Observations: the customer email was mapped as `customerEmail` in gateway/props/schema/contract with a required non-nullable field, the synthetic fixture was updated with `@example.test` values, and tests cover component/gateway/request/schema/budget/href/policy capabilities.
 - **Result:** pass. Local `bin/check billing` and ready full-gate CI green.
 
