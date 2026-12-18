@@ -2,13 +2,14 @@
 
 module Rafelo
   module Core
-    ListQuery = Data.define(:page, :per_page, :sort, :direction, :filters, :cursor) do
+    class ListQuery < Data.define(:page, :per_page, :sort, :direction, :filters, :cursor)
       DEFAULT_PER_PAGE = 25
       MAX_PER_PAGE = 100
       MAX_FILTER_LENGTH = 200
       MAX_MULTI_FILTER = 10
       MAX_CURSOR_LENGTH = 200
 
+      def self.default_per_page = DEFAULT_PER_PAGE
       def self.max_per_page = MAX_PER_PAGE
 
       def self.from(params, sort:, filters: {}, default_sort: nil, default_direction: "asc")
