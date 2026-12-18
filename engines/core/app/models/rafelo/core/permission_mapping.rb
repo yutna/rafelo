@@ -6,8 +6,9 @@ module Rafelo
   module Core
     # BE-03: upstream grant names mapped to permission keys through one file,
     # config/permission_mapping.yml. Loaded and validated once at boot; an
-    # absent or empty file is the identity, and a grant not listed passes
-    # through unchanged so PermissionSet can drop it if it is malformed.
+    # absent or comment-only file is the identity (an explicit empty `---`
+    # document is refused), and a grant not listed passes through unchanged so
+    # PermissionSet can drop it if it is malformed.
     class PermissionMapping
       FILE = "config/permission_mapping.yml"
 
