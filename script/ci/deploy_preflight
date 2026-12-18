@@ -1013,7 +1013,7 @@ end
 def destination_overlay_path(path, destination)
   return nil if destination.nil?
 
-  path.sub(/\.yml\z/, ".#{destination}.yml")
+  Pathname.new(path).sub_ext(".#{destination}.yml").to_s
 end
 
 def overlay_note(path, destination)

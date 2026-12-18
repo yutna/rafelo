@@ -1976,6 +1976,21 @@ YAML
 expect_fail_with_config_destination "a -c destination overlay outside config/deploy*.yml whose ERB fetches SECRET_KEY_BASE with a default" "ops/production.yml" "staging" "must not name SECRET_KEY_BASE"
 
 reset
+mkdir -p "$tmp/ops"
+cp "$tmp/config/deploy.yml" "$tmp/ops/production.yaml"
+cat > "$tmp/ops/production.staging.yml" <<'YAML'
+env:
+  clear:
+    APP_SECRET: <%= ENV.fetch("SECRET_KEY_BASE", "x") %>
+YAML
+expect_fail_with_config_destination "a -c .yaml file's destination overlay whose ERB fetches SECRET_KEY_BASE with a default" "ops/production.yaml" "staging" "must not name SECRET_KEY_BASE"
+
+reset
+mkdir -p "$tmp/ops"
+cp "$tmp/config/deploy.yml" "$tmp/ops/production.yaml"
+expect_fail_with_config_destination "a missing -c destination overlay for a .yaml file" "ops/production.yaml" "staging" "ops/production.staging.yml is missing"
+
+reset
 edit_yaml "$tmp/config/deploy.yml" 'config["asset_path"] = "/rails/public/assets"'
 expect_fail_with "generated asset_path" "asset_path must be /rails/public/vite"
 
