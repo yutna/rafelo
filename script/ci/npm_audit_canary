@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
+require "date"
 require "fileutils"
 require "json"
 require "open3"
@@ -20,7 +21,7 @@ def entry(overrides = {})
     "packages" => %w[picomatch vite],
     "reason" => "build-only advisory with no patch",
     "issue" => "https://github.com/yutna/rafelo/issues/535",
-    "expires_on" => "2026-12-18"
+    "expires_on" => (Date.today + 30).iso8601
   }.merge(overrides)
 end
 
@@ -60,6 +61,7 @@ cases = []
 cases << [ "active exception", [ entry ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] }, "vite" => { "severity" => "high", "via" => [ "picomatch" ] } }), 0, "active exception" ]
 cases << [ "other high advisory", [ entry ], audit({ "other" => { "severity" => "high", "via" => [ advisory("GHSA-other-0000-0000") ] } }), 1, "not covered" ]
 cases << [ "expired exception", [ entry("expires_on" => "2020-01-01") ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), 1, "expired" ]
+cases << [ "exception expiring today is active", [ entry("expires_on" => Date.today.iso8601) ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), 0, "checked" ]
 cases << [ "missing issue", [ entry.except("issue") ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), 1, "no issue reference" ]
 cases << [ "missing expiry", [ entry.except("expires_on") ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), 1, "no ISO expires_on" ]
 cases << [ "moderate only", [], audit({ "other" => { "severity" => "moderate", "via" => [ advisory("GHSA-moderate-0000", severity: "moderate") ] } }), 0, "checked" ]
