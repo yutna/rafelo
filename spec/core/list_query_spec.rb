@@ -47,4 +47,18 @@ RSpec.describe Rafelo::Core::ListQuery do
 
     expect(query.filters).to eq({})
   end
+
+  it "defines its limits on ListQuery, not on Rafelo::Core" do
+    expect(described_class::DEFAULT_PER_PAGE).to eq(25)
+    expect(described_class::MAX_PER_PAGE).to eq(100)
+    expect(described_class::MAX_FILTER_LENGTH).to eq(200)
+    expect(described_class::MAX_MULTI_FILTER).to eq(10)
+    expect(described_class::MAX_CURSOR_LENGTH).to eq(200)
+    expect(described_class.max_per_page).to eq(100)
+    expect(described_class.default_per_page).to eq(25)
+
+    %i[DEFAULT_PER_PAGE MAX_PER_PAGE MAX_FILTER_LENGTH MAX_MULTI_FILTER MAX_CURSOR_LENGTH].each do |name|
+      expect(Rafelo::Core.const_defined?(name, false)).to be(false)
+    end
+  end
 end
