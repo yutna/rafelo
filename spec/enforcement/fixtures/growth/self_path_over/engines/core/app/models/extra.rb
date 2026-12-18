@@ -3,3 +3,5 @@ class Widget
   class self::Inner
   end
 end
+class Widget::VALUE
+end
