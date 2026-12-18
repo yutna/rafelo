@@ -808,7 +808,8 @@ end
 
 # A3: kamal secrets extract over a same-file kamal secrets fetch (the template's
 # documented form). An earlier assignment of NAME in the same file must be the
-# fetch; a quoted word, a test or unknown adapter, or another source fails.
+# fetch; a quoted word, a differently-cased name, the test adapter or an
+# unknown adapter, or another source fails.
 def kamal_secrets_fetch_accepted?(text)
   match = /\A\$\(kamal secrets fetch ([A-Za-z0-9_\-.\/:=@,+%]+(?:[ \t]+[A-Za-z0-9_\-.\/:=@,+%]+)*)\)\z/.match(text.to_s)
   return false unless match
@@ -829,7 +830,7 @@ def kamal_secrets_fetch_accepted?(text)
       index += 1
     end
   end
-  adapter && KAMAL_SECRETS_ADAPTERS.include?(adapter.downcase)
+  adapter && KAMAL_SECRETS_ADAPTERS.include?(adapter)
 end
 
 def kamal_secrets_extract_accepted?(text, earlier_records)
