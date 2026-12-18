@@ -196,32 +196,36 @@ entry Kamal drops (an integer or another non-string, non-mapping value) is
 refused, and a `servers` or `env` value of the wrong shape is a preflight
 message prefixed `OPS-06/SEC-07`, never an exception. The sources are
 `<secrets_path>-common` plus `<secrets_path>` without a destination or
-`<secrets_path>.<destination>` with one, parsed with the Dotenv parser as Kamal
-does, with its substitutions disabled: quotes, comments, `export`, CR/CRLF and
-a malformed `export` behave as at deploy, and a `$(...)` command substitution
-never runs. A
-`RAILS_MASTER_KEY` that reads the master key or the production key in any
-assignment fails; the only form that names the path and is accepted is one
-password-manager read command from the documented list (`op read`, `bw get`,
-`pass show`, `security find-*-password`, `vault kv get`, `aws secretsmanager
-get-secret-value`, `gcloud secrets versions access`, `az keyvault secret
-show`, `doppler secrets get`, `infisical secrets get`; an absolute command
-path, a leading `VAR=value` assignment, or a standard `env` wrapper is accepted), tokenized with `Shellwords` so a
-quoted or escaped spelling is still classified, with no `;`, `&`, `|`,
-newline, backtick or nested `$(` in the substitution and with no `run`,
-`inject`, `file://`, `@`, `--file`, `--out-file`, `--data-file` or
-`--cli-input-json file://...` form, because a fallback, a second command, or a
-manager subcommand that runs a command or takes a file could read it. The last source that names the key must
-have a non-empty value, because the last source wins; the failure names that
-source and the resolved source list. When a production
-key is available it also compares the production and dummy credential key
-paths, printing paths and never values; CI skips that comparison because it
-never holds the key. The default `.kamal/secrets.example` is required with the
+`<secrets_path>.destination` with one (for example
+`<secrets_path>.production`), each parsed on its own by Dotenv 3.2.0's parser
+as Kamal does, with a leading UTF-8 byte-order mark dropped and substitutions
+never run: quotes, comments, `export`, CR/CRLF and a malformed `export` behave
+as at deploy, and no `$VAR` or `$(...)` is evaluated. Every
+`RAILS_MASTER_KEY` assignment in every source and example is checked against
+the table's accepted forms: A1 `$RAILS_MASTER_KEY` or
+`${RAILS_MASTER_KEY}` unquoted or double-quoted; A2 one listed
+password-manager read from `op read`, `bw get`, `pass show`, `security
+find-*-password`, `vault kv get`, `aws secretsmanager get-secret-value`,
+`gcloud secrets versions access`, `az keyvault secret show`, `doppler secrets
+get` or `infisical secrets get` as the whole `$(...)`, optional leading
+`VAR=value` assignments and a standard `env` wrapper, no shell syntax, file
+reference (`file://`, `@`, `--file`, `--out-file`, `--data-file`, `-output`,
+`--f=`, or `--cli-input-json`/`--cli-input-yaml` with a file), expansion or
+unbalanced quote; or A3 `kamal secrets extract ITEM` over a `kamal secrets
+fetch` assigned earlier in the same file to `NAME` (or `$NAME`), using a Kamal
+2.12.0 adapter other than `test` from the table. Every other value fails with
+one message naming the file and the accepted forms, never the value or the
+line; a single-quoted value is a literal and fails. The last source that names
+the key must have a non-empty value, because the last source wins; the failure
+names that source and the resolved source list. When a production key is
+available it also compares the production and dummy credential key paths,
+printing paths and never values; CI skips that comparison because it never
+holds the key. The default `.kamal/secrets.example` is required with the
 default path, and a custom `<secrets_path>.example` is checked when present;
 the default example beside a custom path is checked when it exists. Both are
-checked leniently: each must show `RAILS_MASTER_KEY` with a value, and a
-documentation-only `export` line in it is allowed. A format error names the
-path and the rule, never the line.
+checked leniently: each must show `RAILS_MASTER_KEY` with a non-empty value,
+and a documentation-only `export` line in it is allowed. A format error names
+the path and the rule, never the line.
 
 ## Health checks and data
 
