@@ -16,13 +16,13 @@ def config(entries)
   { "exceptions" => entries }
 end
 
-def entry(overrides = {})
+def entry(today, overrides = {})
   {
     "id" => "GHSA-fc5q-39xc-vjpf",
     "packages" => %w[picomatch vite],
     "reason" => "build-only advisory with no patch",
     "issue" => "https://github.com/yutna/rafelo/issues/535",
-    "expires_on" => (Date.today + 30).iso8601
+    "expires_on" => (today + 30).iso8601
   }.merge(overrides)
 end
 
@@ -65,14 +65,14 @@ def run_case(script, dir, path, missing_root: false)
 end
 
 def rule_ok?(output, expected)
-  return false if output.lines.any? { |line| line.match?(/\.rb:[0-9]+:in/) || line.start_with?("from ") }
+  return false if output.lines.any? { |line| line.match?(/:\d+:in /) || line.lstrip.start_with?("from ") }
 
   output.lines.any? { |line| line.start_with?("npm_audit: ") && line.include?(expected) }
 end
 
 def build_cases(today)
   no_exceptions = config([])
-  active_entry = entry("expires_on" => (today + 30).iso8601)
+  active_entry = entry(today, "expires_on" => (today + 30).iso8601)
   invalid_utf8 = "exceptions: []\n# ".b + [ 0xff, 0xfe ].pack("C*")
   cases = []
 
@@ -97,12 +97,12 @@ def build_cases(today)
   cases << { name: "a missing exceptions key fails", config: "other: []\n", audit: audit({}), expected: 1, text: "must contain an exceptions list" }
   cases << { name: "a scalar exceptions value fails", config: "exceptions: 3\n", audit: audit({}), expected: 1, text: "must contain an exceptions list" }
   cases << { name: "no exceptions and no advisories passes", config: no_exceptions, audit: audit({}), expected: 0, text: "no active exceptions" }
-  cases << { name: "missing issue", config: config([ entry.except("issue") ]), audit: audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), expected: 1, text: "no issue reference" }
-  cases << { name: "missing expiry", config: config([ entry.except("expires_on") ]), audit: audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), expected: 1, text: "no ISO expires_on" }
+  cases << { name: "missing issue", config: config([ entry(today).except("issue") ]), audit: audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), expected: 1, text: "no issue reference" }
+  cases << { name: "missing expiry", config: config([ entry(today).except("expires_on") ]), audit: audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), expected: 1, text: "no ISO expires_on" }
   cases << { name: "a list entry fails", config: "exceptions:\n  - just a string\n", audit: audit({}), expected: 1, text: "an exception must be a mapping" }
-  cases << { name: "a non-GHSA id fails", config: config([ entry("id" => "CVE-2024-0001") ]), audit: audit({}), expected: 1, text: "has no GHSA id" }
-  cases << { name: "empty packages fail", config: config([ entry("packages" => []) ]), audit: audit({}), expected: 1, text: "has no packages" }
-  cases << { name: "a blank reason fails", config: config([ entry("reason" => "   ") ]), audit: audit({}), expected: 1, text: "has no reason" }
+  cases << { name: "a non-GHSA id fails", config: config([ entry(today, "id" => "CVE-2024-0001") ]), audit: audit({}), expected: 1, text: "has no GHSA id" }
+  cases << { name: "empty packages fail", config: config([ entry(today, "packages" => []) ]), audit: audit({}), expected: 1, text: "has no packages" }
+  cases << { name: "a blank reason fails", config: config([ entry(today, "reason" => "   ") ]), audit: audit({}), expected: 1, text: "has no reason" }
   cases << { name: "unquoted expiry date", config: <<~YAML, audit: audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), expected: 0, text: "checked 10 dependencies; high=1; active exceptions=1" }
     exceptions:
       - id: GHSA-fc5q-39xc-vjpf
@@ -112,9 +112,9 @@ def build_cases(today)
         issue: https://github.com/yutna/rafelo/issues/535
         expires_on: 2099-01-31
   YAML
-  cases << { name: "duplicate ids fail", config: config([ active_entry, entry("expires_on" => (today + 30).iso8601) ]), audit: audit({}), expected: 1, text: "duplicate exception ids" }
-  cases << { name: "expired exception", config: config([ entry("expires_on" => "2020-01-01") ]), audit: audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), expected: 1, text: "expired exception" }
-  cases << { name: "exception expiring today is active", config: config([ entry("expires_on" => today.iso8601) ]), audit: audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), expected: 0, text: "checked 10 dependencies; high=1; active exceptions=1" }
+  cases << { name: "duplicate ids fail", config: config([ active_entry, entry(today, "expires_on" => (today + 30).iso8601) ]), audit: audit({}), expected: 1, text: "duplicate exception ids" }
+  cases << { name: "expired exception", config: config([ entry(today, "expires_on" => "2020-01-01") ]), audit: audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), expected: 1, text: "expired exception" }
+  cases << { name: "exception expiring today is active", config: config([ entry(today, "expires_on" => today.iso8601) ]), audit: audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), expected: 0, text: "checked 10 dependencies; high=1; active exceptions=1" }
   cases << { name: "active entries are printed", config: config([ active_entry ]), audit: audit({}), expected: 0, text: "active exception GHSA-fc5q-39xc-vjpf packages=picomatch,vite issue=https://github.com/yutna/rafelo/issues/535 expires=#{(today + 30).iso8601}" }
   cases << { name: "a JSON list report fails", config: no_exceptions, audit: "[]", expected: 1, text: "is not an npm audit report" }
   cases << { name: "a string vulnerability entry fails", config: no_exceptions, audit: audit({ "picomatch" => "not a mapping" }), expected: 1, text: "is not an npm audit report" }
@@ -122,12 +122,12 @@ def build_cases(today)
   cases << { name: "moderate only", config: no_exceptions, audit: audit({ "other" => { "severity" => "moderate", "via" => [ advisory("GHSA-moderate-0000", severity: "moderate") ] } }), expected: 0, text: "checked 10 dependencies; high=0; active exceptions=0" }
   cases << { name: "active exception", config: config([ active_entry ]), audit: audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] }, "vite" => { "severity" => "high", "via" => [ "picomatch" ] } }), expected: 0, text: "checked 10 dependencies; high=2; active exceptions=1" }
   cases << { name: "other high advisory", config: config([ active_entry ]), audit: audit({ "other" => { "severity" => "high", "via" => [ advisory("GHSA-other-0000-0000") ] } }), expected: 1, text: "not covered" }
-  cases << { name: "package not listed", config: config([ entry("packages" => %w[picomatch], "expires_on" => (today + 30).iso8601) ]), audit: audit({ "vite" => { "severity" => "high", "via" => [ "picomatch" ] } }), expected: 1, text: "not listed" }
+  cases << { name: "package not listed", config: config([ entry(today, "packages" => %w[picomatch], "expires_on" => (today + 30).iso8601) ]), audit: audit({ "vite" => { "severity" => "high", "via" => [ "picomatch" ] } }), expected: 1, text: "not listed" }
   cases << { name: "cross-paired exceptions", config: config([
-    entry("id" => "GHSA-aaaa-aaaa-aaaa", "packages" => %w[pkg-x], "expires_on" => (today + 30).iso8601),
-    entry("id" => "GHSA-bbbb-bbbb-bbbb", "packages" => %w[pkg-y], "expires_on" => (today + 30).iso8601)
+    entry(today, "id" => "GHSA-aaaa-aaaa-aaaa", "packages" => %w[pkg-x], "expires_on" => (today + 30).iso8601),
+    entry(today, "id" => "GHSA-bbbb-bbbb-bbbb", "packages" => %w[pkg-y], "expires_on" => (today + 30).iso8601)
   ]), audit: audit({ "pkg-x" => { "severity" => "high", "via" => [ advisory("GHSA-aaaa-aaaa-aaaa"), advisory("GHSA-bbbb-bbbb-bbbb") ] } }), expected: 1, text: "not covered" }
-  cases << { name: "one exception covers both packages", config: config([ entry("packages" => %w[pkg-x pkg-y], "expires_on" => (today + 30).iso8601) ]), audit: audit({
+  cases << { name: "one exception covers both packages", config: config([ entry(today, "packages" => %w[pkg-x pkg-y], "expires_on" => (today + 30).iso8601) ]), audit: audit({
     "pkg-x" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] },
     "pkg-y" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] }
   }), expected: 0, text: "checked 10 dependencies; high=2; active exceptions=1" }
@@ -212,11 +212,43 @@ loop do
 end
 
 # Self-tests for the rule-message guard and the two-way label parity check.
-crash = "script/ci/npm_audit:60:in `<main>': TypeError: config/audit_exceptions.yml must contain an exceptions list\n" \
-        "from script/ci/npm_audit:127:in `<main>'\n"
-if rule_ok?(crash, "must contain an exceptions list")
-  warn "npm_audit_canary: a Ruby crash with the echoed source line passed the rule guard"
-  exit 1
+Dir.mktmpdir("rafelo-npm-audit-crash-") do |dir|
+  raising = File.join(dir, "raising")
+  File.write(raising, <<~SCRIPT)
+    def inner
+      warn "npm_audit: config/audit_exceptions.yml must contain an exceptions list"
+      raise TypeError, "config/audit_exceptions.yml must contain an exceptions list"
+    end
+    inner
+  SCRIPT
+  crash, status = Open3.capture2e(RbConfig.ruby, raising)
+  if status.success? || !crash.include?("TypeError")
+    warn "npm_audit_canary: the raising self-test script did not crash as expected"
+    exit 1
+  end
+  if crash.lines.none? { |line| line.match?(/:\d+:in /) }
+    warn "npm_audit_canary: the raising self-test output has no frame line"
+    exit 1
+  end
+  if rule_ok?(crash, "must contain an exceptions list")
+    warn "npm_audit_canary: a real Ruby crash with the echoed rule text passed the rule guard"
+    exit 1
+  end
+  frame_line = crash.lines.find { |line| line.match?(/:\d+:in /) }
+  from_line = crash.lines.find { |line| line.lstrip.start_with?("from ") }
+  if from_line.nil?
+    warn "npm_audit_canary: the raising self-test output has no from line"
+    exit 1
+  end
+  from_only = from_line.sub(/:\d+:in .*\z/, "\n")
+  if rule_ok?("npm_audit: config/audit_exceptions.yml must contain an exceptions list\n#{frame_line}", "must contain an exceptions list")
+    warn "npm_audit_canary: a file:line:in frame line passed the rule guard"
+    exit 1
+  end
+  if rule_ok?("npm_audit: config/audit_exceptions.yml must contain an exceptions list\n#{from_only}", "must contain an exceptions list")
+    warn "npm_audit_canary: an indented from backtrace line passed the rule guard"
+    exit 1
+  end
 end
 if rule_ok?("npm_audit: config/audit_exceptions.yml must contain an exceptions list\n", "must contain an exceptions list") != true
   warn "npm_audit_canary: a rule line failed the rule guard"
