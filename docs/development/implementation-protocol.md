@@ -575,7 +575,40 @@ E7 S2 Plural permission keys; the drift catalog lives in engines/core (every
     track's issues (labelled "site", below). A finding
     filed during round 5 joins the plan when it is filed. An S1 or S2 goes
     into the current or next milestone (section 4). An S3 goes into the
-    phase of its component. No finding is parked outside the plan.
+    phase of its component. No finding is parked outside the plan. From
+    2026-12-18 no finding is filed as an issue: the ledger (below) records
+    it, and round 6 plans it.
+  - Ledger (owner decision 2026-12-18). Round 5 ends by fixing the issues
+    that are open, not by closing them and not by opening new ones. Issue
+    #2833, the round-5 ledger, records every finding made from then on, and
+    round 6 starts by splitting it into issues. Until round 5 ends, this
+    replaces every step in sections 4, 5, 6, 9 and 10 that files a new
+    issue:
+    - Each finding is one comment on #2833: severity, component, rule IDs,
+      failure scenario, evidence (a commit and `path:line`, or the command
+      and its output), and its source (a gate issue, a fix round, a trial,
+      the sense review, a monitor run). This covers gate audit findings, S2
+      carry-overs, trial observations, spec feedback from lessons-learned,
+      sense-review findings and `dependencies` findings. Never open an
+      issue for one.
+    - A defect that a merged change of this round introduced (a regression,
+      or a fix that does not cover its issue) is not new. Reopen the issue
+      that the change closed, say why in a comment, and fix it in the
+      current milestone. A defect in an open pull request is fixed in that
+      pull request before it merges. An S1 stays in its milestone until it
+      is fixed, as section 5 says.
+    - An S1 that no change of this round introduced goes into the ledger
+      like any other finding. The Claude spec-owner session tells the owner
+      in its next report.
+    - A spec question is a comment on the issue it blocks, starting with
+      `spec question:`, not a new `question` issue. The spec-owner session
+      answers it there.
+    - An issue opened by mistake after the decision is copied into the
+      ledger as a comment, then closed as not planned with a link to that
+      comment. That is the only closure without a fix this decision adds.
+      The closing rules below govern every other issue.
+    - The ledger stays open. It is in no version milestone and is not a
+      plan issue. The site track keeps its own issues (below).
   - Site track (owner decision 2026-12-10). The Rafelo website lives in
     `site/` and is published by GitHub Pages through its own workflow,
     pages.yml, added with the site. Its own OpenCode session builds it, in its
@@ -611,12 +644,15 @@ E7 S2 Plural permission keys; the drift catalog lives in engines/core (every
     - names, messages, or docs that mislead.
 
     It files each one as an issue with a failure scenario (who is misled or
-    slowed, and how). Each joins the plan and counts. Every round-5 gate
+    slowed, and how). Each joins the plan and counts. From 2026-12-18 it
+    records each one in the ledger instead (above). Every round-5 gate
     audit adds the same check to its fixed checklist. A spec change that one
     of these needs follows section 11 point 2: a reading that tightens or
     defines is the spec-owner session's to make, and one that loosens waits
     for the owner.
-  - The count. Every round-5 gate issue carries this line:
+  - The count. From 2026-12-18 the findings this line counts are ledger
+    entries; the line stays in every gate issue as a record, and the exit
+    bar no longer reads it. Every round-5 gate issue carries this line:
     `New findings from the spec or this repository's code: <n>`. The number
     counts every finding admitted in any round of that gate (S1, S2 and S3)
     whose failure scenario comes from the spec or from this repository's own
@@ -647,22 +683,22 @@ E7 S2 Plural permission keys; the drift catalog lives in engines/core (every
     - A closure, label, or downgrade the session disputes stays disputed
       until the evidence it asked for is in a comment, or the closure, label,
       or downgrade is undone. Until then the finding counts in its gate's
-      line, and in the exit bar's open-issue limit. Answer the dispute on the
+      line, and it counts as open for the exit bar. Answer the dispute on the
       issue in your next run. A merged pull request that `Closes` the issue
       does not settle it: reopen the issue and keep the label question open.
       When the dispute changes a gate's count, correct that gate issue's
       count line, even if the gate is closed (owner decision 2026-12-17,
       #2786).
-  - Exit bar. Round 5 is complete when all of these hold:
-    - the two most recent gates each count 0;
-    - at most 5 plan issues stay open, not counting `dependencies` issues;
-      each is an S3 without `priority: high`, in Backlog, and no version
-      milestone is open. A "blocked" issue other than #614 counts toward the
-      5.
-    Then come the final gate, the trials (the trials rule above, on the
-    round-5 release candidate), and `VERSION` and its formats fixture, as the
-    round-3 item says, and then DONE. final_audit.sh checks the open-issue
-    limit, the two count lines, and the rest.
+  - Exit bar (owner decision 2026-12-18; it replaces the bar of
+    2026-12-10). Round 5 is complete when every issue is closed except the
+    ledger #2833, the report thread #611 and the site track's issues: each
+    by a merged pull request, or as not planned under the closing rules
+    above. #614 and every other "blocked" issue are included: a person
+    decides each one before the round ends (section 11 point 3). No version
+    milestone is open. Then come the final gate, the trials (the trials
+    rule above, on the round-5 release candidate), and `VERSION` and its
+    formats fixture, as the round-3 item says, and then DONE.
+    final_audit.sh checks the open issues and the rest.
 
 ## 10. Decision authority and staying in motion
 
