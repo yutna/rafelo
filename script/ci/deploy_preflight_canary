@@ -435,7 +435,7 @@ expect_fail_with_root "a file --root" "$tmp/config/deploy.yml" "root is not a di
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config.delete("deploy_timeout")'
-bump
+label_case "the failure line prints the inspected count and errors"
 if output=$("$preflight" --root "$tmp" 2>&1); then
   echo "deploy_preflight_canary: a failing fixture passed" >&2
   exit 1
@@ -446,7 +446,7 @@ if [[ "$output" != *"checked=8 tracked_paths"* || "$output" != *"errors="* ]]; t
   exit 1
 fi
 
-bump
+label_case "an empty root prints checked=0 and fails"
 empty_root="$(mktemp -d)"
 git init -q "$empty_root"
 if output=$("$preflight" --root "$empty_root" 2>&1); then
@@ -667,7 +667,7 @@ RAILS_MASTER_KEY=$RAILS_MASTER_KEY
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 export GITHUB_TOKEN # ghp_do_not_print_me
 SECRETS
-bump
+label_case "a bare export with a comment is refused without echoing the comment"
 if output=$("$preflight" "$tmp" 2>&1); then
   echo "deploy_preflight_canary: a bare export with a comment passed" >&2
   exit 1
@@ -3677,17 +3677,28 @@ if ! check_preflight_labels "$parity_dir/table.md" "$labels_file" >/dev/null 2>&
   echo "deploy_preflight_canary: a clean table failed the label parity check" >&2
   exit 1
 fi
+missing_label="$(head -n 1 "$labels_file")"
 tail -n +2 "$labels_file" > "$parity_dir/cases-missing"
-if check_preflight_labels "$parity_dir/table.md" "$parity_dir/cases-missing" >/dev/null 2>&1; then
+if parity_output=$(check_preflight_labels "$parity_dir/table.md" "$parity_dir/cases-missing" 2>&1); then
   echo "deploy_preflight_canary: removing one case passed the label parity check" >&2
   exit 1
 fi
+if [[ "$parity_output" != *"quoted label ran no case: $missing_label"* ]]; then
+  echo "deploy_preflight_canary: removing one case gave the wrong label parity message" >&2
+  echo "$parity_output" >&2
+  exit 1
+fi
 { cat "$labels_file"; printf '%s\n' "a case no row quotes"; } > "$parity_dir/cases-extra"
-if check_preflight_labels "$parity_dir/table.md" "$parity_dir/cases-extra" >/dev/null 2>&1; then
+if parity_output=$(check_preflight_labels "$parity_dir/table.md" "$parity_dir/cases-extra" 2>&1); then
   echo "deploy_preflight_canary: an unquoted case passed the label parity check" >&2
   exit 1
 fi
-ruby -e '
+if [[ "$parity_output" != *"case label is quoted in no row: a case no row quotes"* ]]; then
+  echo "deploy_preflight_canary: an unquoted case gave the wrong label parity message" >&2
+  echo "$parity_output" >&2
+  exit 1
+fi
+dup_label=$(ruby -e '
 path, out = ARGV
 lines = File.readlines(path)
 start = lines.index { |l| l.include?("#### Deploy preflight cases") }
@@ -3707,23 +3718,56 @@ second = rows.find { |_i, id, _l| id != first[1] }
 line = lines[second[0]].sub(/\|\s*$/) { ", \"#{first[2]}\" |\n" }
 lines[second[0]] = line
 File.write(out, lines.join)
-' "$parity_dir/table.md" "$parity_dir/table-dup.md"
-if check_preflight_labels "$parity_dir/table-dup.md" "$labels_file" >/dev/null 2>&1; then
+print first[2]
+' "$parity_dir/table.md" "$parity_dir/table-dup.md")
+if parity_output=$(check_preflight_labels "$parity_dir/table-dup.md" "$labels_file" 2>&1); then
   echo "deploy_preflight_canary: a label quoted in two rows passed the label parity check" >&2
   exit 1
 fi
-ruby -e '
-path, out = ARGV
-lines = File.readlines(path)
+if [[ "$parity_output" != *"label quoted in two rows: $dup_label"* ]]; then
+  echo "deploy_preflight_canary: a duplicated label gave the wrong label parity message" >&2
+  echo "$parity_output" >&2
+  exit 1
+fi
+empty_id=$(ruby - "$parity_dir/table.md" "$parity_dir/table-empty.md" "$labels_file" "$parity_dir/cases-empty" <<'RUBY2'
+table_in, table_out, cases_in, cases_out = ARGV
+lines = File.readlines(table_in)
 start = lines.index { |l| l.include?("#### Deploy preflight cases") }
 finish = lines.index { |l| l.start_with?("### OPS-07") }
-line = lines[start...finish].find { |l| l.start_with?("| ") && l.strip.split(/(?<!\\)\|/)[1].strip == "R1" }
-index = lines.index(line)
-lines[index] = line.sub(/\|[^|]*\|\s*$/) { "| |\n" }
-File.write(out, lines.join)
-' "$parity_dir/table.md" "$parity_dir/table-empty.md"
-if check_preflight_labels "$parity_dir/table-empty.md" "$labels_file" >/dev/null 2>&1; then
+abort "preflight_labels: table section missing" unless start && finish
+rows = {}
+(start...finish).each do |index|
+  line = lines[index]
+  next unless line.start_with?("| ")
+  cells = line.strip.split(/(?<!\\)\|/, -1)
+  next if cells.length < 7
+  id = cells[1].strip
+  next if id =~ /^-+$/ || id == "#" || %w[B1 B2 B3 B4 B5 M9].include?(id)
+  cell = cells[5].gsub(/``.*?``|`[^`]*`/m, "")
+  rows[id] = {
+    index: index,
+    labels: cell.scan(/"([^"]+)"/).flatten,
+    sees: cell.scan(/\bsee\s+([A-Z][A-Za-z0-9]*)\b/).flatten
+  }
+end
+referenced = rows.values.flat_map { |row| row[:sees] }.uniq
+id, row = rows.find { |key, row| row[:labels].any? && !referenced.include?(key) }
+abort "preflight_labels: no row without a see target" unless row
+lines[row[:index]] = lines[row[:index]].sub(/\|[^|]*\|\s*$/) { "| |\n" }
+File.write(table_out, lines.join)
+drop = row[:labels]
+cases = File.readlines(cases_in).map(&:strip).reject(&:empty?)
+File.write(cases_out, cases.reject { |label| drop.include?(label) }.map { |label| "#{label}\n" }.join)
+print id
+RUBY2
+)
+if parity_output=$(check_preflight_labels "$parity_dir/table-empty.md" "$parity_dir/cases-empty" 2>&1); then
   echo "deploy_preflight_canary: a row with no case passed the label parity check" >&2
+  exit 1
+fi
+if [[ "$parity_output" != *"row $empty_id has no case label or see row"* ]]; then
+  echo "deploy_preflight_canary: an empty row gave the wrong label parity message" >&2
+  echo "$parity_output" >&2
   exit 1
 fi
 rm -rf "$parity_dir"
