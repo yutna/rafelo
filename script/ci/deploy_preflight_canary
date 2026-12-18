@@ -2,6 +2,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
+preflight="$root/script/ci/deploy_preflight"
 tmp="$(mktemp -d)"
 labels_file="$(mktemp)"
 trap 'rm -rf "$tmp" "$labels_file"' EXIT
@@ -174,9 +175,9 @@ edit_yaml() {
 expect_pass() {
   local name="$1"
   label_case "$name"
-  if ! "$root/script/ci/deploy_preflight" "$tmp" >/dev/null 2>&1; then
+  if ! "$preflight" "$tmp" >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
-    "$root/script/ci/deploy_preflight" "$tmp" >&2 || true
+    "$preflight" "$tmp" >&2 || true
     exit 1
   fi
 }
@@ -184,7 +185,7 @@ expect_pass() {
 expect_pass_with_output() {
   local name="$1" expected="$2" output
   label_case "$name"
-  if ! output=$("$root/script/ci/deploy_preflight" "$tmp" 2>&1); then
+  if ! output=$("$preflight" "$tmp" 2>&1); then
     echo "deploy_preflight_canary: $name failed" >&2
     echo "$output" >&2
     exit 1
@@ -199,7 +200,7 @@ expect_pass_with_output() {
 expect_pass_with_root_output() {
   local name="$1" dir="$2" expected="$3" output
   label_case "$name"
-  if ! output=$("$root/script/ci/deploy_preflight" --root "$dir" 2>&1); then
+  if ! output=$("$preflight" --root "$dir" 2>&1); then
     echo "deploy_preflight_canary: $name failed" >&2
     echo "$output" >&2
     exit 1
@@ -214,22 +215,13 @@ expect_pass_with_root_output() {
 expect_fail_with_root() {
   local name="$1" dir="$2" expected="$3" output
   label_case "$name"
-  if output=$("$root/script/ci/deploy_preflight" --root "$dir" 2>&1); then
+  if output=$("$preflight" --root "$dir" 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
   fi
-  if [[ "$output" != *"$expected"* ]]; then
-    echo "deploy_preflight_canary: $name did not name $expected" >&2
+  if ! rule_failure_output "$expected" "$output"; then
+    echo "deploy_preflight_canary: $name did not give a rule message naming $expected" >&2
     echo "$output" >&2
-    exit 1
-  fi
-}
-
-expect_fail() {
-  local name="$1"
-  label_case "$name"
-  if "$root/script/ci/deploy_preflight" "$tmp" >/dev/null 2>&1; then
-    echo "deploy_preflight_canary: $name passed" >&2
     exit 1
   fi
 }
@@ -245,7 +237,7 @@ rule_failure_output() {
 expect_fail_with() {
   local name="$1" expected="$2" output
   label_case "$name"
-  if output=$("$root/script/ci/deploy_preflight" "$tmp" 2>&1); then
+  if output=$("$preflight" "$tmp" 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
   fi
@@ -259,12 +251,12 @@ expect_fail_with() {
 expect_fail_with_deploy() {
   local name="$1" expected="$2" output
   label_case "$name"
-  if output=$(RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy 2>&1); then
+  if output=$(RAILS_MASTER_KEY="$PRODUCTION_KEY" "$preflight" "$tmp" --deploy 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
   fi
-  if [[ "$output" != *"$expected"* ]]; then
-    echo "deploy_preflight_canary: $name did not name $expected" >&2
+  if ! rule_failure_output "$expected" "$output"; then
+    echo "deploy_preflight_canary: $name did not give a rule message naming $expected" >&2
     echo "$output" >&2
     exit 1
   fi
@@ -273,9 +265,9 @@ expect_fail_with_deploy() {
 expect_pass_with_deploy() {
   local name="$1"
   label_case "$name"
-  if ! RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy >/dev/null 2>&1; then
+  if ! RAILS_MASTER_KEY="$PRODUCTION_KEY" "$preflight" "$tmp" --deploy >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
-    RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy >&2 || true
+    RAILS_MASTER_KEY="$PRODUCTION_KEY" "$preflight" "$tmp" --deploy >&2 || true
     exit 1
   fi
 }
@@ -283,9 +275,9 @@ expect_pass_with_deploy() {
 expect_pass_with_config() {
   local name="$1" config="$2"
   label_case "$name"
-  if ! "$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" >/dev/null 2>&1; then
+  if ! "$preflight" --root "$tmp" -c "$config" >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
-    "$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" >&2 || true
+    "$preflight" --root "$tmp" -c "$config" >&2 || true
     exit 1
   fi
 }
@@ -293,9 +285,9 @@ expect_pass_with_config() {
 expect_pass_with_config_destination() {
   local name="$1" config="$2" destination="$3"
   label_case "$name"
-  if ! KAMAL_DESTINATION="$destination" "$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" >/dev/null 2>&1; then
+  if ! KAMAL_DESTINATION="$destination" "$preflight" --root "$tmp" -c "$config" >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
-    KAMAL_DESTINATION="$destination" "$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" >&2 || true
+    KAMAL_DESTINATION="$destination" "$preflight" --root "$tmp" -c "$config" >&2 || true
     exit 1
   fi
 }
@@ -303,7 +295,7 @@ expect_pass_with_config_destination() {
 expect_fail_with_config_destination() {
   local name="$1" config="$2" destination="$3" expected="$4" output
   label_case "$name"
-  if output=$(KAMAL_DESTINATION="$destination" "$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" 2>&1); then
+  if output=$(KAMAL_DESTINATION="$destination" "$preflight" --root "$tmp" -c "$config" 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
   fi
@@ -317,12 +309,12 @@ expect_fail_with_config_destination() {
 expect_fail_with_config() {
   local name="$1" config="$2" expected="$3" output
   label_case "$name"
-  if output=$("$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" 2>&1); then
+  if output=$("$preflight" --root "$tmp" -c "$config" 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
   fi
-  if [[ "$output" != *"$expected"* ]]; then
-    echo "deploy_preflight_canary: $name did not name $expected" >&2
+  if ! rule_failure_output "$expected" "$output"; then
+    echo "deploy_preflight_canary: $name did not give a rule message naming $expected" >&2
     echo "$output" >&2
     exit 1
   fi
@@ -331,9 +323,9 @@ expect_fail_with_config() {
 expect_pass_with_deploy_destination() {
   local name="$1" destination="$2"
   label_case "$name"
-  if ! KAMAL_DESTINATION="$destination" RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy >/dev/null 2>&1; then
+  if ! KAMAL_DESTINATION="$destination" RAILS_MASTER_KEY="$PRODUCTION_KEY" "$preflight" "$tmp" --deploy >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
-    KAMAL_DESTINATION="$destination" RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy >&2 || true
+    KAMAL_DESTINATION="$destination" RAILS_MASTER_KEY="$PRODUCTION_KEY" "$preflight" "$tmp" --deploy >&2 || true
     exit 1
   fi
 }
@@ -341,9 +333,9 @@ expect_pass_with_deploy_destination() {
 expect_pass_with_deploy_custom_path() {
   local name="$1"
   label_case "$name"
-  if ! RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy >/dev/null 2>&1; then
+  if ! RAILS_MASTER_KEY="$PRODUCTION_KEY" "$preflight" "$tmp" --deploy >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
-    RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy >&2 || true
+    RAILS_MASTER_KEY="$PRODUCTION_KEY" "$preflight" "$tmp" --deploy >&2 || true
     exit 1
   fi
 }
@@ -351,12 +343,12 @@ expect_pass_with_deploy_custom_path() {
 expect_fail_with_destination() {
   local name="$1" destination="$2" expected="$3" output
   label_case "$name"
-  if output=$(KAMAL_DESTINATION="$destination" "$root/script/ci/deploy_preflight" "$tmp" 2>&1); then
+  if output=$(KAMAL_DESTINATION="$destination" "$preflight" "$tmp" 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
   fi
-  if [[ "$output" != *"$expected"* ]]; then
-    echo "deploy_preflight_canary: $name did not name $expected" >&2
+  if ! rule_failure_output "$expected" "$output"; then
+    echo "deploy_preflight_canary: $name did not give a rule message naming $expected" >&2
     echo "$output" >&2
     exit 1
   fi
@@ -365,9 +357,9 @@ expect_fail_with_destination() {
 expect_pass_with_destination() {
   local name="$1" destination="$2"
   label_case "$name"
-  if ! KAMAL_DESTINATION="$destination" "$root/script/ci/deploy_preflight" "$tmp" >/dev/null 2>&1; then
+  if ! KAMAL_DESTINATION="$destination" "$preflight" "$tmp" >/dev/null 2>&1; then
     echo "deploy_preflight_canary: $name failed" >&2
-    KAMAL_DESTINATION="$destination" "$root/script/ci/deploy_preflight" "$tmp" >&2 || true
+    KAMAL_DESTINATION="$destination" "$preflight" "$tmp" >&2 || true
     exit 1
   fi
 }
@@ -375,12 +367,12 @@ expect_pass_with_destination() {
 expect_fail_with_deploy_env() {
   local name="$1" expected="$2" output
   label_case "$name"
-  if output=$(env -u RAILS_MASTER_KEY "$root/script/ci/deploy_preflight" "$tmp" --deploy 2>&1); then
+  if output=$(env -u RAILS_MASTER_KEY "$preflight" "$tmp" --deploy 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
   fi
-  if [[ "$output" != *"$expected"* ]]; then
-    echo "deploy_preflight_canary: $name did not name $expected" >&2
+  if ! rule_failure_output "$expected" "$output"; then
+    echo "deploy_preflight_canary: $name did not give a rule message naming $expected" >&2
     echo "$output" >&2
     exit 1
   fi
@@ -389,12 +381,12 @@ expect_fail_with_deploy_env() {
 expect_fail_with_deploy_key() {
   local name="$1" expected="$2" output
   label_case "$name"
-  if output=$(RAILS_MASTER_KEY=fixture "$root/script/ci/deploy_preflight" "$tmp" --deploy 2>&1); then
+  if output=$(RAILS_MASTER_KEY=fixture "$preflight" "$tmp" --deploy 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
   fi
-  if [[ "$output" != *"$expected"* ]]; then
-    echo "deploy_preflight_canary: $name did not name $expected" >&2
+  if ! rule_failure_output "$expected" "$output"; then
+    echo "deploy_preflight_canary: $name did not give a rule message naming $expected" >&2
     echo "$output" >&2
     exit 1
   fi
@@ -403,12 +395,12 @@ expect_fail_with_deploy_key() {
 expect_fail_with_deploy_destination() {
   local name="$1" destination="$2" expected="$3" output
   label_case "$name"
-  if output=$(KAMAL_DESTINATION="$destination" RAILS_MASTER_KEY="$PRODUCTION_KEY" "$root/script/ci/deploy_preflight" "$tmp" --deploy 2>&1); then
+  if output=$(KAMAL_DESTINATION="$destination" RAILS_MASTER_KEY="$PRODUCTION_KEY" "$preflight" "$tmp" --deploy 2>&1); then
     echo "deploy_preflight_canary: $name passed" >&2
     exit 1
   fi
-  if [[ "$output" != *"$expected"* ]]; then
-    echo "deploy_preflight_canary: $name did not name $expected" >&2
+  if ! rule_failure_output "$expected" "$output"; then
+    echo "deploy_preflight_canary: $name did not give a rule message naming $expected" >&2
     echo "$output" >&2
     exit 1
   fi
@@ -436,33 +428,15 @@ reset
 expect_pass_with_root_output "the --root option with the inspected count" "$tmp" "checked=8 tracked_paths"
 
 reset
-label_case "a missing --root"
-missing_root="$tmp-no-such-root"
-if output=$("$root/script/ci/deploy_preflight" --root "$missing_root" 2>&1); then
-  echo "deploy_preflight_canary: a missing --root passed" >&2
-  exit 1
-fi
-if [[ "$output" != *"root is not a directory"* || "$output" == *".rb:"* ]]; then
-  echo "deploy_preflight_canary: a missing --root did not give a rule message" >&2
-  echo "$output" >&2
-  exit 1
-fi
+expect_fail_with_root "a missing --root" "$tmp-no-such-root" "root is not a directory"
 
-label_case "a file --root"
-if output=$("$root/script/ci/deploy_preflight" --root "$tmp/config/deploy.yml" 2>&1); then
-  echo "deploy_preflight_canary: a file --root passed" >&2
-  exit 1
-fi
-if [[ "$output" != *"root is not a directory"* || "$output" == *".rb:"* ]]; then
-  echo "deploy_preflight_canary: a file --root did not give a rule message" >&2
-  echo "$output" >&2
-  exit 1
-fi
+reset
+expect_fail_with_root "a file --root" "$tmp/config/deploy.yml" "root is not a directory"
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config.delete("deploy_timeout")'
 bump
-if output=$("$root/script/ci/deploy_preflight" --root "$tmp" 2>&1); then
+if output=$("$preflight" --root "$tmp" 2>&1); then
   echo "deploy_preflight_canary: a failing fixture passed" >&2
   exit 1
 fi
@@ -475,7 +449,7 @@ fi
 bump
 empty_root="$(mktemp -d)"
 git init -q "$empty_root"
-if output=$("$root/script/ci/deploy_preflight" --root "$empty_root" 2>&1); then
+if output=$("$preflight" --root "$empty_root" 2>&1); then
   echo "deploy_preflight_canary: an empty root passed" >&2
   rm -rf "$empty_root"
   exit 1
@@ -586,7 +560,7 @@ expect_fail_with_destination "a missing destination overlay" "production" "confi
 
 reset
 label_case "a missing -c destination overlay"
-output=$(KAMAL_DESTINATION=production "$root/script/ci/deploy_preflight" --root "$tmp" -c config/deploy.multi.yml 2>&1 || true)
+output=$(KAMAL_DESTINATION=production "$preflight" --root "$tmp" -c config/deploy.multi.yml 2>&1 || true)
 if [[ "$output" != *"config/deploy.multi.production.yml is missing"* ]]; then
   echo "deploy_preflight_canary: -c did not name its missing destination overlay" >&2
   echo "$output" >&2
@@ -694,7 +668,7 @@ POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 export GITHUB_TOKEN # ghp_do_not_print_me
 SECRETS
 bump
-if output=$("$root/script/ci/deploy_preflight" "$tmp" 2>&1); then
+if output=$("$preflight" "$tmp" 2>&1); then
   echo "deploy_preflight_canary: a bare export with a comment passed" >&2
   exit 1
 fi
@@ -710,7 +684,7 @@ fi
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config.delete("deploy_timeout")'
-expect_fail "missing deploy_timeout"
+expect_fail_with "missing deploy_timeout" "deploy_timeout must be a positive integer"
 
 # Kamal 2.12 maps a top-level servers array to the web role; a scalar where a
 # mapping belongs is a preflight message, never a TypeError (OPS-06).
@@ -956,7 +930,7 @@ servers:
     - 192.168.0.9
 YAML
 label_case "a destination overlay of a missing profile adds no error"
-missing_base_output=$("$root/script/ci/deploy_preflight" "$tmp" 2>&1 || true)
+missing_base_output=$("$preflight" "$tmp" 2>&1 || true)
 if [[ "$missing_base_output" != *"config/deploy.yml is missing"* ]]; then
   echo "deploy_preflight_canary: a missing documented base was not reported" >&2
   echo "$missing_base_output" >&2
@@ -1022,7 +996,7 @@ cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 edit_yaml "$tmp/config/deploy.staging.yml" 'config["servers"]["web"] = ["192.168.0.9", 10]'
 edit_yaml "$tmp/config/deploy.staging.yml" 'config["env"]["secret"] << "OTHER_SECRET"; config["env"]["clear"]["SECRET_KEY_BASE"] = "x"'
 label_case "a dotted profile with a dropped host reports both violations"
-staging_output=$("$root/script/ci/deploy_preflight" "$tmp" 2>&1 || true)
+staging_output=$("$preflight" "$tmp" 2>&1 || true)
 for expected in \
   "OPS-06/SEC-07: staging: servers.web must list hosts as strings" \
   "OPS-06/SEC-07: staging: env.secret must be the list [RAILS_MASTER_KEY]" \
@@ -1033,7 +1007,7 @@ for expected in \
     exit 1
   fi
 done
-if "$root/script/ci/deploy_preflight" "$tmp" >/dev/null 2>&1; then
+if "$preflight" "$tmp" >/dev/null 2>&1; then
   echo "deploy_preflight_canary: a dotted profile with a dropped host passed" >&2
   exit 1
 fi
@@ -1044,7 +1018,7 @@ reset
 cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 edit_yaml "$tmp/config/deploy.staging.yml" 'config["asset_path"] = "/rails/public/assets"'
 mkdir -p "$tmp/script/ci"
-cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
+cp "$preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
 cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
 label_case "the hook path reports a broken destination overlay"
 if (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
@@ -1065,7 +1039,7 @@ cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 edit_yaml "$tmp/config/deploy.staging.yml" 'config["servers"]["web"] = ["192.168.0.9", 10]'
 edit_yaml "$tmp/config/deploy.staging.yml" 'config["env"]["secret"] << "OTHER_SECRET"'
 mkdir -p "$tmp/script/ci"
-cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
+cp "$preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
 cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
 label_case "the hook path reports a dropped host and second violation"
 if (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
@@ -1084,7 +1058,7 @@ done
 reset
 cp "$tmp/config/deploy.yml" "$tmp/config/deploy.staging.yml"
 mkdir -p "$tmp/script/ci"
-cp "$root/script/ci/deploy_preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
+cp "$preflight" "$root/script/ci/env_file.rb" "$tmp/script/ci/"
 cp "$root/mise.toml" "$root/.ruby-version" "$tmp/"
 label_case "the hook path passes a valid destination overlay"
 if ! (cd "$tmp" && ./.kamal/hooks/pre-deploy >/dev/null 2>&1); then
@@ -1182,7 +1156,7 @@ expect_fail_with "a deploy-only ERB secrets_path fails in CI" "secrets_path must
 
 reset
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["boot"]["limit"] = 2'
-expect_fail "multi-host without boot.limit: 1"
+expect_fail_with "multi-host without boot.limit: 1" "more than one host needs boot.limit: 1"
 
 reset
 cat > "$tmp/.kamal/secrets" <<'SECRETS'
@@ -1871,7 +1845,7 @@ expect_fail_with "an explicit different secrets_path per profile" "profiles must
 
 reset
 echo "EXTRA_KEY=1" >> "$tmp/.env.ci.production"
-expect_fail ".env.ci.production key missing from env.clear"
+expect_fail_with ".env.ci.production key missing from env.clear" "env.clear is missing EXTRA_KEY"
 
 # The file is sourced by the Dockerfile with `set -a`, so read it with the
 # Dotenv grammar: indented comments, blank lines and `export` are ordinary.
@@ -1957,15 +1931,15 @@ CASES
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"]["secret"] << "OTHER_SECRET"'
-expect_fail "second app env.secret"
+expect_fail_with "second app env.secret" "env.secret must be the list [RAILS_MASTER_KEY]"
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"]["clear"]["SECRET_KEY_BASE"] = "x"'
-expect_fail "config/deploy.yml names SECRET_KEY_BASE"
+expect_fail_with "config/deploy.yml names SECRET_KEY_BASE" "config/deploy.yml must not name SECRET_KEY_BASE or SECRET_KEY_BASE_DUMMY"
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"]["clear"]["SECRET_KEY_BASE_DUMMY"] = "x"'
-expect_fail "config/deploy.yml names SECRET_KEY_BASE_DUMMY"
+expect_fail_with "config/deploy.yml names SECRET_KEY_BASE_DUMMY" "config/deploy.yml must not name SECRET_KEY_BASE or SECRET_KEY_BASE_DUMMY"
 
 # A YAML comment is not configuration: the check reads keys and values in the
 # rendered profile, not the raw file (#1824).
@@ -2003,17 +1977,17 @@ expect_fail_with_config_destination "a -c destination overlay outside config/dep
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["asset_path"] = "/rails/public/assets"'
-expect_fail "generated asset_path"
+expect_fail_with "generated asset_path" "asset_path must be /rails/public/vite"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
 FROM ruby:4.0.9-slim AS base
 DOCKER
-expect_fail "final stage without USER"
+expect_fail_with "final stage without USER" "the final image stage must run as a non-root user"
 
 reset
 rm -f "$tmp/Dockerfile"
-expect_fail "a missing Dockerfile"
+expect_fail_with "a missing Dockerfile" "Dockerfile is missing (the default builder.dockerfile)"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
@@ -2021,14 +1995,14 @@ FROM ruby:4.0.9-slim AS base
 USER 1000:1000
 USER root
 DOCKER
-expect_fail "USER root after a non-root user"
+expect_fail_with "USER root after a non-root user" "the final image stage must run as a non-root user"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
 FROM ruby:4.0.9-slim AS base
 USER 00
 DOCKER
-expect_fail "USER 00"
+expect_fail_with "USER 00" "the final image stage must run as a non-root user"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
@@ -2036,7 +2010,7 @@ FROM ruby:4.0.9-slim AS base
 ARG UID=0
 USER $UID
 DOCKER
-expect_fail "ARG UID=0"
+expect_fail_with "ARG UID=0" "the final image stage must run as a non-root user"
 
 # U1: Docker resolves the final stage's USER from its parent, ENV and global
 # ARG; a value that stays unresolved fails closed.
@@ -2071,14 +2045,14 @@ FROM ruby:4.0.9-slim AS base
 USER root
 FROM base
 DOCKER
-expect_fail "an inherited root user"
+expect_fail_with "an inherited root user" "the final image stage must run as a non-root user"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
 FROM ruby:4.0.9-slim
 USER $MISSING_UID
 DOCKER
-expect_fail "an unresolved USER"
+expect_fail_with "an unresolved USER" "the final image stage must run as a non-root user"
 
 # U1, round 2: Docker's ENV has multiple NAME=value pairs and a child stage
 # inherits its parent's ENV. A multi-variable value must not smuggle a root UID
@@ -2089,7 +2063,7 @@ FROM ruby:4.0.9-slim
 ENV APP_UID=0 APP_GID=0
 USER $APP_UID
 DOCKER
-expect_fail "a multi-variable ENV that resolves to root"
+expect_fail_with "a multi-variable ENV that resolves to root" "the final image stage must run as a non-root user"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
@@ -2115,7 +2089,7 @@ ENV APP_UID=root
 FROM base
 USER $APP_UID
 DOCKER
-expect_fail "a child stage inherits a root ENV"
+expect_fail_with "a child stage inherits a root ENV" "the final image stage must run as a non-root user"
 
 # U1, round 3: Docker instructions are case-insensitive, and ${VAR:-d} uses
 # the default when VAR is set but empty (#2438).
@@ -2126,7 +2100,7 @@ USER 1000
 from ruby:4.0.9-slim
 RUN true
 DOCKER
-expect_fail "a lowercase final from is root"
+expect_fail_with "a lowercase final from is root" "the final image stage must run as a non-root user"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
@@ -2143,7 +2117,7 @@ FROM ruby:4.0.9-slim
 USER 1000
 user root
 DOCKER
-expect_fail "a lowercase user root after a non-root user"
+expect_fail_with "a lowercase user root after a non-root user" "the final image stage must run as a non-root user"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
@@ -2168,7 +2142,7 @@ USER \
 #0
 0
 DOCKER
-expect_fail "a comment inside a USER continuation is root"
+expect_fail_with "a comment inside a USER continuation is root" "the final image stage must run as a non-root user"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
@@ -2212,21 +2186,21 @@ ARG APP_UID=1000
 FROM ruby:4.0.9-slim
 USER $APP_UID
 DOCKER
-expect_fail "a global ARG without a stage redeclaration is root"
+expect_fail_with "a global ARG without a stage redeclaration is root" "the final image stage must run as a non-root user"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
 FROM ruby:4.0.9-slim
 USER :1000
 DOCKER
-expect_fail "an empty user id with a gid is root"
+expect_fail_with "an empty user id with a gid is root" "the final image stage must run as a non-root user"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
 FROM ruby:4.0.9-slim
 USER +0
 DOCKER
-expect_fail "a signed zero user id is root"
+expect_fail_with "a signed zero user id is root" "the final image stage must run as a non-root user"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
@@ -2242,7 +2216,7 @@ FROM ruby:4.0.9-slim
 ENV APP_UID="0 APP_GID=0"
 USER $APP_UID
 DOCKER
-expect_fail "a USER with whitespace fails closed"
+expect_fail_with "a USER with whitespace fails closed" "the final image stage must run as a non-root user"
 
 # U1: the stage is the one Kamal builds, not always the last one (#2462).
 reset
@@ -2265,7 +2239,7 @@ USER 1000
 DOCKER
 edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["target"] = "build"'
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["builder"]["target"] = "build"'
-expect_fail "builder.target naming a root stage before a non-root last stage"
+expect_fail_with "builder.target naming a root stage before a non-root last stage" "the final image stage must run as a non-root user"
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["target"] = "missing"'
@@ -2281,7 +2255,7 @@ USER $UID
 DOCKER
 edit_yaml "$tmp/config/deploy.yml" 'config["builder"]["args"] = { "UID" => "0" }'
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["builder"]["args"] = { "UID" => "0" }'
-expect_fail "builder.args that set the USER ARG to 0"
+expect_fail_with "builder.args that set the USER ARG to 0" "the final image stage must run as a non-root user"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
@@ -2342,7 +2316,7 @@ COPY <<EOF /etc/nginx.conf
 user nginx;
 EOF
 DOCKER
-expect_fail "a COPY heredoc line user nginx; in a USER-less final stage"
+expect_fail_with "a COPY heredoc line user nginx; in a USER-less final stage" "the final image stage must run as a non-root user"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
@@ -2365,7 +2339,7 @@ USER 1000:1000
 RUN echo "1<<2"
 USER root
 DOCKER
-expect_fail "a quoted << in a RUN argument does not start a heredoc"
+expect_fail_with "a quoted << in a RUN argument does not start a heredoc" "the final image stage must run as a non-root user"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
@@ -2443,7 +2417,7 @@ FROM ruby:4.0.9-slim
 RUN echo $((1<<2))
 USER root
 DOCKER
-expect_fail "a later USER root after << arithmetic is read"
+expect_fail_with "a later USER root after << arithmetic is read" "the final image stage must run as a non-root user"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
@@ -2459,7 +2433,7 @@ FROM ruby:4.0.9-slim
 RUN cat <<<file
 USER root
 DOCKER
-expect_fail "a later USER root after a here-string is read"
+expect_fail_with "a later USER root after a here-string is read" "the final image stage must run as a non-root user"
 
 # U1: Docker's heredoc word rule (#2528). A delimiter is the shell word after
 # `<<`, with its quotes removed; `<<->` may not have whitespace; a `<<` later
@@ -2730,7 +2704,7 @@ ENV UID=0
 ARG UID=1000
 USER $UID
 DOCKER
-expect_fail "ENV UID=0 beats ARG UID=1000"
+expect_fail_with "ENV UID=0 beats ARG UID=1000" "the final image stage must run as a non-root user"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
@@ -2740,7 +2714,7 @@ FROM base
 ARG UID=1000
 USER $UID
 DOCKER
-expect_fail "an inherited ENV beats a stage ARG"
+expect_fail_with "an inherited ENV beats a stage ARG" "the final image stage must run as a non-root user"
 
 for expression in '${UID:+0}' '${UID-0}' '${UID+0}' '${UID#1000}0' '${UID%1000}0' '${UID/1000/0}'; do
   reset
@@ -2774,7 +2748,7 @@ RUN <<'LABEL x=y'
 USER root
 LABEL x=y
 DOCKER
-expect_fail "a CMD continued onto a RUN-looking line opens no heredoc"
+expect_fail_with "a CMD continued onto a RUN-looking line opens no heredoc" "the final image stage must run as a non-root user"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
@@ -2783,7 +2757,7 @@ USER 1000
 US\
 ER root
 DOCKER
-expect_fail "a USER keyword split by a continuation is read"
+expect_fail_with "a USER keyword split by a continuation is read" "the final image stage must run as a non-root user"
 
 # U1b (#2620): heredocs are decided on the joined line and the bodies start
 # after its last physical line.
@@ -2795,7 +2769,7 @@ RUN ["true", "<<LABEL x=y"   ]
 USER root
 LABEL x=y
 DOCKER
-expect_fail "a JSON-form RUN opens no heredoc"
+expect_fail_with "a JSON-form RUN opens no heredoc" "the final image stage must run as a non-root user"
 
 reset
 cat > "$tmp/Dockerfile" <<'DOCKER'
@@ -2818,11 +2792,11 @@ echo hi \
 EOF
 USER root
 DOCKER
-expect_fail "a body line ending in a backslash does not continue into its terminator"
+expect_fail_with "a body line ending in a backslash does not continue into its terminator" "the final image stage must run as a non-root user"
 
 reset
 printf 'FROM ruby:4.0.9-slim\r\nUSER 1000\r\nRUN <<EOF\r\nbody\r\nEOF\r\nUSER root\r\n' > "$tmp/Dockerfile"
-expect_fail "a CRLF heredoc terminator ends the heredoc"
+expect_fail_with "a CRLF heredoc terminator ends the heredoc" "the final image stage must run as a non-root user"
 
 # U1e (#2621): parser directives. Any escape directive other than the default
 # backslash fails, naming its line; the superset also refuses one after an
@@ -2961,24 +2935,24 @@ USER 1000:1000
 RUN echo \\
 USER root
 DOCKER
-expect_fail "a doubled backslash does not continue the line"
+expect_fail_with "a doubled backslash does not continue the line" "the final image stage must run as a non-root user"
 
 
 reset
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["env"]["clear"]["SOLID_QUEUE_IN_PUMA"] = true'
-expect_fail "multi-host with SOLID_QUEUE_IN_PUMA"
+expect_fail_with "multi-host with SOLID_QUEUE_IN_PUMA" "SOLID_QUEUE_IN_PUMA must be absent when a job role runs"
 
 reset
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["env"]["clear"]["ACTIVE_STORAGE_SERVICE"] = "local"'
-expect_fail "multi-host with Disk Active Storage"
+expect_fail_with "multi-host with Disk Active Storage" "ACTIVE_STORAGE_SERVICE must be amazon"
 
 reset
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["servers"].delete("job")'
-expect_fail "multi-host without a job role"
+expect_fail_with "multi-host without a job role" "the job role must run bin/jobs"
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["accessories"]["db"]["image"] = "postgres:18.6"'
-expect_fail "unpinned PostgreSQL accessory"
+expect_fail_with "unpinned PostgreSQL accessory" "PostgreSQL accessory must be version and digest pinned"
 
 # P11: the accessory's major matches the Dev Container image, and its secrets
 # are in the sources (or the example when no source exists).
@@ -2992,11 +2966,11 @@ expect_fail_with "the accessory secrets must be in the sources" "database access
 
 reset
 edit_yaml "$tmp/config/deploy.multi.yml" 'config["image"] = "other"'
-expect_fail "profiles with different images"
+expect_fail_with "profiles with different images" "profiles use different image"
 
 reset
 rm -f "$tmp/.kamal/hooks/pre-deploy"
-expect_fail "missing pre-deploy hook"
+expect_fail_with "missing pre-deploy hook" ".kamal/hooks/pre-deploy must exist and be executable"
 
 reset
 cat > "$tmp/.kamal/secrets" <<'SECRETS'
@@ -3754,16 +3728,38 @@ if check_preflight_labels "$parity_dir/table-empty.md" "$labels_file" >/dev/null
 fi
 rm -rf "$parity_dir"
 
-# TS-07, #2804: the expect_fail_with rule guard rejects a Ruby backtrace even
-# when the exception message carries the expected rule text, and accepts a
-# real rule message with the preflight summary line. Keep both self-tests
-# beside the helper so a future edit cannot silently accept a crash.
+# TS-07, #2365: every fail helper refuses a preflight that raises Ruby and
+# prints a backtrace holding the expected rule text. Point the one preflight
+# variable at a raising stub and run each fail helper in a subshell, so the
+# helper's refusal stays contained. A real rule message with its summary line
+# is still accepted.
 bump
-crash_output=$'script/ci/deploy_preflight:12:in `<main>\': InvalidAnsiCError: a secret value has an invalid ANSI-C escape\ndeploy_preflight: checked=8 tracked_paths profiles=2 errors=1'
-if rule_failure_output "invalid ANSI-C escape" "$crash_output"; then
-  echo "deploy_preflight_canary: a Ruby backtrace passed the rule guard" >&2
-  exit 1
-fi
+raising_preflight="$tmp/deploy_preflight-raises"
+cat > "$raising_preflight" <<'STUB'
+#!/usr/bin/env sh
+printf '%s\n' "script/ci/deploy_preflight:640:in 'check_dockerfile': undefined method 'strip' for nil (NoMethodError) -- expected rule text" >&2
+printf '%s\n' "deploy_preflight: checked=8 tracked_paths profiles=2 errors=1" >&2
+exit 1
+STUB
+chmod +x "$raising_preflight"
+check_fail_helper_refuses_raising_stub() {
+  local helper="$1"
+  shift
+  bump
+  if ( labels_file=/dev/null; preflight="$raising_preflight"; "$helper" "$@" ) >/dev/null 2>&1; then
+    echo "deploy_preflight_canary: $helper accepted a Ruby backtrace with the expected rule text" >&2
+    exit 1
+  fi
+}
+check_fail_helper_refuses_raising_stub expect_fail_with "a raising preflight" "expected rule text"
+check_fail_helper_refuses_raising_stub expect_fail_with_root "a raising preflight" "$tmp" "expected rule text"
+check_fail_helper_refuses_raising_stub expect_fail_with_deploy "a raising preflight" "expected rule text"
+check_fail_helper_refuses_raising_stub expect_fail_with_config "a raising preflight" "config/deploy.yml" "expected rule text"
+check_fail_helper_refuses_raising_stub expect_fail_with_config_destination "a raising preflight" "config/deploy.yml" "production" "expected rule text"
+check_fail_helper_refuses_raising_stub expect_fail_with_destination "a raising preflight" "production" "expected rule text"
+check_fail_helper_refuses_raising_stub expect_fail_with_deploy_env "a raising preflight" "expected rule text"
+check_fail_helper_refuses_raising_stub expect_fail_with_deploy_key "a raising preflight" "expected rule text"
+check_fail_helper_refuses_raising_stub expect_fail_with_deploy_destination "a raising preflight" "production" "expected rule text"
 
 bump
 rule_output=$'deploy_preflight: .kamal/secrets must read RAILS_MASTER_KEY from the deploy environment or a password manager, never config/master.key\ndeploy_preflight: checked=8 tracked_paths profiles=2 errors=1'
