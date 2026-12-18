@@ -1548,7 +1548,21 @@ env_keys =
     end
   end
 
-Dir["config/deploy*.yml"].sort.each do |path|
+raw_scan_paths = Dir["config/deploy*.yml"].sort
+if config_file
+  raw_scan_paths << config_file
+  raw_scan_paths << destination_overlay_path(config_file, destination) if destination
+end
+seen_raw_paths = {}
+raw_scan_paths.compact.each do |path|
+  identity = begin
+    File.realpath(path)
+  rescue SystemCallError
+    File.expand_path(path)
+  end
+  next if seen_raw_paths[identity]
+
+  seen_raw_paths[identity] = true
   next unless File.file?(path)
 
   content = File.read(path)
