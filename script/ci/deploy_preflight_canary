@@ -3354,6 +3354,22 @@ expect_fail_with "an extract over an upper-case adapter name fails" "never confi
 
 reset
 cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+SECRETS=$(kamal secrets fetch --adapter 1Password --account acct --from Vault/Item RAILS_MASTER_KEY)
+RAILS_MASTER_KEY=$(kamal secrets extract RAILS_MASTER_KEY ${SECRETS})
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "an extract over a case-variant alias fetch passes"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+SECRETS=$(kamal secrets fetch --adapter Doppler --account acct --from Vault/Item RAILS_MASTER_KEY)
+RAILS_MASTER_KEY=$(kamal secrets extract RAILS_MASTER_KEY ${SECRETS})
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_pass "an extract over a camelized adapter name passes"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
 SECRETS=$(kamal secrets fetch --adapter 1password --account acct --from Vault/Item RAILS_MASTER_KEY)
 SECRETS=other
 RAILS_MASTER_KEY=$(kamal secrets extract RAILS_MASTER_KEY ${SECRETS})
