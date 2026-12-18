@@ -25,6 +25,7 @@ cases = [
   { name: "a domain engine over the constant budget through classes", fixture: "domain_constants", status: 1, expected: "catalog public constants 3 > 2" },
   { name: "a domain engine over the export budget through one export line", fixture: "domain_exports", status: 1, expected: "catalog public exports 3 > 2" },
   { name: "export * is refused in a public file", fixture: "domain_star", status: 1, expected: "catalog public exports: export * is not allowed in engines/catalog/app/frontend/public/index.ts" },
+  { name: "export * as a namespace is refused in a public file", fixture: "domain_namespace_star", status: 1, expected: "catalog public exports: export * as ns is not allowed in engines/catalog/app/frontend/public/index.ts" },
   { name: "core exports count names from one export line", fixture: "core_exports_over", status: 1, expected: "core public exports 3 > 2" },
   { name: "a leading :: path is the top-level name", fixture: "absolute_path", status: 0, expected: "errors=0" },
   { name: "constants inside class << self add zero", fixture: "singleton_class", status: 0, expected: "errors=0" },
