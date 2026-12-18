@@ -15,6 +15,7 @@ type Primitives = {
   tab: string;
   search: string;
   confirmOpen: boolean;
+  confirmPending: boolean;
 };
 
 export function ComponentCatalogPrimitives({
@@ -98,13 +99,22 @@ export function ComponentCatalogPrimitives({
           onSelectionChange={(key) => onChange({ status: key })}
         />
       </FilterBar>
-      <Button
-        testId="catalog-confirm-open"
-        variant="danger"
-        onPress={() => onChange({ confirmOpen: true })}
-      >
-        {t("app:catalog.delete")}
-      </Button>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          testId="catalog-confirm-open"
+          variant="danger"
+          onPress={() => onChange({ confirmOpen: true, confirmPending: false })}
+        >
+          {t("app:catalog.delete")}
+        </Button>
+        <Button
+          testId="catalog-confirm-pending-open"
+          variant="danger"
+          onPress={() => onChange({ confirmOpen: true, confirmPending: true })}
+        >
+          {t("app:catalog.pending_delete")}
+        </Button>
+      </div>
       <EmptyState
         testId="catalog-empty"
         title={t("app:catalog.empty_title")}
@@ -118,8 +128,9 @@ export function ComponentCatalogPrimitives({
         confirmLabel={t("app:catalog.delete")}
         cancelLabel={t("app:catalog.cancel")}
         open={primitives.confirmOpen}
-        onConfirm={() => onChange({ confirmOpen: false })}
-        onCancel={() => onChange({ confirmOpen: false })}
+        isPending={primitives.confirmPending}
+        onConfirm={() => onChange({ confirmOpen: false, confirmPending: false })}
+        onCancel={() => onChange({ confirmOpen: false, confirmPending: false })}
         destructive
       />
     </section>
