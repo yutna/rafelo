@@ -24,8 +24,9 @@ module Rafelo
 
         document = JSON.parse(path.read)
         grants = document.fetch("grants")
-        generated = manifest_keys(root).uniq.sort
-        owned = generated.map { |key| key.split(":").first }.uniq
+        documents = manifests(root)
+        generated = documents.flat_map(&:keys).uniq.sort
+        owned = (documents.flat_map(&:prefixes) + generated.map { |key| key.split(":").first }).uniq
         rebuilt = (grants.reject { |grant| owned.include?(grant.split(":").first) } + generated).uniq.sort
         return false if rebuilt == grants
 
@@ -35,12 +36,16 @@ module Rafelo
         true
       end
 
-      def manifest_keys(root)
+      def manifests(root)
         root = Pathname(root)
-        Dir[root.join("engines/*/config/permissions.yml")].flat_map do |manifest_path|
+        Dir[root.join("engines/*/config/permissions.yml")].sort.map do |manifest_path|
           relative = manifest_path.to_s.delete_prefix("#{root}/")
-          Rafelo::Core::PermissionManifest.load_file(manifest_path.to_s, display_path: relative).keys
+          Rafelo::Core::PermissionManifest.load_file(manifest_path.to_s, display_path: relative)
         end
+      end
+
+      def manifest_keys(root)
+        manifests(root).flat_map(&:keys)
       end
     end
   end
