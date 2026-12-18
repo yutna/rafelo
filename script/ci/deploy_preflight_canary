@@ -300,6 +300,20 @@ expect_pass_with_config_destination() {
   fi
 }
 
+expect_fail_with_config_destination() {
+  local name="$1" config="$2" destination="$3" expected="$4" output
+  label_case "$name"
+  if output=$(KAMAL_DESTINATION="$destination" "$root/script/ci/deploy_preflight" --root "$tmp" -c "$config" 2>&1); then
+    echo "deploy_preflight_canary: $name passed" >&2
+    exit 1
+  fi
+  if ! rule_failure_output "$expected" "$output"; then
+    echo "deploy_preflight_canary: $name did not give a rule message naming $expected" >&2
+    echo "$output" >&2
+    exit 1
+  fi
+}
+
 expect_fail_with_config() {
   local name="$1" config="$2" expected="$3" output
   label_case "$name"
@@ -1970,6 +1984,22 @@ expect_fail_with "a renamed key whose ERB reads SECRET_KEY_BASE" "must not name 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["env"]["clear"]["APP_SECRET"] = %q{<%= ENV.fetch("SECRET_KEY_BASE", "x") %>}'
 expect_fail_with "a renamed key whose ERB fetches SECRET_KEY_BASE with a default" "must not name SECRET_KEY_BASE"
+
+reset
+mkdir -p "$tmp/ops"
+cp "$tmp/config/deploy.yml" "$tmp/ops/production.yml"
+edit_yaml "$tmp/ops/production.yml" 'config["env"]["clear"]["APP_SECRET"] = %q{<%= ENV.fetch("SECRET_KEY_BASE", "x") %>}'
+expect_fail_with_config "a -c file outside config/deploy*.yml whose ERB fetches SECRET_KEY_BASE with a default" "ops/production.yml" "must not name SECRET_KEY_BASE"
+
+reset
+mkdir -p "$tmp/ops"
+cp "$tmp/config/deploy.yml" "$tmp/ops/production.yml"
+cat > "$tmp/ops/production.staging.yml" <<'YAML'
+env:
+  clear:
+    APP_SECRET: <%= ENV.fetch("SECRET_KEY_BASE", "x") %>
+YAML
+expect_fail_with_config_destination "a -c destination overlay outside config/deploy*.yml whose ERB fetches SECRET_KEY_BASE with a default" "ops/production.yml" "staging" "must not name SECRET_KEY_BASE"
 
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["asset_path"] = "/rails/public/assets"'
