@@ -196,7 +196,7 @@ entry Kamal drops (an integer or another non-string, non-mapping value) is
 refused, and a `servers` or `env` value of the wrong shape is a preflight
 message prefixed `OPS-06/SEC-07`, never an exception. The sources are
 `<secrets_path>-common` plus `<secrets_path>` without a destination or
-`<secrets_path>.destination` with one (for example
+`<secrets_path>.<destination>` with one (for example
 `<secrets_path>.production`), each parsed on its own by Dotenv 3.2.0's parser
 as Kamal does, with a leading UTF-8 byte-order mark dropped and substitutions
 never run: quotes, comments, `export`, CR/CRLF and a malformed `export` behave
@@ -212,12 +212,13 @@ get` or `infisical secrets get` as the whole `$(...)`, optional leading
 reference (`file://`, `@`, `--file`, `--out-file`, `--data-file`, `-output`,
 `--f=`, or `--cli-input-json`/`--cli-input-yaml` with a file), expansion or
 unbalanced quote; or A3 `kamal secrets extract ITEM` over a `kamal secrets
-fetch` assigned earlier in the same file to `NAME` (or `$NAME`), using a Kamal
-2.12.0 adapter other than `test` from the table. Every other value fails with
-one message naming the file and the accepted forms, never the value or the
-line; a single-quoted value is a literal and fails. The last source that names
-the key must have a non-empty value, because the last source wins; the failure
-names that source and the resolved source list. When a production key is
+fetch` assigned earlier in the same file to `NAME`, which the extract reads as
+`$NAME` or `${NAME}`, using a Kamal 2.12.0 adapter other than `test` from the
+table. Every other value fails with one message naming the file and the
+accepted forms, never the value or the line; a single-quoted value is a
+literal and fails. The last source that names the key must have a non-empty
+value, because the last source wins; the failure names that source and the
+resolved source list. When a production key is
 available it also compares the production and dummy credential key paths,
 printing paths and never values; CI skips that comparison because it never
 holds the key. The default `.kamal/secrets.example` is required with the

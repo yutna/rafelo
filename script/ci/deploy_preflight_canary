@@ -3327,6 +3327,14 @@ expect_fail_with "an extract over a test-adapter fetch fails" "never config/mast
 
 reset
 cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+SECRETS=$(kamal secrets fetch --adapter DOPPLER --account acct --from Vault/Item RAILS_MASTER_KEY)
+RAILS_MASTER_KEY=$(kamal secrets extract RAILS_MASTER_KEY ${SECRETS})
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "an extract over an upper-case adapter name fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
 SECRETS=$(kamal secrets fetch --adapter 1password --account acct --from Vault/Item RAILS_MASTER_KEY)
 SECRETS=other
 RAILS_MASTER_KEY=$(kamal secrets extract RAILS_MASTER_KEY ${SECRETS})
