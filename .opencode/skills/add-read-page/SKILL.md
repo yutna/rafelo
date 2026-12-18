@@ -45,8 +45,9 @@ permission key, request spec, and upstream fixture.
   generated JSON by hand).
 - `engines/<module>/config/locales/*.yml`,
   `engines/<module>/config/permissions.yml`, and
-  `engines/<module>/spec/fixtures/upstream/<resources>/` (the generator names
-  the folder after the resource; keep that name).
+  `engines/<module>/spec/fixtures/upstream/<upstream>/<resources>/` (the
+  upstream the gateway calls, `api` by default; the generator names the folder
+  after the upstream and resource; keep that shape).
 - `engines/<module>/spec/requests/<resources>_spec.rb`; keep the schema, SQL,
   upstream call budget, props budget, resolvable hrefs, and policy capability
   checks.

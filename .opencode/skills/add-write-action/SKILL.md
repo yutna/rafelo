@@ -58,9 +58,10 @@ permission keys, request spec, and upstream fixture.
 - Copy in every configured locale and the request spec for success,
   validation failure, permission refusal, and replay.
 - The upstream fixture under
-  `engines/<module>/spec/fixtures/upstream/<resources>/` (the generator names
-  the folder after the resource; keep that name); the gateway remains the only
-  upstream caller.
+  `engines/<module>/spec/fixtures/upstream/<upstream>/<resources>/` (the
+  upstream the gateway calls, `api` by default; the generator names the folder
+  after the upstream and resource; keep that shape); the gateway remains the
+  only upstream caller.
 
 ## Rules that apply
 
