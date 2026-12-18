@@ -95,6 +95,44 @@ RSpec.describe Rafelo::Generators::GrantCatalog do
     end
   end
 
+  it "raises a named error on malformed JSON and leaves the catalog alone" do
+    Dir.mktmpdir("rafelo-grant-catalog-") do |dir|
+      grants_path = grants_fixture(
+        dir,
+        [ "billing:invoice:read" ],
+        "billing:\n  invoice:\n    - read\n"
+      )
+      File.write(grants_path, "{not json\n")
+
+      expect { described_class.sync(dir) }
+        .to raise_error(
+          Rafelo::Generators::GrantCatalog::Malformed,
+          %r{config/grants\.json is malformed: .*fix it or delete it and run npm run permissions:generate}
+        )
+      expect(File.read(grants_path)).to eq("{not json\n")
+    end
+  end
+
+  it "raises a named error on a missing or wrong-shaped grants member" do
+    [ "{}\n", "[]\n", "{\"grants\":\"billing:invoice:read\"}\n" ].each do |content|
+      Dir.mktmpdir("rafelo-grant-catalog-") do |dir|
+        grants_path = grants_fixture(
+          dir,
+          [ "billing:invoice:read" ],
+          "billing:\n  invoice:\n    - read\n"
+        )
+        File.write(grants_path, content)
+
+        expect { described_class.sync(dir) }
+          .to raise_error(
+            Rafelo::Generators::GrantCatalog::Malformed,
+            /config\/grants\.json is malformed: .*fix it or delete it and run npm run permissions:generate/
+          )
+        expect(File.read(grants_path)).to eq(content)
+      end
+    end
+  end
+
   it "keeps the document's other top-level keys and their order" do
     Dir.mktmpdir("rafelo-grant-catalog-") do |dir|
       grants_path = File.join(dir, "config/grants.json")
