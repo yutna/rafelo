@@ -353,7 +353,7 @@ exits 1, never a Ruby backtrace. "new" marks a canary that the redesign adds.
 | N7 | `exceptions: []` | Pass, printing `no active exceptions`. | SEC-07 | new: "no exceptions and no advisories passes" |
 | N8 | An entry that is not a mapping; an `id` that is not `GHSA-…`; `packages` that is not a non-empty list of non-empty strings; a blank `reason`; an `issue` that is neither `https://github.com/<owner>/<repo>/issues/<n>` nor `#<n>`; an `expires_on` that is not an ISO date, quoted or as an unquoted YAML date | Fail, naming the field and, when the entry has one, its id: `an exception must be a mapping`, `has no GHSA id`, `has no packages`, `has no reason`, `has no issue reference`, `has no ISO expires_on`. | SEC-07 ("an entry missing a field") | "missing issue", "missing expiry", "unquoted expiry date" (passes); new: "a list entry fails", "a non-GHSA id fails", "empty packages fail", "a blank reason fails" |
 | N9 | Two entries with the same `id` | Fail: `duplicate exception ids`. | SEC-07 | new: "duplicate ids fail" |
-| N10 | An entry whose `expires_on` is before today (the runner's date, UTC on CI) | Fail: `expired exception`. An entry that expires today is still active. | SEC-07 | "expired exception"; new: "an entry that expires today is active" |
+| N10 | An entry whose `expires_on` is before today (the runner's date, UTC on CI) | Fail: `expired exception`. An entry that expires today is still active. | SEC-07 | "expired exception", "exception expiring today is active" |
 | N11 | Every valid entry | Printed as `active exception <id> packages=… issue=… expires=…` on every run. | SEC-07 ("prints every active entry") | new: "active entries are printed" |
 | N12 | Audit output that is not JSON, or JSON that is not an object; a `vulnerabilities` value or entry that is not a mapping | Fail: `npm audit returned invalid JSON` or `is not an npm audit report`. Never a backtrace, and never a silent pass. | npm audit `--json` report shape | new: "a JSON list report fails", "a string vulnerability entry fails" |
 | N13 | `metadata.dependencies.total` that is 0 or missing | Fail: `checked 0 dependencies`. | SEC-07 | "empty audit" |
@@ -372,7 +372,9 @@ The canary follows the table (TS-07):
 - Fixture dates are relative to the run date: an active entry expires 30
   days after today, an expired one the day before today, and the boundary
   case today. No fixture uses a fixed calendar date. A fixed date turned
-  every run red on the day after it (ledger #2833, 2026-12-18).
+  every run red on the day after it (ledger #2833, 2026-12-18; #2840). One
+  run builds every case from one date, and a run whose date changed while
+  a case failed runs again (#2842).
 - The canary cell of each row lists the quoted label of every case for that
   row, and each case belongs to one row. The canary reads this table and
   fails when a quoted label ran no case, or when a case it ran is quoted in
