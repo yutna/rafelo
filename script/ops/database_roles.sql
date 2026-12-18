@@ -155,6 +155,12 @@ GRANT USAGE ON SCHEMA public TO acme_runtime, acme_migrator;
 -- The migration role owns the schema and everything it creates.
 ALTER SCHEMA public OWNER TO acme_migrator;
 
+-- A database created before PostgreSQL 15 (or upgraded/restored from one)
+-- can still grant CREATE on schema public to PUBLIC; the runtime role would
+-- then create objects in the schema the migration role uses (OPS-08).
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+REVOKE CREATE ON SCHEMA public FROM acme_runtime;
+
 -- A database created before this script has tables owned by the deploy
 -- superuser. Partition creation and migrations need the owner, so hand every
 -- existing table and sequence to the migration role before the first

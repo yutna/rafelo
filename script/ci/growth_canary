@@ -14,8 +14,28 @@ root = File.expand_path(root)
 abort "growth_canary: root does not exist: #{root}" unless Dir.exist?(root)
 
 cases = [
-  { name: "within the constant budget", fixture: "legal", status: 0, expected: "errors=0" },
-  { name: "indented constants over the budget", fixture: "bad", status: 1, expected: "core public constants 2 > 1" }
+  { name: "within the budgets, ignoring internal and test files", fixture: "legal", status: 0, expected: "errors=0" },
+  { name: "a reopened namespace counts once", fixture: "reopen", status: 0, expected: "errors=0" },
+  { name: "a public class adds one constant", fixture: "class_over", status: 1, expected: "core public constants 3 > 2" },
+  { name: "a constant assignment adds one constant", fixture: "constant_over", status: 1, expected: "core public constants 3 > 2" },
+  { name: "an or-assignment adds one constant", fixture: "constant_or_over", status: 1, expected: "core public constants 3 > 2" },
+  { name: "a constant path write adds one constant", fixture: "constant_path_over", status: 1, expected: "core public constants 3 > 2" },
+  { name: "a name under internal/ adds zero constants", fixture: "internal_ignored", status: 0, expected: "errors=0" },
+  { name: "a reopened class in two files counts once", fixture: "reopened_class", status: 0, expected: "errors=0" },
+  { name: "a domain engine over the constant budget through classes", fixture: "domain_constants", status: 1, expected: "catalog public constants 3 > 2" },
+  { name: "a domain engine over the export budget through one export line", fixture: "domain_exports", status: 1, expected: "catalog public exports 3 > 2" },
+  { name: "export * is refused in a public file", fixture: "domain_star", status: 1, expected: "catalog public exports: export * is not allowed in engines/catalog/app/frontend/public/index.ts" },
+  { name: "export * as a namespace is refused in a public file", fixture: "domain_namespace_star", status: 1, expected: "catalog public exports: export * as ns is not allowed in engines/catalog/app/frontend/public/index.ts" },
+  { name: "core exports count names from one export line", fixture: "core_exports_over", status: 1, expected: "core public exports 3 > 2" },
+  { name: "a leading :: path is the top-level name", fixture: "absolute_path", status: 1, expected: "core public constants 3 > 2" },
+  { name: "a nested leading :: path resolves from the top level", fixture: "absolute_path_nested", status: 1, expected: "core public constants 3 > 2" },
+  { name: "constants inside class << self add zero", fixture: "singleton_class", status: 0, expected: "errors=0" },
+  { name: "class self::Foo and self::CONST resolve under the enclosing namespace", fixture: "self_path_over", status: 1, expected: "core public constants 3 > 2" },
+  { name: "a nested self::NS::Foo path resolves under the enclosing namespace", fixture: "self_path_nested", status: 1, expected: "core public constants 5 > 2" },
+  { name: "a dynamic constant path does not crash growth", fixture: "dynamic_path", status: 0, expected: "errors=0" },
+  { name: "a multiple assignment counts each target", fixture: "multi_write_over", status: 1, expected: "core public constants 2 > 1" },
+  { name: "or, and and operator assignments count constants", fixture: "operator_write_over", status: 1, expected: "core public constants 3 > 2" },
+  { name: "operator writes on constant paths count names", fixture: "constant_path_operator_over", status: 1, expected: "core public constants 3 > 2" }
 ]
 
 failures = 0

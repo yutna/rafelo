@@ -1,13 +1,13 @@
 growth:
   core:
     max_files: 100
-    max_public_exports: 100
-    max_public_constants: 1
+    max_public_exports: 2
+    max_public_constants: 4
   design_system:
-    max_public_exports: 100
+    max_public_exports: 1
   domain_engine:
-    max_public_exports: 100
-    max_public_constants: 100
+    max_public_exports: 10
+    max_public_constants: 10
   module:
     max_files: 100
     max_pages: 100

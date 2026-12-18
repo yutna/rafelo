@@ -596,3 +596,46 @@ scheduled service to pin, monitor, and drill; its image or package version,
 stanza name, repository, and retention are recorded beside the deploy profile
 at adoption. The restore drill in `docs/operations/backup-restore.md` proves
 the recovery point actually achieved.
+
+### ADR-34 — Growth budgets count distinct public names
+
+Status: Accepted
+
+ARCH-12 budgets core and each domain engine on their public constants (Ruby)
+and public exports (frontend), and design_system on its public exports.
+Counting source lines missed most of that surface: the old Ruby measure saw
+only SCREAMING_CASE assignments, so public classes and modules counted as
+zero, and the old TypeScript measure counted each `export` line once, so one
+barrel line could re-export any number of names and `export *` a whole module.
+For core the TypeScript measure also included `internal/` and test files, and
+the Ruby measure included spec files under `app/`.
+
+`script/ci/growth` now measures the public surface directly. For Ruby it
+counts each distinct fully qualified name once: every class and module, and
+every constant assignment form (`=`, `||=`, `&&=`, operator assignment, and
+multiple assignment targets), with nesting resolved (a compact
+`class Rafelo::Core::Foo` is the same name as the nested form, a leading `::`
+is the top-level name, and `self::Foo` resolves under the enclosing
+namespace). A constant path whose parent is a dynamic expression has no
+static name and is not counted. `class << self` is not a constant and
+definitions inside its body are not attributed to the outer class. The files
+are `engines/core/app/**/*.rb` outside `internal/` and spec files for core,
+and `engines/<e>/app/public/**/*.rb` for a domain engine, read through Prism.
+A reopened namespace adds zero; a new class or constant adds one; a name under
+`internal/` adds zero; one class reopened in two files counts once.
+
+For TypeScript it counts exported names through the TypeScript compiler API
+(`checker.getExportsOfModule`), so `export { a, b }` is two and a multiline
+barrel is its names; `export *` in a counted file is refused because it hides
+the surface it re-exports. Core and design_system count
+`engines/<kernel>/app/frontend/**/*.{ts,tsx}` outside `internal/` and test
+files; a domain engine counts its `app/frontend/public/` files. The template's
+`core.max_public_constants` rises from 80 to 325, the owner-approved ceiling,
+measured at 182 distinct names when this decision landed; domain engines keep
+20 and every other budget is unchanged. Raising any budget still needs an ADR.
+
+Consequence: the budgets now see the public surface ARCH-12 names, and
+`script/ci/growth_canary` covers each measure row (reopened namespaces and
+classes, classes and constants, `internal/` and tests, a one-line barrel and
+`export *`). The cost is one Node/TypeScript scan per growth run and stricter
+counts that a growing engine must fit or raise by ADR.

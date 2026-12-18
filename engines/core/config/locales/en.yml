@@ -3,6 +3,20 @@ en:
     unsupported_browser:
       title: "Your browser is not supported"
       body: "Please update to a current version of Chrome, Safari, Firefox or Edge to use this application."
+    date:
+      months:
+        january: "January"
+        february: "February"
+        march: "March"
+        april: "April"
+        may: "May"
+        june: "June"
+        july: "July"
+        august: "August"
+        september: "September"
+        october: "October"
+        november: "November"
+        december: "December"
     idempotency:
       invalid_token: "The form token is not valid. Reload the page and try again."
       still_processing: "This form is still processing. Wait a moment and try again."

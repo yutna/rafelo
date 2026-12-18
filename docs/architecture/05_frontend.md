@@ -1070,6 +1070,9 @@ tables, charts, date fields, flash messages, and exports.
   `app.timeZone`, before it takes the date, so an export and the page show
   the same day and, at New Year, the same Buddhist Era year. A calendar date
   (a `Date`, or a `YYYY-MM-DD` string) has no zone and is formatted as it is.
+  `DateFormatter` reads month names from the `core.date.months` catalog of the
+  requested locale, so every configured locale formats its own month names
+  (CT-08 parity checks those keys); only `th` adds 543 to the year.
 - **Enforcement.** ESLint bans `Intl.DateTimeFormat`, `Intl.NumberFormat`,
   `Intl.RelativeTimeFormat`, `toLocaleDateString`, `toLocaleTimeString`,
   `toLocaleString`, and `toFixed` (the usual way money gets formatted by hand)

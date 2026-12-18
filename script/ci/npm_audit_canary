@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
+require "date"
 require "fileutils"
 require "json"
 require "open3"
@@ -20,7 +21,7 @@ def entry(overrides = {})
     "packages" => %w[picomatch vite],
     "reason" => "build-only advisory with no patch",
     "issue" => "https://github.com/yutna/rafelo/issues/535",
-    "expires_on" => "2026-12-18"
+    "expires_on" => (Date.today + 30).iso8601
   }.merge(overrides)
 end
 
@@ -45,7 +46,8 @@ end
 
 def write_case(dir, config_entries, audit_hash)
   FileUtils.mkdir_p(File.join(dir, "config"))
-  File.write(File.join(dir, "config", "audit_exceptions.yml"), YAML.dump(config(config_entries)))
+  text = config_entries.is_a?(String) ? config_entries : YAML.dump(config(config_entries))
+  File.write(File.join(dir, "config", "audit_exceptions.yml"), text)
   path = File.join(dir, "audit.json")
   File.write(path, JSON.generate(audit_hash))
   path
@@ -55,31 +57,77 @@ def run(script, dir, path)
   Open3.capture2e(script, "--root", dir, "--audit", path)
 end
 
-cases = []
-cases << [ "active exception", [ entry ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] }, "vite" => { "severity" => "high", "via" => [ "picomatch" ] } }), 0, "active exception" ]
-cases << [ "other high advisory", [ entry ], audit({ "other" => { "severity" => "high", "via" => [ advisory("GHSA-other-0000-0000") ] } }), 1, "not covered" ]
-cases << [ "expired exception", [ entry("expires_on" => "2020-01-01") ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), 1, "expired" ]
-cases << [ "missing issue", [ entry.except("issue") ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), 1, "no issue reference" ]
-cases << [ "missing expiry", [ entry.except("expires_on") ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), 1, "no ISO expires_on" ]
-cases << [ "moderate only", [], audit({ "other" => { "severity" => "moderate", "via" => [ advisory("GHSA-moderate-0000", severity: "moderate") ] } }), 0, "checked" ]
-cases << [ "empty audit", [], audit({}, 0), 1, "checked 0" ]
-cases << [ "package not listed", [ entry("packages" => %w[picomatch]) ], audit({ "vite" => { "severity" => "high", "via" => [ "picomatch" ] } }), 1, "not listed" ]
+def build_cases(today)
+  cases = []
+  cases << [ "active exception", [ entry ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] }, "vite" => { "severity" => "high", "via" => [ "picomatch" ] } }), 0, "active exception" ]
+  cases << [ "other high advisory", [ entry ], audit({ "other" => { "severity" => "high", "via" => [ advisory("GHSA-other-0000-0000") ] } }), 1, "not covered" ]
+  cases << [ "expired exception", [ entry("expires_on" => "2020-01-01") ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), 1, "expired" ]
+  cases << [ "exception expiring today is active", [ entry("expires_on" => today.iso8601) ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), 0, "checked" ]
+  cases << [ "missing issue", [ entry.except("issue") ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), 1, "no issue reference" ]
+  cases << [ "missing expiry", [ entry.except("expires_on") ], audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), 1, "no ISO expires_on" ]
+  cases << [ "moderate only", [], audit({ "other" => { "severity" => "moderate", "via" => [ advisory("GHSA-moderate-0000", severity: "moderate") ] } }), 0, "checked" ]
+  cases << [ "empty audit", [], audit({}, 0), 1, "checked 0" ]
+  cases << [ "package not listed", [ entry("packages" => %w[picomatch]) ], audit({ "vite" => { "severity" => "high", "via" => [ "picomatch" ] } }), 1, "not listed" ]
+  cases << [ "cross-paired exceptions", [
+    entry("id" => "GHSA-aaaa-aaaa-aaaa", "packages" => %w[pkg-x]),
+    entry("id" => "GHSA-bbbb-bbbb-bbbb", "packages" => %w[pkg-y])
+  ], audit({ "pkg-x" => { "severity" => "high", "via" => [ advisory("GHSA-aaaa-aaaa-aaaa"), advisory("GHSA-bbbb-bbbb-bbbb") ] } }), 1, "not covered" ]
+  cases << [ "one exception covers both packages", [ entry("packages" => %w[pkg-x pkg-y]) ], audit({
+    "pkg-x" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] },
+    "pkg-y" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] }
+  }), 0, "checked" ]
+  cases << [ "unquoted expiry date", <<~YAML, audit({ "picomatch" => { "severity" => "high", "via" => [ advisory("GHSA-fc5q-39xc-vjpf") ] } }), 0, "checked" ]
+    exceptions:
+      - id: GHSA-fc5q-39xc-vjpf
+        packages:
+          - picomatch
+        reason: build-only advisory with no patch
+        issue: https://github.com/yutna/rafelo/issues/535
+        expires_on: 2099-01-31
+  YAML
+  cases << [ "malformed YAML", "exceptions: [unterminated\n", audit({}), 1, "not valid YAML" ]
+  cases << [ "YAML timestamp expiry", <<~YAML, audit({}), 1, "unsupported YAML value" ]
+    exceptions:
+      - id: GHSA-fc5q-39xc-vjpf
+        packages:
+          - picomatch
+        reason: build-only advisory with no patch
+        issue: https://github.com/yutna/rafelo/issues/535
+        expires_on: 2099-01-31T00:00:00Z
+  YAML
+  cases << [ "YAML alias", "defaults: &x\n  id: GHSA-fc5q-39xc-vjpf\nexceptions:\n  - *x\n", audit({}), 1, "not valid YAML" ]
+  cases << [ "top-level list", "- id: GHSA-fc5q-39xc-vjpf\n", audit({}), 1, "must contain an exceptions list" ]
+  cases
+end
 
+attempts = 0
 failures = 0
-cases.each do |name, config_entries, audit_hash, expected, expected_output|
-  Dir.mktmpdir("rafelo-npm-audit-") do |dir|
-    path = write_case(dir, config_entries, audit_hash)
-    output, status = run(script, dir, path)
-    next if status.exitstatus == expected && output.include?(expected_output)
+case_count = 0
+loop do
+  attempts += 1
+  today = Date.today
+  cases = build_cases(today)
+  case_count = cases.length
+  failures = 0
+  cases.each do |name, config_entries, audit_hash, expected, expected_output|
+    Dir.mktmpdir("rafelo-npm-audit-") do |dir|
+      path = write_case(dir, config_entries, audit_hash)
+      output, status = run(script, dir, path)
+      next if status.exitstatus == expected && output.include?(expected_output)
 
-    failures += 1
-    warn "npm_audit_canary: #{name} exited #{status.exitstatus}, expected #{expected}: #{output.lines.last}"
+      failures += 1
+      warn "npm_audit_canary: #{name} exited #{status.exitstatus}, expected #{expected}: #{output.lines.last}"
+    end
   end
+  break if failures.zero?
+  next if Date.today != today && attempts < 3
+
+  break
 end
 
 if failures.positive?
-  warn "npm_audit_canary: checked #{cases.length} cases; failures=#{failures}"
+  warn "npm_audit_canary: checked #{case_count} cases; failures=#{failures}"
   exit 1
 end
 
-warn "npm_audit_canary: checked #{cases.length} cases; failures=0"
+warn "npm_audit_canary: checked #{case_count} cases; failures=0"

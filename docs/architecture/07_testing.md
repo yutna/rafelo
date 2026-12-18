@@ -141,7 +141,7 @@ defaults:
   js_initial_gzip_kb: 300          # smallest page: entry plus its shared imports (FE-16)
   boot_seconds: 8                  # TS-09
 growth:                            # ARCH-12; raising any value needs an ADR
-  core: { max_files: 400, max_public_exports: 120, max_public_constants: 80 } # set at adoption
+  core: { max_files: 400, max_public_exports: 120, max_public_constants: 325 } # set at adoption
   design_system: { max_public_exports: 150 }                                  # set at adoption
   domain_engine: { max_public_exports: 40, max_public_constants: 20 }         # public surface size; set at adoption
   module: { max_files: 600, max_pages: 40 }                                   # set at adoption
