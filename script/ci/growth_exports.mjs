@@ -32,16 +32,18 @@ for (const surface of surfaces) {
       result.errors.push(`${surface.label}: cannot read ${path.relative(surface.root, file)}`);
       continue;
     }
-    let starExport = false;
+    let hiddenReexport = false;
     ts.forEachChild(source, (node) => {
-      if (ts.isExportDeclaration(node) && node.moduleSpecifier && !node.exportClause) {
-        starExport = true;
-        result.errors.push(
-          `${surface.label}: export * is not allowed in ${path.relative(surface.root, file)}`,
-        );
-      }
+      if (!ts.isExportDeclaration(node) || !node.moduleSpecifier) return;
+      const clause = node.exportClause;
+      if (clause && !ts.isNamespaceExport(clause)) return;
+      hiddenReexport = true;
+      const form = clause ? `export * as ${clause.name.text}` : "export *";
+      result.errors.push(
+        `${surface.label}: ${form} is not allowed in ${path.relative(surface.root, file)}`,
+      );
     });
-    if (starExport) continue;
+    if (hiddenReexport) continue;
 
     const symbol = checker.getSymbolAtLocation(source);
     const exports = symbol ? checker.getExportsOfModule(symbol) : [];
