@@ -45,9 +45,7 @@
 # Scripts, CI, and the image definition
 /script/                                 @OWNER
 /bin/                                    @OWNER
-/.github/CODEOWNERS                      @OWNER
-/.github/workflows/                      @OWNER
-/.github/rulesets/                       @OWNER
+/.github/                                @OWNER
 /.devcontainer/                          @OWNER
 /Dockerfile                              @OWNER
 /.dockerignore                           @OWNER

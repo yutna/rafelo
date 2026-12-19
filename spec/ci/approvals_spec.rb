@@ -93,6 +93,50 @@ RSpec.describe Approvals do
     end
   end
 
+  it "guards every row of the 09 guard table in both CODEOWNERS files" do
+    guarded = %w[
+      eslint.config.mjs
+      .dependency-cruiser.cjs
+      packwerk.yml
+      .rubocop.yml
+      script/ci/cops/example_cop.rb
+      script/ci/eslint/rafelo.mjs
+      package.yml
+      engines/billing/package.yml
+      config/budgets.yml
+      engines/billing/config/budgets.yml
+      config/ci_time.yml
+      config/check_cache.yml
+      spec/enforcement/example_spec.rb
+      lib/tasks/formats.rake
+      spec/tasks/formats_spec.rb
+      spec/config/formats_spec.rb
+      spec/fixtures/formats/v0.70.0/jobs.json
+      config/production_routes.yml
+      script/ci/guard_approval
+      config/ci.rb
+      .github/CODEOWNERS
+      .github/workflows/ci.yml
+      .github/rulesets/main.json
+      .github/actions/setup/action.yml
+      .github/dependabot.yml
+      .github/ISSUE_TEMPLATE/implementation.yml
+    ]
+    unowned = %w[config/ratchets.yml engines/billing/config/ratchets.yml]
+
+    %w[.github/CODEOWNERS template/.github/CODEOWNERS].each do |file|
+      codeowners = described_class::Codeowners.new(
+        described_class.parse_codeowners(Rails.root.join(file).read)
+      )
+      guarded.each do |path|
+        expect(codeowners.guard_entry?(path)).to be(true), "#{file} does not guard #{path}"
+      end
+      unowned.each do |path|
+        expect(codeowners.guard_entry?(path)).to be(false), "#{file} guards #{path}"
+      end
+    end
+  end
+
   it "guards this repository's template source, meta-canary and parity spec" do
     root = described_class::Codeowners.new(
       described_class.parse_codeowners(Rails.root.join(".github/CODEOWNERS").read)
