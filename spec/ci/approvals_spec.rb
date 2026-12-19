@@ -125,6 +125,27 @@ RSpec.describe Approvals do
     ).to be(false)
   end
 
+  it "keeps an old-head change request blocking every approval" do
+    reviews = [
+      review("owner", "CHANGES_REQUESTED").merge("commit_id" => "old"),
+      review("alice", "APPROVED").merge("commit_id" => "current")
+    ]
+
+    expect(described_class.approved_logins(reviews, author: "author", head_sha: "current")).to eq([])
+    expect(
+      described_class.approved_by_owner?([ "alice" ], reviews, author: "author", head_sha: "current")
+    ).to be(false)
+  end
+
+  it "lets a later current-head approval replace the same reviewer's old-head change request" do
+    reviews = [
+      review("owner", "CHANGES_REQUESTED").merge("commit_id" => "old"),
+      review("owner", "APPROVED").merge("commit_id" => "current")
+    ]
+
+    expect(described_class.approved_logins(reviews, author: "author", head_sha: "current")).to eq([ "owner" ])
+  end
+
   it "reads every review page from the public API fallback" do
     allow(Open3).to receive(:capture2).and_raise(Errno::ENOENT)
     first = "https://api.github.com/repos/acme/app/pulls/7/reviews?per_page=100&page=1"

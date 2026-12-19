@@ -191,6 +191,23 @@ Dir.mktmpdir("rafelo-ratchet-canary-") do |dir|
   failures = check(failures, "rise with a missing commit_id fails closed", 1, status, output,
                    "a rise needs an approval")
 
+  old_change_request = reviews(dir, "old-change-request", [
+    { "user" => { "login" => "second" }, "state" => "CHANGES_REQUESTED", "commit_id" => base },
+    { "user" => { "login" => "owner" }, "state" => "APPROVED", "commit_id" => head }
+  ])
+  same_reviewer_reapproval = reviews(dir, "same-reviewer-reapproval", [
+    { "user" => { "login" => "owner" }, "state" => "CHANGES_REQUESTED", "commit_id" => base },
+    { "user" => { "login" => "owner" }, "state" => "APPROVED", "commit_id" => head }
+  ])
+  cases += 1
+  status, output = run_case(script, dir, base, old_change_request, author: "outsider", head: head)
+  failures = check(failures, "rise with an old-head change request blocks a current-head approval", 1, status,
+                   output, "a rise needs an approval")
+  cases += 1
+  status, output = run_case(script, dir, base, same_reviewer_reapproval, author: "outsider", head: head)
+  failures = check(failures, "rise with a current-head approval after the same reviewer's old change request",
+                   0, status, output)
+
   cases += 1
   status, output = run_case(script, dir, base, owner, author: "owner")
   failures = check(failures, "rise with the author's approval", 1, status, output,
