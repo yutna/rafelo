@@ -804,10 +804,11 @@ end
 
 # A3: resolve an adapter name as Kamal 2.12.0's Adapters.lookup does (the four
 # aliases in any letter case, otherwise camelize to the adapter class name);
-# the test adapter is excluded by the table.
+# the concrete adapter must not be the test adapter or the abstract Base.
 def kamal_secrets_adapter_accepted?(name)
   adapter = Kamal::Secrets::Adapters.lookup(name)
-  !adapter.is_a?(Kamal::Secrets::Adapters::Test)
+  !adapter.is_a?(Kamal::Secrets::Adapters::Test) &&
+    adapter.class != Kamal::Secrets::Adapters::Base
 rescue StandardError
   false
 end
