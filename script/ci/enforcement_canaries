@@ -21,11 +21,17 @@ abort "enforcement_canaries: root does not exist: #{root}; checked 0" unless Dir
 REQUIRED_CHECKS = %w[affected pins actions_pinned workflow_policy skips test_selectors frontend_boundary page_props].freeze
 
 # These two read a repository (the pull request diff or the ratchet tree), so
-# an empty root is the meaningful failure case; prove it here instead of
-# asking for a fixture pair that only exists for the checks above.
+# an empty root and a missing root are the meaningful failure cases; prove
+# them here instead of asking for a fixture pair that only exists for the
+# checks above. guard_approval checks the root before the base (#1960), so the
+# missing-root case uses a path that does not exist and the missing-base case
+# stays separate on an existing empty root.
 EMPTY_ROOT_CHECKS = {
-  "guard_approval" => "base",
+  "guard_approval" => "--base or BASE_SHA is required",
   "ratchet" => "config/ratchets.yml is missing"
+}.freeze
+MISSING_ROOT_CHECKS = {
+  "guard_approval" => "root does not exist"
 }.freeze
 
 config_path = File.join(root, "config", "ci.rb")
@@ -505,6 +511,22 @@ Dir.mktmpdir("rafelo-empty-root-") do |empty_root|
   end
 end
 
-warn "enforcement_canaries: checked #{canaries.length} canaries and " \
-     "#{EMPTY_ROOT_CHECKS.length} empty-root checks; failures=#{failures}"
+Dir.mktmpdir("rafelo-missing-root-") do |tmp|
+  missing_root = File.join(tmp, "does-not-exist")
+  MISSING_ROOT_CHECKS.each do |name, needle|
+    output, status = Open3.capture2e(
+      { "BASE_SHA" => nil, "EVENT" => nil },
+      RbConfig.ruby, File.join(root, "script", "ci", name), "--root", missing_root
+    )
+    next if status.exitstatus == 1 && output.include?(needle)
+
+    warn "enforcement_canaries: #{name} did not fail on a missing root with #{needle.inspect}"
+    warn output
+    failures += 1
+  end
+end
+
+warn "enforcement_canaries: checked #{canaries.length} canaries, " \
+     "#{EMPTY_ROOT_CHECKS.length} empty-root checks and " \
+     "#{MISSING_ROOT_CHECKS.length} missing-root checks; failures=#{failures}"
 exit(failures.zero? ? 0 : 1)
