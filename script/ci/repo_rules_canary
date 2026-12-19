@@ -94,6 +94,9 @@ Dir.mktmpdir("rafelo-repo-rules-canary-") do |dir|
   unreadable_bypass = JSON.parse(JSON.generate(matching))
   unreadable_bypass.delete("bypass_actors")
 
+  branch_scope = JSON.parse(JSON.generate(matching))
+  branch_scope["conditions"] = { "ref_name" => { "include" => [ "refs/heads/other" ], "exclude" => [] } }
+
   [
     [ "matching payload", payload.call("matching", matching), 0, nil ],
     [ "missing rule", payload.call("missing", missing), 1, nil ],
@@ -103,6 +106,7 @@ Dir.mktmpdir("rafelo-repo-rules-canary-") do |dir|
     [ "empty payload", payload.call("empty", []), 1, nil ],
     [ "bypass actor drift", payload.call("bypass", bypass_drift), 1, "bypass_actors" ],
     [ "enforcement drift", payload.call("enforcement", enforcement_drift), 1, "enforcement is" ],
+    [ "branch scope drift", payload.call("branch-scope", branch_scope), 1, "conditions are" ],
     [ "unreadable bypass actors", payload.call("no-bypass", unreadable_bypass), 1,
       "cannot read bypass actors with this token" ]
   ].each do |name, file, expected, needle|
@@ -170,6 +174,56 @@ Dir.mktmpdir("rafelo-repo-rules-canary-") do |dir|
   if status.exitstatus != 1
     failures += 1
     warn "repo_rules_canary: tag scope: exited #{status.exitstatus}: #{output}"
+  end
+
+  # The scheduled workflow reads the live API with the read-only workflow
+  # token, which GitHub does not return bypass_actors to; the check records
+  # that limit instead of failing. A ruleset-capable REPO_RULES_TOKEN is used
+  # for the API calls and fails closed when the field is still unreadable.
+  bin = File.join(dir, "fake-bin")
+  FileUtils.mkdir_p(bin)
+  fake_gh = File.join(bin, "gh")
+  File.write(fake_gh, <<~'BASH')
+    #!/usr/bin/env bash
+    if [ -n "${EXPECT_GH_TOKEN:-}" ] && [ "$GH_TOKEN" != "$EXPECT_GH_TOKEN" ]; then
+      echo "unexpected gh token" >&2
+      exit 9
+    fi
+    case "$*" in
+      *"/rulesets/7") cat "$GH_RULESET_DETAIL" ;;
+      *"/rulesets") cat "$GH_RULESET_LIST" ;;
+      *) echo "unexpected gh arguments: $*" >&2; exit 9 ;;
+    esac
+  BASH
+  File.chmod(0o755, fake_gh)
+  detail = File.join(dir, "live-detail.json")
+  list = File.join(dir, "live-list.json")
+  File.write(detail, JSON.generate(unreadable_bypass))
+  File.write(list, JSON.generate([ {
+    "id" => 7, "name" => "main", "target" => "branch", "enforcement" => "active"
+  } ]))
+  live_env = {
+    "PATH" => "#{bin}:#{ENV.fetch("PATH", "")}",
+    "GITHUB_REPOSITORY" => "canary/repo",
+    "GH_RULESET_DETAIL" => detail,
+    "GH_RULESET_LIST" => list,
+    "GH_TOKEN" => "workflow-token",
+    "EXPECT_GH_TOKEN" => "workflow-token"
+  }
+  cases += 1
+  output, status = Open3.capture2e(live_env.except("REPO_RULES_TOKEN"), script, "--root", dir)
+  if status.exitstatus != 0 || !output.include?("recorded limit") || !output.include?("findings=0")
+    failures += 1
+    warn "repo_rules_canary: live read-only token: exited #{status.exitstatus}: #{output}"
+  end
+  cases += 1
+  output, status = Open3.capture2e(
+    live_env.merge("REPO_RULES_TOKEN" => "capable-token", "EXPECT_GH_TOKEN" => "capable-token"),
+    script, "--root", dir
+  )
+  if status.exitstatus != 1 || !output.include?("cannot read bypass actors with this token")
+    failures += 1
+    warn "repo_rules_canary: live configured token without bypass field: exited #{status.exitstatus}: #{output}"
   end
 end
 
