@@ -3,7 +3,8 @@
 module Rafelo
   module ExampleOrders
     # Serializes orders for the export job. Fields are quoted when needed and
-    # a leading formula character is neutralized (CSV injection).
+    # a leading formula character is neutralized (CSV injection; the OWASP
+    # list includes tab and carriage return).
     class OrdersCsv
       HEADER = %w[number customer status total_minor].freeze
 
@@ -15,7 +16,7 @@ module Rafelo
 
       def self.escape(value)
         text = value.to_s
-        text = "'#{text}" if text.match?(/\A[=+\-@]/)
+        text = "'#{text}" if text.match?(/\A[=+\-@\t\r]/)
         return text unless text.include?(",") || text.include?('"') || text.include?("\n") || text.include?("\r")
 
         "\"#{text.gsub('"', '""')}\""
