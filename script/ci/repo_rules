@@ -32,6 +32,13 @@ module RepoRules
       read_ruleset(repository)
     end
 
+    # The scheduled workflow uses the read-only workflow token, which GitHub
+    # does not return bypass_actors to; REPO_RULES_TOKEN is the optional
+    # ruleset-capable token that compares them (#2485).
+    def fallback_token?
+      @payload_file.nil? && ENV["REPO_RULES_TOKEN"].to_s.strip.empty?
+    end
+
     # Select the active ruleset whose target matches and whose name matches
     # the export, falling back to the first active ruleset of that target.
     def self.select_ruleset(rulesets, target:, expected_name: nil)
@@ -66,7 +73,7 @@ module RepoRules
     end
 
     def read_ruleset(repository)
-      list, list_status = Open3.capture2("gh", "api", "repos/#{repository}/rulesets")
+      list, list_status = gh_api("repos/#{repository}/rulesets")
       return {} unless list_status.success?
 
       target = @target == "branch" ? "branch" : "tag"
@@ -74,19 +81,29 @@ module RepoRules
       ruleset = self.class.public_send(selector, JSON.parse(list), expected_name: @expected_name)
       return {} if ruleset.nil?
 
-      output, status = Open3.capture2("gh", "api", "repos/#{repository}/rulesets/#{ruleset["id"]}")
+      output, status = gh_api("repos/#{repository}/rulesets/#{ruleset["id"]}")
       return {} unless status.success?
 
       JSON.parse(output)
+    end
+
+    def gh_api(path)
+      token = ENV["REPO_RULES_TOKEN"].to_s.strip
+      env = token.empty? ? {} : { "GH_TOKEN" => token }
+      Open3.capture2(env, "gh", "api", path)
     end
   end
 
   # Compares one exported ruleset with the active rules and records the
   # required check names for the summary line.
   class Comparer
-    def initialize(expected:, root:)
+    attr_reader :notices
+
+    def initialize(expected:, root:, bypass_limit: false)
       @expected = expected
       @root = root
+      @bypass_limit = bypass_limit
+      @notices = []
     end
 
     def required_checks
@@ -98,6 +115,7 @@ module RepoRules
     end
 
     def findings(active)
+      @notices = []
       active_rules = active.fetch("rules", [])
       findings = []
       if active_rules.empty?
@@ -118,7 +136,12 @@ module RepoRules
       end
 
       if !active.is_a?(Hash) || !active.key?("bypass_actors")
-        findings << "cannot read bypass actors with this token; give the job a token that can, or record the limit"
+        if @bypass_limit
+          @notices << "bypass actors cannot be read with the read-only workflow token; recorded limit: " \
+                      "set REPO_RULES_TOKEN to a token that can read rulesets to compare them (WF-03)"
+        else
+          findings << "cannot read bypass actors with this token; give the job a token that can (REPO_RULES_TOKEN), or record the limit (WF-03)"
+        end
       else
         expected_bypass = normalize_bypass_actors(@expected["bypass_actors"])
         actual_bypass = normalize_bypass_actors(active["bypass_actors"])
@@ -130,8 +153,9 @@ module RepoRules
         findings << "the active ruleset enforcement is #{active["enforcement"].inspect}, expected #{@expected["enforcement"].inspect}"
       end
 
-      if @expected["target"] == "tag" && @expected["conditions"] != active["conditions"]
-        findings << "the active tag ruleset conditions are #{active["conditions"].inspect}, expected #{@expected["conditions"].inspect}"
+      if @expected["conditions"] != active["conditions"]
+        scope = @expected["target"] == "tag" ? "tag ruleset" : "ruleset"
+        findings << "the active #{scope} conditions are #{active["conditions"].inspect}, expected #{@expected["conditions"].inspect}"
       end
 
       checks = workflow_check_names
@@ -241,14 +265,16 @@ module RepoRules
 
       expected = JSON.parse(File.read(@ruleset_file))
       target = expected["target"] || "branch"
-      active = ActiveRuleset.new(
+      reader = ActiveRuleset.new(
         root: @root,
         payload_file: @payload_file,
         target: target,
         expected_name: expected["name"]
-      ).read
-      comparer = Comparer.new(expected: expected, root: @root)
+      )
+      active = reader.read
+      comparer = Comparer.new(expected: expected, root: @root, bypass_limit: reader.fallback_token?)
       findings = comparer.findings(active)
+      comparer.notices.each { |notice| warn "repo_rules: #{notice}" }
 
       if findings.any?
         findings.each { |finding| warn "repo_rules: #{finding}" }

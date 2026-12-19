@@ -51,7 +51,10 @@ checks (GEN-07). The tested path is:
    token limited to the repository with contents and pull-request write: a pull
    request opened with the workflow's `GITHUB_TOKEN` starts no CI, so its
    required checks never report (WF-03;
-   `docs/architecture/09_enforcement.md`, Ratchets).
+   `docs/architecture/09_enforcement.md`, Ratchets). For the scheduled rules-drift
+   check, set `REPO_RULES_TOKEN` to a token that can read the repository's
+   rulesets (repository Administration); the read-only workflow token cannot
+   read `bypass_actors` on GitHub and records that limit as a named notice.
 5. Read [docs/customization.md](docs/customization.md) before the first commit:
    the application name, credentials, deployment settings and community files
    are all meant to be replaced.
