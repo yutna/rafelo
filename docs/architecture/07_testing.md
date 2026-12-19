@@ -371,6 +371,8 @@ export default defineConfig({
   - Playwright: `test.skip` (as a modifier inside a test too),
     `test.describe.skip`, `test.fixme`, and `test.describe.fixme`.
 
+  The `:skip` form matches the symbol anywhere in test code, not only example
+  metadata, so a `:skip` symbol value also needs a linked issue (fail closed).
   A linked issue is `#<number>` with no space after `#` (`# see #123`), or a
   full issue URL; `# 5 seconds` does not count. The number of skips is
   ratcheted: a count rises only with an owner's approval, and every fall

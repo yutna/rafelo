@@ -384,6 +384,8 @@ if workflow
   required = [
     'git show "$BASE_SHA:script/ci/ratchet"',
     'git show "$BASE_SHA:script/ci/ratchet_counts.rb"',
+    'git show "$BASE_SHA:script/ci/skip_forms.rb"',
+    'git show "$BASE_SHA:script/ci/skip_forms.json"',
     'git show "$BASE_SHA:script/ci/approvals.rb"',
     'git show "$BASE_SHA:script/ci/clones"',
     'RATCHET_CLONES="$lib/clones"',
