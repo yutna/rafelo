@@ -72,7 +72,8 @@ unless unsupported.empty?
 end
 
 missing = guards.reject do |path|
-  Approvals.approved_by_owner?(codeowners.owners_for(path), reviews, author: author, head_sha: head)
+  owners = codeowners.owners_for(path).reject { |owner| Approvals.placeholder_owner?(owner) }
+  Approvals.approved_by_owner?(owners, reviews, author: author, head_sha: head)
 end
 unless missing.empty?
   missing.each do |path|
