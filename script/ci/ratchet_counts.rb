@@ -3,6 +3,8 @@
 require "open3"
 require "yaml"
 
+require_relative "skip_forms"
+
 # Computes the counts behind the ratchet files. `script/ci/ratchet --check`
 # (the default mode) compares the real counts with the committed ceilings: a
 # value above its committed ceiling fails even when the YAML file was not
@@ -11,19 +13,10 @@ require "yaml"
 # fell. Counts that need a tool (the cross-engine clone baseline) are
 # computed by the existing clones script.
 module RatchetCounts
-  SKIP_FORMS = [
-    /(?<![\w.:])skip(?![\w:])/,
-    /\b(?:xit|xspecify|xexample|xdescribe|xcontext)\b/,
-    /\.skip\b/,
-    /\bpending(?!\s*:)\b/,
-    /\b(?:skip|pending):/,
-    /(?<![\w:]):skip\b/,
-    /\b(?:it|specify|example|describe|context|feature|scenario)\b.*(?<![\w:]):skip\b/,
-    /\bprosopite:\s*false\b/,
-    /\bProsopite\.pause\b/,
-    /\b(?:it|test|describe)\.(?:todo|skipIf|fixme)\b/,
-    /\btest\.describe\.(?:skip|fixme)\b/
-  ].freeze
+  # TS-05: the same skip-form list as script/ci/skips and ESLint. The bare
+  # `:skip` form matches the symbol anywhere in test code, so a `:skip` symbol
+  # value also counts (fail closed; see docs/architecture/lessons-learned.md).
+  SKIP_FORMS = SkipForms.patterns
   ISSUE_REFERENCE = /(?:#\d+|https:\/\/github\.com\/[^\/\s]+\/[^\/\s]+\/issues\/\d+)/
 
   module_function
