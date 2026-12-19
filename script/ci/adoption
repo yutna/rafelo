@@ -37,13 +37,13 @@ assert_template_commit_clean() {
   local app="$1"
   local dirty
   if ! dirty="$(clean_tree "$app")"; then
-    exit 1
+    return 1
   fi
   if [ -z "$dirty" ]; then return; fi
 
   echo "adoption: rails new changed the template's initial commit in $app:" >&2
   printf '%s\n' "$dirty" >&2
-  exit 1
+  return 1
 }
 
 clean_tree() {
@@ -61,7 +61,7 @@ tracked_files() {
   local output
   if ! output="$(git -C "$app" ls-files)"; then
     echo "adoption: cannot list tracked files in $app" >&2
-    exit 1
+    return 1
   fi
   printf '%s\n' "$output"
 }
@@ -111,7 +111,7 @@ check_no_placeholder() {
   found="$(printf '%s\n' "$files" | grep -i 'acme' || true)"
   if [ -n "$found" ]; then
     echo "adoption: placeholder path in $app: $found" >&2
-    exit 1
+    return 1
   fi
   if found="$(git_matches "$app" 'acme' .)"; then
     status=0
@@ -119,12 +119,12 @@ check_no_placeholder() {
     status=$?
   fi
   if [ "$status" -gt 1 ]; then
-    exit 1
+    return 1
   fi
   if [ "$status" -eq 0 ]; then
     echo "adoption: placeholder text in $app" >&2
     printf '%s\n' "$found" >&2
-    exit 1
+    return 1
   fi
   # The kernel brand stays, but an example engine never keeps a kernel Ruby
   # namespace or path after adoption (GEN-07, decision 1). The update proof
@@ -135,12 +135,12 @@ check_no_placeholder() {
     status=$?
   fi
   if [ "$status" -gt 1 ]; then
-    exit 1
+    return 1
   fi
   if [ "$status" -eq 0 ]; then
     echo "adoption: example engine kept the kernel namespace in $app" >&2
     printf '%s\n' "$found" >&2
-    exit 1
+    return 1
   fi
 }
 
@@ -196,7 +196,7 @@ run_current() {
 run_update() {
   if ! git -C "$repo" rev-parse -q --verify "refs/tags/$base_tag" >/dev/null; then
     echo "adoption: $base_tag is missing; fetch the release tags" >&2
-    exit 1
+    return 1
   fi
   if ! git -C "$repo" cat-file -e "$base_tag:template/template.rb" 2>/dev/null &&
      ! git -C "$repo" cat-file -e "$base_tag:docs/contracts.md" 2>/dev/null; then

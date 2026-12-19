@@ -178,6 +178,30 @@ RSpec.describe "script/ci/adoption" do
     end
   end
 
+  # #1867: a failed placeholder or namespace guard returns 1 instead of
+  # exiting the sourcing shell.
+  it "returns 1 without exiting the caller on placeholder and namespace matches" do
+    {
+      "placeholder path" => [ "acme.md", "clean\n" ],
+      "placeholder text" => [ "README.md", "acme\n" ],
+      "kernel namespace" => [ "app/example.rb", "Rafelo::Example\n" ]
+    }.each do |name, (relative, content)|
+      git_repository do |root|
+        write_and_commit(root, relative, content)
+        out, err, status = Open3.capture3(
+          { "ADOPTION_SCRIPT" => path, "ADOPTION_APP" => root },
+          "bash", "-c",
+          'source "$ADOPTION_SCRIPT"; set +e; ' \
+          'check_no_placeholder "$ADOPTION_APP" all; guard_status=$?; ' \
+          'false; later=$?; echo "continued guard_status=$guard_status later=$later"'
+        )
+
+        expect(status).to be_success, "#{name}: #{err}"
+        expect(out).to include("continued guard_status=1 later=1"), name
+      end
+    end
+  end
+
   it "fails when the template leaves a modified or untracked file" do
     git_repository do |root|
       write_and_commit(root, "README.md", "clean\n")
@@ -258,37 +282,45 @@ RSpec.describe "script/ci/adoption" do
     )
   end
 
-  # #826: prove the caller's status branch, not only git_matches: a git that
-  # lists files but cannot search must abort the guard, not read as a match.
-  it "aborts the placeholder guard when git cannot search" do
-    Dir.mktmpdir("rafelo-fake-git-") do |bin_dir|
-      Dir.mktmpdir("rafelo-placeholder-") do |root|
-        fake_git = File.join(bin_dir, "git")
-        File.write(fake_git, <<~SH)
-          #!/usr/bin/env bash
-          for argument in "$@"; do
-            if [ "$argument" = "grep" ]; then
-              echo "fatal: cannot search" >&2
-              exit 2
-            fi
-          done
-          printf '%s\n' "README.md"
-        SH
-        FileUtils.chmod(0o755, fake_git)
+  # #826, #1867: prove the caller's status branch, not only git_matches: a
+  # git that lists files but cannot search must fail the guard with 1 without
+  # exiting the sourcing shell.
+  it "returns 1 and keeps the caller when git cannot search for either pattern" do
+    %w[acme Rafelo::Example].each do |pattern|
+      Dir.mktmpdir("rafelo-fake-git-") do |bin_dir|
+        Dir.mktmpdir("rafelo-placeholder-") do |root|
+          fake_git = File.join(bin_dir, "git")
+          File.write(fake_git, <<~SH)
+            #!/usr/bin/env bash
+            for argument in "$@"; do
+              if [ "$argument" = "grep" ]; then
+                case "$*" in
+                  *#{pattern}*) echo "fatal: cannot search" >&2; exit 2 ;;
+                  *) exit 1 ;;
+                esac
+              fi
+            done
+            printf '%s\n' "README.md"
+          SH
+          FileUtils.chmod(0o755, fake_git)
 
-        env = {
-          "ADOPTION_SCRIPT" => path,
-          "ADOPTION_APP" => root,
-          "ADOPTION_SCOPE" => "examples",
-          "PATH" => "#{bin_dir}:#{ENV.fetch("PATH", "")}"
-        }
-        _out, err, status = Open3.capture3(
-          env, "bash", "-c",
-          'source "$ADOPTION_SCRIPT"; check_no_placeholder "$ADOPTION_APP" "$ADOPTION_SCOPE"'
-        )
+          env = {
+            "ADOPTION_SCRIPT" => path,
+            "ADOPTION_APP" => root,
+            "ADOPTION_SCOPE" => "examples",
+            "PATH" => "#{bin_dir}:#{ENV.fetch("PATH", "")}"
+          }
+          out, err, status = Open3.capture3(
+            env, "bash", "-c",
+            'source "$ADOPTION_SCRIPT"; set +e; ' \
+            'check_no_placeholder "$ADOPTION_APP" "$ADOPTION_SCOPE"; guard_status=$?; ' \
+            'echo "continued guard_status=$guard_status"'
+          )
 
-        expect(status.exitstatus).to eq(1)
-        expect(err).to include("cannot search")
+          expect(status).to be_success, "#{pattern}: #{err}"
+          expect(out).to include("continued guard_status=1"), pattern
+          expect(err).to include("cannot search")
+        end
       end
     end
   end
