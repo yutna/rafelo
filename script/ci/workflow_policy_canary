@@ -53,6 +53,9 @@ Dir.mktmpdir("rafelo-workflow-canary-") do |dir|
           - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
             with:
               ref: ${{ github.event.workflow_run.head_sha }}
+          - env:
+              RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+            run: echo "$RELEASE_SHA"
   YAML
   File.write(publish, guarded)
 
@@ -133,6 +136,121 @@ Dir.mktmpdir("rafelo-workflow-canary-") do |dir|
   if status.success? || !output.include?("fetches a pull request head")
     failures += 1
     warn "workflow_policy_canary: privileged head fetch: #{output}"
+  end
+
+  # WF-07: scan step run/with/env and job/workflow env, case-insensitively,
+  # for every expression that names pull request head code (#2469).
+  privileged_head_cases = {
+    "step env head" => <<~YAML,
+      name: privileged
+      on:
+        pull_request_target:
+      permissions:
+        contents: read
+      jobs:
+        fetch:
+          runs-on: ubuntu-latest
+          timeout-minutes: 1
+          steps:
+            - env:
+                SHA: \${{ github.event.pull_request.head.sha }}
+              run: git fetch origin "$SHA"
+    YAML
+    "workflow_run head_commit" => <<~YAML,
+      name: privileged
+      on:
+        workflow_run:
+          workflows: [CI]
+          types: [completed]
+      permissions:
+        contents: read
+      jobs:
+        fetch:
+          runs-on: ubuntu-latest
+          timeout-minutes: 1
+          steps:
+            - run: git fetch origin "\${{ github.event.workflow_run.head_commit.id }}"
+    YAML
+    "pull_request merge_commit_sha" => <<~YAML,
+      name: privileged
+      on:
+        pull_request_target:
+      permissions:
+        contents: read
+      jobs:
+        fetch:
+          runs-on: ubuntu-latest
+          timeout-minutes: 1
+          steps:
+            - run: git fetch origin "\${{ github.event.pull_request.merge_commit_sha }}"
+    YAML
+    "job env head_ref" => <<~YAML,
+      name: privileged
+      on:
+        pull_request_target:
+      permissions:
+        contents: read
+      jobs:
+        fetch:
+          runs-on: ubuntu-latest
+          timeout-minutes: 1
+          env:
+            REF: \${{ github.event.pull_request.head_ref }}
+          steps:
+            - run: git fetch origin "$REF"
+    YAML
+    "workflow env head_branch" => <<~YAML,
+      name: privileged
+      on:
+        pull_request_target:
+      permissions:
+        contents: read
+      env:
+        BRANCH: \${{ github.event.workflow_run.head_branch }}
+      jobs:
+        fetch:
+          runs-on: ubuntu-latest
+          timeout-minutes: 1
+          steps:
+            - run: git fetch origin "$BRANCH"
+    YAML
+    "step with head_repository" => <<~YAML,
+      name: privileged
+      on:
+        pull_request_target:
+      permissions:
+        contents: read
+      jobs:
+        fetch:
+          runs-on: ubuntu-latest
+          timeout-minutes: 1
+          steps:
+            - uses: example/action@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                repo: \${{ github.event.pull_request.head_repository.full_name }}
+    YAML
+    "case-insensitive head" => <<~YAML
+      name: privileged
+      on:
+        pull_request_target:
+      permissions:
+        contents: read
+      jobs:
+        fetch:
+          runs-on: ubuntu-latest
+          timeout-minutes: 1
+          steps:
+            - run: git fetch origin "\${{ github.event.pull_request.HEAD.SHA }}"
+    YAML
+  }
+  privileged_head_cases.each do |name, yaml|
+    File.write(privileged, yaml)
+    cases += 1
+    output, status = run(script, dir)
+    if status.success? || !output.include?("fetches a pull request head")
+      failures += 1
+      warn "workflow_policy_canary: #{name}: #{output}"
+    end
   end
   FileUtils.rm_f(privileged)
 
