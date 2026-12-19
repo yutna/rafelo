@@ -3370,6 +3370,22 @@ expect_pass "an extract over a camelized adapter name passes"
 
 reset
 cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+SECRETS=$(kamal secrets fetch --adapter Base --account acct --from Vault/Item RAILS_MASTER_KEY)
+RAILS_MASTER_KEY=$(kamal secrets extract RAILS_MASTER_KEY ${SECRETS})
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "an extract over the abstract Base adapter fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
+SECRETS=$(kamal secrets fetch --adapter kamal/cli/main --account acct --from Vault/Item RAILS_MASTER_KEY)
+RAILS_MASTER_KEY=$(kamal secrets extract RAILS_MASTER_KEY ${SECRETS})
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+SECRETS
+expect_fail_with "an extract over a constant outside the adapters fails" "never config/master.key"
+
+reset
+cat > "$tmp/.kamal/secrets.example" <<'SECRETS'
 SECRETS=$(kamal secrets fetch --adapter 1password --account acct --from Vault/Item RAILS_MASTER_KEY)
 SECRETS=other
 RAILS_MASTER_KEY=$(kamal secrets extract RAILS_MASTER_KEY ${SECRETS})
