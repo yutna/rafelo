@@ -821,6 +821,38 @@ Dir.mktmpdir("rafelo-guard-ownership-") do |dir|
     warn "guard_approval_canary: the template placeholder was not reported: exited #{status}: #{output}"
   end
 
+  # The placeholder is not an approver either: with a real owner also listed,
+  # a review login OWNER alone must not approve the guard change (WF-03, #2007).
+  File.write(File.join(dir, ".github", "CODEOWNERS"),
+             "/script/ci/ @OWNER @alice\n/.github/CODEOWNERS @OWNER @alice\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "placeholder plus real owner base")
+  placeholder_base = git(dir, "rev-parse", "HEAD").strip
+  File.write(File.join(dir, "script", "ci", "placeholder.rb"), "two\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "guard change under placeholder plus real owner")
+  placeholder_head = git(dir, "rev-parse", "HEAD").strip
+  placeholder_only = reviews(dir, "placeholder-only", [
+    { "user" => { "login" => "OWNER" }, "state" => "APPROVED", "commit_id" => placeholder_head }
+  ])
+  alice_current = reviews(dir, "alice-current", [
+    { "user" => { "login" => "alice" }, "state" => "APPROVED", "commit_id" => placeholder_head }
+  ])
+  cases += 1
+  status, output = run_case(script, dir, placeholder_base, placeholder_only, "pull_request", "outsider",
+                            { "HEAD_SHA" => placeholder_head })
+  if status != 1 || !output.include?("without an approval")
+    failures += 1
+    warn "guard_approval_canary: placeholder-only approval counted: exited #{status}: #{output}"
+  end
+  cases += 1
+  status, output = run_case(script, dir, placeholder_base, alice_current, "pull_request", "outsider",
+                            { "HEAD_SHA" => placeholder_head })
+  if status != 0
+    failures += 1
+    warn "guard_approval_canary: real owner approval rejected: exited #{status}: #{output}"
+  end
+
   # A pull request cannot repair a team-only base: the checker reads the merge
   # base's CODEOWNERS, so the user login added in the head never applies.
   File.write(File.join(dir, ".github", "CODEOWNERS"),
