@@ -97,6 +97,18 @@ RSpec.describe Approvals do
     expect(entry.match?("script/ci/\xFF.rb".b)).to be(true)
   end
 
+  it "counts only approvals submitted against the current head" do
+    reviews = [
+      review("owner", "APPROVED").merge("commit_id" => "old"),
+      review("alice", "APPROVED").merge("commit_id" => "current")
+    ]
+
+    expect(described_class.approved_logins(reviews, author: "author", head_sha: "current")).to eq([ "alice" ])
+    expect(
+      described_class.approved_by_owner?([ "owner" ], reviews, author: "author", head_sha: "current")
+    ).to be(false)
+  end
+
   it "reads every review page from the public API fallback" do
     allow(Open3).to receive(:capture2).and_raise(Errno::ENOENT)
     first = "https://api.github.com/repos/acme/app/pulls/7/reviews?per_page=100&page=1"
