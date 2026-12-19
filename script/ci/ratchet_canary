@@ -376,6 +376,50 @@ Dir.mktmpdir("rafelo-ratchet-merge-group-") do |dir|
                    "a rise needs an approval from a CODEOWNERS owner other than the pull request author")
 end
 
+# The template's @OWNER placeholder is not an approver for a ratchet rise
+# either; a real owner listed beside it still counts (WF-03, #2008).
+Dir.mktmpdir("rafelo-ratchet-placeholder-") do |dir|
+  init_repo(dir)
+  File.write(File.join(dir, ".github", "CODEOWNERS"), "/engines/widgets/app/ @OWNER @alice\n")
+  write_root(dir)
+  write_engine(dir)
+  base = commit(dir, "placeholder plus owner base")
+  write_root(dir, "eslint_disable" => 1)
+  commit(dir, "rise")
+  head = git(dir, "rev-parse", "HEAD").strip
+  placeholder_review = reviews(dir, "placeholder-owner", [
+    { "user" => { "login" => "OWNER" }, "state" => "APPROVED", "commit_id" => head }
+  ])
+  alice_review = reviews(dir, "alice-owner", [
+    { "user" => { "login" => "alice" }, "state" => "APPROVED", "commit_id" => head }
+  ])
+  cases += 1
+  status, output = run_case(script, dir, base, placeholder_review, author: "outsider", head: head)
+  failures = check(failures, "placeholder owner cannot approve a rise", 1, status, output,
+                   "a rise needs an approval")
+  cases += 1
+  status, output = run_case(script, dir, base, alice_review, author: "outsider", head: head)
+  failures = check(failures, "real owner beside placeholder can approve", 0, status, output)
+end
+
+Dir.mktmpdir("rafelo-ratchet-placeholder-only-") do |dir|
+  init_repo(dir)
+  File.write(File.join(dir, ".github", "CODEOWNERS"), "/engines/widgets/app/ @OWNER\n")
+  write_root(dir)
+  write_engine(dir)
+  base = commit(dir, "placeholder-only base")
+  write_root(dir, "eslint_disable" => 1)
+  commit(dir, "rise")
+  head = git(dir, "rev-parse", "HEAD").strip
+  review = reviews(dir, "placeholder-only", [
+    { "user" => { "login" => "OWNER" }, "state" => "APPROVED", "commit_id" => head }
+  ])
+  cases += 1
+  status, output = run_case(script, dir, base, review, author: "outsider", head: head)
+  failures = check(failures, "placeholder-only CODEOWNERS cannot approve a rise", 1, status, output,
+                   "a rise needs an approval")
+end
+
 # A team or email owner cannot be matched to a review login; fail clearly.
 Dir.mktmpdir("rafelo-ratchet-team-owner-") do |dir|
   init_repo(dir)

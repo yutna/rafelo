@@ -148,7 +148,7 @@ module Approvals
     # emails cannot be matched to a review login, so callers must decide what
     # to do when they are the only owners.
     def user_owner_logins
-      entries.flat_map(&:owners).select { |owner| Approvals.user_owner?(owner) }.uniq.freeze
+      entries.flat_map(&:owners).select { |owner| Approvals.approvable_owner?(owner) }.uniq.freeze
     end
 
     def unsupported_owners
@@ -181,6 +181,12 @@ module Approvals
   # keeps its `@`. Only a bare login can match a review's user.login.
   def user_owner?(owner)
     !owner.include?("/") && !owner.include?("@")
+  end
+
+  # One owner check shared by guard_approval and ratchet: a bare user login
+  # that is not the template placeholder can approve (WF-03, #1994, #2008).
+  def approvable_owner?(owner)
+    user_owner?(owner) && !placeholder_owner?(owner)
   end
 
   def guard_entry?(codeowners, path)
@@ -312,7 +318,7 @@ module Approvals
 
   def approved_by_owner?(owners, reviews, author: nil, head_sha: nil)
     approvals = approved_logins(reviews, author: author, head_sha: head_sha)
-    owners.any? { |owner| user_owner?(owner) && approvals.include?(owner.downcase) }
+    owners.any? { |owner| approvable_owner?(owner) && approvals.include?(owner.downcase) }
   end
 
   def pull_request_number(pr, head_ref)

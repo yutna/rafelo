@@ -59,6 +59,22 @@ RSpec.describe Approvals do
     expect(described_class.placeholder_owner?("alice")).to be(false)
   end
 
+  it "excludes the template placeholder from approvable user owners" do
+    owners = codeowners("/script/ci/ @OWNER @alice\n")
+
+    expect(owners.user_owner_logins).to eq([ "alice" ])
+    expect(described_class.approvable_owner?("OWNER")).to be(false)
+    expect(described_class.approvable_owner?("alice")).to be(true)
+    expect(
+      described_class.approved_by_owner?([ "OWNER" ], [ review("OWNER", "APPROVED") ], author: "outsider")
+    ).to be(false)
+    expect(
+      described_class.approved_by_owner?(
+        [ "OWNER", "alice" ], [ review("alice", "APPROVED") ], author: "outsider"
+      )
+    ).to be(true)
+  end
+
   it "guards the SEC-16 tool, its canaries and its fixtures in both CODEOWNERS files" do
     paths = %w[
       lib/tasks/formats.rake
