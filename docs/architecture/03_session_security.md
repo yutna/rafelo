@@ -378,9 +378,12 @@ The canary follows the table (TS-07):
   run builds every case from one date, and a run whose date changed while
   a case failed runs again (#2842).
 - The canary cell of each row lists the quoted label of every case for that
-  row, and each case belongs to one row. The canary reads this table and
-  fails when a quoted label ran no case, or when a case it ran is quoted in
-  no row.
+  row, and each case belongs to one row. In the template repository (where
+  `KERNEL_VERSION` is absent), the canary reads this table and fails when a
+  quoted label ran no case, or when a case it ran is quoted in no row. In an
+  adopted app, `docs/architecture` is app-owned and `bin/kernel_update` does
+  not carry it (#2324), so the canary skips only this label-parity check and
+  its self-test; every case and the rule-guard self-test still run.
 
 ### SEC-08 — Session lifecycle (MUST · ADR-09)
 

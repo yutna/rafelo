@@ -11,6 +11,10 @@ require "yaml"
 root = File.expand_path("../..", __dir__)
 script = File.join(root, "script", "ci", "npm_audit")
 table = File.join(root, "docs", "architecture", "03_session_security.md")
+# docs/architecture is app-owned after adoption and bin/kernel_update does not
+# carry it (#2324); the spec-table label parity check belongs to the template
+# repository, not an adopted app whose copy may lag or be customized.
+template_repo = !File.exist?(File.join(root, "KERNEL_VERSION"))
 
 def config(entries)
   { "exceptions" => entries }
@@ -202,7 +206,7 @@ loop do
       warn "npm_audit_canary: #{item[:name]} exited #{status.exitstatus}, expected #{item[:expected]} with #{item[:text]} on an npm_audit: line: #{output.lines.last}"
     end
   end
-  unless check_table_labels(table, ran_labels)
+  if template_repo && !check_table_labels(table, ran_labels)
     failures += 1
   end
   break if failures.zero?
@@ -255,32 +259,34 @@ if rule_ok?("npm_audit: config/audit_exceptions.yml must contain an exceptions l
   exit 1
 end
 
-Dir.mktmpdir("rafelo-npm-label-parity-") do |dir|
-  copy = File.join(dir, "03.md")
-  File.write(copy, File.read(table))
-  if !check_table_labels(copy, ran_labels, quiet: true)
-    warn "npm_audit_canary: a clean table failed the label parity check"
-    exit 1
-  end
-  missing = ran_labels.drop(1)
-  if check_table_labels(copy, missing, quiet: true)
-    warn "npm_audit_canary: removing one case passed the label parity check"
-    exit 1
-  end
-  if check_table_labels(copy, ran_labels + [ "a case no row quotes" ], quiet: true)
-    warn "npm_audit_canary: an unquoted case passed the label parity check"
-    exit 1
-  end
-  lines = File.readlines(copy)
-  start = lines.index { |line| line.include?("#### npm audit cases (SEC-07)") }
-  finish = lines.index { |line| line.start_with?("### SEC-08") }
-  target = (start...finish).find { |index| lines[index].start_with?("| ") && lines[index].strip.split(/(?<!\\)\|/)[1].to_s.strip == "N1" }
-  lines[target] = lines[target].sub(/\|[^|]*\|\s*$/) { "| |\n" }
-  empty = File.join(dir, "empty.md")
-  File.write(empty, lines.join)
-  if check_table_labels(empty, ran_labels, quiet: true)
-    warn "npm_audit_canary: a row with no case passed the label parity check"
-    exit 1
+if template_repo
+  Dir.mktmpdir("rafelo-npm-label-parity-") do |dir|
+    copy = File.join(dir, "03.md")
+    File.write(copy, File.read(table))
+    if !check_table_labels(copy, ran_labels, quiet: true)
+      warn "npm_audit_canary: a clean table failed the label parity check"
+      exit 1
+    end
+    missing = ran_labels.drop(1)
+    if check_table_labels(copy, missing, quiet: true)
+      warn "npm_audit_canary: removing one case passed the label parity check"
+      exit 1
+    end
+    if check_table_labels(copy, ran_labels + [ "a case no row quotes" ], quiet: true)
+      warn "npm_audit_canary: an unquoted case passed the label parity check"
+      exit 1
+    end
+    lines = File.readlines(copy)
+    start = lines.index { |line| line.include?("#### npm audit cases (SEC-07)") }
+    finish = lines.index { |line| line.start_with?("### SEC-08") }
+    target = (start...finish).find { |index| lines[index].start_with?("| ") && lines[index].strip.split(/(?<!\\)\|/)[1].to_s.strip == "N1" }
+    lines[target] = lines[target].sub(/\|[^|]*\|\s*$/) { "| |\n" }
+    empty = File.join(dir, "empty.md")
+    File.write(empty, lines.join)
+    if check_table_labels(empty, ran_labels, quiet: true)
+      warn "npm_audit_canary: a row with no case passed the label parity check"
+      exit 1
+    end
   end
 end
 

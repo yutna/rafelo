@@ -3713,6 +3713,10 @@ puts "preflight_labels: checked #{rows.length} rows, #{expected.length} labels"
 RUBY
 }
 
+# docs/architecture is app-owned after adoption and bin/kernel_update does not
+# carry it (#2324); the spec-table parity check belongs to the template
+# repository, not an adopted app whose copy may lag or be customized.
+if [[ ! -e "$root/KERNEL_VERSION" ]]; then
 check_preflight_labels "$root/docs/architecture/13_operations.md" "$labels_file" || exit 1
 
 # Self-test: removing a case, adding an unquoted case, quoting one label in a
@@ -3818,6 +3822,9 @@ if [[ "$parity_output" != *"row $empty_id has no case label or see row"* ]]; the
   exit 1
 fi
 rm -rf "$parity_dir"
+else
+  echo "preflight_labels: skipped in an adopted app (app-owned docs/architecture)"
+fi
 
 # TS-07, #2365: every fail helper refuses a preflight that raises Ruby and
 # prints a backtrace holding the expected rule text. Point the one preflight
