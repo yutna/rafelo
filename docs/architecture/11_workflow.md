@@ -55,14 +55,14 @@ One coherent outcome per issue is the intent.
   queue.
 - That protection is a repository ruleset whose export is committed
   (`.github/rulesets/main.json`), because a setting nobody watches drifts. A
-  scheduled `script/ci/repo_rules` reads the active rules for `main`
-  (`GET /repos/{owner}/{repo}/rules/branches/main`, which the read-only
-  workflow token may call; classic branch protection needs an admin token)
-  and opens an issue when they differ from the file or when a required check
-  name matches no job. It also reads a recorded payload (`--payload FILE`)
-  for its canaries (TS-07).
-  Ruleset bypass actors are visible only to admins, so the bypass list stays
-  a review item. Verify ruleset availability on the plan when adopting.
+  scheduled `script/ci/repo_rules` reads each compared ruleset by id, its
+  rules for `main` (and a required check name that matches no job), and
+  compares the rules, `enforcement` and `bypass_actors` (`actor_type`,
+  `actor_id`, `bypass_mode`, order-insensitive) with the file, opening an
+  issue when they differ. A token that cannot read `bypass_actors` fails with
+  a named finding instead of passing silently. It also reads a recorded
+  payload (`--payload FILE`) for its canaries (TS-07). Verify ruleset
+  availability on the plan when adopting;
 - The CI workflow ends in one aggregator job, `ci-ok`, whose `needs:` lists
   every other job and which runs `if: always()`. It fails unless each needed
   result is `success`, or `skipped` for a job whose own `if:` declares that

@@ -12,9 +12,9 @@ require "yaml"
 module RepoRules
   class Error < StandardError; end
 
-  # Reads the active rules from the API, or from a recorded payload in the
-  # canary. A branch ruleset is returned as the rules array; a tag ruleset is
-  # returned as the full object because its conditions are compared too.
+  # Reads the active ruleset from the API, or from a recorded payload in the
+  # canary. Each compared ruleset is read by id so its enforcement and bypass
+  # actors are compared with the rules.
   class ActiveRuleset
     def initialize(root:, payload_file:, target:, expected_name: nil)
       @root = root
@@ -29,19 +29,26 @@ module RepoRules
       repository = ENV["GITHUB_REPOSITORY"].to_s
       raise Error, "GITHUB_REPOSITORY is required without --payload" if repository.empty?
 
-      @target == "branch" ? read_branch(repository) : read_tag(repository)
+      read_ruleset(repository)
     end
 
-    # A repository may have more than one active tag ruleset. Select the one
-    # whose name matches the committed export first, then fall back to the
-    # first active tag ruleset for compatibility with single-ruleset repos.
-    def self.select_tag_ruleset(rulesets, expected_name: nil)
-      active = rulesets.select { |entry| entry["target"] == "tag" && entry["enforcement"] == "active" }
+    # Select the active ruleset whose target matches and whose name matches
+    # the export, falling back to the first active ruleset of that target.
+    def self.select_ruleset(rulesets, target:, expected_name: nil)
+      active = rulesets.select { |entry| entry["target"] == target && entry["enforcement"] == "active" }
       return nil if active.empty?
       return active.first if expected_name.nil?
 
       wanted = normalize_name(expected_name)
       active.find { |entry| normalize_name(entry["name"]) == wanted } || active.first
+    end
+
+    def self.select_tag_ruleset(rulesets, expected_name: nil)
+      select_ruleset(rulesets, target: "tag", expected_name: expected_name)
+    end
+
+    def self.select_branch_ruleset(rulesets, expected_name: nil)
+      select_ruleset(rulesets, target: "branch", expected_name: expected_name)
     end
 
     def self.normalize_name(name)
@@ -58,18 +65,13 @@ module RepoRules
       payload.is_a?(Hash) ? payload : { "rules" => payload }
     end
 
-    def read_branch(repository)
-      output, status = Open3.capture2("gh", "api", "repos/#{repository}/rules/branches/main")
-      return {} unless status.success?
-
-      { "rules" => JSON.parse(output) }
-    end
-
-    def read_tag(repository)
+    def read_ruleset(repository)
       list, list_status = Open3.capture2("gh", "api", "repos/#{repository}/rulesets")
       return {} unless list_status.success?
 
-      ruleset = self.class.select_tag_ruleset(JSON.parse(list), expected_name: @expected_name)
+      target = @target == "branch" ? "branch" : "tag"
+      selector = target == "branch" ? :select_branch_ruleset : :select_tag_ruleset
+      ruleset = self.class.public_send(selector, JSON.parse(list), expected_name: @expected_name)
       return {} if ruleset.nil?
 
       output, status = Open3.capture2("gh", "api", "repos/#{repository}/rulesets/#{ruleset["id"]}")
@@ -115,6 +117,19 @@ module RepoRules
         extras.each { |type| findings << "the active ruleset has an extra rule: #{type}" }
       end
 
+      if !active.is_a?(Hash) || !active.key?("bypass_actors")
+        findings << "cannot read bypass actors with this token; give the job a token that can, or record the limit"
+      else
+        expected_bypass = normalize_bypass_actors(@expected["bypass_actors"])
+        actual_bypass = normalize_bypass_actors(active["bypass_actors"])
+        if expected_bypass != actual_bypass
+          findings << "the active ruleset bypass_actors are #{actual_bypass.inspect}, expected #{expected_bypass.inspect}"
+        end
+      end
+      if @expected.key?("enforcement") && active["enforcement"] != @expected["enforcement"]
+        findings << "the active ruleset enforcement is #{active["enforcement"].inspect}, expected #{@expected["enforcement"].inspect}"
+      end
+
       if @expected["target"] == "tag" && @expected["conditions"] != active["conditions"]
         findings << "the active tag ruleset conditions are #{active["conditions"].inspect}, expected #{@expected["conditions"].inspect}"
       end
@@ -131,6 +146,20 @@ module RepoRules
 
     def expected_rules
       @expected.fetch("rules")
+    end
+
+    def normalize_bypass_actors(actors)
+      Array(actors).map do |actor|
+        next actor.to_s unless actor.is_a?(Hash)
+
+        actor.slice("actor_type", "actor_id", "bypass_mode")
+      end.sort_by do |actor|
+        if actor.is_a?(Hash)
+          [ actor["actor_type"].to_s, actor["actor_id"].to_s, actor["bypass_mode"].to_s ]
+        else
+          actor.to_s
+        end
+      end
     end
 
     def compare_rule(expected_rule, actual_rule)
