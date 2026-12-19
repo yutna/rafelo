@@ -52,9 +52,7 @@
 # Scripts, CI, and the image definition
 /script/                                 @yutna
 /bin/                                    @yutna
-/.github/CODEOWNERS                      @yutna
-/.github/workflows/                      @yutna
-/.github/rulesets/                       @yutna
+/.github/                                @yutna
 /.devcontainer/                          @yutna
 /Dockerfile                              @yutna
 /.dockerignore                           @yutna
