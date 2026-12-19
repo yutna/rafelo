@@ -785,10 +785,6 @@ PASSWORD_MANAGER_READERS = {
   "doppler" => [ %w[secrets get] ],
   "infisical" => [ %w[secrets get] ]
 }.freeze
-KAMAL_SECRETS_ADAPTERS = %w[
-  1password one_password bitwarden bitwarden-sm bitwarden_secrets_manager
-  aws_secrets_manager gcp gcp_secret_manager lastpass last_pass doppler enpass passbolt
-].freeze
 PASSWORD_MANAGER_SHELL_SPECIAL = ";&|<>{}*?[#~"
 
 def file_reference?(token, next_token = nil)
@@ -806,10 +802,20 @@ def file_reference?(token, next_token = nil)
   false
 end
 
+# A3: resolve an adapter name as Kamal 2.12.0's Adapters.lookup does (the four
+# aliases in any letter case, otherwise camelize to the adapter class name);
+# the test adapter is excluded by the table.
+def kamal_secrets_adapter_accepted?(name)
+  adapter = Kamal::Secrets::Adapters.lookup(name)
+  !adapter.is_a?(Kamal::Secrets::Adapters::Test)
+rescue StandardError
+  false
+end
+
 # A3: kamal secrets extract over a same-file kamal secrets fetch (the template's
 # documented form). An earlier assignment of NAME in the same file must be the
-# fetch; a quoted word, a differently-cased name, the test adapter or an
-# unknown adapter, or another source fails.
+# fetch; a quoted word, the test adapter, an unknown adapter or another source
+# fails.
 def kamal_secrets_fetch_accepted?(text)
   match = /\A\$\(kamal secrets fetch ([A-Za-z0-9_\-.\/:=@,+%]+(?:[ \t]+[A-Za-z0-9_\-.\/:=@,+%]+)*)\)\z/.match(text.to_s)
   return false unless match
@@ -830,7 +836,7 @@ def kamal_secrets_fetch_accepted?(text)
       index += 1
     end
   end
-  adapter && KAMAL_SECRETS_ADAPTERS.include?(adapter)
+  adapter && kamal_secrets_adapter_accepted?(adapter)
 end
 
 def kamal_secrets_extract_accepted?(text, earlier_records)
