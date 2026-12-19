@@ -91,6 +91,33 @@ def trigger_names(on_config)
   end
 end
 
+PR_CODE_PATTERN = /gh pr checkout|refs\/pull\/|pull\/\d+/i
+PR_HEAD_PATTERN = /\bpull_request\.head\b|\bhead_ref\b|\bhead_sha\b|\bhead_commit\b|\bhead_branch\b|\bhead_repository\b|\bmerge_commit_sha\b|\bworkflow_run\.head_sha\b/i
+
+def strings_in(value)
+  case value
+  when String
+    [ value ]
+  when Array
+    value.flat_map { |item| strings_in(item) }
+  when Hash
+    value.values.flat_map { |item| strings_in(item) }
+  else
+    []
+  end
+end
+
+def check_privileged_strings(strings, location, guarded_release, errors)
+  strings.each do |text|
+    if text.match?(PR_CODE_PATTERN)
+      errors << "#{location} fetches pull request code in a privileged workflow"
+    end
+    if !guarded_release && text.match?(PR_HEAD_PATTERN)
+      errors << "#{location} fetches a pull request head in a privileged workflow"
+    end
+  end
+end
+
 errors = []
 jobs_checked = 0
 files.each do |path|
@@ -107,6 +134,9 @@ files.each do |path|
 
   triggers = trigger_names(data["on"] || data[true])
   privileged = triggers.any? { |trigger| PRIVILEGED_TRIGGERS.include?(trigger) }
+  if privileged
+    check_privileged_strings(strings_in(data["env"]), "#{relative}: workflow env", false, errors)
+  end
 
   jobs.each do |name, job|
     next unless job.is_a?(Hash)
@@ -137,6 +167,7 @@ files.each do |path|
 
     job_if = job["if"].to_s
     guarded_release = job_if.gsub(/\s+/, "") == GUARDED_RELEASE_IF.gsub(/\s+/, "")
+    check_privileged_strings(strings_in(job["env"]), "#{relative}: job #{name}", guarded_release, errors)
 
     if job["uses"]
       reusable = job["uses"].to_s
@@ -164,13 +195,8 @@ files.each do |path|
         errors << "#{relative}: job #{name} checks out another repository in a privileged workflow" unless repository.empty?
       end
 
-      run = step["run"].to_s
-      if run.match?(/gh pr checkout|refs\/pull\/|pull\/\d+/)
-        errors << "#{relative}: job #{name} fetches pull request code in a privileged workflow"
-      end
-      if !guarded_release && run.match?(/\bpull_request\.head\b|\bhead_ref\b|\bworkflow_run\.head_sha\b|\bhead_sha\b/)
-        errors << "#{relative}: job #{name} fetches a pull request head in a privileged workflow"
-      end
+      step_strings = strings_in(step["run"]) + strings_in(step["with"]) + strings_in(step["env"])
+      check_privileged_strings(step_strings, "#{relative}: job #{name}", guarded_release, errors)
     end
   end
 
