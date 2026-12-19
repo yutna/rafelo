@@ -42,6 +42,12 @@
       "ruby": "it 'works', :skip do"
     },
     {
+      "id": "bare-skip-metadata",
+      "source": "(?<![\\w:]):skip\\b",
+      "sides": ["ruby"],
+      "ruby": "expect(state).to eq(:skip)"
+    },
+    {
       "id": "prosopite-key",
       "source": "\\bprosopite:\\s*false\\b",
       "sides": ["ruby", "js"],

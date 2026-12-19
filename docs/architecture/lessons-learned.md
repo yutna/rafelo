@@ -2446,3 +2446,30 @@ accepted and the existing key/value canaries stay refused.
 
 **Spec feedback.** None; the structural reading is the one that enforces the
 rule's intent. Related IDs: OPS-06, SEC-07.
+
+## 2026-12-19 — one skip-form list for the scanners and the ratchet — #1999
+
+**What happened.** The v0.72.0 gate audit found that `script/ci/skips` read
+`script/ci/skip_forms.json` without a bare `:skip` form, so a multiline RSpec
+`:skip` without an issue passed the scanner, while `script/ci/ratchet_counts.rb`
+kept its own copy of the list with that form. The two scanners disagreed about
+which forms exist.
+
+**Root cause.** #1517 shared one list between the Ruby scanner and ESLint, but
+the ratchet's copy was left behind; #1987 added the bare `:skip` regex to the
+ratchet copy only.
+
+**What changed.** `script/ci/skip_forms.json` is now the one list for the Ruby
+scanner, ESLint and the skip-count ratchet, read through
+`script/ci/skip_forms.rb`; the ratchet check copies the merge base's
+`skip_forms.rb` and `skip_forms.json` beside its checker. The bare `:skip`
+form is in the shared list with a canary.
+
+**Trade-off.** The bare `:skip` form matches the symbol anywhere in test code,
+not only RSpec metadata, so a symbol value such as `{ reason: :skip }` also
+needs an issue reference and counts in the skip ratchet. This fails closed: a
+multiline `:skip` cannot slip through, at the cost of a rare false positive
+that the issue marker resolves.
+
+**Spec feedback.** None; TS-05 already lists `:skip` as a skip form. Related
+IDs: TS-05, TS-07.
