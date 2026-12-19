@@ -1150,8 +1150,11 @@ The ratchet files decide what green means, so a rise needs a person, but a
 fall should not wait for one. GitHub's required code-owner review cannot
 exempt a diff that only lowers numbers, so the ratchet files have no
 CODEOWNERS entry. Instead, a separate required check runs `script/ci/ratchet`
-against the merge base on every pull request: a diff that only lowers counts
-passes; a diff that raises one fails unless an owner listed in CODEOWNERS
+against the merge base on every pull request: the job runs the merge base's
+`ratchet`, `ratchet_counts.rb`, `approvals.rb` and `clones` scripts (passed
+through `RATCHET_CLONES`), with `RUBYOPT` and `RUBYLIB` cleared so a pull
+request's install step cannot inject them through `GITHUB_ENV`; a diff that
+only lowers counts passes; a diff that raises one fails unless an owner listed in CODEOWNERS
 approved the pull request (read through the GitHub API with
 `pull-requests: read`, as `script/ci/guard_approval` does, which skips the
 ratchet files; both read a recorded list of reviews instead with

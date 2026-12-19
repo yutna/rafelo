@@ -343,6 +343,62 @@ Dir.mktmpdir("rafelo-ratchet-clones-") do |dir|
                    "clone_baseline_entries is 7, above its ceiling 5")
 end
 
+# The pull request's own clones script is not trusted for the ratchet count:
+# the workflow copies the merge base's clones script and passes it through
+# RATCHET_CLONES (#2470).
+Dir.mktmpdir("rafelo-ratchet-base-clones-") do |dir|
+  init_repo(dir)
+  write_root(dir, "clone_baseline_entries" => 5)
+  write_engine(dir)
+  FileUtils.mkdir_p(File.join(dir, "script", "ci"))
+  File.write(File.join(dir, "script", "ci", "clones"), <<~'BASH')
+    #!/usr/bin/env bash
+    printf 'flay cross_engine=0\n'
+    printf 'jscpd files=1 cross_engine=0\n'
+  BASH
+  File.chmod(0o755, File.join(dir, "script", "ci", "clones"))
+  base = commit(dir, "base")
+  base_clones = File.join(dir, "base-clones")
+  File.write(base_clones, <<~'BASH')
+    #!/usr/bin/env bash
+    printf 'flay cross_engine=2\n'
+    printf 'jscpd files=1 cross_engine=9\n'
+  BASH
+  File.chmod(0o755, base_clones)
+  cases += 1
+  output, status = Open3.capture2e({ "RATCHET_CLONES" => base_clones },
+                                   script, "--root", dir, "--base", base)
+  failures = check(failures, "base clones script is used", 1, status.exitstatus, output,
+                   "clone_baseline_entries is 9, above its ceiling 5")
+end
+
+# WF-03: the pull request workflow runs the merge base's ratchet, counts,
+# approvals and clones script, and clears RUBYOPT/RUBYLIB.
+workflow = [
+  File.join(root, ".github", "workflows", "pull_request.yml"),
+  File.join(root, "template", ".github", "workflows", "pull_request.yml")
+].find { |path| File.file?(path) }
+cases += 1
+if workflow
+  text = File.read(workflow)
+  required = [
+    'git show "$BASE_SHA:script/ci/ratchet"',
+    'git show "$BASE_SHA:script/ci/ratchet_counts.rb"',
+    'git show "$BASE_SHA:script/ci/approvals.rb"',
+    'git show "$BASE_SHA:script/ci/clones"',
+    'RATCHET_CLONES="$lib/clones"',
+    'env -u RUBYOPT -u RUBYLIB RATCHET_CLONES="$lib/clones" ruby "$lib/ratchet"'
+  ]
+  missing = required.reject { |line| text.include?(line) }
+  unless missing.empty?
+    failures += 1
+    warn "ratchet_canary: the workflow does not run the merge-base checker: #{missing.join(", ")}"
+  end
+else
+  failures += 1
+  warn "ratchet_canary: the pull request workflow is missing"
+end
+
 # The merge_group payload has no pull request user: the author is resolved
 # from the merge-group ref, and a missing gh fails closed with the approval
 # message and no network fallback (WF-03).

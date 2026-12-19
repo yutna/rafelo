@@ -97,7 +97,10 @@ One coherent outcome per issue is the intent.
   separate required check runs `script/ci/ratchet` against the merge base,
   passes a diff that only lowers numbers, and fails a rise until an owner
   approves it (GitHub API, like `script/ci/guard_approval`;
-  `09_enforcement.md`).
+  `09_enforcement.md`). The required job runs the merge base's `ratchet`,
+  `ratchet_counts.rb`, `approvals.rb` and `clones` scripts, with `RUBYOPT`
+  and `RUBYLIB` cleared so a pull request's install step cannot inject them
+  through `GITHUB_ENV`.
 - The merge queue tests each pull request on top of the `main` it will land
   on, so two pull requests that pass alone but break together never reach
   `main`. CI runs on `merge_group` as well as `pull_request`, and every
