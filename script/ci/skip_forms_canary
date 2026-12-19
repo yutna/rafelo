@@ -24,9 +24,17 @@ forms = document.fetch("forms")
 legal = document.fetch("legal", {})
 abort "skip_forms_canary: no forms; checked 0" if forms.empty?
 
-# Neither implementation may keep its own copy of the list.
-unless File.read(skips).include?("skip_forms.json") && File.read(rule).include?("skip_forms.json")
-  abort "skip_forms_canary: the scanner and the ESLint rule must both read skip_forms.json; checked 0"
+# Neither implementation may keep its own copy of the list: the Ruby scanner
+# and the skip-count ratchet share script/ci/skip_forms.rb, and the ESLint rule
+# reads the JSON directly.
+loader = File.join(root, "script", "ci", "skip_forms.rb")
+ratchet_counts = File.join(root, "script", "ci", "ratchet_counts.rb")
+readers = [ skips, ratchet_counts ]
+unless File.file?(loader) && File.read(loader).include?("skip_forms.json") &&
+       readers.all? { |path| File.file?(path) && File.read(path).include?('require_relative "skip_forms"') } &&
+       File.read(rule).include?("skip_forms.json")
+  abort "skip_forms_canary: the scanner, the skip-count ratchet and the ESLint rule must all read " \
+        "skip_forms.json; checked 0"
 end
 
 sides = %w[ruby js]
