@@ -12,9 +12,10 @@ root = File.expand_path("../..", __dir__)
 script = File.join(root, "script", "ci", "npm_audit")
 table = File.join(root, "docs", "architecture", "03_session_security.md")
 # docs/architecture is app-owned after adoption and bin/kernel_update does not
-# carry it (#2324); the spec-table label parity check belongs to the template
-# repository, not an adopted app whose copy may lag or be customized.
-template_repo = !File.exist?(File.join(root, "KERNEL_VERSION"))
+# carry these spec files (#2324); the spec-table label parity check belongs to
+# the template repository (template/payload.yml exists only there), not an
+# adopted app whose copy may lag or be customized.
+template_repo = File.file?(File.join(root, "template", "payload.yml"))
 
 def config(entries)
   { "exceptions" => entries }
