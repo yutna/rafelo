@@ -200,8 +200,10 @@ reviews = Approvals.reviews(file: reviews_file, pr: number, repository: reposito
 codeowners = Approvals.codeowners(root, base: base)
 owners = codeowners.user_owner_logins
 if owners.empty? && codeowners.unsupported_owners.any?
+  rises.each { |key, previous, value| warn "ratchet: #{key} rose from #{previous} to #{value}" }
   abort "ratchet: the CODEOWNERS owners are teams or emails " \
-        "(#{codeowners.unsupported_owners.join(", ")}); the ratchet check can only verify a user login"
+        "(#{codeowners.unsupported_owners.join(", ")}); the ratchet check can only verify a user login; " \
+        "add a user owner to CODEOWNERS (WF-03 adoption bootstrap)"
 end
 unless Approvals.approved_by_owner?(owners, reviews, author: author, head_sha: head)
   rises.each { |key, previous, value| warn "ratchet: #{key} rose from #{previous} to #{value}" }
