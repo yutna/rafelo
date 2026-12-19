@@ -111,7 +111,8 @@ module RatchetCounts
   end
 
   def clone_baseline(root)
-    script = File.join(root, "script", "ci", "clones")
+    script = ENV["RATCHET_CLONES"].to_s
+    script = File.join(root, "script", "ci", "clones") if script.empty?
     return nil unless File.executable?(script)
 
     output, status = Open3.capture2e(script, "--root", root, chdir: root)
