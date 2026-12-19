@@ -169,6 +169,31 @@ Dir.mktmpdir("rafelo-guard-canary-") do |dir|
     warn "guard_approval_canary: #{name}: exited #{status}, expected #{expected}: #{output}"
   end
 
+  # A review from an owner counts only for the pull request's current head:
+  # an approval of an earlier head must not approve a new guard change.
+  head = git(dir, "rev-parse", "HEAD").strip
+  stale_owner = reviews(dir, "stale-owner", [
+    { "user" => { "login" => "owner" }, "state" => "APPROVED", "commit_id" => base }
+  ])
+  current_owner = reviews(dir, "current-owner", [
+    { "user" => { "login" => "owner" }, "state" => "APPROVED", "commit_id" => head }
+  ])
+  missing_commit_owner = reviews(dir, "missing-commit-owner", [
+    { "user" => { "login" => "owner" }, "state" => "APPROVED" }
+  ])
+  [
+    [ "stale owner approval", stale_owner, 1, "without an approval" ],
+    [ "current-head owner approval", current_owner, 0, nil ],
+    [ "missing commit_id fails closed with a head", missing_commit_owner, 1, "without an approval" ]
+  ].each do |name, file, expected, needle|
+    cases += 1
+    status, output = run_case(script, dir, base, file, "pull_request", "outsider", { "HEAD_SHA" => head })
+    next if status == expected && (needle.nil? || output.include?(needle))
+
+    failures += 1
+    warn "guard_approval_canary: #{name}: exited #{status}, expected #{expected}: #{output}"
+  end
+
   # A second owner can approve a change the author cannot approve.
   File.write(File.join(dir, ".github", "CODEOWNERS"),
              "/script/ci/ @owner @second\n/engines/core/app/ @owner @second\n/spec/enforcement/ @owner @second\n/.github/CODEOWNERS @owner @second\n")
@@ -882,6 +907,7 @@ if workflow
   required = [
     'git show "$BASE_SHA:script/ci/guard_approval"',
     'git show "$BASE_SHA:script/ci/approvals.rb"',
+    'HEAD_SHA: ${{ github.event.pull_request.head.sha }}',
     'ruby "$lib/guard_approval" --root "$PWD" --base "$BASE_SHA"'
   ]
   missing = required.reject { |line| text.include?(line) }

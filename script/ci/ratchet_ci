@@ -12,12 +12,14 @@ pr = ENV["PR_NUMBER"]
 head_ref = ENV["HEAD_REF"]
 repository = ENV["GITHUB_REPOSITORY"]
 author = ENV["PR_AUTHOR"]
+head = ENV["HEAD_SHA"]
 
 OptionParser.new do |parser|
-  parser.banner = "Usage: script/ci/ratchet_ci [--root DIR] [--base REV] [--event FILE]"
+  parser.banner = "Usage: script/ci/ratchet_ci [--root DIR] [--base REV] [--event FILE] [--head SHA]"
   parser.on("--root DIR") { |value| root = value }
   parser.on("--base REV") { |value| base = value }
   parser.on("--event FILE") { |value| event_path = value }
+  parser.on("--head SHA") { |value| head = value }
 end.parse!
 
 root = File.expand_path(root)
@@ -30,6 +32,7 @@ if event_path && File.file?(event_path)
   base ||= pull.dig("base", "sha") || event.dig("merge_group", "base_sha")
   head_ref ||= pull.dig("head", "ref") || event.dig("merge_group", "head_ref")
   author ||= pull.dig("user", "login")
+  head ||= pull.dig("head", "sha")
 end
 
 if base.to_s.empty?
@@ -41,6 +44,7 @@ ENV["PR_NUMBER"] = pr.to_s
 ENV["HEAD_REF"] = head_ref.to_s
 ENV["GITHUB_REPOSITORY"] = repository.to_s
 ENV["PR_AUTHOR"] = author.to_s
+ENV["HEAD_SHA"] = head.to_s
 
 puts "ratchet_ci: base=#{base}"
 $stdout.flush

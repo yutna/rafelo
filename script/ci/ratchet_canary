@@ -87,10 +87,12 @@ def reviews(dir, name, entries)
   path
 end
 
-def run_case(script, dir, base, reviews_file, author: nil)
+def run_case(script, dir, base, reviews_file, author: nil, head: nil)
   args = [ script, "--root", dir, "--base", base ]
   args += [ "--reviews", reviews_file ] if reviews_file
-  env = author ? { "PR_AUTHOR" => author } : {}
+  env = {}
+  env["PR_AUTHOR"] = author if author
+  env["HEAD_SHA"] = head if head
   output, status = Open3.capture2e(env, *args)
   [ status.exitstatus, output ]
 end
@@ -165,6 +167,30 @@ Dir.mktmpdir("rafelo-ratchet-canary-") do |dir|
   cases += 1
   status, output = run_case(script, dir, base, owner, author: "outsider")
   failures = check(failures, "rise with an owner approval", 0, status, output)
+
+  # An owner approval counts only for the pull request's current head.
+  head = git(dir, "rev-parse", "HEAD").strip
+  stale_owner = reviews(dir, "stale-owner", [
+    { "user" => { "login" => "owner" }, "state" => "APPROVED", "commit_id" => base }
+  ])
+  current_owner = reviews(dir, "current-owner", [
+    { "user" => { "login" => "owner" }, "state" => "APPROVED", "commit_id" => head }
+  ])
+  missing_commit_owner = reviews(dir, "missing-commit-owner", [
+    { "user" => { "login" => "owner" }, "state" => "APPROVED" }
+  ])
+  cases += 1
+  status, output = run_case(script, dir, base, stale_owner, author: "outsider", head: head)
+  failures = check(failures, "rise with a stale owner approval", 1, status, output,
+                   "a rise needs an approval")
+  cases += 1
+  status, output = run_case(script, dir, base, current_owner, author: "outsider", head: head)
+  failures = check(failures, "rise with a current-head owner approval", 0, status, output)
+  cases += 1
+  status, output = run_case(script, dir, base, missing_commit_owner, author: "outsider", head: head)
+  failures = check(failures, "rise with a missing commit_id fails closed", 1, status, output,
+                   "a rise needs an approval")
+
   cases += 1
   status, output = run_case(script, dir, base, owner, author: "owner")
   failures = check(failures, "rise with the author's approval", 1, status, output,

@@ -218,10 +218,16 @@ module Approvals
     end
   end
 
-  def latest_states(reviews)
+  def latest_states(reviews, head_sha: nil)
+    head = head_sha.to_s
     reviews.each_with_object({}) do |review, states|
       login = review.dig("user", "login")
       next if login.nil?
+      # A review counts only when it was submitted against the pull request's
+      # current head; an approval of an older head cannot approve a new guard
+      # change (WF-03). Without a head SHA (merge_group/canary fixtures), keep
+      # the recorded order.
+      next unless head.empty? || review["commit_id"].to_s == head
 
       state = review["state"].to_s.upcase
       next unless %w[APPROVED CHANGES_REQUESTED DISMISSED].include?(state)
@@ -289,8 +295,8 @@ module Approvals
 
   # Logins with a live approval. A change request anywhere blocks every
   # approval, and the author of the pull request never counts (WF-03).
-  def approved_logins(reviews, author: nil)
-    states = latest_states(reviews)
+  def approved_logins(reviews, author: nil, head_sha: nil)
+    states = latest_states(reviews, head_sha: head_sha)
     return [] if states.values.include?("CHANGES_REQUESTED")
 
     author = author.to_s.strip.downcase
@@ -304,8 +310,8 @@ module Approvals
     end
   end
 
-  def approved_by_owner?(owners, reviews, author: nil)
-    approvals = approved_logins(reviews, author: author)
+  def approved_by_owner?(owners, reviews, author: nil, head_sha: nil)
+    approvals = approved_logins(reviews, author: author, head_sha: head_sha)
     owners.any? { |owner| user_owner?(owner) && approvals.include?(owner.downcase) }
   end
 

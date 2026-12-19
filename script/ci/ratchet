@@ -14,15 +14,17 @@ pr = ENV["PR_NUMBER"]
 head_ref = ENV["HEAD_REF"]
 repository = ENV["GITHUB_REPOSITORY"]
 author = ENV["PR_AUTHOR"]
+head = ENV["HEAD_SHA"]
 update = false
 clones = true
 
 OptionParser.new do |parser|
-  parser.banner = "Usage: script/ci/ratchet [--root DIR] [--base REV] [--reviews FILE] [--pr NUMBER] [--update] [--no-clones]"
+  parser.banner = "Usage: script/ci/ratchet [--root DIR] [--base REV] [--reviews FILE] [--pr NUMBER] [--head SHA] [--update] [--no-clones]"
   parser.on("--root DIR") { |value| root = value }
   parser.on("--base REV") { |value| base = value }
   parser.on("--reviews FILE") { |value| reviews_file = value }
   parser.on("--pr NUMBER") { |value| pr = value }
+  parser.on("--head SHA") { |value| head = value }
   parser.on("--update") { update = true }
   parser.on("--no-clones") { clones = false }
 end.parse!
@@ -201,7 +203,7 @@ if owners.empty? && codeowners.unsupported_owners.any?
   abort "ratchet: the CODEOWNERS owners are teams or emails " \
         "(#{codeowners.unsupported_owners.join(", ")}); the ratchet check can only verify a user login"
 end
-unless Approvals.approved_by_owner?(owners, reviews, author: author)
+unless Approvals.approved_by_owner?(owners, reviews, author: author, head_sha: head)
   rises.each { |key, previous, value| warn "ratchet: #{key} rose from #{previous} to #{value}" }
   warn "ratchet: a rise needs an approval from a CODEOWNERS owner other than the pull request author"
   exit 1
