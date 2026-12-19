@@ -436,6 +436,11 @@ Dir.mktmpdir("rafelo-ratchet-team-owner-") do |dir|
   status, output = run_case(script, dir, base, owner_review, author: "outsider")
   failures = check(failures, "team owner cannot approve a rise", 1, status, output,
                    "teams or emails")
+  unless output.include?("config/ratchets.yml:eslint_disable rose from 0 to 1") &&
+         output.include?("add a user owner")
+    failures += 1
+    warn "ratchet_canary: team-owner abort did not print the risen counters and remedy: #{output}"
+  end
 end
 
 # A new key is recorded at its real value; it is not a rise.
