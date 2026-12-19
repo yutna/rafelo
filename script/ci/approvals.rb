@@ -224,21 +224,18 @@ module Approvals
     end
   end
 
-  def latest_states(reviews, head_sha: nil)
-    head = head_sha.to_s
+  # The latest review state per login over every review, with the commit it
+  # reviewed: a later review replaces the same login's earlier state, while a
+  # change request from any login keeps blocking every approval (WF-03).
+  def latest_states(reviews)
     reviews.each_with_object({}) do |review, states|
       login = review.dig("user", "login")
       next if login.nil?
-      # A review counts only when it was submitted against the pull request's
-      # current head; an approval of an older head cannot approve a new guard
-      # change (WF-03). Without a head SHA (merge_group/canary fixtures), keep
-      # the recorded order.
-      next unless head.empty? || review["commit_id"].to_s == head
 
       state = review["state"].to_s.upcase
       next unless %w[APPROVED CHANGES_REQUESTED DISMISSED].include?(state)
 
-      states[login] = state
+      states[login] = { state: state, commit: review["commit_id"].to_s }
     end
   end
 
@@ -300,16 +297,21 @@ module Approvals
   end
 
   # Logins with a live approval. A change request anywhere blocks every
-  # approval, and the author of the pull request never counts (WF-03).
+  # approval, and the author of the pull request never counts (WF-03). An
+  # approval counts only when it was submitted against the current head; a
+  # review without a commit_id fails closed when a head is known. Without a
+  # head SHA (merge_group/canary fixtures), keep the recorded order.
   def approved_logins(reviews, author: nil, head_sha: nil)
-    states = latest_states(reviews, head_sha: head_sha)
-    return [] if states.values.include?("CHANGES_REQUESTED")
+    head = head_sha.to_s
+    states = latest_states(reviews)
+    return [] if states.values.any? { |entry| entry[:state] == "CHANGES_REQUESTED" }
 
     author = author.to_s.strip.downcase
     return [] if author.empty?
 
-    states.filter_map do |login, state|
-      next unless state == "APPROVED"
+    states.filter_map do |login, entry|
+      next unless entry[:state] == "APPROVED"
+      next unless head.empty? || entry[:commit] == head
       next if login.casecmp?(author)
 
       login.downcase

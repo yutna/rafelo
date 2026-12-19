@@ -181,10 +181,20 @@ Dir.mktmpdir("rafelo-guard-canary-") do |dir|
   missing_commit_owner = reviews(dir, "missing-commit-owner", [
     { "user" => { "login" => "owner" }, "state" => "APPROVED" }
   ])
+  old_change_request = reviews(dir, "old-change-request", [
+    { "user" => { "login" => "someone" }, "state" => "CHANGES_REQUESTED", "commit_id" => base },
+    { "user" => { "login" => "owner" }, "state" => "APPROVED", "commit_id" => head }
+  ])
+  same_reviewer_reapproval = reviews(dir, "same-reviewer-reapproval", [
+    { "user" => { "login" => "owner" }, "state" => "CHANGES_REQUESTED", "commit_id" => base },
+    { "user" => { "login" => "owner" }, "state" => "APPROVED", "commit_id" => head }
+  ])
   [
     [ "stale owner approval", stale_owner, 1, "without an approval" ],
     [ "current-head owner approval", current_owner, 0, nil ],
-    [ "missing commit_id fails closed with a head", missing_commit_owner, 1, "without an approval" ]
+    [ "missing commit_id fails closed with a head", missing_commit_owner, 1, "without an approval" ],
+    [ "old-head change request blocks a current-head approval", old_change_request, 1, "without an approval" ],
+    [ "same reviewer change request replaced by a current-head approval", same_reviewer_reapproval, 0, nil ]
   ].each do |name, file, expected, needle|
     cases += 1
     status, output = run_case(script, dir, base, file, "pull_request", "outsider", { "HEAD_SHA" => head })
