@@ -920,6 +920,13 @@ else
   warn "guard_approval_canary: the pull request workflow is missing"
 end
 
+# The per-path approval rule is shared with the ratchet check (WF-03, #1971).
+cases += 1
+unless File.read(script).include?("Approvals.approved_by_owner?")
+  failures += 1
+  warn "guard_approval_canary: guard approval does not use the shared per-path approval rule"
+end
+
 if failures.positive?
   warn "guard_approval_canary: checked #{cases} cases; failures=#{failures}"
   exit 1
