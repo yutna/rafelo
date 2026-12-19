@@ -353,15 +353,19 @@ The canary follows the table (TS-07, #2365, #2366, #2805):
   a case of another row also covers names that row (`see R1`) instead of
   quoting the label again, and the named row quotes at least one label.
   Every row other than a boundary row and the removed row M9 quotes at
-  least one label or names such a row. The canary reads this table and
-  fails when a quoted label of a row other than a boundary row ran no case,
-  when a case it ran is quoted in no row, when a label is quoted in two
-  rows, or when a row that needs a case has neither a label nor a `see`
-  row. A loop over several inputs is one quoted label per input. A
-  self-test removes one case, adds one case that no row quotes, quotes one
-  label in a second row, and empties one row's canary cell, and expects
-  the check to fail each of the four ways (#2366). The printed case count
-  stays a note, not a budget (#2342).
+  least one label or names such a row. In the template repository (where
+  `template/payload.yml` exists), the canary reads this table and fails when a
+  quoted label of a row other than a boundary row ran no case, when a case it
+  ran is quoted in no row, when a label is quoted in two rows, or when a row
+  that needs a case has neither a label nor a `see` row. A loop over several
+  inputs is one quoted label per input. A self-test removes one case, adds
+  one case that no row quotes, quotes one label in a second row, and empties
+  one row's canary cell, and expects the check to fail each of the four ways
+  (#2366). The printed case count stays a note, not a budget (#2342). In an
+  adopted app, `docs/architecture/13_operations.md` is app-owned and
+  `bin/kernel_update` does not carry these spec files (#2324), so the canary
+  skips only this table-parity check and its self-test; every input case and
+  the fail-helper self-test still run.
 - Turning the canary cell of any other row into exact quoted labels,
   without changing its input or its result, is detail that the redesign
   pull request may add (implementation protocol section 7).
