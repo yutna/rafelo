@@ -61,10 +61,11 @@ One coherent outcome per issue is the intent.
   (`actor_type`, `actor_id`, `bypass_mode`, order-insensitive) with the file,
   opening an issue when they differ. GitHub returns `bypass_actors` only to a
   caller with write access to the ruleset, so the shipped read-only workflow
-  token records that limit as a named notice and still compares the rest; set
-  the job's `REPO_RULES_TOKEN` secret to a ruleset-capable token to compare
-  bypass actors, and a configured token that still cannot read the field fails
-  with a named finding instead of passing silently. It also reads a recorded
+  token records that limit as a named notice and still compares the rest; to
+  compare bypass actors, pass a ruleset-capable token in the job's
+  `REPO_RULES_TOKEN` environment variable (for example from a repository
+  secret); a configured token that still cannot read the field fails with a
+  named finding instead of passing silently. It also reads a recorded
   payload (`--payload FILE`) for its canaries (TS-07). Verify ruleset
   availability on the plan when adopting;
 - The CI workflow ends in one aggregator job, `ci-ok`, whose `needs:` lists
