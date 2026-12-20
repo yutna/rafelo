@@ -38,7 +38,7 @@ module Rafelo
         downloads = fetch(config, :downloads, "downloads")
         return {} if downloads.nil?
         unless downloads.is_a?(Hash)
-          raise ArgumentError, "config/core.yml downloads must be a mapping with max_concurrent"
+          raise ArgumentError, "config/core.yml downloads must be a mapping with max_concurrent and idle_timeout_seconds"
         end
 
         downloads

@@ -86,7 +86,7 @@ RSpec.describe Rafelo::Core::DownloadController do
     expect(controller).not_to have_received(:send_stream)
   end
 
-  it "stalls a real client's producer when the consumer stops reading" do
+  it "stops an upstream download when the consumer drains slower than the request deadline" do
     deadline = Rafelo::Core::RequestDeadline.new(0.3)
     controller = build_controller(deadline)
     token = Struct.new(:token, :service?).new("secret", false)

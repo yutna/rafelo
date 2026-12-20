@@ -17,14 +17,14 @@ RSpec.describe Rafelo::Core::Downloads do
     expect(described_class.max_concurrent({ "downloads" => { "max_concurrent" => 4 } })).to eq(4)
     expect(described_class.max_concurrent({ "downloads" => {} })).to eq(2)
     expect { described_class.max_concurrent({ "downloads" => "two" }) }
-      .to raise_error(ArgumentError, /downloads must be a mapping/)
+      .to raise_error(ArgumentError, /downloads must be a mapping with max_concurrent and idle_timeout_seconds/)
     expect { described_class.max_concurrent({ "downloads" => { "max_concurrent" => "two" } }) }
       .to raise_error(ArgumentError, /positive integer/)
   end
 
   it "raises on a malformed mapping or value" do
     expect { described_class.max_concurrent({ downloads: "two" }) }
-      .to raise_error(ArgumentError, /downloads must be a mapping/)
+      .to raise_error(ArgumentError, /downloads must be a mapping with max_concurrent and idle_timeout_seconds/)
     expect { described_class.max_concurrent({ downloads: { max_concurrent: "two" } }) }
       .to raise_error(ArgumentError, /positive integer/)
     expect { described_class.max_concurrent({ downloads: { max_concurrent: 0 } }) }
