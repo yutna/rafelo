@@ -108,9 +108,9 @@ RSpec.describe "formats tasks" do
   end
 
   it "requires the N-2 fixture folder and fails when it is deleted" do
-    prepare_root(version: "0.0.3", tags: %w[0.0.1 0.0.2 0.0.3]) do |root, source|
+    prepare_root(version: "0.1.3", tags: %w[0.1.1 0.1.2 0.1.3]) do |root, source|
       write_job(root, "active_fixture_job", ACTIVE_JOB)
-      %w[v0.0.1 v0.0.2 v0.0.3].each do |name|
+      %w[v0.1.1 v0.1.2 v0.1.3].each do |name|
         folder = root.join("spec/fixtures/formats", name)
         FileUtils.mkdir_p(folder)
         copy_fixture_files(source, folder)
@@ -119,10 +119,10 @@ RSpec.describe "formats tasks" do
 
       expect { run_task("formats:check") }.not_to raise_error
 
-      FileUtils.rm_rf(root.join("spec/fixtures/formats/v0.0.1"))
+      FileUtils.rm_rf(root.join("spec/fixtures/formats/v0.1.1"))
       expect { run_task("formats:check") }
-        .to raise_error(SystemExit, /missing N-2 fixtures for v0.0.1/)
-        .and output(/missing N-2 fixtures for v0.0.1/).to_stderr
+        .to raise_error(SystemExit, /missing N-2 fixtures for v0.1.1/)
+        .and output(/missing N-2 fixtures for v0.1.1/).to_stderr
     end
   end
 
@@ -131,6 +131,26 @@ RSpec.describe "formats tasks" do
       expect { run_task("formats:check") }
         .to raise_error(SystemExit, /shallow clone.*fetch-depth: 0/)
         .and output(/shallow clone.*fetch-depth: 0/).to_stderr
+    end
+  end
+
+  it "fails a shallow clone even when two prior release tags are visible" do
+    prepare_root(version: "0.3.0", tags: %w[0.1.0 0.2.0], shallow: true) do |_root, _source|
+      expect { run_task("formats:check") }
+        .to raise_error(SystemExit, /shallow clone.*fetch-depth: 0/)
+        .and output(/shallow clone.*fetch-depth: 0/).to_stderr
+    end
+  end
+
+  it "does not read tags for the first release, even in a shallow clone" do
+    prepare_root(version: "0.1.0", tags: [], shallow: true) do |root, source|
+      write_job(root, "active_fixture_job", ACTIVE_JOB)
+      folder = root.join("spec/fixtures/formats/v0.1.0")
+      copy_fixture_files(source, folder)
+      File.write(folder.join("jobs.json"), JSON.pretty_generate([ job_row(ActiveFixtureJob) ]))
+
+      expect(Open3).not_to receive(:capture2)
+      expect { run_task("formats:check") }.not_to raise_error
     end
   end
 
