@@ -142,7 +142,7 @@ const NAVIGATION_METHODS = new Map([
 const FORM_METHODS = new Set(["get", "post", "put", "patch", "delete"]);
 const HISTORY_METHODS = new Set(["pushState", "replaceState"]);
 // Constructors whose first argument is a URL (#2070).
-const URL_CONSTRUCTORS = new Set(["URL", "Request", "EventSource", "Worker"]);
+const URL_CONSTRUCTORS = new Set(["URL", "Request", "EventSource", "Worker", "WebSocket"]);
 const HTTP_METHOD = /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/i;
 const LOCATION_PROPERTIES = new Set(["href", "pathname"]);
 const LOCATION_HOLDERS = new Set(["document", "globalThis", "self", "window"]);
@@ -343,6 +343,28 @@ const isLocationObject = (node) => {
     memberName(node) === "location" &&
     LOCATION_HOLDERS.has(rootName(node.object))
   );
+};
+
+// DOM element URL properties share the JSX URL attribute table (#2613).
+const ELEMENT_URL_PROPERTIES = new Set(
+  [...URL_ATTRIBUTES].map((attribute) => attribute.toLowerCase()),
+);
+
+// A DOM element URL property (`link.href`, `img.src`, `form.action`, ...) on
+// any receiver except `location`, which has its own navigation entry (#2084).
+const elementUrlTarget = (node) => {
+  if (node?.type !== "MemberExpression" || locationTarget(node)) return false;
+  if (memberName(node.object) === "location") return false;
+  const property = memberName(node);
+  return property !== null && ELEMENT_URL_PROPERTIES.has(property.toLowerCase());
+};
+
+// `x.setAttribute("href", url)`: the second argument is a URL when the name is
+// a static URL attribute (HTML attribute names are case-insensitive, #2613).
+const setAttributeArgument = (node) => {
+  if (memberName(node.callee) !== "setAttribute") return null;
+  const name = propertyKeyName(node.arguments[0]);
+  return name !== null && ELEMENT_URL_PROPERTIES.has(name.toLowerCase()) ? 1 : null;
 };
 
 // `location.href = ...`, `location.pathname = ...`, `window.location = ...`.
@@ -1035,7 +1057,9 @@ const isUrlArgument = (call, child, context) => {
     const index = navigationArgument(call, context);
     if (index !== null) return call.arguments[index] === child;
     const xhr = xhrArgument(call);
-    return xhr !== null && call.arguments[xhr] === child;
+    if (xhr !== null) return call.arguments[xhr] === child;
+    const attribute = setAttributeArgument(call);
+    return attribute !== null && call.arguments[attribute] === child;
   }
   const name = calleeName(call.callee);
   if (name === "URL") return call.arguments[0] === child || call.arguments[1] === child;
@@ -1255,7 +1279,7 @@ const inUrlContext = (node, context) => {
     if (
       current.type === "AssignmentExpression" &&
       current.operator === "=" &&
-      locationTarget(current.left) &&
+      (locationTarget(current.left) || elementUrlTarget(current.left)) &&
       current.right === child
     ) {
       return argumentReported(child);
@@ -1302,9 +1326,11 @@ const noBuiltUrl = {
         if (index !== null) checkArgument(context, node.arguments[index]);
         const xhr = xhrArgument(node);
         if (xhr !== null) checkArgument(context, node.arguments[xhr]);
+        const attribute = setAttributeArgument(node);
+        if (attribute !== null) checkArgument(context, node.arguments[attribute]);
       },
       AssignmentExpression(node) {
-        if (node.operator === "=" && locationTarget(node.left)) {
+        if (node.operator === "=" && (locationTarget(node.left) || elementUrlTarget(node.left))) {
           checkArgument(context, node.right);
         }
       },
