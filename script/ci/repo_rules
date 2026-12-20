@@ -138,9 +138,10 @@ module RepoRules
       if !active.is_a?(Hash) || !active.key?("bypass_actors")
         if @bypass_limit
           @notices << "bypass actors cannot be read with the read-only workflow token; recorded limit: " \
-                      "set REPO_RULES_TOKEN to a token that can read rulesets to compare them (WF-03)"
+                      "pass a token with write access to the ruleset in REPO_RULES_TOKEN to compare them (WF-03)"
         else
-          findings << "cannot read bypass actors with this token; give the job a token that can (REPO_RULES_TOKEN), or record the limit (WF-03)"
+          findings << "cannot read bypass actors with this token; pass a token with write access to the ruleset " \
+                      "in REPO_RULES_TOKEN, or record the limit by unsetting REPO_RULES_TOKEN (WF-03)"
         end
       else
         expected_bypass = normalize_bypass_actors(@expected["bypass_actors"])

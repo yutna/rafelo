@@ -211,7 +211,7 @@ Dir.mktmpdir("rafelo-repo-rules-canary-") do |dir|
     "EXPECT_GH_TOKEN" => "workflow-token"
   }
   cases += 1
-  output, status = Open3.capture2e(live_env.except("REPO_RULES_TOKEN"), script, "--root", dir)
+  output, status = Open3.capture2e(live_env.merge("REPO_RULES_TOKEN" => nil), script, "--root", dir)
   if status.exitstatus != 0 || !output.include?("recorded limit") || !output.include?("findings=0")
     failures += 1
     warn "repo_rules_canary: live read-only token: exited #{status.exitstatus}: #{output}"
