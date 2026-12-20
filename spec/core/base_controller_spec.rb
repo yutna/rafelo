@@ -173,6 +173,7 @@ RSpec.describe Rafelo::Core::BaseController do
     allow(Rafelo::Core::Flags).to receive(:enabled?).with(:secret_flag).and_return(false)
     controller = ApplicationController.new
     allow(controller).to receive(:request).and_return(double(original_fullpath: "/en/secret/items"))
+    expect(Rafelo::Core::Modules).to receive(:for_controller).with(controller.class).and_return(entry)
 
     expect { controller.send(:require_module_enabled) }.to raise_error(ActionController::RoutingError)
   end
