@@ -43,8 +43,8 @@ RSpec.describe "Viewer id presence migration", :database_roles,
   end
 
   def states
-    names = ["core_sessions_viewer_id_not_blank", "core_exports_viewer_id_not_blank",
-             "core_idempotency_keys_viewer_id_not_blank"].map { |name| @connection.quote(name) }.join(", ")
+    names = [ "core_sessions_viewer_id_not_blank", "core_exports_viewer_id_not_blank",
+             "core_idempotency_keys_viewer_id_not_blank" ].map { |name| @connection.quote(name) }.join(", ")
     @connection.select_rows("SELECT conname, convalidated FROM pg_constraint WHERE conname IN (#{names})").to_h
   end
 
