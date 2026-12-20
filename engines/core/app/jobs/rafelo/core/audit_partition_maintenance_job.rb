@@ -17,6 +17,19 @@ module Rafelo
         )
         partitions.alert_default!
         partitions.drop_old_partitions!
+      ensure
+        release_migration_connection
+      end
+
+      private
+
+      # The partition routine connects with the migration role in production;
+      # the worker must not keep that backend idle between hourly runs, or the
+      # image boot check sees a non-runtime connection (OPS-06, OPS-08).
+      def release_migration_connection
+        return unless Rails.env.production?
+
+        MigrationRecord.connection_pool.disconnect!
       end
     end
   end
