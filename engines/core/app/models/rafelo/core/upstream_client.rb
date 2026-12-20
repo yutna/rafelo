@@ -141,7 +141,7 @@ module Rafelo
           @bulkhead.call do
             @connection_pool.with(deadline: @deadline) do |connection|
               @breaker.run do
-                within_deadline do
+                within_stream_deadline do |stream_deadline|
                   connection.run_request(method, path, nil, request_headers(headers, nil, nil)) do |request|
                     request.options.timeout = [ @config.read_timeout, @deadline.remaining ].min
                     request.options.open_timeout = [ @config.open_timeout, @deadline.remaining ].min
@@ -158,7 +158,7 @@ module Rafelo
                       total += chunk.bytesize
                       raise ApplicationError.new("unexpected", "Download exceeded #{limit} bytes") if total > limit
 
-                      block.call(chunk)
+                      stream_deadline.sink { block.call(chunk) }
                     end
                   end
                 end
@@ -257,12 +257,12 @@ module Rafelo
 
       # Net::HTTP's read_timeout bounds one socket read, not the status line
       # or headers it trickles, so the whole exchange is also bounded by the
-      # request deadline. On expiry Faraday raises TimeoutError, the pool
-      # discards the connection and the caller gets upstream.timeout (BE-16).
-      # The small grace lets the on_data deadline checks and a download
-      # viewer's stall throw (which must not count as an upstream failure,
-      # BE-18) fire first; without it the timer races the same request
-      # deadline and can open the circuit on a slow viewer.
+      # request deadline. On expiry Faraday raises TimeoutError or the timer
+      # raises Timeout::Error, the pool discards the connection and the caller
+      # gets upstream.timeout (BE-16). The small grace lets the on_data deadline
+      # checks and a download viewer's stall throw (which must not count as an
+      # upstream failure, BE-18) fire first; StreamDeadline holds the timer
+      # while a streamed sink runs, so a delayed wake cannot open the circuit.
       TIMEOUT_GRACE_SECONDS = 0.05
 
       def within_deadline
@@ -271,6 +271,15 @@ module Rafelo
 
         Timeout.timeout(remaining + TIMEOUT_GRACE_SECONDS) { yield }
       rescue Timeout::Error
+        raise ApplicationError.new("upstream.timeout")
+      end
+
+      def within_stream_deadline
+        remaining = @deadline.remaining
+        raise ApplicationError.new("upstream.timeout") if remaining <= 0
+
+        StreamDeadline.new(remaining + TIMEOUT_GRACE_SECONDS).run { |deadline| yield deadline }
+      rescue StreamDeadline::Expired
         raise ApplicationError.new("upstream.timeout")
       end
 
