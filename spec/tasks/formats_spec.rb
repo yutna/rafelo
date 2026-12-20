@@ -52,7 +52,7 @@ RSpec.describe "formats tasks" do
       .max_by { |path| Gem::Version.new(path.basename.to_s.delete_prefix("v")) }
   end
 
-  def prepare_root(version: "0.0.1", tags: [])
+  def prepare_root(version: "0.0.1", tags: [], shallow: false)
     source = latest_fixture
     Dir.mktmpdir("rafelo-formats-") do |dir|
       root = Pathname.new(dir)
@@ -63,6 +63,9 @@ RSpec.describe "formats tasks" do
       allow(Open3).to receive(:capture2)
         .with("git", "-C", root.to_s, "tag", "--list", "v*")
         .and_return([ tags.map { |tag| "v#{tag}\n" }.join, double(success?: true) ])
+      allow(Open3).to receive(:capture2)
+        .with("git", "-C", root.to_s, "rev-parse", "--is-shallow-repository")
+        .and_return([ shallow ? "true\n" : "false\n", double(success?: true) ])
       yield root, source
     end
   end
@@ -120,6 +123,35 @@ RSpec.describe "formats tasks" do
       expect { run_task("formats:check") }
         .to raise_error(SystemExit, /missing N-2 fixtures for v0.0.1/)
         .and output(/missing N-2 fixtures for v0.0.1/).to_stderr
+    end
+  end
+
+  it "fails a shallow clone that cannot prove the N-2 window" do
+    prepare_root(version: "0.2.0", tags: %w[0.1.0], shallow: true) do |_root, _source|
+      expect { run_task("formats:check") }
+        .to raise_error(SystemExit, /shallow clone.*fetch-depth: 0/)
+        .and output(/shallow clone.*fetch-depth: 0/).to_stderr
+    end
+  end
+
+  it "fails a tag-less repository beyond the first release instead of skipping the N-2 window" do
+    prepare_root(version: "0.2.0", tags: []) do |_root, _source|
+      expect { run_task("formats:check") }
+        .to raise_error(SystemExit, /no release tags are visible for v0\.2\.0/)
+        .and output(/no release tags are visible for v0\.2\.0/).to_stderr
+    end
+  end
+
+  it "warns when fewer than two prior release tags are visible beyond the first release" do
+    prepare_root(version: "0.2.0", tags: %w[0.1.0]) do |root, source|
+      write_job(root, "active_fixture_job", ACTIVE_JOB)
+      folder = root.join("spec/fixtures/formats/v0.2.0")
+      copy_fixture_files(source, folder)
+      File.write(folder.join("jobs.json"), JSON.pretty_generate([ job_row(ActiveFixtureJob) ]))
+
+      expect { run_task("formats:check") }.not_to raise_error
+      expect { run_task("formats:check") }
+        .to output(/fewer than two prior release tags are visible for v0\.2\.0/).to_stderr
     end
   end
 

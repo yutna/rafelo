@@ -664,6 +664,10 @@ therefore be readable by two consecutive releases.
   `spec/fixtures/formats/v0.1.0/`, for the app's starting `VERSION`, and the
   app's first release pull request dumps its own. The fixtures hold synthetic values only
   (SEC-07) and are never written by hand.
+- **The N-2 window comes from the release tags.** `formats:check` reads the
+  local `v*` tags: it fails on a shallow clone, fails when no release tag is
+  visible beyond the first release (`0.1.0`), and warns when fewer than two
+  prior tags are visible instead of silently skipping the window.
 - The same rule covers every other stored format that code reads back: job
   arguments and the request id and trace id keys that core's job base class
   adds in `serialize` (BE-11), idempotency outcomes (BE-15), and serialized values in
