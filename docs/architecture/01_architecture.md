@@ -239,8 +239,9 @@ end
   `/invoicing`; `{ "/billing/refunds" => "/refunds" }` in a `payments` module
   that a `refunds` resource moved to from `billing` (GEN-06).
   `LegacyRedirect` answers a path under `<old>` with a 301 to the same
-  remainder under the module's `path:` plus `<target>`, in the same locale
-  (`/en/billing/refunds/5` → `/en/payments/refunds/5`).
+  remainder under the module's `path:` plus `<target>`, in the same locale,
+  keeping the query string (`/en/billing/refunds/5?tab=history` →
+  `/en/payments/refunds/5?tab=history`).
 - A spec checks that every registry icon name exists in the design_system icon
   map (FE-17).
 - Navigation props are built from the same entries and keep a module only

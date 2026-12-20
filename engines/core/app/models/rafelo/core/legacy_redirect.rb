@@ -13,7 +13,9 @@ module Rafelo
         locale = request.path_parameters[:locale].presence || Locales.default.to_s
         rest = request.path_parameters[:rest].to_s
         suffix = rest.empty? ? "" : "/#{rest}"
-        location = "/#{locale}#{@module_entry.path}#{@target_path}#{suffix}"
+        query = request.query_string
+        query = query.empty? ? "" : "?#{query}"
+        location = "/#{locale}#{@module_entry.path}#{@target_path}#{suffix}#{query}"
         [ 301, { "Location" => location, "Content-Type" => "text/plain" }, [ "Moved Permanently" ] ]
       end
     end

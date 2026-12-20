@@ -13,7 +13,7 @@ RSpec.describe Rafelo::Core::LegacyRedirect do
       nav: {},
       flag: nil
     )
-    env = Rack::MockRequest.env_for("/en/billing/refunds/5", params: { locale: "en", rest: "5" })
+    env = Rack::MockRequest.env_for("/en/billing/refunds/5")
     env["action_dispatch.request.path_parameters"] = { locale: "en", rest: "5" }
 
     status, headers, body = described_class.new(entry, "/refunds").call(env)
@@ -33,7 +33,7 @@ RSpec.describe Rafelo::Core::LegacyRedirect do
       nav: {},
       flag: nil
     )
-    env = Rack::MockRequest.env_for("/en/billing/refunds/5?tab=history", params: { locale: "en", rest: "5" })
+    env = Rack::MockRequest.env_for("/en/billing/refunds/5?tab=history")
     env["action_dispatch.request.path_parameters"] = { locale: "en", rest: "5" }
 
     status, headers, _body = described_class.new(entry, "/refunds").call(env)
