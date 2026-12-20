@@ -46,6 +46,25 @@ RSpec.describe Rafelo::Core::Metrics do
     expect(lines.join("\n")).not_to include("rafelo_db_dead_tuple_ratio")
   end
 
+  it "records the real duration of an instrumented request from the event's timing" do
+    described_class.install!
+
+    ActiveSupport::Notifications.instrument(
+      "process_action.action_controller",
+      controller: "ReportsController",
+      action: "slow",
+      status: 200
+    ) { sleep 0.07 }
+
+    labels = { controller: "ReportsController", action: "slow", status: "200" }
+    data = described_class.snapshot.durations.fetch(labels)
+
+    expect(data[:requests]).to eq(1)
+    expect(data[:sum]).to be > 0.05
+    expect(data[:buckets][0.05]).to eq(0)
+    expect(data[:buckets][0.25]).to eq(1)
+  end
+
   it "renders a pool wait as a histogram, separate from upstream faults" do
     described_class.upstream_pool_wait("api", 0.25)
     described_class.database_pool_wait(0.003)
