@@ -80,6 +80,7 @@ RSpec.describe Approvals do
       lib/tasks/formats.rake
       spec/tasks/formats_spec.rb
       spec/config/formats_spec.rb
+      spec/support/persisted_formats_reader.rb
       spec/fixtures/formats/v0.70.0/jobs.json
     ]
 
@@ -111,6 +112,7 @@ RSpec.describe Approvals do
       lib/tasks/formats.rake
       spec/tasks/formats_spec.rb
       spec/config/formats_spec.rb
+      spec/support/persisted_formats_reader.rb
       spec/fixtures/formats/v0.70.0/jobs.json
       config/production_routes.yml
       script/ci/guard_approval

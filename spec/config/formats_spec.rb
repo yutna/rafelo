@@ -30,6 +30,27 @@ RSpec.describe "Persisted formats" do
     end
   end
 
+  it "reads every fixture folder on disk, not only the ones the reader lists" do
+    on_disk = Rails.root.glob("spec/fixtures/formats/v*").select(&:directory?)
+      .sort_by { |path| Gem::Version.new(path.basename.to_s.delete_prefix("v")) }
+    expect(on_disk).not_to be_empty
+    expect(PersistedFormatsReader.folders).to eq(on_disk)
+
+    on_disk.each do |folder|
+      reader = PersistedFormatsReader.new(folder)
+
+      sessions = reader.sessions
+      expect(sessions).not_to be_empty
+      sessions.each { |session, _token| session.destroy }
+
+      keys = reader.idempotency_keys
+      expect(keys).not_to be_empty
+      keys.each(&:destroy)
+
+      expect(reader.jobs).not_to be_empty
+    end
+  end
+
   it "refuses a kept folder whose rows the current code cannot read" do
     Dir.mktmpdir("rafelo-formats-") do |root|
       folder = Pathname.new(root).join("v0.0.1")
@@ -42,6 +63,22 @@ RSpec.describe "Persisted formats" do
 
       reader = PersistedFormatsReader.new(folder)
       expect { reader.sessions }.to raise_error(PersistedFormatsReader::UnsupportedVersion, /format 999/)
+    end
+  end
+
+  it "refuses a kept folder whose idempotency key format the current code cannot read" do
+    Dir.mktmpdir("rafelo-formats-") do |root|
+      folder = Pathname.new(root).join("v0.0.1")
+      FileUtils.mkdir_p(folder)
+      File.write(
+        folder.join("idempotency_keys.json"),
+        JSON.pretty_generate([ { "format_version" => 999, "token_digest" => "x" } ])
+      )
+      allow(PersistedFormatsReader).to receive(:root).and_return(Pathname.new(root))
+
+      reader = PersistedFormatsReader.new(folder)
+      expect { reader.idempotency_keys }
+        .to raise_error(PersistedFormatsReader::UnsupportedVersion, /format 999/)
     end
   end
 

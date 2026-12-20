@@ -119,7 +119,8 @@ ADR change; do not work around it.
   count, canary fixtures,
   `config/production_routes.yml`, `lib/tasks/formats.rake`,
   `spec/tasks/formats_spec.rb`, `spec/config/formats_spec.rb`,
-  `spec/fixtures/formats/`, `script/ci/`, `config/ci.rb`, `.github/` (CI
+  `spec/support/persisted_formats_reader.rb`, `spec/fixtures/formats/`,
+  `script/ci/`, `config/ci.rb`, `.github/` (CI
   workflows included). The root-only guard list in `.github/CODEOWNERS` also
   covers this repository's template source, its SEC-16 meta-canary and the
   parity spec that keeps the payload guard list in step; those paths do not
