@@ -16,9 +16,10 @@ RSpec.describe "Module gating", type: :request do
   end
 
   def other_entry(flag:)
+    engine = Struct.new(:railtie_namespace).new(Module.new)
     Rafelo::Core::Modules::Entry.new(
       key: :other,
-      engine: Rafelo::ExampleOrders::Engine,
+      engine: engine,
       path: "/dummy/orders",
       permission_prefixes: [ "other" ],
       legacy_paths: {},
