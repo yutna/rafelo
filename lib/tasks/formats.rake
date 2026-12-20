@@ -104,7 +104,10 @@ namespace :formats do
 
   # The release tags are the checked source for the N-2 window: the folders
   # that happen to remain cannot prove which release is two behind. A
-  # repository with fewer than three releases has no N-2 window yet.
+  # repository with fewer than three releases has no N-2 window yet, but a
+  # shallow clone or a tag-less history beyond the first release must not
+  # silently skip the check: the caller gets a clear failure or warning so an
+  # unfetched or untagged baseline is never mistaken for a proven window.
   def required_n_minus_two(root, version)
     current = Gem::Version.new(version)
     output, status = Open3.capture2("git", "-C", root.to_s, "tag", "--list", "v*")
@@ -114,11 +117,31 @@ namespace :formats do
       match = line.strip.match(/\Av(\d+\.\d+\.\d+)\z/)
       match && Gem::Version.new(match[1])
     end.uniq.select { |tag| tag < current }.sort
-    return if previous.length < 2
+    return "v#{previous[-2]}" if previous.length >= 2
+    return if current <= Gem::Version.new("0.1.0")
 
-    "v#{previous[-2]}"
+    if shallow_repository?(root)
+      abort "formats: shallow clone cannot prove the N-2 window; fetch the tags (fetch-depth: 0)"
+    end
+    if previous.empty?
+      abort "formats: no release tags are visible for v#{version}; fetch the tags to prove the N-2 window"
+    end
+    if previous.length < 2
+      warn "formats: fewer than two prior release tags are visible for v#{version}; the N-2 window is not checked"
+    end
+
+    nil
   rescue Errno::ENOENT
     abort "formats: cannot read the release tags (git is missing)"
+  end
+
+  def shallow_repository?(root)
+    output, status = Open3.capture2("git", "-C", root.to_s, "rev-parse", "--is-shallow-repository")
+    abort "formats: cannot read the repository state" unless status.success?
+
+    output.strip == "true"
+  rescue Errno::ENOENT
+    abort "formats: cannot read the repository state (git is missing)"
   end
 
   def read_json!(path)
