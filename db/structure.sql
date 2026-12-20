@@ -283,7 +283,7 @@ CREATE TABLE public.core_idempotency_keys (
     status character varying DEFAULT 'pending'::character varying NOT NULL,
     attempt integer DEFAULT 0 NOT NULL,
     outcome text,
-    claimed_at timestamp(6) without time zone,
+    claimed_at timestamp(6) without time zone DEFAULT now(),
     expires_at timestamp(6) without time zone NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
@@ -1701,6 +1701,7 @@ ALTER TABLE ONLY public.solid_queue_scheduled_executions
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261220000200'),
 ('20261220000100'),
 ('20261220000000'),
 ('20261114000000'),
