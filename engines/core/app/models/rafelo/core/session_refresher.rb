@@ -20,9 +20,10 @@ module Rafelo
         raise ApplicationError.new("upstream.timeout") if @deadline.expired?
         return @session.access_token if !@force && fresh? && !@session.grants_stale?
 
+        claimed_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         version = @session.claim_refresh!(timeout: @timeout)
         if version
-          refresh_winner(version)
+          refresh_winner(version, claimed_at)
         else
           wait_for_winner
         end
@@ -35,19 +36,22 @@ module Rafelo
       end
 
       # The winner's refresh call may not outlive its claim: the earlier of the
-      # caller's deadline and refreshing_since + refresh timeout minus a margin.
-      def refresh_deadline
-        claim_remaining = ((@session.refreshing_since + @timeout.to_f) - Time.current).to_f - CLAIM_MARGIN_SECONDS
+      # caller's deadline and the monotonic time from just before the claim
+      # UPDATE plus the refresh timeout minus a margin. The UPDATE's database
+      # now() is never earlier, so the call ends before the claim goes stale
+      # whatever either wall clock says.
+      def refresh_deadline(claimed_at)
+        claim_remaining = (claimed_at + @timeout.to_f) - Process.clock_gettime(Process::CLOCK_MONOTONIC) - CLAIM_MARGIN_SECONDS
         remaining = [ @deadline.remaining, claim_remaining ].min
         raise ApplicationError.new("upstream.timeout") unless remaining.positive?
 
         RequestDeadline.new(remaining)
       end
 
-      def refresh_winner(version)
+      def refresh_winner(version, claimed_at)
         previous_token = @session.access_token
         generation = @session.grants_generation
-        result = @gateway.refresh(refresh_token: @session.refresh_token, deadline: refresh_deadline)
+        result = @gateway.refresh(refresh_token: @session.refresh_token, deadline: refresh_deadline(claimed_at))
         completed = @session.complete_refresh!(
           version: version,
           access_token: result.access_token,

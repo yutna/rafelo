@@ -367,6 +367,16 @@ RSpec.describe "Connection arithmetic" do
     end
   end
 
+  it "fails the refresh-claim canary when the bounded call cannot outlast the token read timeout" do
+    PROFILES.each_key do |profile|
+      margin = Rafelo::Core::SessionRefresher::CLAIM_MARGIN_SECONDS
+      read_timeout = Integer(load_yaml("config/upstreams.yml").fetch("production").fetch("api").fetch("read_timeout"))
+
+      expect { arithmetic(profile, runtime: runtime.merge(refresh_timeout_seconds: read_timeout + margin)).check! }
+        .to raise_error(/BE-21: #{profile}: sessions\.refresh_timeout_seconds .*must exceed the token upstream read timeout #{read_timeout}/)
+    end
+  end
+
   it "fails on a missing arithmetic key instead of defaulting it" do
     deploy = deploy_for("single-host")
     deploy.fetch("env").fetch("clear").delete("WEB_CONCURRENCY")
