@@ -996,16 +996,19 @@ closed:
   object through `context.urls` (BE-04), and `have_resolvable_hrefs` (TS-02)
   proves that each one was built there (ARCH-10). ESLint rejects, in
   frontend code outside the page resolver and tests, a fetch argument, a
-  `new URL` first argument, or a JSX URL attribute whose static value is an
-  app path or an absolute URL, a `new URL` base with an absolute origin, and
-  any other template or concatenation that starts with an app path, unless
-  every use of its value renders text: a JSX child, a non-URL attribute of an
-  intrinsic element, an argument or result of a string method, an argument of
-  the `t` helper, a `.map` result, or a variable whose every use is one of
-  these; a variable exported or used in a URL context still reports (the
-  local rule `rafelo/no-built-url` in `script/ci/eslint/rafelo.mjs`). The
-  canaries are its fixture classes, among them `` `/${app.locale}/sign_in` ``
-  and `"/invoices/" + id`.
+  `new URL` first argument, a `new WebSocket` argument, a JSX URL attribute,
+  an element URL property assignment (`href`, `src`, `action`, `formAction`,
+  `poster`, `srcSet`), or `setAttribute` with one of those names, whose
+  static value is an app path or an absolute URL, a `new URL` base with an
+  absolute origin, and any other template or concatenation that starts with
+  an app path, unless every use of its value renders text: a JSX child, a
+  non-URL attribute of an intrinsic element, an argument or result of a
+  string method, an argument of the `t` helper, a `.map` result, or a
+  variable whose every use is one of these; a variable exported or used in a
+  URL context still reports (the local rule `rafelo/no-built-url` in
+  `script/ci/eslint/rafelo.mjs`). The canaries are its fixture classes, among
+  them `` `/${app.locale}/sign_in` ``, `"/invoices/" + id`, an element `href`
+  assignment and `setAttribute("href", …)`.
 - On the Rails side, views never use `raw` or `html_safe` on dynamic data
   (Brakeman).
 
