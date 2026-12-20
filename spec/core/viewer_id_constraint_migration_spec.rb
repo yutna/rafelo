@@ -5,10 +5,12 @@ require Rails.root.join("engines/core/db/migrate/20261220000100_validate_viewer_
 
 # Exercises the viewer-id check migrations in a scratch database: legacy blank
 # rows keep the constraint NOT VALID with a manual validation notice instead of
-# aborting the upgrade, and clean tables validate in one pass (BE-22, BE-17).
+# aborting the upgrade, clean tables validate in one pass, and StrongMigrations'
+# session timeouts survive a rescued legacy row (BE-22, BE-17).
 RSpec.describe "Viewer id presence migration", :database_roles,
                if: DatabaseRoleSpecs.available?("rafelo_viewer_migration") do
   let(:scratch) { ScratchDatabase.new("rafelo_viewer_migration") }
+  let(:checks) { ValidateViewerIdPresenceChecks::CHECKS }
 
   before do
     scratch.create!
@@ -39,60 +41,66 @@ RSpec.describe "Viewer id presence migration", :database_roles,
   end
 
   def validate_constraints
-    ValidateViewerIdPresenceChecks.new.exec_migration(@connection, :up)
+    migration = ValidateViewerIdPresenceChecks.new
+    migration.safety_assured do
+      migration.exec_migration(@connection, :up)
+    end
   end
 
   def states
-    names = [ "core_sessions_viewer_id_not_blank", "core_exports_viewer_id_not_blank",
-             "core_idempotency_keys_viewer_id_not_blank" ].map { |name| @connection.quote(name) }.join(", ")
+    names = checks.values.map { |name| @connection.quote(name) }.join(", ")
     @connection.select_rows("SELECT conname, convalidated FROM pg_constraint WHERE conname IN (#{names})").to_h
   end
 
   it "pins the table-to-constraint mapping" do
-    expect(ValidateViewerIdPresenceChecks::CHECKS).to eq(
+    expect(checks).to eq(
       core_sessions: "core_sessions_viewer_id_not_blank",
       core_exports: "core_exports_viewer_id_not_blank",
       core_idempotency_keys: "core_idempotency_keys_viewer_id_not_blank"
     )
   end
 
-  it "keeps a legacy session constraint NOT VALID with a notice and still refuses new blank ids" do
-    stub_const("ValidateViewerIdPresenceChecks::CHECKS", { core_sessions: "core_sessions_viewer_id_not_blank" })
-    @connection.execute("INSERT INTO core_sessions (viewer_id) VALUES ('')")
+  it "keeps all constraints NOT VALID with notices for legacy blank rows, and refuses new blank ids" do
+    %w[core_sessions core_exports core_idempotency_keys].each do |table|
+      @connection.execute("INSERT INTO #{table} (viewer_id) VALUES ('')")
+    end
     quietly { add_constraints }
 
     expect { validate_constraints }
       .to output(
-        /core_sessions: keeping core_sessions_viewer_id_not_blank NOT VALID.*ALTER TABLE core_sessions VALIDATE CONSTRAINT core_sessions_viewer_id_not_blank/m
+        /core_sessions: keeping core_sessions_viewer_id_not_blank NOT VALID.*ALTER TABLE core_sessions VALIDATE CONSTRAINT core_sessions_viewer_id_not_blank.*core_exports: keeping core_exports_viewer_id_not_blank NOT VALID.*core_idempotency_keys: keeping core_idempotency_keys_viewer_id_not_blank NOT VALID/m
       ).to_stdout
-    expect(states).to include("core_sessions_viewer_id_not_blank" => false)
+    expect(states).to eq(checks.values.index_with(false))
 
     expect { @connection.execute("INSERT INTO core_sessions (viewer_id) VALUES ('')") }
       .to raise_error(ActiveRecord::StatementInvalid, /core_sessions_viewer_id_not_blank/)
 
-    @connection.execute("DELETE FROM core_sessions")
-    @connection.execute("ALTER TABLE core_sessions VALIDATE CONSTRAINT core_sessions_viewer_id_not_blank")
-    expect(states).to include("core_sessions_viewer_id_not_blank" => true)
+    %w[core_sessions core_exports core_idempotency_keys].each do |table|
+      @connection.execute("DELETE FROM #{table}")
+      @connection.execute("ALTER TABLE #{table} VALIDATE CONSTRAINT #{checks.fetch(table.to_sym)}")
+    end
+    expect(states).to eq(checks.values.index_with(true))
   end
 
-  it "keeps a legacy idempotency-key constraint NOT VALID with a notice" do
-    stub_const("ValidateViewerIdPresenceChecks::CHECKS",
-               { core_idempotency_keys: "core_idempotency_keys_viewer_id_not_blank" })
-    @connection.execute("INSERT INTO core_idempotency_keys (viewer_id) VALUES ('')")
-    quietly { add_constraints }
-
-    expect { validate_constraints }
-      .to output(/core_idempotency_keys: keeping core_idempotency_keys_viewer_id_not_blank NOT VALID/m)
-      .to_stdout
-    expect(states).to include("core_idempotency_keys_viewer_id_not_blank" => false)
-  end
-
-  it "validates a clean table in one pass without a legacy row" do
-    stub_const("ValidateViewerIdPresenceChecks::CHECKS", { core_exports: "core_exports_viewer_id_not_blank" })
+  it "validates clean tables while a legacy-blank table stays NOT VALID and keeps the timeouts" do
+    @connection.execute("INSERT INTO core_sessions (viewer_id) VALUES ('')")
     quietly { add_constraints }
     quietly { validate_constraints }
 
-    expect(states).to include("core_exports_viewer_id_not_blank" => true)
+    expect(states).to eq(
+      "core_sessions_viewer_id_not_blank" => false,
+      "core_exports_viewer_id_not_blank" => true,
+      "core_idempotency_keys_viewer_id_not_blank" => true
+    )
+    expect(@connection.select_value("SHOW statement_timeout")).to eq("2min")
+    expect(@connection.select_value("SHOW lock_timeout")).to eq("10s")
+  end
+
+  it "validates every constraint when no legacy blank rows exist" do
+    quietly { add_constraints }
+    quietly { validate_constraints }
+
+    expect(states).to eq(checks.values.index_with(true))
   end
 
   def quietly

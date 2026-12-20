@@ -1339,9 +1339,10 @@ interrupted `CREATE INDEX CONCURRENTLY` leaves an INVALID index behind
 - Indexes are created concurrently (`algorithm: :concurrently` with
   `disable_ddl_transaction!`). Constraints are added `NOT VALID` and validated
   in a separate migration. The viewer-id presence-check validation migration
-  validates each constraint once; legacy rows that violate it leave that
-  constraint `NOT VALID` with a notice naming the manual
-  `ALTER TABLE ... VALIDATE CONSTRAINT` step, while new writes are still refused.
+  validates each constraint once under StrongMigrations' timeouts; legacy rows
+  that violate it leave that constraint `NOT VALID` with a notice naming the
+  manual `ALTER TABLE ... VALIDATE CONSTRAINT` step, while new writes are still
+  refused.
 - Migrations run with a short lock timeout, so a migration queued behind a
   long query fails instead of blocking every request, and with a statement
   timeout below `deploy_timeout`, so a boot-time statement that would
