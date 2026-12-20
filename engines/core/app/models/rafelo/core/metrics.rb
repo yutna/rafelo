@@ -182,12 +182,12 @@ module Rafelo
         def install!
           return if @installed
 
-          ActiveSupport::Notifications.subscribe("process_action.action_controller") do |_, _, _, _, payload|
+          ActiveSupport::Notifications.subscribe("process_action.action_controller") do |_, started, finished, _, payload|
             record_request(
               controller: payload[:controller].to_s,
               action: payload[:action].to_s,
               status: payload[:status].to_i,
-              seconds: payload[:duration].to_f / 1_000.0
+              seconds: finished - started
             )
           end
           ActiveSupport::Notifications.subscribe("upstream.call") do |_, started, finished, _, payload|
