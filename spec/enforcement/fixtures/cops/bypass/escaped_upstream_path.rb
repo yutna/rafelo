@@ -1,4 +1,4 @@
-# expected offenses: 4
+# expected offenses: 5
 class EscapedUpstreamCanary < Rafelo::Core::Gateway
   def find(id)
     client.get("invoices/#{id}")

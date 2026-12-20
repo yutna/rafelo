@@ -592,7 +592,6 @@ escaped_legal, escaped_legal_status = stdin_run(
     class EscapedCanaryGateway < Rafelo::Core::Gateway
       def find(id)
         client.get("invoices/\#{ERB::Util.url_encode(id)}")
-        client.get("invoices/\#{Rafelo::Core::UpstreamPath.segment(id)}")
         client.get("invoices")
         client.get(PATH)
         client.stream(:get, "reports/\#{ERB::Util.url_encode(id)}") { |chunk| chunk }
@@ -608,6 +607,21 @@ escaped_legal, escaped_legal_status = stdin_run(
 unless escaped_legal_status.exitstatus.zero?
   warn "cops_canary: EscapedUpstreamPath flagged an escaped, literal or non-gateway path"
   warn escaped_legal
+  exit 1
+end
+escaped_helper, escaped_helper_status = stdin_run(
+  "Rafelo/EscapedUpstreamPath", "app/gateways/escaped_canary_gateway.rb",
+  <<~RUBY
+    class EscapedCanaryGateway < Rafelo::Core::Gateway
+      def find(id)
+        client.get("invoices/\#{Rafelo::Core::UpstreamPath.segment(id)}")
+      end
+    end
+  RUBY
+)
+unless escaped_helper_status.exitstatus == 1 && escaped_helper.include?("Rafelo/EscapedUpstreamPath")
+  warn "cops_canary: EscapedUpstreamPath accepted the nonexistent UpstreamPath.segment helper"
+  warn escaped_helper
   exit 1
 end
 
