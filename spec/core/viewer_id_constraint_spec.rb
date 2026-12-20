@@ -61,5 +61,4 @@ RSpec.describe "Viewer id database checks" do
       raise ActiveRecord::Rollback
     end
   end
-
 end
