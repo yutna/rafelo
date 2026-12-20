@@ -104,7 +104,6 @@ module Rafelo
           payload_digest: payload_digest,
           status: "pending",
           attempt: 1,
-          claimed_at: Time.current,
           expires_at: FormToken.retention.from_now
         )
         @created = true
@@ -126,15 +125,7 @@ module Rafelo
       end
 
       def claim_pending(row, &block)
-        if stale_pending?(row)
-          take_over(row, &block)
-        else
-          refuse(:still_processing)
-        end
-      end
-
-      def stale_pending?(row)
-        row.claimed_at.nil? || row.claimed_at < (request_deadline + STALE_MARGIN).seconds.ago
+        take_over(row, &block)
       end
 
       def take_over(row, &block)
@@ -143,7 +134,8 @@ module Rafelo
           scope = scope.where("claimed_at IS NULL OR claimed_at < now() - make_interval(secs => ?)", request_deadline + STALE_MARGIN)
         end
         claimed = scope
-          .update_all(status: "pending", attempt: row.attempt + 1, claimed_at: Time.current, expires_at: FormToken.retention.from_now)
+          .update_all(status: "pending", attempt: row.attempt + 1, claimed_at: Arel.sql("now()"),
+                      expires_at: FormToken.retention.from_now)
           .positive?
         return refuse(:still_processing) unless claimed
 
