@@ -649,7 +649,10 @@ stores `nil` for a value that does not parse. Its spec covers all three forms.
   development and test, and from a scheduled job in production. Creating and
   dropping partitions needs the owner, so the routine connects with the
   migration role (verify the multi-database setup that gives it that
-  connection on the pinned Rails).
+  connection on the pinned Rails). The scheduled job disconnects that
+  migration connection pool when it finishes, so no migration-role backend
+  stays idle between hourly runs and the image boot check sees only the
+  runtime role.
 - **DEFAULT partition as a backstop.** If a month's partition is missing, rows
   land in the DEFAULT partition instead of failing the insert, and an alert
   fires as soon as it holds a row. PostgreSQL refuses to create a partition

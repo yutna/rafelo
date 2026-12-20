@@ -82,6 +82,51 @@ RSpec.describe Rafelo::Core::AuditPartitions do
       .to eq("Rafelo::Core::AuditPartitionMaintenanceJob")
   end
 
+  it "releases the migration role connection after the maintenance job" do
+    partitions = instance_double(described_class, ensure!: true, alert_default!: false, drop_old_partitions!: [])
+    allow(described_class).to receive(:new).and_return(partitions)
+    config = ActiveRecord::DatabaseConfigurations::HashConfig.new(
+      "test", "migration", ActiveRecord::Base.connection_db_config.configuration_hash
+    )
+    pool = ActiveRecord::ConnectionAdapters::ConnectionPool.new(
+      ActiveRecord::ConnectionAdapters::PoolConfig.new(ActiveRecord::Base, config, :writing, :default)
+    )
+    begin
+      pool.with_connection { |connection| connection.select_value("select 1") }
+      expect(pool.connections).not_to be_empty
+      allow(Rafelo::Core::MigrationRecord).to receive(:connection_pool).and_return(pool)
+      allow(Rails).to receive(:env).and_return(ActiveSupport::StringInquirer.new("production"))
+
+      Rafelo::Core::AuditPartitionMaintenanceJob.perform_now
+
+      expect(pool.connections).to be_empty
+    ensure
+      pool.disconnect!
+    end
+  end
+
+  it "releases the migration role connection when the maintenance job raises" do
+    partitions = instance_double(described_class, ensure!: true, alert_default!: false, drop_old_partitions!: [])
+    allow(partitions).to receive(:ensure!).and_raise("partition maintenance failed")
+    allow(described_class).to receive(:new).and_return(partitions)
+    pool = instance_double(ActiveRecord::ConnectionAdapters::ConnectionPool, disconnect!: nil)
+    allow(Rafelo::Core::MigrationRecord).to receive(:connection_pool).and_return(pool)
+    allow(Rails).to receive(:env).and_return(ActiveSupport::StringInquirer.new("production"))
+
+    expect { Rafelo::Core::AuditPartitionMaintenanceJob.perform_now }
+      .to raise_error("partition maintenance failed")
+
+    expect(pool).to have_received(:disconnect!).once
+  end
+
+  it "leaves the shared pool alone outside production" do
+    allow(Rafelo::Core::MigrationRecord).to receive(:connection_pool).and_call_original
+
+    expect { Rafelo::Core::AuditPartitionMaintenanceJob.perform_now }.not_to raise_error
+
+    expect(Rafelo::Core::MigrationRecord).not_to have_received(:connection_pool)
+  end
+
   it "drops only whole months older than the retention period" do
     connection = ActiveRecord::Base.connection
     connection.execute(<<~SQL)
