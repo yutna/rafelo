@@ -8,7 +8,25 @@ require "json"
 require "yaml"
 require "erb"
 require "dotenv"
-require "kamal"
+# Preflight uses only Kamal::Configuration and Kamal::Secrets::Adapters. Kamal's
+# own top-level require also eager-loads Kamal::Cli and every command, which is
+# most of a preflight run and pushed the deploy-preflight canary over its
+# wall-time budget on schedule (TS-07, WF-03). Set up the gem's Zeitwerk loader
+# as kamal.rb does, without the CLI eager load.
+require "active_support"
+require "zeitwerk"
+require "tmpdir"
+require "uri"
+module Kamal
+  class ConfigurationError < StandardError; end
+end
+kamal_lib = File.join((Gem.loaded_specs["kamal"] || Gem::Specification.find_by_name("kamal")).full_gem_path, "lib")
+kamal_loader = Zeitwerk::Loader.new
+kamal_loader.tag = "kamal"
+kamal_loader.inflector = Zeitwerk::GemInflector.new(File.join(kamal_lib, "kamal.rb"))
+kamal_loader.push_dir(kamal_lib)
+kamal_loader.ignore(File.join(kamal_lib, "kamal", "sshkit_with_ext.rb"))
+kamal_loader.setup
 require_relative "env_file"
 
 deploy = false
