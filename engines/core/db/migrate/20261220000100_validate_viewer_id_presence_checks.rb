@@ -8,13 +8,9 @@ class ValidateViewerIdPresenceChecks < ActiveRecord::Migration[8.1]
   }.freeze
 
   def up
+    prepare_session_timeouts
     CHECKS.each do |table, name|
-      if blank_viewer_rows?(table)
-        say "#{table}: keeping #{name} NOT VALID; existing rows have a blank viewer_id. " \
-            "Clean them, then VALIDATE CONSTRAINT #{name}."
-        next
-      end
-      validate_check_constraint table, name: name
+      validate_or_keep_not_valid(table, name)
     end
   end
 
@@ -27,7 +23,23 @@ class ValidateViewerIdPresenceChecks < ActiveRecord::Migration[8.1]
 
   private
 
-  def blank_viewer_rows?(table)
-    connection.select_value("SELECT EXISTS (SELECT 1 FROM #{table} WHERE viewer_id = '')")
+  # StrongMigrations sets its session timeouts on the first migration method
+  # call and remembers that it did; trigger that call before any savepoint so
+  # rolling back a rescued CheckViolation cannot discard the SETs.
+  def prepare_session_timeouts
+    select_value("SELECT 1")
+  end
+
+  # One validation pass per table under one savepoint: a legacy row that
+  # violates the check leaves the constraint NOT VALID instead of aborting the
+  # upgrade, while the table scan stays on the one statement and a timeout or
+  # any other failure is not swallowed.
+  def validate_or_keep_not_valid(table, name)
+    connection.transaction(requires_new: true) do
+      validate_check_constraint table, name: name
+    end
+  rescue ActiveRecord::CheckViolation
+    say "#{table}: keeping #{name} NOT VALID; existing rows have a blank viewer_id. " \
+        "Clean them, then run ALTER TABLE #{table} VALIDATE CONSTRAINT #{name}."
   end
 end
