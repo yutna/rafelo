@@ -77,7 +77,7 @@ module Rafelo
 
       def result(payload)
         Result.new(
-          viewer: Viewer.new(id: payload.dig("viewer", "id").to_s, name: payload.dig("viewer", "name").to_s),
+          viewer: build_viewer(payload),
           access_token: payload.fetch("access_token"),
           refresh_token: payload.fetch("refresh_token"),
           access_expires_at: Time.current + payload.fetch("expires_in").to_i.seconds,
@@ -85,6 +85,12 @@ module Rafelo
         )
       rescue KeyError, TypeError, NoMethodError
         raise ApplicationError.new("unexpected", "Upstream returned malformed JSON")
+      end
+
+      def build_viewer(payload)
+        Viewer.new(id: payload.dig("viewer", "id"), name: payload.dig("viewer", "name"))
+      rescue ArgumentError
+        raise ApplicationError.new("unexpected", "Upstream returned no viewer id")
       end
     end
   end

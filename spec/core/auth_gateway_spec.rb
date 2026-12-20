@@ -65,4 +65,48 @@ RSpec.describe Rafelo::Core::AuthGateway do
     expect { gateway.refresh(refresh_token: "old-refresh") }
       .to raise_error(Rafelo::Core::ApplicationError) { |error| expect(error.code).to eq("unexpected") }
   end
+
+  def auth_response(overrides = {})
+    {
+      viewer: { id: 7, name: "Ada" },
+      access_token: "access-secret",
+      refresh_token: "refresh-secret",
+      expires_in: 300,
+      grants: [ "billing:invoice:read" ]
+    }.merge(overrides).to_json
+  end
+
+  it "fails closed when a sign-in answer has no viewer id" do
+    stub_request(:post, "http://localhost:4000/auth/sign_in")
+      .to_return(status: 200, body: auth_response(viewer: { name: "Ada" }), headers: { "Content-Type" => "application/json" })
+
+    expect { gateway.sign_in(email: "ada@example.test", password: "secret") }
+      .to raise_error(Rafelo::Core::ApplicationError) do |error|
+        expect(error.code).to eq("unexpected")
+        expect(error.message).to include("viewer id")
+      end
+  end
+
+  it "fails closed when a sign-in answer has a null viewer id" do
+    stub_request(:post, "http://localhost:4000/auth/sign_in")
+      .to_return(
+        status: 200,
+        body: auth_response(viewer: { id: nil, name: "Ada" }),
+        headers: { "Content-Type" => "application/json" }
+      )
+
+    expect { gateway.sign_in(email: "ada@example.test", password: "secret") }
+      .to raise_error(Rafelo::Core::ApplicationError) { |error| expect(error.code).to eq("unexpected") }
+  end
+
+  it "fails closed when a refresh answer has no viewer id" do
+    stub_request(:post, "http://localhost:4000/auth/refresh")
+      .to_return(status: 200, body: auth_response(viewer: {}), headers: { "Content-Type" => "application/json" })
+
+    expect { gateway.refresh(refresh_token: "old-refresh") }
+      .to raise_error(Rafelo::Core::ApplicationError) do |error|
+        expect(error.code).to eq("unexpected")
+        expect(error.message).to include("viewer id")
+      end
+  end
 end

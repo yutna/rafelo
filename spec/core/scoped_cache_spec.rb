@@ -53,6 +53,13 @@ RSpec.describe Rafelo::Core::ScopedCache do
     expect { described_class.fetch(scope: :viewer, module: :core, key: "x", ttl: 1.minute) { 1 } }.to raise_error(ArgumentError)
   end
 
+  it "rejects a viewer cache with a blank viewer id" do
+    viewer = Struct.new(:id).new("")
+
+    expect { described_class.fetch(scope: :viewer, module: :core, key: "x", ttl: 1.minute, viewer: viewer) { 1 } }
+      .to raise_error(ArgumentError, /viewer/)
+  end
+
   it "rejects a caller from another engine" do
     allow(described_class).to receive(:caller_locations).and_return(
       [ double(path: "/app/engines/billing/app/models/cache.rb") ]
