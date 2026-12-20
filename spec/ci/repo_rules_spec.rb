@@ -76,6 +76,36 @@ RSpec.describe RepoRules do
       expect(findings).to include(include("the active tag ruleset conditions are"))
     end
 
+    it "reports a branch ruleset whose scope no longer includes the default branch" do
+      expected = {
+        "target" => "branch",
+        "enforcement" => "active",
+        "bypass_actors" => [],
+        "conditions" => { "ref_name" => { "include" => [ "~DEFAULT_BRANCH" ], "exclude" => [] } },
+        "rules" => []
+      }
+      active = {
+        "enforcement" => "active",
+        "bypass_actors" => [],
+        "conditions" => { "ref_name" => { "include" => [ "refs/heads/other" ], "exclude" => [] } },
+        "rules" => []
+      }
+
+      findings = comparer(expected).findings(active)
+
+      expect(findings).to include(include("the active ruleset conditions are"))
+    end
+
+    it "records the unreadable bypass list as a limit with the read-only workflow token" do
+      expected = { "target" => "branch", "enforcement" => "active", "bypass_actors" => [],
+                   "rules" => [ { "type" => "deletion" } ] }
+      active = { "enforcement" => "active", "rules" => [ { "type" => "deletion" } ] }
+      comparer = RepoRules::Comparer.new(expected: expected, root: Dir.mktmpdir, bypass_limit: true)
+
+      expect(comparer.findings(active)).to eq([])
+      expect(comparer.notices).to include(a_string_including("recorded limit"))
+    end
+
     it "compares bypass actors order-insensitively" do
       alice = { "actor_type" => "User", "actor_id" => 1, "bypass_mode" => "always" }
       team = { "actor_type" => "Team", "actor_id" => 2, "bypass_mode" => "pull_request" }
