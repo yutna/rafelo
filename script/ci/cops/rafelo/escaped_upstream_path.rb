@@ -6,15 +6,14 @@ module RuboCop
       # Gateway paths are built from escaped segments (SEC-14).
       class EscapedUpstreamPath < Base
         MSG = "Rafelo/EscapedUpstreamPath: wrap each interpolated path segment in " \
-              "ERB::Util.url_encode(...) or Rafelo::Core::UpstreamPath.segment(...) (SEC-14)."
+              "ERB::Util.url_encode(...) (SEC-14)."
         PATH_ARGUMENT = {
           get: 0, post: 0, put: 0, patch: 0, delete: 0, head: 0,
           request: 1, stream: 1
         }.freeze
         SEND_METHODS = %i[send public_send __send__].freeze
         WRAPPERS = {
-          "ERB::Util" => "url_encode",
-          "Rafelo::Core::UpstreamPath" => "segment"
+          "ERB::Util" => "url_encode"
         }.freeze
 
         def on_send(node)
