@@ -103,13 +103,19 @@ namespace :formats do
   end
 
   # The release tags are the checked source for the N-2 window: the folders
-  # that happen to remain cannot prove which release is two behind. A
-  # repository with fewer than three releases has no N-2 window yet, but a
-  # shallow clone or a tag-less history beyond the first release must not
-  # silently skip the check: the caller gets a clear failure or warning so an
-  # unfetched or untagged baseline is never mistaken for a proven window.
+  # that happen to remain cannot prove which release is two behind. The first
+  # release has no N-2 window and needs no tags; past it, a shallow clone or a
+  # tag-less history must not silently skip the check: the caller gets a clear
+  # failure or warning so an unfetched or untagged baseline is never mistaken
+  # for a proven window.
   def required_n_minus_two(root, version)
     current = Gem::Version.new(version)
+    return if current <= Gem::Version.new("0.1.0")
+
+    if shallow_repository?(root)
+      abort "formats: shallow clone cannot prove the N-2 window; fetch the tags (fetch-depth: 0)"
+    end
+
     output, status = Open3.capture2("git", "-C", root.to_s, "tag", "--list", "v*")
     abort "formats: cannot read the release tags" unless status.success?
 
@@ -118,11 +124,7 @@ namespace :formats do
       match && Gem::Version.new(match[1])
     end.uniq.select { |tag| tag < current }.sort
     return "v#{previous[-2]}" if previous.length >= 2
-    return if current <= Gem::Version.new("0.1.0")
 
-    if shallow_repository?(root)
-      abort "formats: shallow clone cannot prove the N-2 window; fetch the tags (fetch-depth: 0)"
-    end
     if previous.empty?
       abort "formats: no release tags are visible for v#{version}; fetch the tags to prove the N-2 window"
     end
