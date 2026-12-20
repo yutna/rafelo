@@ -1338,7 +1338,9 @@ interrupted `CREATE INDEX CONCURRENTLY` leaves an INVALID index behind
   is an add, a copy, and a drop, never `rename_column` on a live table.
 - Indexes are created concurrently (`algorithm: :concurrently` with
   `disable_ddl_transaction!`). Constraints are added `NOT VALID` and validated
-  in a separate migration.
+  in a separate migration; that migration leaves a constraint `NOT VALID` with
+  a notice instead of failing the deploy when legacy rows still violate it,
+  and validates it once those rows are cleaned.
 - Migrations run with a short lock timeout, so a migration queued behind a
   long query fails instead of blocking every request, and with a statement
   timeout below `deploy_timeout`, so a boot-time statement that would

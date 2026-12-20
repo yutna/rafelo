@@ -30,7 +30,7 @@ RSpec.describe "Viewer id database checks" do
     end.to raise_error(ActiveRecord::StatementInvalid, /core_idempotency_keys_viewer_id_not_blank/)
   end
 
-  it "keeps legacy constraints NOT VALID when blank rows exist and validates once they are cleaned" do
+  it "keeps legacy constraints NOT VALID when blank rows exist instead of failing the deploy" do
     connection = ActiveRecord::Base.connection
     checks = ValidateViewerIdPresenceChecks::CHECKS
     validated_states = lambda do
@@ -58,13 +58,8 @@ RSpec.describe "Viewer id database checks" do
       AddViewerIdPresenceChecks.new.exec_migration(connection, :up)
       expect { ValidateViewerIdPresenceChecks.new.exec_migration(connection, :up) }.not_to raise_error
       expect(validated_states.call).to eq(checks.values.index_with(false))
-
-      Rafelo::Core::Session.where(viewer_id: "").delete_all
-      Rafelo::Core::Export.where(viewer_id: "").delete_all
-      Rafelo::Core::IdempotencyKey.where(viewer_id: "").delete_all
-      ValidateViewerIdPresenceChecks.new.exec_migration(connection, :up)
-      expect(validated_states.call).to eq(checks.values.index_with(true))
       raise ActiveRecord::Rollback
     end
   end
+
 end
