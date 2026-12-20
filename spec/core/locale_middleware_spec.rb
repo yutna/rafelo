@@ -23,6 +23,22 @@ RSpec.describe Rafelo::Core::LocaleMiddleware do
     end
   end
 
+  it "does not exempt a path that resolves to an existing file outside public/" do
+    missing_status, = middleware.call(request("/definitely-missing"))
+    traversal_status, headers, = middleware.call(request("/../Gemfile"))
+
+    expect(traversal_status).to eq(missing_status)
+    expect(traversal_status).to eq(302)
+    expect(headers["Location"]).to eq("/en/../Gemfile")
+  end
+
+  it "does not exempt traversal to key, config files, or system paths" do
+    %w[/../Gemfile /../config/database.yml /../config/master.key /../../etc/passwd /../../../../../../etc/passwd].each do |path|
+      status, = middleware.call(request(path))
+      expect(status).to eq(302), "#{path} was exempt"
+    end
+  end
+
   it "adds the default locale to an unprefixed path and keeps the path and query" do
     status, headers, = middleware.call(request("/nope?x=1"))
 

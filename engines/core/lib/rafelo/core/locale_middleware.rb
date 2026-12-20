@@ -7,6 +7,11 @@ module Rafelo
 
       def initialize(app)
         @app = app
+        public_dir = Rails.root.join("public")
+        @public_files = Dir.glob("**/*", base: public_dir)
+          .select { |path| public_dir.join(path).file? }
+          .to_h { |path| [ path, true ] }
+          .freeze
       end
 
       def call(env)
@@ -33,8 +38,7 @@ module Rafelo
       def exempt?(path)
         return true if EXEMPT_PREFIXES.any? { |prefix| path == prefix || path.start_with?("#{prefix}/") }
 
-        file = Rails.root.join("public", path.delete_prefix("/"))
-        File.file?(file)
+        @public_files.key?(path.delete_prefix("/"))
       end
 
       def trailing_slash?(path)
