@@ -44,7 +44,7 @@ failures it actually hit or narrowly missed.
 | 29 | Fake upstream or test sign-in routes ship to production | SEC-12 | `script/ci/production_routes` as a dummy boot (`.env.ci.production`, dummy credentials) |
 | 30 | Viewer-specific data is cached under a shared key and shown to someone else | BE-17 | `ScopedCache` + `Rafelo/CacheOnlyThroughScopedCache` |
 | 31 | One page calls the upstream once per row and becomes slow under load | BE-16 | upstream call budget + deadline |
-| 32 | User input steers an upstream request to another host | SEC-14 | client specs + `Rafelo/FaradayOnlyInUpstreamClient` + `Rafelo/NoTlsVerifyDisable` |
+| 32 | User input steers an upstream request to another host | SEC-14 | client specs + `Rafelo/FaradayOnlyInUpstreamClient` + `Rafelo/NoTlsVerifyDisable` + `Rafelo/EscapedUpstreamPath` |
 | 33 | Props expose fields the viewer should not see | CT-10 | strict schemas (a prop outside the schema fails its request spec) + review |
 | 34 | A double click or retry creates two upstream records; a stale edit overwrites a newer one | BE-15 | idempotency key + `resource.conflict` |
 | 35 | camelCase params arrive where snake_case is expected and strong parameters drop them | BE-14 | request spec |

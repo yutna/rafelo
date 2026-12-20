@@ -571,6 +571,46 @@ unless tls_pair_status.exitstatus == 1 && tls_pair.scan("Rafelo/NoTlsVerifyDisab
   exit 1
 end
 
+escaped_bad, escaped_bad_status = stdin_run(
+  "Rafelo/EscapedUpstreamPath", "app/gateways/escaped_canary_gateway.rb",
+  <<~RUBY
+    class EscapedCanaryGateway < Rafelo::Core::Gateway
+      def find(id)
+        client.get("invoices/\#{id}")
+      end
+    end
+  RUBY
+)
+unless escaped_bad_status.exitstatus == 1 && escaped_bad.include?("Rafelo/EscapedUpstreamPath")
+  warn "cops_canary: EscapedUpstreamPath missed a raw interpolated path"
+  warn escaped_bad
+  exit 1
+end
+escaped_legal, escaped_legal_status = stdin_run(
+  "Rafelo/EscapedUpstreamPath", "app/gateways/escaped_canary_gateway.rb",
+  <<~RUBY
+    class EscapedCanaryGateway < Rafelo::Core::Gateway
+      def find(id)
+        client.get("invoices/\#{ERB::Util.url_encode(id)}")
+        client.get("invoices/\#{Rafelo::Core::UpstreamPath.segment(id)}")
+        client.get("invoices")
+        client.get(PATH)
+        client.stream(:get, "reports/\#{ERB::Util.url_encode(id)}") { |chunk| chunk }
+      end
+    end
+    class NotAGateway
+      def find(id)
+        client.get("invoices/\#{id}")
+      end
+    end
+  RUBY
+)
+unless escaped_legal_status.exitstatus.zero?
+  warn "cops_canary: EscapedUpstreamPath flagged an escaped, literal or non-gateway path"
+  warn escaped_legal
+  exit 1
+end
+
 cache_config, cache_config_status = stdin_run(
   "Rafelo/CacheOnlyThroughScopedCache", "config/initializers/cache_canary.rb",
   "Rails.cache.fetch(\"x\") { 1 }\n::Rails.cache.fetch(\"x\") { 1 }\n"

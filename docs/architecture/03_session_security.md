@@ -591,12 +591,12 @@ image build (BE-08), until it gets a dummy value in one of them.
   empty, `.`, or `..` names no resource: the client refuses it before any call
   with `resource.not_found` (`404`). The client never decodes a path before
   checking it: a segment that holds a percent-encoded dot, slash, backslash,
-  or NUL (`%2e`, `%2f`, `%5c`, `%00`, in any letter case) is refused the same
-  way, so an upstream that decodes cannot be walked out of the base path. Client specs have one row per refused
+  NUL, question mark, or hash (`%2e`, `%2f`, `%5c`, `%00`, `%3f`, `%23`, in
+  any letter case) is refused the same way, so an upstream that decodes cannot be walked out of the base path. Client specs have one row per refused
   class: a leading `/`, `//`, a scheme, `?`, `#`, `\`, and a control
   character each raise; `..`, `.`, and an empty segment each answer `404`
-  with no request made; `%2e%2e`, `%2F`, `%5c`, and `%00` each answer `404`
-  with no request made; and a kept base path.
+  with no request made; `%2e%2e`, `%2F`, `%5c`, `%00`, `%3f`, and `%23`
+  each answer `404` with no request made; and a kept base path.
 - `UpstreamClient` follows no redirects (BE-05) and never disables TLS
   verification.
 - It limits response size to the upstream's `max_response_bytes`
