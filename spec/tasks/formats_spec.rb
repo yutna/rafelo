@@ -134,6 +134,26 @@ RSpec.describe "formats tasks" do
     end
   end
 
+  it "fails a shallow clone even when two prior release tags are visible" do
+    prepare_root(version: "0.3.0", tags: %w[0.1.0 0.2.0], shallow: true) do |_root, _source|
+      expect { run_task("formats:check") }
+        .to raise_error(SystemExit, /shallow clone.*fetch-depth: 0/)
+        .and output(/shallow clone.*fetch-depth: 0/).to_stderr
+    end
+  end
+
+  it "does not read tags for the first release, even in a shallow clone" do
+    prepare_root(version: "0.1.0", tags: [], shallow: true) do |root, source|
+      write_job(root, "active_fixture_job", ACTIVE_JOB)
+      folder = root.join("spec/fixtures/formats/v0.1.0")
+      copy_fixture_files(source, folder)
+      File.write(folder.join("jobs.json"), JSON.pretty_generate([ job_row(ActiveFixtureJob) ]))
+
+      expect(Open3).not_to receive(:capture2)
+      expect { run_task("formats:check") }.not_to raise_error
+    end
+  end
+
   it "fails a tag-less repository beyond the first release instead of skipping the N-2 window" do
     prepare_root(version: "0.2.0", tags: []) do |_root, _source|
       expect { run_task("formats:check") }
