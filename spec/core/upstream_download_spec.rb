@@ -191,6 +191,30 @@ RSpec.describe "Upstream download streaming" do
 
     expect(chunks).to be_empty
   end
+
+  it "keeps a delayed viewer stall ahead of the deadline timer" do
+    config = stalled_config(threshold: 1)
+    client = Rafelo::Core::UpstreamClient.new(
+      name: :delayed_stall, config: config, token_provider: token,
+      deadline: Rafelo::Core::RequestDeadline.new(0.05)
+    )
+    stub_request(:get, "http://upstream.test/report").to_return(status: 200, body: "hello world")
+    Rafelo::Core::Metrics.reset!
+
+    result = catch(:rafelo_download_stalled) do
+      client.stream(:get, "report") do
+        sleep 0.2
+        throw :rafelo_download_stalled, :stalled
+      end
+      :finished
+    end
+
+    expect(result).to eq(:stalled)
+    expect(client.instance_variable_get(:@breaker).color).to eq(:green)
+    expect(Rafelo::Core::Metrics.snapshot.counters).not_to include(
+      [ "rafelo_upstream_errors_total", { upstream: "delayed_stall", code: "upstream.timeout" } ]
+    )
+  end
 end
 
 RSpec.describe Rafelo::Core::DownloadLimiter do
