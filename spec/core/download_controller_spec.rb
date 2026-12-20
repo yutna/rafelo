@@ -117,6 +117,41 @@ RSpec.describe Rafelo::Core::DownloadController do
     expect(breaker.color).to eq(:green)
   end
 
+  it "keeps a delayed sink wake ahead of the deadline timer" do
+    deadline = Rafelo::Core::RequestDeadline.new(0.05)
+    controller = build_controller(deadline)
+    token = Struct.new(:token, :service?).new("secret", false)
+    client = Rafelo::Core::UpstreamClient.new(
+      name: :delayed_sink_download, config: upstream_config, token_provider: token, deadline: deadline
+    )
+    env = Struct.new(:status, :response_headers).new(200, { "content-length" => "5" })
+    connection = Object.new
+    connection.define_singleton_method(:run_request) do |_method, _path, _body, _headers, &block|
+      request = Struct.new(:options).new(Struct.new(:timeout, :open_timeout, :write_timeout, :on_data).new)
+      block.call(request)
+      request.options.on_data.call("hello", 5, env)
+    end
+    pool = Object.new
+    pool.define_singleton_method(:with) { |deadline:, &block| block.call(connection) }
+    client.instance_variable_set(:@connection_pool, pool)
+    allow(controller).to receive(:enqueue) do
+      sleep 0.2
+      false
+    end
+    source = ->(&block) { client.stream(:get, "chunks") { |chunk| block.call(chunk) } }
+    breaker = client.instance_variable_get(:@breaker)
+    Rafelo::Core::Metrics.reset!
+
+    expect do
+      controller.send(:send_download, filename: "report.txt", source: source)
+    end.to raise_error(Rafelo::Core::DownloadStalled)
+
+    expect(breaker.color).to eq(:green)
+    expect(Rafelo::Core::Metrics.snapshot.counters).not_to include(
+      [ "rafelo_upstream_errors_total", { upstream: "delayed_sink_download", code: "upstream.timeout" } ]
+    )
+  end
+
   it "leaves a half-open circuit unchanged when the upstream sends no first byte" do
     started = Queue.new
     release = Queue.new

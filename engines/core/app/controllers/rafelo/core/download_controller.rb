@@ -42,7 +42,7 @@ module Rafelo
           Current.set(**context) do
             stalled = catch(DOWNLOAD_STALLED) do
               source.call do |chunk|
-                throw DOWNLOAD_STALLED, true unless enqueue(queue, deadline, [ :chunk, chunk ])
+                accept_chunk(queue, deadline, chunk)
               end
               enqueue(queue, deadline, [ :done ])
               false
@@ -110,6 +110,16 @@ module Rafelo
           return DOWNLOAD_EMPTY if kind == :done
           raise value if kind == :error
         end
+      end
+
+      # The upstream client's deadline timer can fire while this sink is
+      # waiting for room; catch it here, before the breaker sees an exception,
+      # and throw the stall (BE-18). A delayed wake past the 50 ms grace thus
+      # still records neither a failure nor a success.
+      def accept_chunk(queue, deadline, chunk)
+        throw DOWNLOAD_STALLED, true unless enqueue(queue, deadline, [ :chunk, chunk ])
+      rescue Timeout::Error
+        throw DOWNLOAD_STALLED, true
       end
 
       # A slow client stops the consumer inside stream.write; the producer must
