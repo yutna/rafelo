@@ -13,7 +13,9 @@ module Rafelo
         scope = scope.to_sym
         raise ArgumentError, "unknown cache scope #{scope.inspect}" unless SCOPES.include?(scope)
         raise ArgumentError, "module is required" if module_name.nil?
-        raise ArgumentError, "a viewer cache needs a viewer" if scope == :viewer && viewer.nil?
+        if scope == :viewer && (viewer.nil? || viewer.id.to_s.strip.empty?)
+          raise ArgumentError, "a viewer cache needs a viewer with an id"
+        end
         raise ArgumentError, "a public cache must not carry viewer data" if scope == :public && (viewer || grants)
 
         caller_engine = caller_locations(1, 5).filter_map { |location| location.path[%r{/engines/([^/]+)/}, 1] }.first

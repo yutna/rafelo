@@ -1,11 +1,3 @@
---
--- PostgreSQL database dump
---
-
-
--- Dumped from database version 18.6 (Debian 18.6-1.pgdg13+2)
--- Dumped by pg_dump version 18.6 (Debian 18.6-1.pgdg13+2)
-
 SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
@@ -17,18 +9,6 @@ SET check_function_bodies = false;
 SET xmloption = content;
 SET client_min_messages = warning;
 SET row_security = off;
-
---
--- Name: public; Type: SCHEMA; Schema: -; Owner: -
---
-
-
-
---
--- Name: SCHEMA public; Type: COMMENT; Schema: -; Owner: -
---
-
-
 
 --
 -- Name: rafelo_core_audit_events_append_only(); Type: FUNCTION; Schema: public; Owner: -
@@ -267,7 +247,8 @@ CREATE TABLE public.core_exports (
     expires_at timestamp(6) without time zone NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    format_version integer DEFAULT 1 NOT NULL
+    format_version integer DEFAULT 1 NOT NULL,
+    CONSTRAINT core_exports_viewer_id_not_blank CHECK (((viewer_id)::text <> ''::text))
 );
 
 
@@ -306,7 +287,8 @@ CREATE TABLE public.core_idempotency_keys (
     expires_at timestamp(6) without time zone NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    format_version integer DEFAULT 1 NOT NULL
+    format_version integer DEFAULT 1 NOT NULL,
+    CONSTRAINT core_idempotency_keys_viewer_id_not_blank CHECK (((viewer_id)::text <> ''::text))
 );
 
 
@@ -353,7 +335,8 @@ CREATE TABLE public.core_sessions (
     last_seen_at timestamp(6) without time zone,
     grants_generation integer DEFAULT 0 NOT NULL,
     grants_fetched_generation integer DEFAULT 0 NOT NULL,
-    format_version integer DEFAULT 1 NOT NULL
+    format_version integer DEFAULT 1 NOT NULL,
+    CONSTRAINT core_sessions_viewer_id_not_blank CHECK (((viewer_id)::text <> ''::text))
 );
 
 
@@ -1715,6 +1698,24 @@ ALTER TABLE ONLY public.solid_queue_scheduled_executions
 -- PostgreSQL database dump complete
 --
 
-SET search_path TO public;
+SET search_path TO "$user", public;
 
-INSERT INTO "schema_migrations" (version) VALUES ('20261112120000'), ('20261112120100'), ('20261112120200'), ('20261113000000'), ('20261113000100'), ('20261113000200'), ('20261113000300'), ('20261113000400'), ('20261113000500'), ('20261113000600'), ('20261113000700'), ('20261113000800'), ('20261113000900'), ('20261113035028'), ('20261114000000');
+INSERT INTO "schema_migrations" (version) VALUES
+('20261220000100'),
+('20261220000000'),
+('20261114000000'),
+('20261113035028'),
+('20261113000900'),
+('20261113000800'),
+('20261113000700'),
+('20261113000600'),
+('20261113000500'),
+('20261113000400'),
+('20261113000300'),
+('20261113000200'),
+('20261113000100'),
+('20261113000000'),
+('20261112120200'),
+('20261112120100'),
+('20261112120000');
+

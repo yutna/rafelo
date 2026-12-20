@@ -100,6 +100,52 @@ RSpec.describe "Session flow", type: :request do
     expect(Rafelo::Core::AuditEvent.where(event: "sign_in", outcome: "failure").count).to eq(0)
   end
 
+  it "renders the unexpected error page and creates no session when the sign-in answer has no viewer id" do
+    stub_request(:post, "http://localhost:4000/auth/sign_in")
+      .to_return(
+        status: 200,
+        body: {
+          viewer: { name: "Ada" },
+          access_token: "access-secret",
+          refresh_token: "refresh-secret",
+          expires_in: 300,
+          grants: [ "billing:invoice:read" ]
+        }.to_json,
+        headers: { "Content-Type" => "application/json" }
+      )
+
+    post "/en/sign_in", params: { email: "ada@example.test", password: "secret" }
+
+    expect(response).to have_http_status(:internal_server_error)
+    page = JSON.parse(response.body[/<script[^>]*data-page="app"[^>]*>(.*?)<\/script>/m, 1])
+    expect(page.dig("props", "data", "code")).to eq("unexpected")
+    expect(Rafelo::Core::Session.count).to eq(0)
+    expect(Rafelo::Core::AuditEvent.where(event: "sign_in", outcome: "success").count).to eq(0)
+  end
+
+  it "renders the unexpected error page and creates no session when the sign-in viewer id is null" do
+    stub_request(:post, "http://localhost:4000/auth/sign_in")
+      .to_return(
+        status: 200,
+        body: {
+          viewer: { id: nil, name: "Ada" },
+          access_token: "access-secret",
+          refresh_token: "refresh-secret",
+          expires_in: 300,
+          grants: [ "billing:invoice:read" ]
+        }.to_json,
+        headers: { "Content-Type" => "application/json" }
+      )
+
+    post "/en/sign_in", params: { email: "ada@example.test", password: "secret" }
+
+    expect(response).to have_http_status(:internal_server_error)
+    page = JSON.parse(response.body[/<script[^>]*data-page="app"[^>]*>(.*?)<\/script>/m, 1])
+    expect(page.dig("props", "data", "code")).to eq("unexpected")
+    expect(Rafelo::Core::Session.count).to eq(0)
+    expect(Rafelo::Core::AuditEvent.where(event: "sign_in", outcome: "success").count).to eq(0)
+  end
+
   it "builds the sign-in form href through Urls" do
     get "/en/sign_in", params: { return_to: "/en/dummy/widgets" }
 
