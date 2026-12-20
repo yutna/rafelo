@@ -85,6 +85,11 @@ RSpec.describe "Viewer id presence migration", :database_roles,
   it "validates clean tables while a legacy-blank table stays NOT VALID and keeps the timeouts" do
     @connection.execute("INSERT INTO core_sessions (viewer_id) VALUES ('')")
     quietly { add_constraints }
+    @connection.execute("RESET statement_timeout")
+    @connection.execute("RESET lock_timeout")
+    expect(@connection.select_value("SHOW statement_timeout")).to eq("0")
+    expect(@connection.select_value("SHOW lock_timeout")).to eq("0")
+
     quietly { validate_constraints }
 
     expect(states).to eq(
