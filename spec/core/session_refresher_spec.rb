@@ -30,6 +30,30 @@ RSpec.describe Rafelo::Core::SessionRefresher do
     end.to raise_error(ArgumentError, /missing keyword: :deadline/)
   end
 
+  it "bounds the winner by monotonic time from before the claim, not the wall clock" do
+    session = start_session
+    gateway = Class.new do
+      attr_reader :remaining
+
+      def initialize(result)
+        @result = result
+      end
+
+      def refresh(refresh_token:, deadline: nil)
+        @remaining = deadline.remaining
+        @result
+      end
+    end.new(result)
+    allow(Time).to receive(:current).and_return(Time.zone.now - 5.seconds)
+
+    described_class.new(
+      session: session, gateway: gateway, timeout: 15, force: true,
+      deadline: Rafelo::Core::RequestDeadline.new(30)
+    ).call
+
+    expect(gateway.remaining).to be_between(13.0, 14.0)
+  end
+
   it "returns the successor token when another caller wins the refresh race" do
     session = start_session
     gateway = Class.new do

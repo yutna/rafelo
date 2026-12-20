@@ -1195,8 +1195,8 @@ in total           Σ over process kinds (count × pool) + headroom ≤ connecti
 timeouts           proxy response timeout and Thruster write timeout ≥ stored-stream absolute cap (BE-18)
                    > request deadline (BE-16) > each upstream's read timeout
                    e.g. 900 s ≥ 800 s > 10 s > 8 s
-refresh takeover   the refresh call deadline is min(caller deadline, refreshing_since + sessions.refresh_timeout_seconds − margin)
-                   and stays below sessions.refresh_timeout_seconds (SEC-03)
+refresh takeover   the refresh call deadline is min(caller deadline, monotonic instant just before the claim UPDATE + sessions.refresh_timeout_seconds − margin)
+                   and stays below sessions.refresh_timeout_seconds, with refresh_timeout_seconds − margin above the token upstream read_timeout (SEC-03)
                    e.g. request min(10 s, 15 s − 1 s) = 10 s; job min(30 s, 15 s − 1 s) = 14 s
 ```
 

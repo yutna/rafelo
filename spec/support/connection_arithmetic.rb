@@ -189,9 +189,14 @@ class ConnectionArithmetic
 
     margin = refresh_margin
     refresh_deadline = [ deadline, job_deadline, refresh_timeout - margin ].min
-    return if refresh_timeout > margin && refresh_deadline.positive? && refresh_deadline < refresh_timeout
+    unless refresh_timeout > margin && refresh_deadline.positive? && refresh_deadline < refresh_timeout
+      raise "BE-21: #{name}: refresh call deadline #{refresh_deadline} must stay below sessions.refresh_timeout_seconds #{refresh_timeout} with margin #{margin}"
+    end
 
-    raise "BE-21: #{name}: refresh call deadline #{refresh_deadline} must stay below sessions.refresh_timeout_seconds #{refresh_timeout} with margin #{margin}"
+    token_read_timeout = Integer(upstreams.fetch("api").fetch("read_timeout"))
+    unless refresh_timeout - margin > token_read_timeout
+      raise "BE-21: #{name}: sessions.refresh_timeout_seconds #{refresh_timeout} minus margin #{margin} must exceed the token upstream read timeout #{token_read_timeout}"
+    end
   end
 
   def check_pools!
