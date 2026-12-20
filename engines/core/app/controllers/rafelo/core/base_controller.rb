@@ -200,7 +200,7 @@ module Rafelo
       end
 
       def require_module_enabled
-        entry = Modules.for_path(request.original_fullpath)
+        entry = Modules.for_controller(self.class)
         return unless entry&.flag && !Flags.enabled?(entry.flag)
 
         raise ActionController::RoutingError, "Not Found"

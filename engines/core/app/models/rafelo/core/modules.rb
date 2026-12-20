@@ -58,6 +58,15 @@ module Rafelo
           all.find { |entry| entry.path.split("/")[1] == segment }
         end
 
+        # ARCH-06: the flag belongs to the controller's engine, never to the
+        # URL's first segment (two modules may share one).
+        def for_controller(controller_class)
+          all.find do |entry|
+            namespace = entry.engine.respond_to?(:railtie_namespace) ? entry.engine.railtie_namespace : entry.engine
+            namespace && controller_class.module_parents.include?(namespace)
+          end
+        end
+
         def fetch(key)
           entries.find { |entry| entry.key == key.to_sym } ||
             raise(KeyError, "unknown module #{key.inspect}")
