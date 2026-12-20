@@ -3,7 +3,7 @@ require "rails_helper"
 require Rails.root.join("engines/core/spec/dummy_engine/lib/dummy_engine")
 
 RSpec.describe "Module gating", type: :request do
-  def dark_entry
+  def dark_entry(flag: :dummy_flag)
     Rafelo::Core::Modules::Entry.new(
       key: :dummy,
       engine: DummyEngine::Engine,
@@ -11,7 +11,19 @@ RSpec.describe "Module gating", type: :request do
       permission_prefixes: [ "dummy" ],
       legacy_paths: {},
       nav: {},
-      flag: :dummy_flag
+      flag: flag
+    )
+  end
+
+  def other_entry(flag:)
+    Rafelo::Core::Modules::Entry.new(
+      key: :other,
+      engine: Rafelo::ExampleOrders::Engine,
+      path: "/dummy/orders",
+      permission_prefixes: [ "other" ],
+      legacy_paths: {},
+      nav: {},
+      flag: flag
     )
   end
 
@@ -30,6 +42,24 @@ RSpec.describe "Module gating", type: :request do
 
   it "serves the route when the module flag is on" do
     allow(Rafelo::Core::Flags).to receive(:enabled?).with(:dummy_flag).and_return(true)
+
+    get "/en/dummy/widgets", headers: auth_headers
+
+    expect(response).to have_http_status(:ok)
+  end
+
+  it "checks the controller's engine when another module shares the first path segment" do
+    allow(Rafelo::Core::Modules).to receive(:all).and_return([ other_entry(flag: nil), dark_entry(flag: :dummy_flag) ])
+    allow(Rafelo::Core::Flags).to receive(:enabled?).with(:dummy_flag).and_return(false)
+
+    get "/en/dummy/widgets"
+
+    expect(response).to have_http_status(:not_found)
+  end
+
+  it "serves the controller's own module when another module sharing the segment is dark" do
+    allow(Rafelo::Core::Modules).to receive(:all).and_return([ other_entry(flag: :other_flag), dark_entry(flag: nil) ])
+    allow(Rafelo::Core::Flags).to receive(:enabled?).with(:other_flag).and_return(false)
 
     get "/en/dummy/widgets", headers: auth_headers
 
