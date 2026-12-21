@@ -329,6 +329,26 @@ canaries = [
   },
   {
     check: "actions_pinned",
+    name: "unpinned local action outside .github/actions",
+    bad: "spec/enforcement/fixtures/actions/local_bad",
+    legal: "spec/enforcement/fixtures/actions/local_legal",
+    script: "script/ci/actions_pinned",
+    bad_args: [ "--root", "ROOT" ],
+    legal_args: [ "--root", "ROOT" ],
+    expected: "not pinned"
+  },
+  {
+    check: "actions_pinned",
+    name: "local action without an action file",
+    bad: "spec/enforcement/fixtures/actions/local_missing",
+    legal: "spec/enforcement/fixtures/actions/local_legal",
+    script: "script/ci/actions_pinned",
+    bad_args: [ "--root", "ROOT" ],
+    legal_args: [ "--root", "ROOT" ],
+    expected: "local action has no action.yml or action.yaml"
+  },
+  {
+    check: "actions_pinned",
     name: "composite action by tag",
     bad: "spec/enforcement/fixtures/actions/composite_bad",
     legal: "spec/enforcement/fixtures/actions/composite_legal",
