@@ -2581,6 +2581,222 @@ if ! "$root/script/ci/cache_keys" --root "$dynamicmatrix" >/dev/null 2>&1; then
 fi
 cases=$((cases + 1))
 
+# 6bl. fromJSON() of an unknown JSON string has unknown truthiness, not the string's.
+fromjsonenv="$work/fromjson-env"
+mkdir -p "$fromjsonenv/.github/workflows"
+cat > "$fromjsonenv/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache fromjson env
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          FLAG: ${{ toJSON(github.event_name == 'push') }}
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ fromJSON(env.FLAG) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ fromJSON(env.FLAG) && hashFiles('Gemfile.lock') }}-
+YAML
+if fromjsonenvout=$("$root/script/ci/cache_keys" --root "$fromjsonenv" 2>&1); then
+  fail "fromJSON() of an unknown boolean string passed"
+fi
+printf '%s\n' "$fromjsonenvout" | grep -q "must use hashFiles()" || fail "fromJSON() of an unknown boolean string failed for another reason"
+cases=$((cases + 1))
+
+# 6bm. fromJSON(toJSON(...)) of an unknown value also has unknown truthiness.
+fromjsonbool="$work/fromjson-bool"
+mkdir -p "$fromjsonbool/.github/workflows"
+cat > "$fromjsonbool/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache fromjson bool
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ fromJSON(toJSON(github.event_name == 'push')) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ fromJSON(toJSON(github.event_name == 'push')) && hashFiles('Gemfile.lock') }}-
+YAML
+if fromjsonboolout=$("$root/script/ci/cache_keys" --root "$fromjsonbool" 2>&1); then
+  fail "fromJSON(toJSON()) of an unknown value passed"
+fi
+printf '%s\n' "$fromjsonboolout" | grep -q "must use hashFiles()" || fail "fromJSON(toJSON()) of an unknown value failed for another reason"
+cases=$((cases + 1))
+
+# 6bn. join() does not count a separator hash: a string or one-element array has no separator.
+joinsep="$work/join-separator"
+mkdir -p "$joinsep/.github/workflows"
+cat > "$joinsep/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache join separator
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ join(github.event_name, hashFiles('Gemfile.lock')) }}
+          restore-keys: |
+            ${{ runner.os }}-${{ join(github.event_name, hashFiles('Gemfile.lock')) }}-
+YAML
+if joinsepout=$("$root/script/ci/cache_keys" --root "$joinsep" 2>&1); then
+  fail "join() counted its separator's hash"
+fi
+printf '%s\n' "$joinsepout" | grep -q "must use hashFiles()" || fail "join() with a separator hash failed for another reason"
+cases=$((cases + 1))
+
+# 6bo. join() does not count a separator OS dimension either.
+joinsepos="$work/join-separator-os"
+mkdir -p "$joinsepos/.github/workflows"
+cat > "$joinsepos/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache join separator os
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ join(github.event_name, runner.os) }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ join(github.event_name, runner.os) }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if joinseposout=$("$root/script/ci/cache_keys" --root "$joinsepos" 2>&1); then
+  fail "join() counted its separator's OS dimension"
+fi
+printf '%s\n' "$joinseposout" | grep -q "must include an OS dimension" || fail "join() with a separator OS failed for another reason"
+cases=$((cases + 1))
+
+# 6bp. Two exponent-form strings compare as strings, not numbers.
+stringexp="$work/string-exponent-equality"
+mkdir -p "$stringexp/.github/workflows"
+cat > "$stringexp/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache string exponent equality
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ ('1e0' == '1') && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ ('1e0' == '1') && hashFiles('Gemfile.lock') }}-
+YAML
+if stringexpout=$("$root/script/ci/cache_keys" --root "$stringexp" 2>&1); then
+  fail "two exponent-form strings compared as numbers"
+fi
+printf '%s\n' "$stringexpout" | grep -q "must use hashFiles()" || fail "two exponent-form strings failed for another reason"
+cases=$((cases + 1))
+
+# 6bq. Two decimal-form strings compare as strings, not numbers.
+stringdec="$work/string-decimal-equality"
+mkdir -p "$stringdec/.github/workflows"
+cat > "$stringdec/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache string decimal equality
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ ('1.0' == '1') && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ ('1.0' == '1') && hashFiles('Gemfile.lock') }}-
+YAML
+if stringdecout=$("$root/script/ci/cache_keys" --root "$stringdec" 2>&1); then
+  fail "two decimal-form strings compared as numbers"
+fi
+printf '%s\n' "$stringdecout" | grep -q "must use hashFiles()" || fail "two decimal-form strings failed for another reason"
+cases=$((cases + 1))
+
+# 6bq2. A leading-zero string and a plain string compare as strings.
+stringzero="$work/string-zero-equality"
+mkdir -p "$stringzero/.github/workflows"
+cat > "$stringzero/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache string zero equality
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ ('01' == '1') && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ ('01' == '1') && hashFiles('Gemfile.lock') }}-
+YAML
+if stringzeroout=$("$root/script/ci/cache_keys" --root "$stringzero" 2>&1); then
+  fail "a leading-zero string compared as a number"
+fi
+printf '%s\n' "$stringzeroout" | grep -q "must use hashFiles()" || fail "a leading-zero string failed for another reason"
+cases=$((cases + 1))
+
+# 6br. Two numbers compare numerically, including exponent notation.
+numbereq="$work/number-equality"
+mkdir -p "$numbereq/.github/workflows"
+cat > "$numbereq/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache number equality
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ (1e0 == 1) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ (1e0 == 1) && hashFiles('Gemfile.lock') }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$numbereq" >/dev/null 2>&1; then
+  fail "two equal numbers failed to compare equal"
+fi
+cases=$((cases + 1))
+
+# 6bs. A string and a number coerce to numbers when their types differ.
+coerceeq="$work/coerce-equality"
+mkdir -p "$coerceeq/.github/workflows"
+cat > "$coerceeq/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache coerce equality
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ ('1' == 1) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ ('1' == 1) && hashFiles('Gemfile.lock') }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$coerceeq" >/dev/null 2>&1; then
+  fail "a string and a number did not coerce to equal numbers"
+fi
+cases=$((cases + 1))
+
 # 7. The legal cache passes.
 legal="$work/legal"
 workflow "$legal" "name: CI
