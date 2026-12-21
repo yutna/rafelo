@@ -52,11 +52,15 @@ checks (GEN-07). The tested path is:
    request opened with the workflow's `GITHUB_TOKEN` starts no CI, so its
    required checks never report (WF-03;
    `docs/architecture/09_enforcement.md`, Ratchets). For the scheduled rules-drift
-   check, pass a token with write access to the repository's rulesets in the
-   job's `REPO_RULES_TOKEN` environment variable (for example from a repository
-   secret): GitHub returns `bypass_actors` only to a caller with write access to
-   the ruleset. Without it, the read-only workflow token records that limit as a
-   named notice.
+   check, GitHub returns `bypass_actors` only to a caller with write access to
+   the ruleset, so `script/ci/repo_rules` reads `REPO_RULES_TOKEN` when the job
+   sets it. The shipped `.github/workflows/repo_rules.yml` sets only
+   `GH_TOKEN: ${{ github.token }}`; to compare bypass actors, set the adopted
+   app's `REPO_RULES_TOKEN` secret to a token with write access to the
+   repository's rulesets and add `REPO_RULES_TOKEN: ${{ secrets.REPO_RULES_TOKEN }}`
+   to the `env` of both steps in the adopted app's `.github/workflows/repo_rules.yml`
+   (a guard file a person approves the change to). Without that edit, the
+   read-only workflow token records the limit as a named notice.
 5. Read [docs/customization.md](docs/customization.md) before the first commit:
    the application name, credentials, deployment settings and community files
    are all meant to be replaced.
