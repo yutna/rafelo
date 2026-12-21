@@ -486,18 +486,22 @@ Dir.mktmpdir("rafelo-eslint-branches-") do |dir|
   end
 
   # #2054: an unreadable non-ignored directory names the directory in the
-  # message. A runner that can read mode 000 (root) skips the case cleanly.
+  # message. A root runner can read mode 000, so run the check as an
+  # unprivileged user on the accessible fixture copy; CI fails if the case
+  # cannot run (#2464).
   locked = File.join(dir, "locked")
-  FileUtils.mkdir_p(File.join(locked, "app", "locked"))
-  File.write(File.join(locked, "app", "y.ts"), "export const y = 1;\n")
-  File.write(File.join(locked, "app", "locked", "x.ts"), "export const x = 1;\n")
+  locked_app = File.join(locked, "app")
+  locked_dir = File.join(locked_app, "locked")
+  FileUtils.mkdir_p(locked_dir)
+  File.write(File.join(locked_app, "y.ts"), "export const y = 1;\n")
+  File.write(File.join(locked_dir, "x.ts"), "export const x = 1;\n")
   File.write(File.join(locked, "eslint.config.mjs"),
              "export default [{ files: [\"**/*.ts\"], rules: {} }];\n")
-  FileUtils.chmod(0o000, File.join(locked, "app", "locked"))
+  FileUtils.chmod(0o755, [ dir, locked, locked_app ])
+  FileUtils.chmod(0o644, [ File.join(locked_app, "y.ts"), File.join(locked, "eslint.config.mjs") ])
+  FileUtils.chmod(0o000, locked_dir)
   begin
-    if File.readable?(File.join(locked, "app", "locked"))
-      warn "eslint_canary: skipping the unreadable-directory case; the runner can read mode 000"
-    else
+    if !File.readable?(locked_dir)
       checks += 1
       output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
                                        "--root", locked, chdir: root)
@@ -506,9 +510,31 @@ Dir.mktmpdir("rafelo-eslint-branches-") do |dir|
         failures += 1
         warn "eslint_canary: check_config unreadable directory: #{status&.exitstatus}: #{output.lines.last}"
       end
+    else
+      setpriv = ENV.fetch("PATH", "").split(File::PATH_SEPARATOR)
+                    .map { |path| File.join(path, "setpriv") }
+                    .find { |path| File.executable?(path) }
+      if setpriv
+        checks += 1
+        output, status = Open3.capture2e(
+          setpriv, "--reuid=65534", "--regid=65534", "--clear-groups",
+          node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+          "--root", locked, chdir: dir
+        )
+        unless status&.exitstatus == 1 && output.include?("cannot read app/locked") &&
+               output.include?("checked 0 (TS-07)")
+          failures += 1
+          warn "eslint_canary: check_config unreadable directory: #{status&.exitstatus}: #{output.lines.last}"
+        end
+      elsif ENV["CI"] == "true" || ENV["GITHUB_ACTIONS"] == "true"
+        failures += 1
+        warn "eslint_canary: skipped the unreadable-directory case in CI; setpriv is unavailable"
+      else
+        warn "eslint_canary: skipping the unreadable-directory case; the runner can read mode 000"
+      end
     end
   ensure
-    FileUtils.chmod(0o755, File.join(locked, "app", "locked"))
+    FileUtils.chmod(0o755, locked_dir)
   end
 
   # #2054: a config that throws names the root and TS-07, without a stack.
@@ -519,8 +545,8 @@ Dir.mktmpdir("rafelo-eslint-branches-") do |dir|
   checks += 1
   output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
                                    "--root", throwing, chdir: root)
-  unless status&.exitstatus == 1 && output.include?("config boom") &&
-         output.include?("checked 0 (TS-07)")
+  expected = "eslint_config: cannot read #{throwing}: config boom; checked 0 (TS-07)"
+  unless status&.exitstatus == 1 && output.include?(expected)
     failures += 1
     warn "eslint_canary: check_config throwing config: #{status&.exitstatus}: #{output.lines.last}"
   end
