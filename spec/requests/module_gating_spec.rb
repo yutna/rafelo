@@ -41,6 +41,19 @@ RSpec.describe "Module gating", type: :request do
     )
   end
 
+  def ancestor_root_entry(flag:)
+    engine = Struct.new(:railtie_namespace, :root).new(nil, Rails.root)
+    Rafelo::Core::Modules::Entry.new(
+      key: :legacy,
+      engine: engine,
+      path: "/legacy",
+      permission_prefixes: [ "legacy" ],
+      legacy_paths: {},
+      nav: {},
+      flag: flag
+    )
+  end
+
   before do
     allow(Rafelo::Core::Modules).to receive(:all).and_return([ dark_entry ])
     allow(Rafelo::Core::Flags).to receive(:enabled?).and_call_original
@@ -94,6 +107,37 @@ RSpec.describe "Module gating", type: :request do
     allow(Rafelo::Core::Flags).to receive(:enabled?).with(:dummy_flag).and_return(true)
 
     get "/en/dummy/widgets", headers: auth_headers
+
+    expect(response).to have_http_status(:ok)
+  end
+
+  it "keeps a dark module gated when a non-isolated ancestor root entry is registered first" do
+    allow(Rafelo::Core::Modules).to receive(:all).and_return(
+      [ ancestor_root_entry(flag: nil), dark_entry(flag: :dummy_flag) ]
+    )
+    allow(Rafelo::Core::Flags).to receive(:enabled?).with(:dummy_flag).and_return(false)
+
+    get "/en/dummy/widgets"
+
+    expect(response).to have_http_status(:not_found)
+  end
+
+  it "keeps a dark module gated when a non-isolated ancestor root entry is registered last" do
+    allow(Rafelo::Core::Modules).to receive(:all).and_return(
+      [ dark_entry(flag: :dummy_flag), ancestor_root_entry(flag: nil) ]
+    )
+    allow(Rafelo::Core::Flags).to receive(:enabled?).with(:dummy_flag).and_return(false)
+
+    get "/en/dummy/widgets"
+
+    expect(response).to have_http_status(:not_found)
+  end
+
+  it "does not gate host controllers with a non-isolated ancestor root entry's flag" do
+    allow(Rafelo::Core::Modules).to receive(:all).and_return([ ancestor_root_entry(flag: :legacy_flag) ])
+    allow(Rafelo::Core::Flags).to receive(:enabled?).with(:legacy_flag).and_return(false)
+
+    get "/en/sign_in"
 
     expect(response).to have_http_status(:ok)
   end
