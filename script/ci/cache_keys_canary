@@ -1971,6 +1971,399 @@ if ! "$root/script/ci/cache_keys" --root "$envpath" >/dev/null 2>&1; then
 fi
 cases=$((cases + 1))
 
+# 6an. A negative number literal is an expression, not an unreadable token.
+signednum="$work/signed-number"
+mkdir -p "$signednum/.github/workflows"
+cat > "$signednum/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache signed number
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ -1 }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ -1 }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$signednum" >/dev/null 2>&1; then
+  fail "a negative number literal failed"
+fi
+cases=$((cases + 1))
+
+# 6ao. A fractional number literal is an expression, not a property access.
+fraction="$work/fraction"
+mkdir -p "$fraction/.github/workflows"
+cat > "$fraction/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache fraction
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ 1.5 }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ 1.5 }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$fraction" >/dev/null 2>&1; then
+  fail "a fractional number literal failed"
+fi
+cases=$((cases + 1))
+
+# 6ap. An exponent number literal is an expression, not a syntax error.
+exponent="$work/exponent"
+mkdir -p "$exponent/.github/workflows"
+cat > "$exponent/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache exponent
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ -2.99e-2 }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ -2.99e-2 }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$exponent" >/dev/null 2>&1; then
+  fail "an exponent number literal failed"
+fi
+cases=$((cases + 1))
+
+# 6aq. A hexadecimal number literal is an expression, not an identifier.
+hex="$work/hex"
+mkdir -p "$hex/.github/workflows"
+cat > "$hex/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache hex
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ 0xff }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ 0xff }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$hex" >/dev/null 2>&1; then
+  fail "a hexadecimal number literal failed"
+fi
+cases=$((cases + 1))
+
+# 6aq2. A lowercase octal number literal is documented by GitHub Expressions.
+octal="$work/octal"
+mkdir -p "$octal/.github/workflows"
+cat > "$octal/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache octal
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ 0o17 }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ 0o17 }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$octal" >/dev/null 2>&1; then
+  fail "an octal number literal failed"
+fi
+cases=$((cases + 1))
+
+# 6ar. An object filter is read as a path, not an unexpected '*'.
+filter="$work/object-filter"
+mkdir -p "$filter/.github/workflows"
+cat > "$filter/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache object filter
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ contains(github.event.issue.labels.*.name, 'bug') }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$filter" >/dev/null 2>&1; then
+  fail "an object filter path failed"
+fi
+cases=$((cases + 1))
+
+# 6as. Property access after a call is allowed by the expression grammar.
+callprop="$work/call-property"
+mkdir -p "$callprop/.github/workflows"
+cat > "$callprop/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache call property
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ fromJSON('{"a":"x"}').a }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ fromJSON('{"a":"x"}').a }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$callprop" >/dev/null 2>&1; then
+  fail "property access after a call failed"
+fi
+cases=$((cases + 1))
+
+# 6at. Index access after a call is allowed by the expression grammar.
+callindex="$work/call-index"
+mkdir -p "$callindex/.github/workflows"
+cat > "$callindex/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache call index
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ fromJSON('["a","b"]')[0] }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ fromJSON('["a","b"]')[0] }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$callindex" >/dev/null 2>&1; then
+  fail "index access after a call failed"
+fi
+cases=$((cases + 1))
+
+# 6au. Property access after a parenthesized expression is allowed.
+parenprop="$work/paren-property"
+mkdir -p "$parenprop/.github/workflows"
+cat > "$parenprop/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache paren property
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ (fromJSON('{"a":"x"}')).a }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ (fromJSON('{"a":"x"}')).a }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$parenprop" >/dev/null 2>&1; then
+  fail "property access after parentheses failed"
+fi
+cases=$((cases + 1))
+
+# 6av. Index access after a parenthesized expression is allowed.
+parenindex="$work/paren-index"
+mkdir -p "$parenindex/.github/workflows"
+cat > "$parenindex/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache paren index
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ (fromJSON('["a","b"]'))[0] }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ (fromJSON('["a","b"]'))[0] }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$parenindex" >/dev/null 2>&1; then
+  fail "index access after parentheses failed"
+fi
+cases=$((cases + 1))
+
+# 6aw. case() returns its true branch when the predicate is true.
+casetrue="$work/case-true"
+mkdir -p "$casetrue/.github/workflows"
+cat > "$casetrue/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache case true
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ case(true, runner.os, 'none') }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            key-${{ case(true, runner.os, 'none') }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$casetrue" >/dev/null 2>&1; then
+  fail "case() with a true predicate failed"
+fi
+cases=$((cases + 1))
+
+# 6ax. case() returns its default when every predicate is false.
+casefalse="$work/case-false"
+mkdir -p "$casefalse/.github/workflows"
+cat > "$casefalse/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache case default
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ case(false, 'none', runner.os) }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            key-${{ case(false, 'none', runner.os) }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$casefalse" >/dev/null 2>&1; then
+  fail "case() with a false predicate failed"
+fi
+cases=$((cases + 1))
+
+# 6ay. case() reads predicate/value pairs in order with a trailing default.
+casemulti="$work/case-multiple"
+mkdir -p "$casemulti/.github/workflows"
+cat > "$casemulti/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache case multiple
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ case(false, 'none', true, runner.os, 'other') }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            key-${{ case(false, 'none', true, runner.os, 'other') }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$casemulti" >/dev/null 2>&1; then
+  fail "case() with multiple predicates failed"
+fi
+cases=$((cases + 1))
+
+# 6az. An unknown case() predicate keeps contributions common to every branch.
+casecommon="$work/case-common"
+mkdir -p "$casecommon/.github/workflows"
+cat > "$casecommon/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache case common
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ case(github.event_name == 'push', runner.os, runner.os) }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            key-${{ case(github.event_name == 'push', runner.os, runner.os) }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$casecommon" >/dev/null 2>&1; then
+  fail "case() with an unknown predicate and a common OS failed"
+fi
+cases=$((cases + 1))
+
+# 6ba. A branch that case() does not select contributes nothing.
+caseunused="$work/case-unselected"
+mkdir -p "$caseunused/.github/workflows"
+cat > "$caseunused/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache case unselected
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ case(false, runner.os, 'none') }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            key-${{ case(false, runner.os, 'none') }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if caseunusedout=$("$root/script/ci/cache_keys" --root "$caseunused" 2>&1); then
+  fail "case() carried the unselected branch's OS"
+fi
+printf '%s\n' "$caseunusedout" | grep -q "must include an OS dimension" || fail "case() with an unselected OS branch failed for another reason"
+cases=$((cases + 1))
+
+# 6bb. An unknown case() predicate drops a contribution missing from one branch.
+casediff="$work/case-different"
+mkdir -p "$casediff/.github/workflows"
+cat > "$casediff/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache case different
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ case(github.event_name == 'push', runner.os, 'none') }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            key-${{ case(github.event_name == 'push', runner.os, 'none') }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if casediffout=$("$root/script/ci/cache_keys" --root "$casediff" 2>&1); then
+  fail "case() carried an OS only one branch has"
+fi
+printf '%s\n' "$casediffout" | grep -q "must include an OS dimension" || fail "case() with different branch contributions failed for another reason"
+cases=$((cases + 1))
+
+# 6bc. join() carries the OS and hash of an array built from them.
+joinvalue="$work/join"
+mkdir -p "$joinvalue/.github/workflows"
+cat > "$joinvalue/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache join
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ join(fromJSON(format('["{0}","{1}"]', runner.os, hashFiles('Gemfile.lock'))), '-') }}
+          restore-keys: |
+            ${{ join(fromJSON(format('["{0}","{1}"]', runner.os, hashFiles('Gemfile.lock'))), '-') }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$joinvalue" >/dev/null 2>&1; then
+  fail "join() dropped its argument's OS and hash"
+fi
+cases=$((cases + 1))
+
 # 7. The legal cache passes.
 legal="$work/legal"
 workflow "$legal" "name: CI
