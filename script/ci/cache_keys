@@ -165,11 +165,49 @@ module Expressions
           index += 1
           index += 1 while index < text.length && text[index].match?(/[A-Za-z0-9_-]/)
           tokens << Token.new(:ident, text[start...index])
-        elsif character.match?(/[0-9]/)
+        elsif character == "-" || character.match?(/\d/)
           start = index
-          index += 1
-          index += 1 while index < text.length && text[index].match?(/[0-9]/)
-          tokens << Token.new(:number, text[start...index].to_i)
+          minus = character == "-"
+          index += 1 if minus
+          if text[index, 2] == "0x"
+            index += 2
+            digits_start = index
+            index += 1 while index < text.length && text[index].match?(/[0-9a-fA-F]/)
+            raise ParseError, "invalid hexadecimal number" if index == digits_start
+
+            value = (minus ? -1 : 1) * text[digits_start...index].to_i(16)
+          elsif text[index, 2] == "0o"
+            index += 2
+            digits_start = index
+            index += 1 while index < text.length && text[index].match?(/[0-7]/)
+            raise ParseError, "invalid octal number" if index == digits_start
+
+            value = (minus ? -1 : 1) * text[digits_start...index].to_i(8)
+          else
+            digits_start = index
+            index += 1 while index < text.length && text[index].match?(/\d/)
+            raise ParseError, "invalid number" if index == digits_start
+
+            float = false
+            if text[index] == "."
+              float = true
+              index += 1
+              fraction_start = index
+              index += 1 while index < text.length && text[index].match?(/\d/)
+              raise ParseError, "invalid fraction" if index == fraction_start
+            end
+            if text[index] == "e" || text[index] == "E"
+              float = true
+              index += 1
+              index += 1 if text[index] == "-" || text[index] == "+"
+              exponent_start = index
+              index += 1 while index < text.length && text[index].match?(/\d/)
+              raise ParseError, "invalid exponent" if index == exponent_start
+            end
+            literal = text[start...index]
+            value = float ? literal.to_f : literal.to_i
+          end
+          tokens << Token.new(:number, value)
         elsif character.match?(/\s/)
           index += 1
         elsif text[index, 2] == "==" || text[index, 2] == "!=" ||
@@ -177,7 +215,7 @@ module Expressions
               text[index, 2] == "&&" || text[index, 2] == "||"
           tokens << Token.new(:punct, text[index, 2])
           index += 2
-        elsif "()[].,!<>".include?(character)
+        elsif "()[].,!<>*".include?(character)
           tokens << Token.new(:punct, character)
           index += 1
         else
@@ -249,19 +287,59 @@ module Expressions
 
       case token.type
       when :string, :number
-        { type: :literal, value: token.value }
+        node = { type: :literal, value: token.value }
       when :ident
-        return parse_call(token.value) if current&.punct?("(")
-
-        parse_path(token.value)
+        if current&.punct?("(")
+          node = parse_call(token.value)
+        else
+          node = { type: :path, segments: [ token.value ] }
+        end
       when :punct
         raise ParseError, "unexpected token #{token.value.inspect}" unless token.value == "("
 
         node = parse_or
         expect(")")
-        node
       else
         raise ParseError, "unexpected token #{token.value.inspect}"
+      end
+      parse_postfix(node)
+    end
+
+    def parse_postfix(node)
+      loop do
+        if current&.punct?(".")
+          if current(1)&.punct?("*")
+            advance
+            advance
+            node = append_segment(node, :wildcard)
+          elsif current(1)&.type == :ident
+            advance
+            node = append_segment(node, advance.value)
+          else
+            break
+          end
+        elsif current&.punct?("[")
+          advance
+          index = parse_or
+          expect("]")
+          node = append_segment(node, { index: index })
+        else
+          break
+        end
+      end
+      node
+    end
+
+    def append_segment(node, segment)
+      if node[:type] == :path
+        node[:segments] << segment
+        return node
+      end
+
+      case segment
+      when :wildcard then { type: :filter, object: node }
+      when String then { type: :member, object: node, property: segment }
+      else { type: :index, object: node, index: segment[:index] }
       end
     end
 
@@ -278,23 +356,6 @@ module Expressions
       end
       expect(")")
       { type: :call, name: name, arguments: arguments }
-    end
-
-    def parse_path(first)
-      segments = [ first ]
-      loop do
-        if current&.punct?(".") && current(1)&.type == :ident
-          advance
-          segments << advance.value
-        elsif current&.punct?("[")
-          advance
-          segments << { index: parse_or }
-          expect("]")
-        else
-          break
-        end
-      end
-      { type: :path, segments: segments }
     end
 
     def expect(character)
@@ -393,6 +454,9 @@ class EnvContext
     when :call then evaluate_call(node, stack, level)
     when :unary then evaluate_unary(node, stack, level)
     when :binary then evaluate_binary(node, stack, level)
+    when :member then evaluate_member(node, stack, level)
+    when :index then evaluate_index(node, stack, level)
+    when :filter then evaluate_filter(node, stack, level)
     else empty_value
     end
   end
@@ -416,8 +480,11 @@ class EnvContext
   def evaluate_path(segments, stack, level)
     names = []
     cycles = []
+    filtered = false
     segments.each do |segment|
-      if segment.is_a?(String)
+      if segment == :wildcard
+        filtered = true
+      elsif segment.is_a?(String)
         names << segment
       else
         index_value = evaluate_node(segment[:index], stack, level)
@@ -428,15 +495,16 @@ class EnvContext
       end
     end
 
-    return literal_value(true) if names == [ "true" ]
-    return literal_value(false) if names == [ "false" ]
-    return literal_value(nil) if names == [ "null" ]
+    return literal_value(true) if names == [ "true" ] && !filtered
+    return literal_value(false) if names == [ "false" ] && !filtered
+    return literal_value(nil) if names == [ "null" ] && !filtered
 
     context = names[0]
     unless context_allowed?(context, level)
       problem("uses the #{context} context, which is not available in a #{level} env value")
       return empty_value(cycles)
     end
+    return empty_value(cycles) if filtered
 
     if names == [ "runner", "os" ]
       return { text: nil, truthy: true, contributions: [ { type: :os, dimension: [ "runner", "os" ] } ], cycles: cycles }
@@ -468,6 +536,8 @@ class EnvContext
   end
 
   def evaluate_call(call, stack, level)
+    return case_value(call[:arguments], stack, level) if call[:name] == "case"
+
     arguments = call[:arguments].map { |argument| evaluate_node(argument, stack, level) }
     cycles = arguments.flat_map { |argument| argument[:cycles] }
     case call[:name]
@@ -481,6 +551,7 @@ class EnvContext
     when "format" then format_value(arguments, cycles)
     when "toJSON" then to_json_value(arguments, cycles)
     when "fromJSON" then from_json_value(arguments, cycles)
+    when "join" then join_value(arguments, cycles)
     when "contains", "startsWith", "endsWith" then boolean_call(call[:name], arguments, cycles)
     when "success", "failure", "always", "cancelled"
       { text: nil, truthy: nil, contributions: [], cycles: cycles }
@@ -490,6 +561,80 @@ class EnvContext
       # owns unknown function names.
       { text: nil, truthy: nil, contributions: [], cycles: cycles }
     end
+  end
+
+  # case(pred1, value1, ..., default) reads predicates in order and returns the
+  # value of the first true predicate, or the default. A predicate that is
+  # unknown leaves several branches possible, so only contributions common to
+  # every reachable value survive.
+  def case_value(nodes, stack, level)
+    values = nodes.map { |node| evaluate_node(node, stack, level) }
+    cycles = values.flat_map { |value| value[:cycles] }
+    if nodes.length < 3 || nodes.length.even?
+      return { text: nil, truthy: nil, contributions: [], cycles: cycles }
+    end
+
+    possible = []
+    ((nodes.length - 1) / 2).times do |pair|
+      predicate = values[pair * 2]
+      value = values[pair * 2 + 1]
+      case predicate[:truthy]
+      when true
+        possible << value
+        return possible.length == 1 ? value_with_cycles(value, cycles) : common_value(possible, cycles)
+      when false
+        next
+      else
+        possible << value
+      end
+    end
+
+    default = values[-1]
+    return value_with_cycles(default, cycles) if possible.empty?
+
+    possible << default
+    common_value(possible, cycles)
+  end
+
+  def value_with_cycles(value, cycles)
+    { text: value[:text], truthy: value[:truthy], contributions: value[:contributions], cycles: cycles }
+  end
+
+  def common_value(values, cycles)
+    contributions = values.map { |value| value[:contributions] }
+      .reduce { |left, right| common_contributions(left, right) }
+    { text: nil, truthy: nil, contributions: contributions, cycles: cycles }
+  end
+
+  def join_value(arguments, cycles)
+    array = arguments.first
+    return empty_value(cycles) if array.nil?
+
+    separator = arguments[1]
+    contributions = array[:contributions]
+    contributions += separator[:contributions] if array[:text].nil? && separator
+    if array[:text].nil?
+      { text: nil, truthy: array[:truthy], contributions: contributions, cycles: cycles }
+    else
+      { text: array[:text], truthy: !array[:text].empty?, contributions: array[:contributions],
+        cycles: cycles }
+    end
+  end
+
+  def evaluate_member(node, stack, level)
+    base = evaluate_node(node[:object], stack, level)
+    { text: nil, truthy: nil, contributions: [], cycles: base[:cycles] }
+  end
+
+  def evaluate_index(node, stack, level)
+    base = evaluate_node(node[:object], stack, level)
+    index = evaluate_node(node[:index], stack, level)
+    { text: nil, truthy: nil, contributions: [], cycles: base[:cycles] + index[:cycles] }
+  end
+
+  def evaluate_filter(node, stack, level)
+    base = evaluate_node(node[:object], stack, level)
+    { text: nil, truthy: nil, contributions: [], cycles: base[:cycles] }
   end
 
   def hash_files_value(nodes, arguments, cycles)
@@ -597,12 +742,17 @@ class EnvContext
 
   def from_json_value(arguments, cycles)
     argument = arguments.first
-    return empty_value(cycles) if argument.nil? || argument[:text].nil?
+    return empty_value(cycles) if argument.nil?
+
+    if argument[:text].nil?
+      return { text: nil, truthy: argument[:truthy], contributions: argument[:contributions], cycles: cycles }
+    end
 
     parsed = JSON.parse(argument[:text])
     case parsed
     when String, Integer, Float, true, false, nil
-      literal_value(parsed)
+      value = literal_value(parsed)
+      { text: value[:text], truthy: value[:truthy], contributions: value[:contributions], cycles: cycles }
     else
       empty_value(cycles)
     end
@@ -697,7 +847,7 @@ class EnvContext
   end
 
   def numeric?(text)
-    text.match?(/\A-?\d+(\.\d+)?\z/)
+    text.match?(/\A-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\z/)
   end
 
   def common_contributions(left, right)
