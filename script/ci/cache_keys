@@ -785,34 +785,42 @@ class EnvContext
 
   def evaluate_binary(node, stack, level)
     left = evaluate_node(node[:left], stack, level)
+    if node[:operator] == "&&" || node[:operator] == "||"
+      return logical_value(node[:operator], left, node[:right], stack, level)
+    end
+
     right = evaluate_node(node[:right], stack, level)
     cycles = left[:cycles] + right[:cycles]
-    case node[:operator]
-    when "&&", "||" then logical_value(node[:operator], left, right, cycles)
-    else comparison_value(node[:operator], left, right, cycles)
-    end
+    comparison_value(node[:operator], left, right, cycles)
   end
 
-  def logical_value(operator, left, right, cycles)
-    chosen = if operator == "&&"
-               if left[:truthy] == false then left
-               elsif left[:truthy] == true then right
-               end
+  # && and || return one operand. When the left truthiness is known, the other
+  # operand is not evaluated, matching GitHub's short circuit. When it is
+  # unknown, both are evaluated and only contributions common to both can
+  # reach the output.
+  def logical_value(operator, left, right_node, stack, level)
+    chooses_left = if operator == "&&"
+                     left[:truthy] == false
     else
-               if left[:truthy] == true then left
-               elsif left[:truthy] == false then right
-               end
+                     left[:truthy] == true
     end
-    if chosen
-      { text: chosen[:text], truthy: chosen[:truthy], contributions: chosen[:contributions], cycles: cycles }
-    else
-      {
-        text: nil,
-        truthy: nil,
-        contributions: common_contributions(left[:contributions], right[:contributions]),
-        cycles: cycles
-      }
+    if chooses_left
+      return { text: left[:text], truthy: left[:truthy], contributions: left[:contributions],
+               cycles: left[:cycles] }
     end
+
+    right = evaluate_node(right_node, stack, level)
+    if left[:truthy] == true || left[:truthy] == false
+      return { text: right[:text], truthy: right[:truthy], contributions: right[:contributions],
+               cycles: left[:cycles] + right[:cycles] }
+    end
+
+    {
+      text: nil,
+      truthy: nil,
+      contributions: common_contributions(left[:contributions], right[:contributions]),
+      cycles: left[:cycles] + right[:cycles]
+    }
   end
 
   def comparison_value(operator, left, right, cycles)
