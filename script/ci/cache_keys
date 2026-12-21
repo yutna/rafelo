@@ -191,7 +191,6 @@ module Expressions
       character = text[index]
       return true if character&.match?(/\d/)
       return true if character == "." && text[index + 1]&.match?(/\d/)
-      return true if special_number_at?(text, index)
       return false unless character == "+" || character == "-"
 
       rest = index + 1
@@ -457,7 +456,9 @@ class EnvContext
     known_truth = true
     contributions = []
     cycles = []
-    Expressions.parts(template).each do |part|
+    parts = Expressions.parts(template)
+    single_value = nil
+    parts.each do |part|
       if part.key?(:literal)
         text << part[:literal]
         nonempty ||= !part[:literal].empty?
@@ -465,6 +466,7 @@ class EnvContext
       end
 
       value = evaluate_expression(part[:expression], stack, level)
+      single_value = value if parts.length == 1
       if value[:text].nil?
         concrete = false
       else
@@ -488,7 +490,14 @@ class EnvContext
     elsif concrete && known_truth
                false
     end
-    { text: concrete ? text : nil, truthy: truthy, contributions: contributions, cycles: cycles, type: :string }
+    result = { text: concrete ? text : nil, truthy: truthy, contributions: contributions, cycles: cycles,
+               type: :string }
+    if single_value
+      %i[template_parts template_values json_source structure].each do |key|
+        result[key] = single_value[key] if single_value.key?(key)
+      end
+    end
+    result
   end
 
   def evaluate_expression(source, stack, level)
@@ -554,6 +563,8 @@ class EnvContext
     return literal_value(true) if names == [ "true" ] && !filtered
     return literal_value(false) if names == [ "false" ] && !filtered
     return literal_value(nil) if names == [ "null" ] && !filtered
+    return literal_value(Float::INFINITY) if names == [ "infinity" ] && !filtered
+    return literal_value(Float::NAN) if names == [ "nan" ] && !filtered
 
     context = names[0]
     unless context_allowed?(context, level)
@@ -691,7 +702,11 @@ class EnvContext
       end
 
       texts = items.map { |item| item[:text] }
-      separator_text = items.length > 1 ? separator&.[](:text) : ""
+      separator_text = if items.length > 1
+                         separator ? separator[:text] : ","
+      else
+                         ""
+      end
       if texts.all? { |text| !text.nil? } && (items.length <= 1 || !separator_text.nil?)
         joined = texts.join(separator_text || "")
         return { text: joined, truthy: !joined.empty?, contributions: contributions, cycles: cycles, type: :string }
@@ -849,9 +864,13 @@ class EnvContext
     argument = arguments.first
     return empty_value(cycles) if argument.nil?
 
-    contributions = argument[:structure] ? deep_contributions(argument) : argument[:contributions]
+    if argument[:structure]
+      return { text: nil, truthy: true, contributions: deep_contributions(argument), cycles: cycles,
+               type: :string, json_source: argument }
+    end
+
     text = argument[:text].nil? ? nil : JSON.generate(argument[:text])
-    { text: text, truthy: true, contributions: contributions, cycles: cycles, type: :string,
+    { text: text, truthy: true, contributions: argument[:contributions], cycles: cycles, type: :string,
       json_source: argument }
   end
 
@@ -862,7 +881,12 @@ class EnvContext
     if argument[:text].nil?
       structured = template_structure(argument)
       return structured.merge(cycles: cycles) if structured
-      return argument[:json_source].merge(cycles: cycles) if argument[:json_source]
+      if argument[:json_source]
+        source = argument[:json_source]
+        structured = template_structure(source)
+        return structured.merge(cycles: cycles) if structured
+        return source.merge(cycles: cycles)
+      end
 
       return empty_value(cycles)
     end
@@ -915,10 +939,17 @@ class EnvContext
     when Hash
       structure = {}
       node.each do |key, item|
+        resolved_key = key.to_s
+        seen.each do |marker, value|
+          next unless resolved_key.include?(marker)
+          return nil if value[:text].nil?
+
+          resolved_key = resolved_key.gsub(marker, value[:text])
+        end
         child = build_template_structure(item, seen)
         return nil if child.nil?
 
-        structure[key.to_s] = child
+        structure[resolved_key] = child
       end
       { text: "Object", truthy: true, contributions: [], cycles: [], type: :object, structure: structure }
     when Array
