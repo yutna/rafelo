@@ -978,6 +978,8 @@ def matrix_os?(job)
     matrix.key?("os") || Array(matrix["include"]).any? { |entry| entry.is_a?(Hash) && entry.key?("os") }
   when Array
     matrix.any? { |entry| entry.is_a?(Hash) && entry.key?("os") }
+  when String
+    matrix.match?(/\$\{\{.*\}\}/m)
   else
     false
   end

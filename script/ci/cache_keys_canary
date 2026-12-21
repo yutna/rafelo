@@ -2548,6 +2548,39 @@ fi
 printf '%s\n' "$doublequoteout" | grep -q "single quote" || fail "a double-quoted string failed for another reason"
 cases=$((cases + 1))
 
+# 6bk. matrix.os is an OS dimension when strategy.matrix is a dynamic expression.
+dynamicmatrix="$work/dynamic-matrix"
+mkdir -p "$dynamicmatrix/.github/workflows"
+cat > "$dynamicmatrix/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - id: matrix
+        run: echo 'matrix={"os":["ubuntu-latest"]}' >> "$GITHUB_OUTPUT"
+  test:
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Cache dynamic matrix
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: key-${{ matrix.os }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            key-${{ matrix.os }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$dynamicmatrix" >/dev/null 2>&1; then
+  fail "a matrix.os key under a dynamic strategy.matrix failed"
+fi
+cases=$((cases + 1))
+
 # 7. The legal cache passes.
 legal="$work/legal"
 workflow "$legal" "name: CI
