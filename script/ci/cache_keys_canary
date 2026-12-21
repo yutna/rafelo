@@ -3619,6 +3619,79 @@ if ! "$root/script/ci/cache_keys" --root "$dir_6db" >/dev/null 2>&1; then
 fi
 cases=$((cases + 1))
 
+# 6dc–6de. The monitor's 11:41 UTC regression: a number literal overflowing to Infinity must compare as Infinity, not 0.
+
+# 6dc. Overflow zero.
+dir_6dc="$work/overflow-zero"
+mkdir -p "$dir_6dc/.github/workflows"
+cat > "$dir_6dc/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Overflow zero
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ (fromJSON('1e400') == 0) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ (fromJSON('1e400') == 0) && hashFiles('Gemfile.lock') }}-
+YAML
+if out_6dc="$("$root/script/ci/cache_keys" --root "$dir_6dc" 2>&1)"; then
+  fail "fromJSON overflow compared equal to zero"
+fi
+printf '%s\n' "$out_6dc" | grep -q "must use hashFiles()" || fail "fromJSON overflow compared equal to zero (another reason: $out_6dc)"
+cases=$((cases + 1))
+
+# 6dd. Overflow or.
+dir_6dd="$work/overflow-or"
+mkdir -p "$dir_6dd/.github/workflows"
+cat > "$dir_6dd/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Overflow or
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ (fromJSON('1e400') != 0) || hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ (fromJSON('1e400') != 0) || hashFiles('Gemfile.lock') }}-
+YAML
+if out_6dd="$("$root/script/ci/cache_keys" --root "$dir_6dd" 2>&1)"; then
+  fail "fromJSON overflow != 0 || hash carried a hash"
+fi
+printf '%s\n' "$out_6dd" | grep -q "must use hashFiles()" || fail "fromJSON overflow != 0 || hash carried a hash (another reason: $out_6dd)"
+cases=$((cases + 1))
+
+# 6de. Overflow positive.
+dir_6de="$work/overflow-positive"
+mkdir -p "$dir_6de/.github/workflows"
+cat > "$dir_6de/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Overflow positive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ (fromJSON('1e400') > 0) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ (fromJSON('1e400') > 0) && hashFiles('Gemfile.lock') }}-
+YAML
+if ! out_6de="$("$root/script/ci/cache_keys" --root "$dir_6de" >/dev/null 2>&1)"; then
+  fail "fromJSON overflow did not compare greater than zero"
+fi
+cases=$((cases + 1))
+
 # 7. The legal cache passes.
 legal="$work/legal"
 workflow "$legal" "name: CI
