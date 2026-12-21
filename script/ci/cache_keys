@@ -442,7 +442,7 @@ class EnvContext
     elsif concrete && known_truth
                false
     end
-    { text: concrete ? text : nil, truthy: truthy, contributions: contributions, cycles: cycles }
+    { text: concrete ? text : nil, truthy: truthy, contributions: contributions, cycles: cycles, type: :string }
   end
 
   def evaluate_expression(source, stack, level)
@@ -476,7 +476,14 @@ class EnvContext
     when Integer, Float then !value.zero?
     else !value.empty?
     end
-    { text: text, truthy: truthy, contributions: [], cycles: [] }
+    type = nil
+    case value
+    when String then type = :string
+    when Integer, Float then type = :number
+    when TrueClass, FalseClass then type = :boolean
+    when NilClass then type = :null
+    end
+    { text: text, truthy: truthy, contributions: [], cycles: [], type: type }
   end
 
   def evaluate_path(segments, stack, level)
@@ -509,12 +516,14 @@ class EnvContext
     return empty_value(cycles) if filtered
 
     if names == [ "runner", "os" ]
-      return { text: nil, truthy: true, contributions: [ { type: :os, dimension: [ "runner", "os" ] } ], cycles: cycles }
+      return { text: nil, truthy: true, contributions: [ { type: :os, dimension: [ "runner", "os" ] } ], cycles: cycles,
+               type: :string }
     end
     if names == [ "matrix", "os" ]
       return empty_value(cycles) unless @matrix_os
 
-      return { text: nil, truthy: true, contributions: [ { type: :os, dimension: [ "matrix", "os" ] } ], cycles: cycles }
+      return { text: nil, truthy: true, contributions: [ { type: :os, dimension: [ "matrix", "os" ] } ], cycles: cycles,
+               type: :string }
     end
     if names[0] == "env" && names.length == 2
       name = names[1]
@@ -599,7 +608,8 @@ class EnvContext
   end
 
   def value_with_cycles(value, cycles)
-    { text: value[:text], truthy: value[:truthy], contributions: value[:contributions], cycles: cycles }
+    { text: value[:text], truthy: value[:truthy], contributions: value[:contributions], cycles: cycles,
+      type: value[:type] }
   end
 
   def common_value(values, cycles)
@@ -612,14 +622,11 @@ class EnvContext
     array = arguments.first
     return empty_value(cycles) if array.nil?
 
-    separator = arguments[1]
-    contributions = array[:contributions]
-    contributions += separator[:contributions] if array[:text].nil? && separator
     if array[:text].nil?
-      { text: nil, truthy: array[:truthy], contributions: contributions, cycles: cycles }
+      { text: nil, truthy: array[:truthy], contributions: array[:contributions], cycles: cycles, type: :string }
     else
       { text: array[:text], truthy: !array[:text].empty?, contributions: array[:contributions],
-        cycles: cycles }
+        cycles: cycles, type: :string }
     end
   end
 
@@ -654,7 +661,8 @@ class EnvContext
     else
                       [ { type: :hash, signature: signature, paths: paths } ]
     end
-    { text: nil, truthy: paths.any? { |path| !path.empty? }, contributions: contributions, cycles: cycles }
+    { text: nil, truthy: paths.any? { |path| !path.empty? }, contributions: contributions, cycles: cycles,
+      type: :string }
   end
 
   def format_value(arguments, cycles)
@@ -692,7 +700,7 @@ class EnvContext
     elsif concrete
                false
     end
-    { text: concrete ? text : nil, truthy: truthy, contributions: contributions, cycles: cycles }
+    { text: concrete ? text : nil, truthy: truthy, contributions: contributions, cycles: cycles, type: :string }
   end
 
   # GitHub's format() uses {n} for an argument and {{ / }} for a literal brace.
@@ -735,10 +743,10 @@ class EnvContext
     return empty_value(cycles) if argument.nil?
 
     if argument[:text].nil?
-      { text: nil, truthy: true, contributions: argument[:contributions], cycles: cycles }
+      { text: nil, truthy: true, contributions: argument[:contributions], cycles: cycles, type: :string }
     else
       { text: JSON.generate(argument[:text]), truthy: true,
-        contributions: argument[:contributions], cycles: cycles }
+        contributions: argument[:contributions], cycles: cycles, type: :string }
     end
   end
 
@@ -747,14 +755,15 @@ class EnvContext
     return empty_value(cycles) if argument.nil?
 
     if argument[:text].nil?
-      return { text: nil, truthy: argument[:truthy], contributions: argument[:contributions], cycles: cycles }
+      return { text: nil, truthy: nil, contributions: argument[:contributions], cycles: cycles }
     end
 
     parsed = JSON.parse(argument[:text])
     case parsed
     when String, Integer, Float, true, false, nil
       value = literal_value(parsed)
-      { text: value[:text], truthy: value[:truthy], contributions: value[:contributions], cycles: cycles }
+      { text: value[:text], truthy: value[:truthy], contributions: value[:contributions], cycles: cycles,
+        type: value[:type] }
     else
       empty_value(cycles)
     end
@@ -774,7 +783,7 @@ class EnvContext
     when "endsWith" then left[:text].downcase.end_with?(right[:text].downcase)
     else false
     end
-    { text: result ? "true" : "false", truthy: result, contributions: [], cycles: cycles }
+    { text: result ? "true" : "false", truthy: result, contributions: [], cycles: cycles, type: :boolean }
   end
 
   def evaluate_unary(node, stack, level)
@@ -782,7 +791,7 @@ class EnvContext
     return { text: nil, truthy: nil, contributions: [], cycles: operand[:cycles] } if operand[:truthy].nil?
 
     result = !operand[:truthy]
-    { text: result ? "true" : "false", truthy: result, contributions: [], cycles: operand[:cycles] }
+    { text: result ? "true" : "false", truthy: result, contributions: [], cycles: operand[:cycles], type: :boolean }
   end
 
   def evaluate_binary(node, stack, level)
@@ -808,13 +817,13 @@ class EnvContext
     end
     if chooses_left
       return { text: left[:text], truthy: left[:truthy], contributions: left[:contributions],
-               cycles: left[:cycles] }
+               cycles: left[:cycles], type: left[:type] }
     end
 
     right = evaluate_node(right_node, stack, level)
     if left[:truthy] == true || left[:truthy] == false
       return { text: right[:text], truthy: right[:truthy], contributions: right[:contributions],
-               cycles: left[:cycles] + right[:cycles] }
+               cycles: left[:cycles] + right[:cycles], type: right[:type] }
     end
 
     {
@@ -826,38 +835,96 @@ class EnvContext
   end
 
   def comparison_value(operator, left, right, cycles)
-    return { text: nil, truthy: nil, contributions: [], cycles: cycles } if left[:text].nil? || right[:text].nil?
+    if left[:text].nil? || right[:text].nil?
+      return { text: nil, truthy: nil, contributions: [], cycles: cycles, type: :boolean }
+    end
 
-    result = case operator
-    when "==" then equal_text?(left[:text], right[:text])
-    when "!=" then !equal_text?(left[:text], right[:text])
-    when "<" then compare_text(left[:text], right[:text]).negative?
-    when "<=" then compare_text(left[:text], right[:text]) <= 0
-    when ">" then compare_text(left[:text], right[:text]).positive?
-    when ">=" then compare_text(left[:text], right[:text]) >= 0
+    result = compare_values(operator, left, right)
+    return { text: nil, truthy: nil, contributions: [], cycles: cycles, type: :boolean } if result.nil?
+
+    { text: result ? "true" : "false", truthy: result, contributions: [], cycles: cycles, type: :boolean }
+  end
+
+  def compare_values(operator, left, right)
+    left_type = left[:type] || :string
+    right_type = right[:type] || :string
+    if left_type == right_type
+      compare_same_type(operator, left_type, left[:text], right[:text])
+    else
+      compare_coerced(operator, left_type, left[:text], right_type, right[:text])
+    end
+  end
+
+  def compare_same_type(operator, type, left, right)
+    case type
+    when :number then compare_numbers(operator, left.to_f, right.to_f)
+    when :boolean then compare_booleans(operator, left == "true", right == "true")
+    when :null then compare_nulls(operator)
+    else compare_strings(operator, left, right)
+    end
+  end
+
+  def compare_numbers(operator, left, right)
+    case operator
+    when "==" then left == right
+    when "!=" then left != right
+    when "<" then left < right
+    when "<=" then left <= right
+    when ">" then left > right
+    when ">=" then left >= right
     else false
     end
-    { text: result ? "true" : "false", truthy: result, contributions: [], cycles: cycles }
   end
 
-  def equal_text?(left, right)
-    if numeric?(left) && numeric?(right)
-      left.to_f == right.to_f
-    else
-      left.downcase == right.downcase
+  def compare_strings(operator, left, right)
+    left = left.downcase
+    right = right.downcase
+    case operator
+    when "==" then left == right
+    when "!=" then left != right
+    when "<" then (left <=> right).negative?
+    when "<=" then (left <=> right) <= 0
+    when ">" then (left <=> right).positive?
+    when ">=" then (left <=> right) >= 0
+    else false
     end
   end
 
-  def compare_text(left, right)
-    if numeric?(left) && numeric?(right)
-      left.to_f <=> right.to_f
-    else
-      left.downcase <=> right.downcase
+  def compare_booleans(operator, left, right)
+    case operator
+    when "==" then left == right
+    when "!=" then left != right
+    else false
     end
   end
 
-  def numeric?(text)
-    text.match?(/\A-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\z/)
+  def compare_nulls(operator)
+    case operator
+    when "==" then true
+    when "!=" then false
+    else false
+    end
+  end
+
+  def compare_coerced(operator, left_type, left_text, right_type, right_text)
+    left_number = coerce_number(left_type, left_text)
+    right_number = coerce_number(right_type, right_text)
+    return operator == "!=" if left_number.nil? || right_number.nil?
+
+    compare_numbers(operator, left_number, right_number)
+  end
+
+  def coerce_number(type, text)
+    case type
+    when :number then text.to_f
+    when :boolean then text == "true" ? 1.0 : 0.0
+    when :null then 0.0
+    else
+      return 0.0 if text.empty?
+      return nil unless text.match?(/\A-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\z/)
+
+      text.to_f
+    end
   end
 
   def common_contributions(left, right)
