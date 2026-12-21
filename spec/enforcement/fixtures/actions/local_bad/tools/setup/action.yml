@@ -1,0 +1,6 @@
+name: setup
+description: setup
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
