@@ -51,11 +51,14 @@ RSpec.describe "Lint caches in CI" do
       it "gives each lane its own key and one shared restore prefix" do
         keys = LANES.map { |job| cache_step(path, job).dig("with", "key") }
         restores = LANES.map { |job| cache_step(path, job).dig("with", "restore-keys") }
+        hashes = LANES.map { |job| cache_step(path, job).dig("env", "LINT_HASH") }
 
         aggregate_failures do
           keys.each { |key| expect(key).to include("${{ env.LINT_HASH }}", "${{ github.job }}") }
           expect(restores.uniq.length).to eq(1)
           expect(restores.first).to include("lint-${{ runner.os }}-${{ env.LINT_HASH }}-")
+          expect(restores.first).not_to include("github.job")
+          expect(hashes.uniq.length).to eq(1)
         end
       end
 
