@@ -2364,6 +2364,166 @@ if ! "$root/script/ci/cache_keys" --root "$joinvalue" >/dev/null 2>&1; then
 fi
 cases=$((cases + 1))
 
+# 6bd. || returns a truthy left operand without evaluating an unreachable cycle.
+orshort="$work/or-short-circuit"
+mkdir -p "$orshort/.github/workflows"
+cat > "$orshort/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache or short circuit
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          A: ${{ env.B }}
+          B: ${{ env.A }}
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ 'x' || env.A }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ 'x' || env.A }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$orshort" >/dev/null 2>&1; then
+  fail "|| evaluated a cycle in its unreachable right operand"
+fi
+cases=$((cases + 1))
+
+# 6be. && returns a falsy left operand without evaluating an unreachable cycle.
+andshort="$work/and-short-circuit"
+mkdir -p "$andshort/.github/workflows"
+cat > "$andshort/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache and short circuit
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          A: ${{ env.B }}
+          B: ${{ env.A }}
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ '' && env.A }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ '' && env.A }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$andshort" >/dev/null 2>&1; then
+  fail "&& evaluated a cycle in its unreachable right operand"
+fi
+cases=$((cases + 1))
+
+# 6bf. || evaluates a right operand when the left is falsy, so its cycle fails.
+orreach="$work/or-reachable"
+mkdir -p "$orreach/.github/workflows"
+cat > "$orreach/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache or reachable
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          A: ${{ env.B }}
+          B: ${{ env.A }}
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ '' || env.A }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ '' || env.A }}-
+YAML
+if orreachout=$("$root/script/ci/cache_keys" --root "$orreach" 2>&1); then
+  fail "|| skipped a reachable cycle in its right operand"
+fi
+printf '%s\n' "$orreachout" | grep -q "cycle" || fail "|| with a reachable cycle failed for another reason"
+cases=$((cases + 1))
+
+# 6bg. && evaluates a right operand when the left is truthy, so its cycle fails.
+andreach="$work/and-reachable"
+mkdir -p "$andreach/.github/workflows"
+cat > "$andreach/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache and reachable
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          A: ${{ env.B }}
+          B: ${{ env.A }}
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ 'x' && env.A }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ 'x' && env.A }}-
+YAML
+if andreachout=$("$root/script/ci/cache_keys" --root "$andreach" 2>&1); then
+  fail "&& skipped a reachable cycle in its right operand"
+fi
+printf '%s\n' "$andreachout" | grep -q "cycle" || fail "&& with a reachable cycle failed for another reason"
+cases=$((cases + 1))
+
+# 6bh. An unknown left operand makes && evaluate the right, so its cycle fails.
+andunknown="$work/and-unknown"
+mkdir -p "$andunknown/.github/workflows"
+cat > "$andunknown/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache and unknown
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          A: ${{ env.B }}
+          B: ${{ env.A }}
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ github.event_name == 'push' && env.A }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ github.event_name == 'push' && env.A }}-
+YAML
+if andunknownout=$("$root/script/ci/cache_keys" --root "$andunknown" 2>&1); then
+  fail "&& skipped a cycle behind an unknown left operand"
+fi
+printf '%s\n' "$andunknownout" | grep -q "cycle" || fail "&& with an unknown left and a cycle failed for another reason"
+cases=$((cases + 1))
+
+# 6bi. An unknown left operand makes || evaluate the right, so its cycle fails.
+orunknown="$work/or-unknown"
+mkdir -p "$orunknown/.github/workflows"
+cat > "$orunknown/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache or unknown
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          A: ${{ env.B }}
+          B: ${{ env.A }}
+        with:
+          path: tmp/cache
+          key: key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ github.event_name == 'push' || env.A }}
+          restore-keys: |
+            key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ github.event_name == 'push' || env.A }}-
+YAML
+if orunknownout=$("$root/script/ci/cache_keys" --root "$orunknown" 2>&1); then
+  fail "|| skipped a cycle behind an unknown left operand"
+fi
+printf '%s\n' "$orunknownout" | grep -q "cycle" || fail "|| with an unknown left and a cycle failed for another reason"
+cases=$((cases + 1))
+
 # 7. The legal cache passes.
 legal="$work/legal"
 workflow "$legal" "name: CI
