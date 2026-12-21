@@ -58,17 +58,23 @@ module Rafelo
           all.find { |entry| entry.path.split("/")[1] == segment }
         end
 
-        # ARCH-06: the flag belongs to the controller's engine, never to the
-        # URL's first segment (two modules may share one). A non-isolated
-        # engine has no railtie_namespace, so its controller's source file
-        # under the engine root identifies it. An isolated namespace wins
-        # over any root match, and a root equal to the app root identifies
-        # no engine: Rails resolves a host-lib engine's root to Rails.root.
+        # ARCH-06 G1-G3: the entry belongs to the controller's engine, found by
+        # the engine's isolated namespace only. Engine roots, controller source
+        # files and the URL's first segment are never read; several matching
+        # namespaces pick the innermost (the first in module_parents).
         def for_controller(controller_class)
-          all.find do |entry|
-            namespace = engine_namespace(entry)
-            namespace && controller_class.module_parents.include?(namespace)
-          end || root_entry_for_controller(controller_class)
+          return nil unless controller_class.respond_to?(:module_parents)
+
+          by_namespace = {}
+          all.each do |entry|
+            namespace = railtie_namespace(entry)
+            by_namespace[namespace] ||= entry if namespace
+          end
+          controller_class.module_parents.each do |parent|
+            entry = by_namespace[parent]
+            return entry if entry
+          end
+          nil
         end
 
         def fetch(key)
@@ -99,7 +105,10 @@ module Rafelo
               raise ArgumentError, "permission key #{key} is declared by #{modules.join(', ')}"
             end
           end
-          entries.each { |entry| validate_entry!(entry) }
+          entries.each do |entry|
+            validate_entry!(entry)
+            validate_flag_isolation!(entry)
+          end
         end
 
         # ARCH-06: the app's routes are drawn after the engine initializers, so
@@ -116,40 +125,20 @@ module Rafelo
 
         private
 
-        def engine_namespace(entry)
-          entry.engine.respond_to?(:railtie_namespace) ? entry.engine.railtie_namespace : entry.engine
+        def railtie_namespace(entry)
+          entry.engine.railtie_namespace if entry.engine.respond_to?(:railtie_namespace)
         end
 
-        def root_entry_for_controller(controller_class)
-          source_file = controller_source_file(controller_class)
-          return nil unless source_file
+        # ARCH-06 G4: a flagged module must be isolated, so its controller's
+        # engine can be found by namespace. An unflagged module may use a
+        # non-isolated engine.
+        def validate_flag_isolation!(entry)
+          return unless entry.flag
+          return if railtie_namespace(entry)
 
-          source = File.expand_path(source_file)
-          app_root = File.expand_path(Rails.root.to_s)
-          candidates = all.filter_map do |entry|
-            next if engine_namespace(entry)
-            next unless entry.engine.respond_to?(:root)
-
-            root = File.expand_path(entry.engine.root.to_s)
-            next if root == app_root
-            next unless source.start_with?("#{root}/")
-
-            [ entry, root.length ]
-          end
-          candidates.max_by { |_, length| length }&.first
-        end
-
-        def controller_source_file(controller_class)
-          if controller_class.name
-            location = Object.const_source_location(controller_class.name)
-            return location.first if location
-          end
-
-          controller_class.instance_methods(false).each do |method_name|
-            location = controller_class.instance_method(method_name).source_location
-            return location.first if location
-          end
-          nil
+          raise ArgumentError,
+                "module #{entry.key} has a flag but its engine #{entry.engine} " \
+                "does not call isolate_namespace; a flagged module must be isolated (ARCH-06, BE-25)"
         end
 
         def validate_route_entry!(entry, names)

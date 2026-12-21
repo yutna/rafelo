@@ -181,4 +181,73 @@ RSpec.describe Rafelo::Core::Modules do
     expect(described_class.for_path("/en/other/ledger")).to be_nil
     expect(described_class.for_path("/en")).to be_nil
   end
+
+  it "G1 finds the entry whose engine namespace is in the controller's module_parents" do
+    acme = Module.new
+    stub_const("GatingAcme", acme)
+    controller = acme.const_set(:OrdersController, Class.new)
+    engine = Struct.new(:railtie_namespace).new(acme)
+    entry = described_class.register(key: :acme, engine: engine)
+
+    expect(described_class.for_controller(controller)).to eq(entry)
+  end
+
+  it "G2 picks the innermost matching namespace regardless of registration order" do
+    acme = Module.new
+    stub_const("GatingAcme", acme)
+    billing = Module.new
+    acme.const_set(:Billing, billing)
+    controller = billing.const_set(:InvoicesController, Class.new)
+    outer_engine = Struct.new(:railtie_namespace).new(acme)
+    inner_engine = Struct.new(:railtie_namespace).new(billing)
+
+    described_class.register(key: :acme, engine: outer_engine)
+    inner = described_class.register(key: :billing, engine: inner_engine, path: "/billing")
+    expect(described_class.for_controller(controller)).to eq(inner)
+
+    described_class.reset!
+    described_class.register(key: :billing, engine: inner_engine, path: "/billing")
+    inner = described_class.fetch(:billing)
+    described_class.register(key: :acme, engine: outer_engine)
+    expect(described_class.for_controller(controller)).to eq(inner)
+  end
+
+  it "G3 returns no entry when no namespace matches" do
+    acme = Module.new
+    stub_const("GatingAcme", acme)
+    described_class.register(key: :acme, engine: Struct.new(:railtie_namespace).new(acme))
+    unregistered = Module.new
+    stub_const("GatingUnregistered", unregistered)
+    unregistered_controller = unregistered.const_set(:ThingsController, Class.new)
+    host_controller = stub_const("GatingHostController", Class.new)
+
+    expect(described_class.for_controller(host_controller)).to be_nil
+    expect(described_class.for_controller(Rafelo::Core::BaseController)).to be_nil
+    expect(described_class.for_controller(unregistered_controller)).to be_nil
+    expect(described_class.for_controller(Class.new)).to be_nil
+
+    described_class.register(key: :plain, engine: Struct.new(:railtie_namespace).new(nil), path: "/plain")
+    plain = Module.new
+    stub_const("GatingPlain", plain)
+    plain.const_set(:ThingsController, Class.new)
+    expect(described_class.for_controller(GatingPlain::ThingsController)).to be_nil
+  end
+
+  it "G4 rejects a flagged entry whose engine does not call isolate_namespace" do
+    plain_engine = Class.new do
+      def self.railtie_namespace = nil
+    end
+    stub_const("GatingPlainEngine", plain_engine)
+    described_class.register(key: :legacy, engine: plain_engine, path: "/legacy", flag: :legacy_beta)
+
+    expect { described_class.validate! }.to raise_error(
+      ArgumentError,
+      "module legacy has a flag but its engine GatingPlainEngine does not call isolate_namespace; " \
+      "a flagged module must be isolated (ARCH-06, BE-25)"
+    )
+
+    described_class.reset!
+    described_class.register(key: :legacy, engine: plain_engine, path: "/legacy")
+    expect { described_class.validate! }.not_to raise_error
+  end
 end
