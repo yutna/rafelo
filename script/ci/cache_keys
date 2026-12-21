@@ -138,7 +138,9 @@ module Expressions
       index = 0
       while index < text.length
         character = text[index]
-        if character == "'" || character == '"'
+        if character == '"'
+          raise ParseError, "double-quoted strings are not allowed; use single quotes"
+        elsif character == "'"
           quote = character
           index += 1
           value = +""
