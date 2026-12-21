@@ -129,14 +129,32 @@ module Rafelo
           return true if route.kind == "legacy_redirect"
           return false unless route.kind == "dispatch"
 
-          controller = route.to.to_s.split("#", 2).first
           prefix = engine_controller_prefix(engine)
+          return false unless prefix
+
+          controller = route.to.to_s.split("#", 2).first
           controller == prefix || controller.start_with?("#{prefix}/")
         end
 
+        # SEC-12: an isolated engine owns controllers under its railtie
+        # namespace. A non-isolated engine (allowed by ARCH-06 G4 when it has
+        # no flag) owns controllers under its own Ruby module namespace, for
+        # example Legacy::Engine owns legacy/...; an unnamed engine owns no
+        # derived route, so the check fails closed.
         def engine_controller_prefix(engine)
           namespace = engine.respond_to?(:railtie_namespace) ? engine.railtie_namespace : engine
-          namespace.name.to_s.underscore
+          name = namespace_name(namespace) || namespace_name(engine)
+          name&.underscore
+        end
+
+        def namespace_name(value)
+          return nil unless value.respond_to?(:name)
+
+          name = value.name.to_s
+          return nil if name.empty?
+
+          name = name.deconstantize if name == "Engine" || name.end_with?("::Engine")
+          name.empty? ? nil : name
         end
 
         def unwrap(app)

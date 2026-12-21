@@ -519,7 +519,11 @@ check (an allow-list derived from it would allow the route it should catch):
   person's approval.
 - **Derived from the registry** (ARCH-06) for module routes: each entry
   mounted at its locale-prefixed path, the routes inside that mount whose
-  controller belongs to that engine, and its `legacy_paths` redirects.
+  controller belongs to that engine, and its `legacy_paths` redirects. An
+  isolated engine owns controllers under its `railtie_namespace`; a
+  non-isolated engine (ARCH-06 G4, unflagged) owns controllers under its own
+  Ruby module namespace (for example `Legacy::Engine` owns `legacy/...`), and
+  an unnamed engine owns no derived route, so the check fails closed.
 
 The check fails on a walked route that matches neither source, on a route it
 cannot classify (a Rack app that is not a registry engine, a `Proc` endpoint,
