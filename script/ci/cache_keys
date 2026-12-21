@@ -162,54 +162,14 @@ module Expressions
           raise ParseError, "unterminated string literal" unless closed
 
           tokens << Token.new(:string, value)
+        elsif number_start?(text, index)
+          value, index = read_number(text, index)
+          tokens << Token.new(:number, value)
         elsif character.match?(/[A-Za-z_]/)
           start = index
           index += 1
           index += 1 while index < text.length && text[index].match?(/[A-Za-z0-9_-]/)
           tokens << Token.new(:ident, text[start...index])
-        elsif character == "-" || character.match?(/\d/)
-          start = index
-          minus = character == "-"
-          index += 1 if minus
-          if text[index, 2] == "0x"
-            index += 2
-            digits_start = index
-            index += 1 while index < text.length && text[index].match?(/[0-9a-fA-F]/)
-            raise ParseError, "invalid hexadecimal number" if index == digits_start
-
-            value = (minus ? -1 : 1) * text[digits_start...index].to_i(16)
-          elsif text[index, 2] == "0o"
-            index += 2
-            digits_start = index
-            index += 1 while index < text.length && text[index].match?(/[0-7]/)
-            raise ParseError, "invalid octal number" if index == digits_start
-
-            value = (minus ? -1 : 1) * text[digits_start...index].to_i(8)
-          else
-            digits_start = index
-            index += 1 while index < text.length && text[index].match?(/\d/)
-            raise ParseError, "invalid number" if index == digits_start
-
-            float = false
-            if text[index] == "."
-              float = true
-              index += 1
-              fraction_start = index
-              index += 1 while index < text.length && text[index].match?(/\d/)
-              raise ParseError, "invalid fraction" if index == fraction_start
-            end
-            if text[index] == "e" || text[index] == "E"
-              float = true
-              index += 1
-              index += 1 if text[index] == "-" || text[index] == "+"
-              exponent_start = index
-              index += 1 while index < text.length && text[index].match?(/\d/)
-              raise ParseError, "invalid exponent" if index == exponent_start
-            end
-            literal = text[start...index]
-            value = float ? literal.to_f : literal.to_i
-          end
-          tokens << Token.new(:number, value)
         elsif character.match?(/\s/)
           index += 1
         elsif text[index, 2] == "==" || text[index, 2] == "!=" ||
@@ -225,6 +185,86 @@ module Expressions
         end
       end
       tokens
+    end
+
+    def number_start?(text, index)
+      character = text[index]
+      return true if character&.match?(/\d/)
+      return true if character == "." && text[index + 1]&.match?(/\d/)
+      return true if special_number_at?(text, index)
+      return false unless character == "+" || character == "-"
+
+      rest = index + 1
+      text[rest]&.match?(/\d/) || special_number_at?(text, rest) ||
+        (text[rest] == "." && text[rest + 1]&.match?(/\d/))
+    end
+
+    def special_number_at?(text, index)
+      [ "Infinity", "NaN" ].any? do |word|
+        text[index, word.length] == word && !text[index + word.length]&.match?(/[A-Za-z0-9_-]/)
+      end
+    end
+
+    def read_number(text, start)
+      index = start
+      sign = nil
+      if text[index] == "+" || text[index] == "-"
+        sign = text[index]
+        index += 1
+      end
+      if text[index, 8] == "Infinity" && !text[index + 8]&.match?(/[A-Za-z0-9_-]/)
+        value = sign == "-" ? -Float::INFINITY : Float::INFINITY
+        return [ value, index + 8 ]
+      end
+      if text[index, 3] == "NaN" && !text[index + 3]&.match?(/[A-Za-z0-9_-]/)
+        return [ Float::NAN, index + 3 ]
+      end
+      if text[index, 2] == "0x"
+        raise ParseError, "signed hexadecimal number is not allowed" if sign
+
+        index += 2
+        digits_start = index
+        index += 1 while text[index]&.match?(/[0-9a-fA-F]/)
+        raise ParseError, "invalid hexadecimal number" if index == digits_start
+
+        return [ text[digits_start...index].to_i(16), index ]
+      end
+      if text[index, 2] == "0o"
+        raise ParseError, "signed octal number is not allowed" if sign
+
+        index += 2
+        digits_start = index
+        index += 1 while text[index]&.match?(/[0-7]/)
+        raise ParseError, "invalid octal number" if index == digits_start
+
+        return [ text[digits_start...index].to_i(8), index ]
+      end
+
+      digits_start = index
+      index += 1 while text[index]&.match?(/\d/)
+      integer_digits = index - digits_start
+      float = false
+      if text[index] == "."
+        float = true
+        index += 1
+        fraction_start = index
+        index += 1 while text[index]&.match?(/\d/)
+        fraction_digits = index - fraction_start
+        raise ParseError, "invalid fraction" if integer_digits.zero? && fraction_digits.zero?
+      elsif integer_digits.zero?
+        raise ParseError, "invalid number"
+      end
+      if text[index] == "e" || text[index] == "E"
+        float = true
+        index += 1
+        index += 1 if text[index] == "-" || text[index] == "+"
+        exponent_start = index
+        index += 1 while text[index]&.match?(/\d/)
+        raise ParseError, "invalid exponent" if index == exponent_start
+      end
+      literal = text[start...index]
+      value = float ? literal.to_f : literal.to_i
+      [ value, index ]
     end
 
     def current(offset = 0)
@@ -322,9 +362,15 @@ module Expressions
           end
         elsif current&.punct?("[")
           advance
-          index = parse_or
-          expect("]")
-          node = append_segment(node, { index: index })
+          if current&.punct?("*") && current(1)&.punct?("]")
+            advance
+            advance
+            node = append_segment(node, :wildcard)
+          else
+            index = parse_or
+            expect("]")
+            node = append_segment(node, { index: index })
+          end
         else
           break
         end
@@ -487,22 +533,23 @@ class EnvContext
   end
 
   def evaluate_path(segments, stack, level)
-    names = []
+    raw_names = []
     cycles = []
     filtered = false
     segments.each do |segment|
       if segment == :wildcard
         filtered = true
       elsif segment.is_a?(String)
-        names << segment
+        raw_names << segment
       else
         index_value = evaluate_node(segment[:index], stack, level)
         cycles.concat(index_value[:cycles])
         return empty_value(cycles) if index_value[:text].nil?
 
-        names << index_value[:text]
+        raw_names << index_value[:text]
       end
     end
+    names = raw_names.map(&:downcase)
 
     return literal_value(true) if names == [ "true" ] && !filtered
     return literal_value(false) if names == [ "false" ] && !filtered
@@ -526,13 +573,14 @@ class EnvContext
                type: :string }
     end
     if names[0] == "env" && names.length == 2
-      name = names[1]
-      if stack.include?(name)
+      name = raw_names[1]
+      stack_index = stack.index { |entry| entry.casecmp?(name) }
+      if stack_index
         return {
           text: nil,
           truthy: nil,
           contributions: [],
-          cycles: cycles + [ stack[stack.index(name)..] + [ name ] ]
+          cycles: cycles + [ stack[stack_index..] + [ name ] ]
         }
       end
       found = lookup(name, level)
@@ -547,12 +595,13 @@ class EnvContext
   end
 
   def evaluate_call(call, stack, level)
-    return case_value(call[:arguments], stack, level) if call[:name] == "case"
+    name = call[:name].downcase
+    return case_value(call[:arguments], stack, level) if name == "case"
 
     arguments = call[:arguments].map { |argument| evaluate_node(argument, stack, level) }
     cycles = arguments.flat_map { |argument| argument[:cycles] }
-    case call[:name]
-    when "hashFiles"
+    case name
+    when "hashfiles"
       unless level == :step
         problem("calls hashFiles(), which is only available in a step")
         return empty_value(cycles)
@@ -560,10 +609,10 @@ class EnvContext
 
       hash_files_value(call[:arguments], arguments, cycles)
     when "format" then format_value(arguments, cycles)
-    when "toJSON" then to_json_value(arguments, cycles)
-    when "fromJSON" then from_json_value(arguments, cycles)
+    when "tojson" then to_json_value(arguments, cycles)
+    when "fromjson" then from_json_value(arguments, cycles)
     when "join" then join_value(arguments, cycles)
-    when "contains", "startsWith", "endsWith" then boolean_call(call[:name], arguments, cycles)
+    when "contains", "startswith", "endswith" then boolean_call(name, arguments, cycles)
     when "success", "failure", "always", "cancelled"
       { text: nil, truthy: nil, contributions: [], cycles: cycles }
     else
@@ -589,6 +638,10 @@ class EnvContext
     ((nodes.length - 1) / 2).times do |pair|
       predicate = values[pair * 2]
       value = values[pair * 2 + 1]
+      if predicate[:type] && predicate[:type] != :boolean
+        problem("case() predicate must be a boolean value, got #{predicate[:type]}")
+        return { text: nil, truthy: nil, contributions: [], cycles: cycles }
+      end
       case predicate[:truthy]
       when true
         possible << value
@@ -608,19 +661,45 @@ class EnvContext
   end
 
   def value_with_cycles(value, cycles)
-    { text: value[:text], truthy: value[:truthy], contributions: value[:contributions], cycles: cycles,
-      type: value[:type] }
+    value.merge(cycles: cycles)
   end
 
   def common_value(values, cycles)
     contributions = values.map { |value| value[:contributions] }
       .reduce { |left, right| common_contributions(left, right) }
-    { text: nil, truthy: nil, contributions: contributions, cycles: cycles }
+    truthy = if values.all? { |value| value[:truthy] == true }
+               true
+    elsif values.all? { |value| value[:truthy] == false }
+               false
+    end
+    types = values.map { |value| value[:type] }.uniq
+    type = types.length == 1 ? types.first : nil
+    { text: nil, truthy: truthy, contributions: contributions, cycles: cycles, type: type }
   end
 
   def join_value(arguments, cycles)
     array = arguments.first
     return empty_value(cycles) if array.nil?
+
+    if array[:structure].is_a?(Array)
+      items = array[:structure]
+      separator = arguments[1]
+      contributions = items.flat_map { |item| item[:contributions] || [] }
+      contributions += (separator[:contributions] || []) if items.length > 1 && separator
+      if items.empty?
+        return { text: "", truthy: false, contributions: [], cycles: cycles, type: :string }
+      end
+
+      texts = items.map { |item| item[:text] }
+      separator_text = items.length > 1 ? separator&.[](:text) : ""
+      if texts.all? { |text| !text.nil? } && (items.length <= 1 || !separator_text.nil?)
+        joined = texts.join(separator_text || "")
+        return { text: joined, truthy: !joined.empty?, contributions: contributions, cycles: cycles, type: :string }
+      end
+
+      return { text: nil, truthy: items.any? { |item| item[:truthy] == true } ? true : nil,
+               contributions: contributions, cycles: cycles, type: :string }
+    end
 
     if array[:text].nil?
       { text: nil, truthy: array[:truthy], contributions: array[:contributions], cycles: cycles, type: :string }
@@ -632,13 +711,35 @@ class EnvContext
 
   def evaluate_member(node, stack, level)
     base = evaluate_node(node[:object], stack, level)
+    structure = base[:structure]
+    if structure.is_a?(Hash)
+      property = node[:property].to_s
+      key = structure.key?(property) ? property : structure.keys.find { |candidate| candidate.casecmp?(property) }
+      if key
+        child = structure[key]
+        return child.merge(cycles: base[:cycles] + (child[:cycles] || []))
+      end
+    end
     { text: nil, truthy: nil, contributions: [], cycles: base[:cycles] }
   end
 
   def evaluate_index(node, stack, level)
     base = evaluate_node(node[:object], stack, level)
     index = evaluate_node(node[:index], stack, level)
-    { text: nil, truthy: nil, contributions: [], cycles: base[:cycles] + index[:cycles] }
+    cycles = base[:cycles] + index[:cycles]
+    structure = base[:structure]
+    child = nil
+    if structure.is_a?(Array) && index[:text]&.match?(/\A\d+\z/)
+      position = index[:text].to_i
+      child = structure[position] if position < structure.length
+    elsif structure.is_a?(Hash) && index[:text]
+      property = index[:text]
+      key = structure.key?(property) ? property : structure.keys.find { |candidate| candidate.casecmp?(property) }
+      child = structure[key] if key
+    end
+    return child.merge(cycles: cycles + (child[:cycles] || [])) if child
+
+    { text: nil, truthy: nil, contributions: [], cycles: cycles }
   end
 
   def evaluate_filter(node, stack, level)
@@ -700,7 +801,13 @@ class EnvContext
     elsif concrete
                false
     end
-    { text: concrete ? text : nil, truthy: truthy, contributions: contributions, cycles: cycles, type: :string }
+    result = { text: concrete ? text : nil, truthy: truthy, contributions: contributions, cycles: cycles,
+               type: :string }
+    if !concrete
+      result[:template_parts] = parts
+      result[:template_values] = values
+    end
+    result
   end
 
   # GitHub's format() uses {n} for an argument and {{ / }} for a literal brace.
@@ -742,12 +849,10 @@ class EnvContext
     argument = arguments.first
     return empty_value(cycles) if argument.nil?
 
-    if argument[:text].nil?
-      { text: nil, truthy: true, contributions: argument[:contributions], cycles: cycles, type: :string }
-    else
-      { text: JSON.generate(argument[:text]), truthy: true,
-        contributions: argument[:contributions], cycles: cycles, type: :string }
-    end
+    contributions = argument[:structure] ? deep_contributions(argument) : argument[:contributions]
+    text = argument[:text].nil? ? nil : JSON.generate(argument[:text])
+    { text: text, truthy: true, contributions: contributions, cycles: cycles, type: :string,
+      json_source: argument }
   end
 
   def from_json_value(arguments, cycles)
@@ -755,20 +860,114 @@ class EnvContext
     return empty_value(cycles) if argument.nil?
 
     if argument[:text].nil?
-      return { text: nil, truthy: nil, contributions: argument[:contributions], cycles: cycles }
+      structured = template_structure(argument)
+      return structured.merge(cycles: cycles) if structured
+      return argument[:json_source].merge(cycles: cycles) if argument[:json_source]
+
+      return empty_value(cycles)
     end
 
     parsed = JSON.parse(argument[:text])
-    case parsed
-    when String, Integer, Float, true, false, nil
-      value = literal_value(parsed)
-      { text: value[:text], truthy: value[:truthy], contributions: value[:contributions], cycles: cycles,
-        type: value[:type] }
-    else
-      empty_value(cycles)
-    end
+    structure_value(parsed).merge(cycles: cycles)
   rescue JSON::ParserError
     empty_value(cycles)
+  end
+
+  def structure_value(value)
+    case value
+    when Array
+      { text: "Array", truthy: true, contributions: [], cycles: [], type: :array,
+        structure: value.map { |item| structure_value(item) } }
+    when Hash
+      { text: "Object", truthy: true, contributions: [], cycles: [], type: :object,
+        structure: value.each_with_object({}) { |(key, item), result| result[key.to_s] = structure_value(item) } }
+    else
+      literal_value(value)
+    end
+  end
+
+  def template_structure(argument)
+    parts = argument[:template_parts]
+    values = argument[:template_values]
+    return nil unless parts && values
+
+    skeleton = +""
+    seen = {}
+    parts.each do |part|
+      if part.key?(:literal)
+        skeleton << part[:literal]
+      else
+        value = values[part[:index]]
+        return nil if value.nil?
+
+        marker = "__RAFELO_TEMPLATE_#{part[:index]}_#{seen.length}__"
+        seen[marker] = value
+        skeleton << marker
+      end
+    end
+    build_template_structure(JSON.parse(skeleton), seen)
+  rescue JSON::ParserError
+    nil
+  end
+
+  def build_template_structure(node, seen)
+    case node
+    when Hash
+      structure = {}
+      node.each do |key, item|
+        child = build_template_structure(item, seen)
+        return nil if child.nil?
+
+        structure[key.to_s] = child
+      end
+      { text: "Object", truthy: true, contributions: [], cycles: [], type: :object, structure: structure }
+    when Array
+      items = node.map do |item|
+        child = build_template_structure(item, seen)
+        return nil if child.nil?
+
+        child
+      end
+      { text: "Array", truthy: true, contributions: [], cycles: [], type: :array, structure: items }
+    when String
+      if seen.key?(node)
+        seen[node].merge(cycles: [])
+      elsif seen.keys.any? { |marker| node.include?(marker) }
+        text = node.dup
+        contributions = []
+        concrete = true
+        seen.each do |marker, value|
+          next unless node.include?(marker)
+
+          if value[:text].nil?
+            concrete = false
+          else
+            text = text.gsub(marker, value[:text])
+          end
+          contributions.concat(value[:contributions])
+        end
+        if concrete
+          { text: text, truthy: !text.empty?, contributions: contributions, cycles: [], type: :string }
+        else
+          { text: nil, truthy: true, contributions: contributions, cycles: [], type: :string }
+        end
+      else
+        literal_value(node)
+      end
+    else
+      literal_value(node)
+    end
+  end
+
+  def deep_contributions(value)
+    result = value[:contributions] ? value[:contributions].dup : []
+    structure = value[:structure]
+    if structure.is_a?(Array)
+      structure.each { |child| result.concat(deep_contributions(child)) }
+    elsif structure.is_a?(Hash)
+      structure.each_value { |child| result.concat(deep_contributions(child)) }
+    end
+    result
   end
 
   def boolean_call(name, arguments, cycles)
@@ -779,8 +978,8 @@ class EnvContext
 
     result = case name
     when "contains" then left[:text].downcase.include?(right[:text].downcase)
-    when "startsWith" then left[:text].downcase.start_with?(right[:text].downcase)
-    when "endsWith" then left[:text].downcase.end_with?(right[:text].downcase)
+    when "startswith" then left[:text].downcase.start_with?(right[:text].downcase)
+    when "endswith" then left[:text].downcase.end_with?(right[:text].downcase)
     else false
     end
     { text: result ? "true" : "false", truthy: result, contributions: [], cycles: cycles, type: :boolean }
@@ -857,7 +1056,7 @@ class EnvContext
 
   def compare_same_type(operator, type, left, right)
     case type
-    when :number then compare_numbers(operator, left.to_f, right.to_f)
+    when :number then compare_numbers(operator, number_from_text(left), number_from_text(right))
     when :boolean then compare_booleans(operator, left == "true", right == "true")
     when :null then compare_nulls(operator)
     else compare_strings(operator, left, right)
@@ -891,19 +1090,11 @@ class EnvContext
   end
 
   def compare_booleans(operator, left, right)
-    case operator
-    when "==" then left == right
-    when "!=" then left != right
-    else false
-    end
+    compare_numbers(operator, left ? 1.0 : 0.0, right ? 1.0 : 0.0)
   end
 
   def compare_nulls(operator)
-    case operator
-    when "==" then true
-    when "!=" then false
-    else false
-    end
+    compare_numbers(operator, 0.0, 0.0)
   end
 
   def compare_coerced(operator, left_type, left_text, right_type, right_text)
@@ -914,16 +1105,31 @@ class EnvContext
     compare_numbers(operator, left_number, right_number)
   end
 
+  def number_from_text(text)
+    case text
+    when "Infinity" then Float::INFINITY
+    when "-Infinity" then -Float::INFINITY
+    when "NaN" then Float::NAN
+    else text.to_f
+    end
+  end
+
   def coerce_number(type, text)
     case type
-    when :number then text.to_f
+    when :number then number_from_text(text)
     when :boolean then text == "true" ? 1.0 : 0.0
     when :null then 0.0
     else
-      return 0.0 if text.empty?
-      return nil unless text.match?(/\A-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\z/)
+      value = text.strip
+      return 0.0 if value.empty?
+      return Float::INFINITY if value == "Infinity" || value == "+Infinity"
+      return -Float::INFINITY if value == "-Infinity"
+      return Float::NAN if value == "NaN"
+      return value.to_i(16).to_f if value.match?(/\A0[xX][0-9a-fA-F]+\z/)
+      return value.to_i(8).to_f if value.match?(/\A0[oO][0-7]+\z/)
+      return nil unless value.match?(/\A[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\z/)
 
-      text.to_f
+      value.to_f
     end
   end
 
@@ -955,9 +1161,11 @@ class EnvContext
   def lookup(name, level)
     LEVELS.fetch(level).each do |map_level|
       map = @maps[map_level]
-      next unless map.is_a?(Hash) && map.key?(name)
+      next unless map.is_a?(Hash)
 
-      return [ map[name], map_level ]
+      return [ map[name], map_level ] if map.key?(name)
+      key = map.keys.find { |candidate| candidate.to_s.casecmp?(name.to_s) }
+      return [ map[key], map_level ] if key
     end
     nil
   end
