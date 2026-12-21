@@ -594,9 +594,14 @@ E7 S2 Plural permission keys; the drift catalog lives in engines/core (every
     - A defect that a merged change of this round introduced (a regression,
       or a fix that does not cover its issue) is not new. Reopen the issue
       that the change closed, say why in a comment, and fix it in the
-      current milestone. A defect in an open pull request is fixed in that
-      pull request before it merges. An S1 stays in its milestone until it
-      is fixed, as section 5 says.
+      current milestone. When the Claude spec-owner session reopens one, it
+      also moves the issue into the current milestone (the lowest open
+      version milestone) and says so in that comment (owner decision
+      2026-12-21). The supervisor plans from the lowest open version
+      milestone's issues, so a reopened issue left in a closed milestone or
+      in Backlog stayed unplanned (#2485 and #2417). A defect in an open
+      pull request is fixed in that pull request before it merges. An S1
+      stays in its milestone until it is fixed, as section 5 says.
     - An S1 that no change of this round introduced goes into the ledger
       like any other finding. The Claude spec-owner session tells the owner
       in its next report.
