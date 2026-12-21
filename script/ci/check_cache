@@ -49,7 +49,12 @@ unless !command.strip.empty? && inputs.is_a?(Array) && inputs.any? && inputs.all
   abort "check_cache: #{name} needs a command and a non-empty inputs list"
 end
 
-files = inputs.flat_map { |glob| Dir[File.join(root, glob)] }.select { |path| File.file?(path) }.uniq.sort
+files = inputs.flat_map { |glob| Dir[File.join(root, glob)] }
+              .select { |path| File.file?(path) }
+              .reject do |path|
+                path.delete_prefix("#{root}/").split(File::SEPARATOR).include?("node_modules")
+              end
+              .uniq.sort
 abort "check_cache: #{name} matched 0 input files; checked 0" if files.empty?
 
 digest = Digest::SHA256.new
