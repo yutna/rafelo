@@ -160,11 +160,11 @@ canaries = [
   {
     check: "pins",
     name: "inexact Gemfile",
-    bad: "spec/enforcement/fixtures/pins/bad",
-    legal: "spec/enforcement/fixtures/pins/legal",
+    bad: "spec/enforcement/fixtures/pins/full_gemfile_bad",
+    legal: "spec/enforcement/fixtures/pins/full_legal",
     script: "script/ci/pins",
-    bad_args: [ "--root", "ROOT", "--only-gems" ],
-    legal_args: [ "--root", "ROOT", "--only-gems" ],
+    bad_args: [ "--root", "ROOT" ],
+    legal_args: [ "--root", "ROOT" ],
     expected: "not exact"
   },
   {
@@ -366,6 +366,66 @@ canaries = [
     bad_args: [ "--root", "ROOT" ],
     legal_args: [ "--root", "ROOT" ],
     expected: "save-exact"
+  },
+  {
+    check: "pins",
+    name: "package.json range",
+    bad: "spec/enforcement/fixtures/pins/full_package_range_bad",
+    legal: "spec/enforcement/fixtures/pins/full_legal",
+    script: "script/ci/pins",
+    bad_args: [ "--root", "ROOT" ],
+    legal_args: [ "--root", "ROOT" ],
+    expected: "is not exact"
+  },
+  {
+    check: "pins",
+    name: "package.json dist-tag",
+    bad: "spec/enforcement/fixtures/pins/full_package_dist_tag_bad",
+    legal: "spec/enforcement/fixtures/pins/full_legal",
+    script: "script/ci/pins",
+    bad_args: [ "--root", "ROOT" ],
+    legal_args: [ "--root", "ROOT" ],
+    expected: "is not exact"
+  },
+  {
+    check: "pins",
+    name: "package.json npm alias",
+    bad: "spec/enforcement/fixtures/pins/full_package_alias_bad",
+    legal: "spec/enforcement/fixtures/pins/full_legal",
+    script: "script/ci/pins",
+    bad_args: [ "--root", "ROOT" ],
+    legal_args: [ "--root", "ROOT" ],
+    expected: "is not exact"
+  },
+  {
+    check: "pins",
+    name: "git gem on a branch",
+    bad: "spec/enforcement/fixtures/pins/full_git_branch_bad",
+    legal: "spec/enforcement/fixtures/pins/full_legal",
+    script: "script/ci/pins",
+    bad_args: [ "--root", "ROOT" ],
+    legal_args: [ "--root", "ROOT" ],
+    expected: "git ref is not a full SHA"
+  },
+  {
+    check: "pins",
+    name: "gemspec with a constraint",
+    bad: "spec/enforcement/fixtures/pins/full_gemspec_constraint_bad",
+    legal: "spec/enforcement/fixtures/pins/full_legal",
+    script: "script/ci/pins",
+    bad_args: [ "--root", "ROOT" ],
+    legal_args: [ "--root", "ROOT" ],
+    expected: "states a version constraint"
+  },
+  {
+    check: "pins",
+    name: "gemspec dependency not in the Gemfile",
+    bad: "spec/enforcement/fixtures/pins/full_gemspec_unpinned_bad",
+    legal: "spec/enforcement/fixtures/pins/full_legal",
+    script: "script/ci/pins",
+    bad_args: [ "--root", "ROOT" ],
+    legal_args: [ "--root", "ROOT" ],
+    expected: "not pinned in the Gemfile"
   },
   {
     check: "pins",

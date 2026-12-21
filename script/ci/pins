@@ -6,11 +6,9 @@ require "json"
 require "optparse"
 
 root = Dir.pwd
-only_gems = false
 OptionParser.new do |parser|
-  parser.banner = "Usage: script/ci/pins [--root DIR] [--only-gems]"
+  parser.banner = "Usage: script/ci/pins [--root DIR]"
   parser.on("--root DIR") { |value| root = value }
-  parser.on("--only-gems") { only_gems = true }
 end.parse!
 
 root = File.expand_path(root)
@@ -36,52 +34,6 @@ def read(root, path)
   abort "pins: missing #{path}" unless File.file?(full)
 
   File.read(full)
-end
-
-if only_gems
-  errors = []
-  checks = 0
-  begin
-    lockfile = File.join(root, "Gemfile.lock")
-    definition = Bundler::Definition.build(File.join(root, "Gemfile"), File.file?(lockfile) ? lockfile : nil, {})
-    definition.dependencies.each do |dependency|
-      checks += 1
-      next if dependency.source.is_a?(Bundler::Source::Path)
-
-      requirement = dependency.requirement
-      exact = requirement.requirements.length == 1 && requirement.requirements.first.first == "="
-      errors << "Gemfile #{dependency.name} is not exact: #{requirement}" unless exact
-    end
-
-    engine_names = Dir[File.join(root, "engines", "*", "*.gemspec")].map { |path| File.basename(path, ".gemspec") }
-    allowed_dependencies = definition.dependencies.map(&:name) + engine_names
-    Dir[File.join(root, "engines", "*", "*.gemspec")].each do |path|
-      specification = Gem::Specification.load(path)
-      if specification.nil?
-        errors << "#{path.delete_prefix("#{root}/")} could not be loaded"
-        next
-      end
-
-      specification.dependencies.each do |dependency|
-        checks += 1
-        errors << "gemspec #{dependency.name} states a version constraint" unless dependency.requirement == Gem::Requirement.default
-        unless allowed_dependencies.include?(dependency.name)
-          errors << "gemspec #{dependency.name} is not pinned in the Gemfile or supplied by an engine"
-        end
-      end
-    end
-  rescue StandardError => error
-    errors << "Bundler evaluation failed: #{error.message}"
-  end
-
-  if errors.any?
-    errors.each { |error| warn "pins: #{error}" }
-    warn "pins: checked #{checks} gems; errors=#{errors.length}"
-    exit 1
-  end
-
-  warn "pins: checked #{checks} gems; errors=0"
-  exit 0
 end
 
 mise = read(root, "mise.toml").scan(/^([a-z]+) = "([^"]+)"$/).to_h
@@ -114,9 +66,7 @@ errors << "package.json devEngines do not fail on mismatch" unless package.dig("
 
 installed = %w[dependencies devDependencies optionalDependencies overrides]
   .flat_map { |group| (package[group] || {}).keys }
-# v0.60.0 renamed the app-owned config. Read the old name for one release so
-# an N-1 adopter's update can pass the pins check before the rename.
-renovate_path = %w[renovate.json renovate.json5].find { |name| File.file?(File.join(root, name)) }
+renovate_path = "renovate.json" if File.file?(File.join(root, "renovate.json"))
 if renovate_path
   begin
     renovate = JSON.parse(read(root, renovate_path))
@@ -170,16 +120,16 @@ begin
   )
   definition.dependencies.each do |dependency|
     checks += 1
+    if dependency.source.is_a?(Bundler::Source::Git)
+      ref = dependency.source.ref.to_s
+      errors << "Gemfile #{dependency.name} git ref is not a full SHA" unless ref.match?(/\A[0-9a-f]{40}\z/)
+      next
+    end
     next if dependency.source.is_a?(Bundler::Source::Path)
 
     requirement = dependency.requirement
     exact = requirement.requirements.length == 1 && requirement.requirements.first.first == "="
     errors << "Gemfile #{dependency.name} is not exact: #{requirement}" unless exact
-
-    if dependency.source.is_a?(Bundler::Source::Git)
-      ref = dependency.source.ref.to_s
-      errors << "Gemfile #{dependency.name} git ref is not a full SHA" unless ref.match?(/\A[0-9a-f]{40}\z/)
-    end
   end
 
   engine_names = Dir[File.join(root, "engines", "*", "*.gemspec")].map { |path| File.basename(path, ".gemspec") }

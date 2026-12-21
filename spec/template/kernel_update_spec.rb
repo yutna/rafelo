@@ -170,7 +170,7 @@ RSpec.describe "bin/kernel_update" do
       Dir.mktmpdir("rafelo-kernel-target-") do |target_root|
         Dir.mktmpdir("rafelo-kernel-app-") do |app_root|
           base = {
-            "spec/enforcement/fixtures/pins/legal/Gemfile" => "source \"https://rubygems.org\"\n",
+            "spec/enforcement/fixtures/pins/full_legal/Gemfile" => "source \"https://rubygems.org\"\n",
             "spec/enforcement/fixtures/pins/peer_set_bad/.npmrc" => "save-exact=false\n"
           }
           target = base.merge(
