@@ -1116,7 +1116,7 @@ jobs:
         image: mirror.gcr.io/library/postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: ${{ env.POSTGRES_PASSWORD }}
         ports:
           - 5432:5432
         options: >-
@@ -1126,6 +1126,7 @@ jobs:
           --health-retries 10
     env:
       BUNDLE_FROZEN: "false" # the throwaway module changes Gemfile.lock (OPS-06)
+      POSTGRES_PASSWORD: postgres
     steps:
       - name: Mark the CI time start
         run: echo "RAFELO_CI_TIME_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -1222,8 +1223,8 @@ jobs:
             -e ACTIVE_STORAGE_SERVICE=local \
             -e DB_HOST=127.0.0.1 -e DB_PORT=5432 \
             -e DB_NAME=rafelo_boot \
-            -e DB_USER=postgres -e DB_PASSWORD=postgres \
-            -e DB_MIGRATION_USER=postgres -e DB_MIGRATION_PASSWORD=postgres \
+            -e DB_USER=postgres -e DB_PASSWORD="$POSTGRES_PASSWORD" \
+            -e DB_MIGRATION_USER=postgres -e DB_MIGRATION_PASSWORD="$POSTGRES_PASSWORD" \
             -e ACME_DATABASE_ROLE=migration \
             rafelo-ci ./bin/rails db:prepare
 
@@ -1235,7 +1236,7 @@ jobs:
           set -euo pipefail
           docker run --rm --network host \
             -v "$PWD/script/ops/database_roles.sql:/tmp/database_roles.sql:ro" \
-            -e PGPASSWORD=postgres \
+            -e PGPASSWORD="$POSTGRES_PASSWORD" \
             rafelo-ci psql -h 127.0.0.1 -U postgres -d rafelo_boot \
               -v ON_ERROR_STOP=1 \
               -v runtime_password=postgres -v migration_password=postgres \
@@ -1316,7 +1317,7 @@ jobs:
               # changes the server's environment. Read the server's and queue
               # worker's actual backends as the throwaway superuser instead
               # (OPS-06, OPS-08).
-              if ! docker exec -i -e PGPASSWORD=postgres rafelo-boot \
+              if ! docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" rafelo-boot \
                 psql -h 127.0.0.1 -U postgres -d rafelo_boot \
                   -v ON_ERROR_STOP=1 -tA <<'SQL'
               DO $$
