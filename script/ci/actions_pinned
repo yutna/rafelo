@@ -39,30 +39,49 @@ end
 
 errors = []
 checks = 0
-files.each do |path|
+queue = files.dup
+seen = files.to_h { |path| [ File.expand_path(path), true ] }
+while (path = queue.shift)
   relative = path.delete_prefix("#{root}/")
   raw = File.read(path)
   comments = comments_by_uses(raw)
   data = YAML.load_file(path, aliases: true)
 
-  uses_values = []
+  references = []
   if data["jobs"].is_a?(Hash)
     data["jobs"].each do |_name, job|
       next unless job.is_a?(Hash)
 
-      uses_values << job["uses"] if job["uses"]
-      walk_steps(job["steps"]) { |value| uses_values << value }
+      references << [ job["uses"], false ] if job["uses"]
+      walk_steps(job["steps"]) { |value| references << [ value, true ] }
     end
   end
   if data.dig("runs", "steps")
-    walk_steps(data.dig("runs", "steps")) { |value| uses_values << value }
+    walk_steps(data.dig("runs", "steps")) { |value| references << [ value, true ] }
   end
 
-  uses_values.each do |reference|
+  references.each do |value, step_reference|
     checks += 1
-    reference = reference.to_s
+    reference = value.to_s
     location = "#{relative} uses #{reference}"
-    next if reference.start_with?("./")
+    if reference.start_with?("./")
+      next unless step_reference
+
+      action_dir = reference.delete_prefix("./").sub(%r{/+\z}, "")
+      action_file = [ "action.yml", "action.yaml" ]
+        .map { |name| File.join(root, action_dir, name) }
+        .find { |candidate| File.file?(candidate) }
+      unless action_file
+        errors << "#{location}: local action has no action.yml or action.yaml"
+        next
+      end
+      expanded = File.expand_path(action_file)
+      next if seen[expanded]
+
+      seen[expanded] = true
+      queue << action_file
+      next
+    end
 
     if reference.start_with?("docker://")
       errors << "#{location}: docker image is not digest-pinned" unless reference.match?(/@sha256:[0-9a-f]{64}\z/)
