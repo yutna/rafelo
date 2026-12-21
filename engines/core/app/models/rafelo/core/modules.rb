@@ -59,11 +59,18 @@ module Rafelo
         end
 
         # ARCH-06: the flag belongs to the controller's engine, never to the
-        # URL's first segment (two modules may share one).
+        # URL's first segment (two modules may share one). A non-isolated
+        # engine has no railtie_namespace, so its controller's source file
+        # under the engine root identifies it.
         def for_controller(controller_class)
+          source_file = controller_source_file(controller_class)
           all.find do |entry|
             namespace = entry.engine.respond_to?(:railtie_namespace) ? entry.engine.railtie_namespace : entry.engine
-            namespace && controller_class.module_parents.include?(namespace)
+            next true if namespace && controller_class.module_parents.include?(namespace)
+
+            root = entry.engine.respond_to?(:root) ? entry.engine.root : nil
+            root && source_file &&
+              File.expand_path(source_file).start_with?("#{File.expand_path(root.to_s)}/")
           end
         end
 
@@ -111,6 +118,19 @@ module Rafelo
         end
 
         private
+
+        def controller_source_file(controller_class)
+          if controller_class.name
+            location = Object.const_source_location(controller_class.name)
+            return location.first if location
+          end
+
+          controller_class.instance_methods(false).each do |method_name|
+            location = controller_class.instance_method(method_name).source_location
+            return location.first if location
+          end
+          nil
+        end
 
         def validate_route_entry!(entry, names)
           key = entry.key.to_s
