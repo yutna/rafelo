@@ -3450,6 +3450,175 @@ fi
 printf '%s\n' "$out_6cu" | grep -q "predicate must be a boolean" || fail "case() accepted a non-boolean predicate (another reason: $out_6cu)"
 cases=$((cases + 1))
 
+# 6cv–6db. Gate v0.106.0 audit round 2: container toJSON, env template metadata, template object keys, join default separator, property names NaN/Infinity.
+
+# 6cv. A container toJSON() is not its display text "Object".
+dir_6cv="$work/container-tojson"
+mkdir -p "$dir_6cv/.github/workflows"
+cat > "$dir_6cv/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache container toJSON
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ (toJSON(fromJSON('{"a":1}')) == '"Object"') && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ (toJSON(fromJSON('{"a":1}')) == '"Object"') && hashFiles('Gemfile.lock') }}-
+YAML
+if out_6cv="$("$root/script/ci/cache_keys" --root "$dir_6cv" 2>&1)"; then
+  fail "a container toJSON() compared as its display text"
+fi
+printf '%s\n' "$out_6cv" | grep -q "must use hashFiles()" || fail "a container toJSON() failed for another reason (another reason: $out_6cv)"
+cases=$((cases + 1))
+
+# 6cw. fromJSON(toJSON(fromJSON(format(...)))).h carries the hash.
+dir_6cw="$work/tojson-roundtrip"
+mkdir -p "$dir_6cw/.github/workflows"
+cat > "$dir_6cw/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache toJSON roundtrip
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ fromJSON(toJSON(fromJSON(format('{{"h":"{0}"}}', hashFiles('Gemfile.lock'))))).h }}
+          restore-keys: |
+            ${{ runner.os }}-${{ fromJSON(toJSON(fromJSON(format('{{"h":"{0}"}}', hashFiles('Gemfile.lock'))))).h }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$dir_6cw" >/dev/null 2>&1; then
+  fail "fromJSON(toJSON(container)).h lost its hash"
+fi
+cases=$((cases + 1))
+
+# 6cx. A JSON template held in step env keeps its shape for fromJSON().
+dir_6cx="$work/env-json-template"
+mkdir -p "$dir_6cx/.github/workflows"
+cat > "$dir_6cx/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache env JSON template
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          JSON: ${{ format('{{"h":"{0}"}}', hashFiles('Gemfile.lock')) }}
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ fromJSON(env.JSON).h }}
+          restore-keys: |
+            ${{ runner.os }}-${{ fromJSON(env.JSON).h }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$dir_6cx" >/dev/null 2>&1; then
+  fail "fromJSON(env.JSON).h lost its hash"
+fi
+cases=$((cases + 1))
+
+# 6cy. A format placeholder in a JSON object key resolves for property access.
+dir_6cy="$work/template-object-key"
+mkdir -p "$dir_6cy/.github/workflows"
+cat > "$dir_6cy/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache template object key
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ fromJSON(format('{{"{0}":"{1}"}}', 'h', hashFiles('Gemfile.lock'))).h }}
+          restore-keys: |
+            ${{ runner.os }}-${{ fromJSON(format('{{"{0}":"{1}"}}', 'h', hashFiles('Gemfile.lock'))).h }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$dir_6cy" >/dev/null 2>&1; then
+  fail "a format placeholder in a JSON object key lost its hash"
+fi
+cases=$((cases + 1))
+
+# 6cz. join() without a separator uses the default comma.
+dir_6cz="$work/join-default-separator"
+mkdir -p "$dir_6cz/.github/workflows"
+cat > "$dir_6cz/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache join default separator
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ (join(fromJSON('["a","b"]')) == 'a,b') && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ (join(fromJSON('["a","b"]')) == 'a,b') && hashFiles('Gemfile.lock') }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$dir_6cz" >/dev/null 2>&1; then
+  fail "join() without a separator did not default to a comma"
+fi
+cases=$((cases + 1))
+
+# 6da. Property names NaN and Infinity in env are identifiers.
+dir_6da="$work/property-nan-infinity"
+mkdir -p "$dir_6da/.github/workflows"
+cat > "$dir_6da/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache property NaN Infinity
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        env:
+          "NaN": ${{ 'x' }}
+          "Infinity": ${{ 'y' }}
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ env.NaN }}-${{ env.Infinity }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ env.NaN }}-${{ env.Infinity }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$dir_6da" >/dev/null 2>&1; then
+  fail "env.NaN or env.Infinity was rejected"
+fi
+cases=$((cases + 1))
+
+# 6db. A JSON object member named NaN is accessible after fromJSON().
+dir_6db="$work/json-member-nan"
+mkdir -p "$dir_6db/.github/workflows"
+cat > "$dir_6db/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache JSON member NaN
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ fromJSON('{"NaN":"x"}').NaN }}
+          restore-keys: |
+            ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ fromJSON('{"NaN":"x"}').NaN }}-
+YAML
+if ! "$root/script/ci/cache_keys" --root "$dir_6db" >/dev/null 2>&1; then
+  fail "a JSON member named NaN was rejected"
+fi
+cases=$((cases + 1))
+
 # 7. The legal cache passes.
 legal="$work/legal"
 workflow "$legal" "name: CI
