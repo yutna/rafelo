@@ -61,17 +61,14 @@ module Rafelo
         # ARCH-06: the flag belongs to the controller's engine, never to the
         # URL's first segment (two modules may share one). A non-isolated
         # engine has no railtie_namespace, so its controller's source file
-        # under the engine root identifies it.
+        # under the engine root identifies it. An isolated namespace wins
+        # over any root match, and a root equal to the app root identifies
+        # no engine: Rails resolves a host-lib engine's root to Rails.root.
         def for_controller(controller_class)
-          source_file = controller_source_file(controller_class)
           all.find do |entry|
-            namespace = entry.engine.respond_to?(:railtie_namespace) ? entry.engine.railtie_namespace : entry.engine
-            next true if namespace && controller_class.module_parents.include?(namespace)
-
-            root = entry.engine.respond_to?(:root) ? entry.engine.root : nil
-            root && source_file &&
-              File.expand_path(source_file).start_with?("#{File.expand_path(root.to_s)}/")
-          end
+            namespace = engine_namespace(entry)
+            namespace && controller_class.module_parents.include?(namespace)
+          end || root_entry_for_controller(controller_class)
         end
 
         def fetch(key)
@@ -118,6 +115,29 @@ module Rafelo
         end
 
         private
+
+        def engine_namespace(entry)
+          entry.engine.respond_to?(:railtie_namespace) ? entry.engine.railtie_namespace : entry.engine
+        end
+
+        def root_entry_for_controller(controller_class)
+          source_file = controller_source_file(controller_class)
+          return nil unless source_file
+
+          source = File.expand_path(source_file)
+          app_root = File.expand_path(Rails.root.to_s)
+          candidates = all.filter_map do |entry|
+            next if engine_namespace(entry)
+            next unless entry.engine.respond_to?(:root)
+
+            root = File.expand_path(entry.engine.root.to_s)
+            next if root == app_root
+            next unless source.start_with?("#{root}/")
+
+            [ entry, root.length ]
+          end
+          candidates.max_by { |_, length| length }&.first
+        end
 
         def controller_source_file(controller_class)
           if controller_class.name
