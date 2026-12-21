@@ -53,6 +53,23 @@ RSpec.describe Rafelo::Core::ProductionRoutes do
       .to eq([ "adopter/orders#index" ])
   end
 
+  it "derives module routes for a non-isolated engine by its own module namespace" do
+    routes = ActionDispatch::Routing::RouteSet.new
+    routes.draw do
+      get "/reports", to: "legacy/reports#index"
+      get "/other", to: "other/things#index"
+    end
+    engine = Struct.new(:routes, :railtie_namespace, :name).new(routes, nil, "Legacy::Engine")
+    entry = double(path: "/legacy", engine: engine, legacy_paths: {})
+
+    expect(described_class.module_routes([ entry ]).map(&:to)).to eq([ "legacy/reports#index" ])
+
+    unnamed = Struct.new(:routes, :railtie_namespace, :name).new(routes, nil, nil)
+    unnamed_entry = double(path: "/legacy", engine: unnamed, legacy_paths: {})
+
+    expect(described_class.module_routes([ unnamed_entry ])).to eq([])
+  end
+
   it "normalizes a legacy path to the locale-level redirect shape" do
     engine = double(routes: double(routes: []))
     entry = double(path: "/orders", engine: engine, legacy_paths: { "/invoicing" => "/orders" })
