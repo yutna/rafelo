@@ -262,6 +262,21 @@ end
   and renders the 404 error page while the flag is off. Navigation uses the
   same predicate. Routing constraints are not used, because no session is
   loaded there.
+- Which registry entry belongs to the controller's engine is decided by
+  the case table below (`Modules.for_controller`, `Modules.validate!`), and
+  nothing else (#2417). Each row has one request or model spec, named with
+  the row ID first, in `spec/requests/module_gating_spec.rb` or
+  `spec/core/modules_spec.rb`. "Rails" in the Source column means railties
+  8.1.4.1: `isolate_namespace` sets the engine's `railtie_namespace`.
+
+  | Row | Input shape | Result | Source |
+  | --- | --- | --- | --- |
+  | G1 | A controller class whose `module_parents` include the `railtie_namespace` of a registered entry's engine | That entry. | Rails; Ruby `Module#module_parents` |
+  | G2 | Several entries match (nested namespaces, for example engines isolated to `Acme` and to `Acme::Billing`) | The innermost: the entry whose namespace comes first in the controller's `module_parents`. Registration order never decides. | Rule |
+  | G3 | No entry's namespace matches: a host controller under `app/controllers`, a kernel controller, a controller of an engine that has no entry or no `isolate_namespace`, an anonymous class | No entry, so the request is not gated. | Rule (G4 makes every flagged module isolated) |
+  | G4 | A registered entry with a `flag:` whose engine has no `railtie_namespace` (no `isolate_namespace`, wherever its root is, including a host-lib engine at `lib/<name>/engine.rb`, whose root Rails resolves to the app root) | Boot validation raises: `module <key> has a flag but its engine <engine> does not call isolate_namespace; a flagged module must be isolated (ARCH-06, BE-25)`. An entry without a flag may use a non-isolated engine. | Rule; the module generator always writes `isolate_namespace` (GEN-01) |
+  | G5 | Engine roots, controller source files, and the URL's first segment | Never read to find the entry. `Modules.for_path` stays out of authorization. | Rule (#2417: the root matching of #2925 and #2929 is removed) |
+  | G6 | The entry found by G1–G2 | Its flag is evaluated for the viewer: off answers the 404 error page, on serves the page. An entry with no flag is never gated. | BE-25 |
 - Generators never edit `config/routes.rb`. The rename and move generators
   keep URLs and permission prefixes stable through `path:`,
   `permission_prefixes:`, and `legacy_paths:` (GEN-06).
