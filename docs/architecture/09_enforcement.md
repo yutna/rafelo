@@ -1184,23 +1184,92 @@ while any placeholder remains, which enforces zero where it matters.
 - RuboCop and Packwerk keep their caches between runs.
 - Every `actions/cache` step in a workflow or a composite action has a `path`
   and keys on a dependency lock at the repository root through `hashFiles()`
-  and on the OS (`runner.os` or `matrix.os`), both inside `${{ }}`
-  expressions, so a cache built for other dependency versions or another OS
+  and on the OS (`runner.os` or `matrix.os`), each as a whole `${{ }}`
+  expression, so a cache built for other dependency versions or another OS
   is never restored. A step that restores (`actions/cache` or
   `actions/cache/restore`) needs `restore-keys`, and a fallback stays inside
-  the same lock and OS: each restore key carries the key's whole `hashFiles()`
-  call (the same arguments) and its OS dimension, in the key's order, so the
-  restore key is a prefix of the key; literal text may follow them. A restore
-  key that hashes fewer files, or holds the hash and the OS in the other
-  order, can never match the key and fails. An `actions/cache/save` step
-  meets the key rule itself, or its key is exactly
+  the same lock and OS: each restore key is a prefix of the key that reaches
+  past the key's OS and its lock hash; literal text may follow them. An
+  `actions/cache/save` step meets the key rule itself, or its key is exactly
   `${{ steps.<id>.outputs.cache-primary-key }}` of an earlier restore step,
   whose key is then checked. An exact-key restore without `restore-keys` is
   valid GitHub but is rejected here as a deliberate fallback policy
-  (`script/ci/cache_keys`, canaries; TS-07).
+  (`script/ci/cache_keys`, canaries; TS-07). The case table below is the
+  whole contract of the guard.
 - Running one engine's specs still boots the whole application, so boot time
   has its own budget (`boot_seconds`, measured by `bin/rails runner nil`, with
   bootsnap on).
+
+### Cache key case table (`script/ci/cache_keys`; TS-07, WF-07, TS-09)
+
+The guard never evaluates GitHub's expression language. It splits each value
+into literal text and `${{ }}` parts. A part counts for the hash or the OS
+only when its whole expression is one of the accepted forms (rows A1–A5).
+Every other part is opaque: the guard does not evaluate it, it contributes
+nothing, and it must not name an accepted form (O2). So no row depends on
+operators, coercion, truthiness or function semantics. A key that hides the
+hash or the OS inside an expression fails, whatever GitHub would output for
+it. This is the class fix of protocol section 5 for the gate #2926 loop
+(#1895), and it keeps to the CI threat model there: an honest key reads
+`<prefix>-${{ runner.os }}-${{ hashFiles('<lock>', …) }}`. "GH" in the Source
+column means GitHub's documentation ("Evaluate expressions in workflows and
+actions", "Contexts reference", "Store information in variables", "Workflow
+syntax") or the `actions/cache` v6 README at the pinned commit. "Rule" means
+this policy.
+
+Each row has one canary case in `script/ci/cache_keys_canary`, named with
+the row ID first (N1). A pass row's case passes. A fail row's case fails with
+that row's message and no other error.
+
+| Row | Input shape | Result | Source |
+| --- | --- | --- | --- |
+| U1 | A step whose `uses`, before `@`, is `actions/cache`, `actions/cache/restore` or `actions/cache/save`, in `.github/workflows/*.{yml,yaml}`, `template/.github/workflows/*.{yml,yaml}`, `.github/actions/**/action.{yml,yaml}` or `template/.github/actions/**/action.{yml,yaml}` | Checked by these rows. Any other step is not a cache step. No workflow file, or no cache step at all, aborts with `checked 0`. | Rule |
+| U2 | A cache step without `with:` | Fail: `has no with:`. | GH (`key` is required) |
+| P1 | A value (key, restore-key line, env value) | Split into literal text and parts. A part starts at `${{` and ends at the first `}}` outside a single-quoted string; `''` inside a string is a quote. Literal text is never evaluated: a literal or quoted string that spells `runner.os` or `hashFiles(...)` is text. A value that is not a string (a YAML number, boolean or null) is literal text. | GH (expression syntax; string literals) |
+| P2 | `${{` with no closing `}}` outside a string, or a single-quoted string that never closes | Fail: `has an unreadable ${{ }} expression (…)`, naming which. | GH |
+| P3 | A `"` outside a single-quoted string, inside a part | Fail: `double-quoted strings are not allowed; use single quotes` (#1898). | GH (strings use single quotes) |
+| P4 | Spelling of an accepted form | Whitespace around the expression and between its tokens is ignored. `hashFiles`, `runner`, `matrix`, `os` and `env` match case-insensitively (`HASHFILES('Gemfile.lock')`, `Runner.OS`). An env variable name matches exactly as written. | GH (names are case-insensitive; gate #2926 F-03) |
+| A1 | A part that is exactly `hashFiles('<path>'[, '<path>' …])`: one or more single-quoted string literals and nothing else | A hash. Its identity is the set of its paths after normalizing `./`, `\` and `..` (the order of the arguments does not matter). | GH (`hashFiles`) |
+| A2 | `hashFiles()` with no argument, or with any argument that is not a string literal (`hashFiles(env.LOCK)`, `hashFiles(format(…))`, `hashFiles('a', inputs.b)`) | Not A1, and not an O2 failure: the part contributes nothing. When the key has no A1 hash, fail: `must use hashFiles() with a literal path in its key`. An env-held path cannot be checked against the lock rule (K2). This also settles ledger 7910705737 (F-06). | Rule |
+| A3 | A part that is exactly `runner.os` | The OS. | GH (`runner.os`) |
+| A4 | A part that is exactly `matrix.os` | The OS when the job's matrix gives `os` (M1–M4); otherwise it contributes nothing. | GH (`matrix` context) |
+| A5 | A part that is exactly `env.NAME` | The literal text and parts of NAME's value (E1–E6) stand in its place, for the key rules and for the prefix check (R3). | GH (`env` context) |
+| O1 | Any other part: an operator (`!`, `&&`, `\|\|`, a comparison), a literal, any other context or path (`github.job`, `github.run_id`, `inputs.x`, `runner['os']`), an index or filter, or any function (`format`, `join`, `toJSON`, `fromJSON`, `case`, `contains`, `startsWith`, `endsWith`) | Opaque. It contributes nothing and is never evaluated, so its value, its truthiness and any parse detail that P2/P3 do not cover do not matter. This repository's `${{ github.ref_name == github.event.repository.default_branch && github.run_id \|\| 'default' }}` passes this way. | Rule |
+| O2 | An opaque part that names an accepted form outside its string literals: the identifier `hashFiles` before `(`, the path `runner.os` or `matrix.os`, or `env.NAME` whose value contains an A1, A3 or A4 part | Fail: `hash and OS must each be a whole ${{ }} expression (hashFiles('…'), runner.os, matrix.os or env.NAME); <part> uses one inside an expression the guard does not evaluate`. It fails for each of: `runner.os && hashFiles('Gemfile.lock')`, `format('{0}-{1}', runner.os, hashFiles('Gemfile.lock'))`, `join(inputs.name, hashFiles('Gemfile.lock'))`, `fromJSON(env.ON) && hashFiles('Gemfile.lock')`, `('1e0' == '1') && hashFiles('Gemfile.lock')`, `(fromJSON('1e400') == 0) && hashFiles('Gemfile.lock')`, `fromJSON(toJSON(false)) && hashFiles('Gemfile.lock')`, `fromJSON(format('{{"h":"{0}"}}', hashFiles('Gemfile.lock')))` and `.h` after it, `case(github.event_name == 'push', hashFiles('Gemfile.lock'), 'none')`, `hashFiles(env.LOCKFILE) \|\| hashFiles('Gemfile.lock')`, `toJSON(env.H)` and `format('{0}', 'x', env.H)` where H holds a hash. | Rule (gate #2926 F-01–F-05, F-07, R2-01–R2-05, F3-01–F3-03; #1895 comment 7910847974; ledger 7910852971, 7905518459, 7910706771) |
+| E1 | `env.NAME` in a workflow step | NAME's value is the first definition in the cache step's own `env`, then the job's `env`, then the workflow's `env`. | GH (the most specific definition wins) |
+| E2 | `env.NAME` in a composite action step | Only the step's own `env` is read; the caller's environment is unknown here. | GH (composite steps) |
+| E3 | NAME defined at none of those levels, including a value set only through `GITHUB_ENV` at runtime | Contributes nothing. A value written to `GITHUB_ENV` is not modelled. | Rule |
+| E4 | Where the definition sits | A step `env` value may hold A1, A3 and A4 parts. A job `env` value may hold A4 but not A1 or A3. A workflow `env` value may hold none of them. A form outside its level contributes nothing, and the step fails: `<NAME> in <level> env uses <form>, which GitHub does not offer there`. | GH (context availability) |
+| E5 | `env.OTHER` inside an env value | One level only: it is opaque (O1). When OTHER's value contains an A1, A3 or A4 part, fail: `<NAME> reads env.<OTHER>; the key reads a hash or OS through one env level only`. So the guard has no env cycles, and the `cache env cycle` message goes. | Rule |
+| E6 | An env value with no part (`NODE_VERSION: 24`) | Literal text; it contributes nothing. | GH |
+| M1 | `strategy.matrix` is a mapping with an `os` key (a list, or a whole expression) | A4 is the OS. | GH (`strategy.matrix`) |
+| M2 | `strategy.matrix.include` is a list with an entry that has `os` | A4 is the OS. | GH (`include`) |
+| M3 | `strategy.matrix` is a whole `${{ }}` expression | A4 is the OS (#1899). | Rule (a dynamic matrix may define `os`) |
+| M4 | `strategy.matrix.include` is a whole `${{ }}` expression | A4 is the OS, for the same reason as M3 (ledger 7906383678; this rejected a valid workflow before). | Rule |
+| M5 | No `os` key, no `os` in `include`, no dynamic matrix or `include`, or a composite action | A4 contributes nothing. | GH (`matrix.os` is empty) |
+| K1 | The key, after A5 has replaced the `env.NAME` parts, has no A1 hash | Fail: `must use hashFiles() in a ${{ }} expression in its key` (or A2's message when a non-literal `hashFiles()` is there). | Rule |
+| K2 | No A1 hash names a lock: no path (after expanding `{a,b}` braces) whose basename is `Gemfile.lock` or `package-lock.json` and whose directory is empty, `.`, or only `**` segments | Fail: `must hash a dependency lock (Gemfile.lock or package-lock.json) at the repository root …`. `vendor/Gemfile.lock` and `Gemfile.lock.bak` do not count. | Rule (TS-07) |
+| K3 | The key has no OS (A3, or A4 under M1–M4) | Fail: `must include an OS dimension (runner.os or matrix.os) in a ${{ }} expression in its key`. | Rule |
+| K4 | `path` missing or blank | Fail: `has no path`. | GH (`path` is required) |
+| R1 | `actions/cache` or `actions/cache/restore` without `restore-keys`, or with only blank lines | Fail: `has no restore-keys; the fallback policy requires every cache restore to name the keys it falls back to`. | Rule |
+| R2 | `restore-keys` | Each non-blank line, trimmed, is one restore key, read with P1–E6 at the same step. | GH (`restore-keys` is an ordered multiline list) |
+| R3 | A restore key | It must be a prefix of the key. Compared element by element after A5: literal text matches literal text, an A1 part matches an A1 part with the same identity, an A3/A4 part matches an OS part of the same dimension, and an opaque part matches an opaque part with the same text once whitespace is removed. Only the restore key's last element may be literal text that is a prefix of the key's literal text at that point. Otherwise fail: `restore key <line> must be a prefix of the key (the same text and parts in the same order)`. A restore key that hashes fewer files, or holds the OS and the hash in the other order, fails here. | GH (`restore-keys` match by prefix) |
+| R4 | A restore key that is a prefix of the key but ends before the key's first OS part, or before its first A1 part that meets K2 | Fail: `restore key <line> must carry the key's OS dimension (runner.os or matrix.os)` or `must carry the key's hash`. | Rule (the fallback stays inside the same lock and OS) |
+| V1 | `actions/cache/save` | It needs no `restore-keys`. Its key meets K1–K4 itself, unless V2 applies. | GH (`save` has no `restore-keys` input) |
+| V2 | A save key that is exactly `${{ steps.<id>.outputs.cache-primary-key }}` (whitespace inside the part allowed), where `<id>` is an earlier `actions/cache/restore` step of the same job | The restore step's key is checked with that step's own `env`. If `<id>` is not an earlier restore step, fail: `save key must reference an earlier cache restore step's cache-primary-key`. | GH (`cache-primary-key` output) |
+| V3 | A save key that uses `steps.<id>.outputs.cache-primary-key` in any other way (with other text, or inside another expression) | Fail: `save key must be exactly ${{ steps.<id>.outputs.cache-primary-key }}`. | Rule |
+| N1 | `script/ci/cache_keys_canary` | One case per row of this table, named with the row ID first. Each case counts once, so `checked <n> cases` equals the number of cases, which `docs/development/traceability.md` cites (ledger 7910706256, F-08). O2 has one case per example it lists. The cases run the guard as CI runs it, through `--root`. | Rule (TS-07) |
+| N2 | This repository's and the template's workflows | Every cache step passes: each uses `<prefix>-${{ runner.os }}-${{ env.<X>_HASH }}-…` with a step-level `<X>_HASH: ${{ hashFiles('…') }}` and restore keys `<prefix>-${{ runner.os }}-${{ env.<X>_HASH }}-`. | `.github/workflows/ci.yml`, `template/.github/workflows/ci.yml` |
+
+Behaviour that changes with this table (the redesign lists it in its pull
+request): keys that reach the hash or the OS only through an operator or a
+function now fail (O2), including the earlier pass cases for `format()`,
+`join()`, `case()` and the `&&`/`||` short-circuit. `hashFiles()` with a
+non-literal argument fails (A2). Env chains fail (E5). A restore key whose
+parts follow the key's order but whose text is not a prefix fails (R3). Names
+spelled in another case (P4), a dynamic `include:` (M4), and opaque parts the
+old parser could not read now pass. actionlint in the template's CI still
+rejects an expression GitHub cannot parse.
 
 ## Scheduled jobs
 
