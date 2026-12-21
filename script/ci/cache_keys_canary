@@ -2797,6 +2797,659 @@ if ! "$root/script/ci/cache_keys" --root "$coerceeq" >/dev/null 2>&1; then
 fi
 cases=$((cases + 1))
 
+# 6bt–6cu. Gate v0.106.0 audit fixes: coercion, ordering, grammar, fromJSON shape, join cardinality, case semantics.
+
+# 6bt. Coerce whitespace.
+dir_6bt="$work/coerce-whitespace"
+mkdir -p "$dir_6bt/.github/workflows"
+cat > "$dir_6bt/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Coerce whitespace
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ (' 1 ' != 1) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ (' 1 ' != 1) && hashFiles('Gemfile.lock') }}-
+YAML
+if out_6bt="$("$root/script/ci/cache_keys" --root "$dir_6bt" 2>&1)"; then
+  fail "a whitespace-padded string compared unequal to its number"
+fi
+printf '%s\n' "$out_6bt" | grep -q "must use hashFiles()" || fail "a whitespace-padded string compared unequal to its number (another reason: $out_6bt)"
+cases=$((cases + 1))
+
+# 6bu. Coerce hex.
+dir_6bu="$work/coerce-hex"
+mkdir -p "$dir_6bu/.github/workflows"
+cat > "$dir_6bu/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Coerce hex
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ ('0x1' == 1) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ ('0x1' == 1) && hashFiles('Gemfile.lock') }}-
+YAML
+if ! out_6bu="$("$root/script/ci/cache_keys" --root "$dir_6bu" >/dev/null 2>&1)"; then
+  fail "a hexadecimal string did not coerce to its number"
+fi
+cases=$((cases + 1))
+
+# 6bv. Coerce plus.
+dir_6bv="$work/coerce-plus"
+mkdir -p "$dir_6bv/.github/workflows"
+cat > "$dir_6bv/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Coerce plus
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ ('+1' == 1) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ ('+1' == 1) && hashFiles('Gemfile.lock') }}-
+YAML
+if ! out_6bv="$("$root/script/ci/cache_keys" --root "$dir_6bv" >/dev/null 2>&1)"; then
+  fail "a signed string did not coerce to its number"
+fi
+cases=$((cases + 1))
+
+# 6bw. Coerce dot.
+dir_6bw="$work/coerce-dot"
+mkdir -p "$dir_6bw/.github/workflows"
+cat > "$dir_6bw/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Coerce dot
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ ('.5' == 0.5) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ ('.5' == 0.5) && hashFiles('Gemfile.lock') }}-
+YAML
+if ! out_6bw="$("$root/script/ci/cache_keys" --root "$dir_6bw" >/dev/null 2>&1)"; then
+  fail "a leading-dot string did not coerce to its number"
+fi
+cases=$((cases + 1))
+
+# 6bx. Coerce trailing dot.
+dir_6bx="$work/coerce-trailing-dot"
+mkdir -p "$dir_6bx/.github/workflows"
+cat > "$dir_6bx/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Coerce trailing dot
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ ('1.' == 1) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ ('1.' == 1) && hashFiles('Gemfile.lock') }}-
+YAML
+if ! out_6bx="$("$root/script/ci/cache_keys" --root "$dir_6bx" >/dev/null 2>&1)"; then
+  fail "a trailing-dot string did not coerce to its number"
+fi
+cases=$((cases + 1))
+
+# 6by. Coerce infinity.
+dir_6by="$work/coerce-infinity"
+mkdir -p "$dir_6by/.github/workflows"
+cat > "$dir_6by/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Coerce infinity
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ ('Infinity' > 1) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ ('Infinity' > 1) && hashFiles('Gemfile.lock') }}-
+YAML
+if ! out_6by="$("$root/script/ci/cache_keys" --root "$dir_6by" >/dev/null 2>&1)"; then
+  fail "an Infinity string did not coerce to its number"
+fi
+cases=$((cases + 1))
+
+# 6bz. Boolean less than.
+dir_6bz="$work/bool-lt"
+mkdir -p "$dir_6bz/.github/workflows"
+cat > "$dir_6bz/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Boolean less than
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ (false < true) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ (false < true) && hashFiles('Gemfile.lock') }}-
+YAML
+if ! out_6bz="$("$root/script/ci/cache_keys" --root "$dir_6bz" >/dev/null 2>&1)"; then
+  fail "boolean ordering was rejected"
+fi
+cases=$((cases + 1))
+
+# 6ca. Boolean greater equal.
+dir_6ca="$work/bool-ge"
+mkdir -p "$dir_6ca/.github/workflows"
+cat > "$dir_6ca/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Boolean greater equal
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ (true >= true) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ (true >= true) && hashFiles('Gemfile.lock') }}-
+YAML
+if ! out_6ca="$("$root/script/ci/cache_keys" --root "$dir_6ca" >/dev/null 2>&1)"; then
+  fail "boolean inclusive equality was rejected"
+fi
+cases=$((cases + 1))
+
+# 6cb. Null greater equal.
+dir_6cb="$work/null-ge"
+mkdir -p "$dir_6cb/.github/workflows"
+cat > "$dir_6cb/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Null greater equal
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ (null >= null) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ (null >= null) && hashFiles('Gemfile.lock') }}-
+YAML
+if ! out_6cb="$("$root/script/ci/cache_keys" --root "$dir_6cb" >/dev/null 2>&1)"; then
+  fail "null ordering was rejected"
+fi
+cases=$((cases + 1))
+
+# 6cc. Boolean not less than.
+dir_6cc="$work/bool-not-lt"
+mkdir -p "$dir_6cc/.github/workflows"
+cat > "$dir_6cc/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Boolean not less than
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ (true < true) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ (true < true) && hashFiles('Gemfile.lock') }}-
+YAML
+if out_6cc="$("$root/script/ci/cache_keys" --root "$dir_6cc" 2>&1)"; then
+  fail "true < true passed"
+fi
+printf '%s\n' "$out_6cc" | grep -q "must use hashFiles()" || fail "true < true passed (another reason: $out_6cc)"
+cases=$((cases + 1))
+
+# 6cd. Literal plus.
+dir_6cd="$work/literal-plus"
+mkdir -p "$dir_6cd/.github/workflows"
+cat > "$dir_6cd/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Literal plus
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ (1 == +1) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ (1 == +1) && hashFiles('Gemfile.lock') }}-
+YAML
+if ! out_6cd="$("$root/script/ci/cache_keys" --root "$dir_6cd" >/dev/null 2>&1)"; then
+  fail "a unary plus literal was rejected"
+fi
+cases=$((cases + 1))
+
+# 6ce. Literal dot.
+dir_6ce="$work/literal-dot"
+mkdir -p "$dir_6ce/.github/workflows"
+cat > "$dir_6ce/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Literal dot
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ (0.5 == .5) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ (0.5 == .5) && hashFiles('Gemfile.lock') }}-
+YAML
+if ! out_6ce="$("$root/script/ci/cache_keys" --root "$dir_6ce" >/dev/null 2>&1)"; then
+  fail "a leading-dot literal was rejected"
+fi
+cases=$((cases + 1))
+
+# 6cf. Literal trailing dot.
+dir_6cf="$work/literal-trailing-dot"
+mkdir -p "$dir_6cf/.github/workflows"
+cat > "$dir_6cf/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Literal trailing dot
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ (1 == 1.) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ (1 == 1.) && hashFiles('Gemfile.lock') }}-
+YAML
+if ! out_6cf="$("$root/script/ci/cache_keys" --root "$dir_6cf" >/dev/null 2>&1)"; then
+  fail "a trailing-dot literal was rejected"
+fi
+cases=$((cases + 1))
+
+# 6cg. Literal infinity.
+dir_6cg="$work/literal-infinity"
+mkdir -p "$dir_6cg/.github/workflows"
+cat > "$dir_6cg/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Literal infinity
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ (Infinity > 0) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ (Infinity > 0) && hashFiles('Gemfile.lock') }}-
+YAML
+if ! out_6cg="$("$root/script/ci/cache_keys" --root "$dir_6cg" >/dev/null 2>&1)"; then
+  fail "an Infinity literal was rejected"
+fi
+cases=$((cases + 1))
+
+# 6ch. Literal negative infinity.
+dir_6ch="$work/literal-neg-infinity"
+mkdir -p "$dir_6ch/.github/workflows"
+cat > "$dir_6ch/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Literal negative infinity
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ (-Infinity < 0) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ (-Infinity < 0) && hashFiles('Gemfile.lock') }}-
+YAML
+if ! out_6ch="$("$root/script/ci/cache_keys" --root "$dir_6ch" >/dev/null 2>&1)"; then
+  fail "a negative Infinity literal was rejected"
+fi
+cases=$((cases + 1))
+
+# 6ci. Literal NaN.
+dir_6ci="$work/literal-nan"
+mkdir -p "$dir_6ci/.github/workflows"
+cat > "$dir_6ci/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Literal NaN
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ (NaN != NaN) && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ (NaN != NaN) && hashFiles('Gemfile.lock') }}-
+YAML
+if ! out_6ci="$("$root/script/ci/cache_keys" --root "$dir_6ci" >/dev/null 2>&1)"; then
+  fail "a NaN literal was rejected"
+fi
+cases=$((cases + 1))
+
+# 6cj. Upper functions.
+dir_6cj="$work/upper-functions"
+mkdir -p "$dir_6cj/.github/workflows"
+cat > "$dir_6cj/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Upper functions
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ FORMAT('{0}-{1}', RUNNER.OS, HASHFILES('Gemfile.lock')) }}
+          restore-keys: |
+            ${{ FORMAT('{0}-{1}', RUNNER.OS, HASHFILES('Gemfile.lock')) }}-
+YAML
+if ! out_6cj="$("$root/script/ci/cache_keys" --root "$dir_6cj" >/dev/null 2>&1)"; then
+  fail "case-insensitive functions or contexts were rejected"
+fi
+cases=$((cases + 1))
+
+# 6ck. Wildcard index.
+dir_6ck="$work/wildcard-index"
+mkdir -p "$dir_6ck/.github/workflows"
+cat > "$dir_6ck/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Wildcard index
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ fromJSON('["a","b"]')[*] }}
+          restore-keys: |
+            ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ fromJSON('["a","b"]')[*] }}-
+YAML
+if ! out_6ck="$("$root/script/ci/cache_keys" --root "$dir_6ck" >/dev/null 2>&1)"; then
+  fail "an array wildcard index was rejected"
+fi
+cases=$((cases + 1))
+
+# 6cl. Signed hex.
+dir_6cl="$work/signed-hex"
+mkdir -p "$dir_6cl/.github/workflows"
+cat > "$dir_6cl/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Signed hex
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ -0xff }}
+          restore-keys: |
+            ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ -0xff }}-
+YAML
+if out_6cl="$("$root/script/ci/cache_keys" --root "$dir_6cl" 2>&1)"; then
+  fail "a signed hexadecimal literal passed"
+fi
+printf '%s\n' "$out_6cl" | grep -q "signed hexadecimal" || fail "a signed hexadecimal literal passed (another reason: $out_6cl)"
+cases=$((cases + 1))
+
+# 6cm. Signed octal.
+dir_6cm="$work/signed-octal"
+mkdir -p "$dir_6cm/.github/workflows"
+cat > "$dir_6cm/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Signed octal
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ -0o17 }}
+          restore-keys: |
+            ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ -0o17 }}-
+YAML
+if out_6cm="$("$root/script/ci/cache_keys" --root "$dir_6cm" 2>&1)"; then
+  fail "a signed octal literal passed"
+fi
+printf '%s\n' "$out_6cm" | grep -q "signed octal" || fail "a signed octal literal passed (another reason: $out_6cm)"
+cases=$((cases + 1))
+
+# 6cn. fromJSON object wrap.
+dir_6cn="$work/fromjson-object-wrap"
+mkdir -p "$dir_6cn/.github/workflows"
+cat > "$dir_6cn/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache fromJSON object wrap
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ fromJSON(format('{{"h":"{0}"}}', hashFiles('Gemfile.lock'))) }}
+          restore-keys: |
+            ${{ runner.os }}-${{ fromJSON(format('{{"h":"{0}"}}', hashFiles('Gemfile.lock'))) }}-
+YAML
+if out_6cn="$("$root/script/ci/cache_keys" --root "$dir_6cn" 2>&1)"; then
+  fail "fromJSON of an object passed its inner hash"
+fi
+printf '%s\n' "$out_6cn" | grep -q "must use hashFiles()" || fail "fromJSON of an object passed its inner hash (another reason: $out_6cn)"
+cases=$((cases + 1))
+
+# 6co. fromJSON object member.
+dir_6co="$work/fromjson-object-member"
+mkdir -p "$dir_6co/.github/workflows"
+cat > "$dir_6co/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache fromJSON object member
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ fromJSON(format('{{"h":"{0}"}}', hashFiles('Gemfile.lock'))).h }}
+          restore-keys: |
+            ${{ runner.os }}-${{ fromJSON(format('{{"h":"{0}"}}', hashFiles('Gemfile.lock'))).h }}-
+YAML
+if ! out_6co="$("$root/script/ci/cache_keys" --root "$dir_6co" >/dev/null 2>&1)"; then
+  fail "fromJSON property access dropped its value's hash"
+fi
+cases=$((cases + 1))
+
+# 6cp. fromJSON member literal.
+dir_6cp="$work/fromjson-member-literal"
+mkdir -p "$dir_6cp/.github/workflows"
+cat > "$dir_6cp/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache fromJSON member literal
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ fromJSON('{"a":"x"}').a }}
+          restore-keys: |
+            ${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-${{ fromJSON('{"a":"x"}').a }}-
+YAML
+if ! out_6cp="$("$root/script/ci/cache_keys" --root "$dir_6cp" >/dev/null 2>&1)"; then
+  fail "fromJSON property access after a call failed"
+fi
+cases=$((cases + 1))
+
+# 6cq. Join multi OS.
+dir_6cq="$work/join-multi-os"
+mkdir -p "$dir_6cq/.github/workflows"
+cat > "$dir_6cq/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Join multi OS
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ join(fromJSON('["a","b"]'), runner.os) }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ join(fromJSON('["a","b"]'), runner.os) }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if ! out_6cq="$("$root/script/ci/cache_keys" --root "$dir_6cq" >/dev/null 2>&1)"; then
+  fail "join of a two-element array dropped its separator OS"
+fi
+cases=$((cases + 1))
+
+# 6cr. Join multi hash.
+dir_6cr="$work/join-multi-hash"
+mkdir -p "$dir_6cr/.github/workflows"
+cat > "$dir_6cr/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Join multi hash
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ join(fromJSON('["a","b"]'), hashFiles('Gemfile.lock')) }}
+          restore-keys: |
+            ${{ runner.os }}-${{ join(fromJSON('["a","b"]'), hashFiles('Gemfile.lock')) }}-
+YAML
+if ! out_6cr="$("$root/script/ci/cache_keys" --root "$dir_6cr" >/dev/null 2>&1)"; then
+  fail "join of a two-element array dropped its separator hash"
+fi
+cases=$((cases + 1))
+
+# 6cs. Join one hash.
+dir_6cs="$work/join-one-hash"
+mkdir -p "$dir_6cs/.github/workflows"
+cat > "$dir_6cs/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Join one hash
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ join(fromJSON('["a"]'), hashFiles('Gemfile.lock')) }}
+          restore-keys: |
+            ${{ runner.os }}-${{ join(fromJSON('["a"]'), hashFiles('Gemfile.lock')) }}-
+YAML
+if out_6cs="$("$root/script/ci/cache_keys" --root "$dir_6cs" 2>&1)"; then
+  fail "join of a one-element array counted its separator hash"
+fi
+printf '%s\n' "$out_6cs" | grep -q "must use hashFiles()" || fail "join of a one-element array counted its separator hash (another reason: $out_6cs)"
+cases=$((cases + 1))
+
+# 6ct. Case common truthy.
+dir_6ct="$work/case-common-truthy"
+mkdir -p "$dir_6ct/.github/workflows"
+cat > "$dir_6ct/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Case common truthy
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ case(github.event_name == 'push', 'yes', 'no') && hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ case(github.event_name == 'push', 'yes', 'no') && hashFiles('Gemfile.lock') }}-
+YAML
+if ! out_6ct="$("$root/script/ci/cache_keys" --root "$dir_6ct" >/dev/null 2>&1)"; then
+  fail "case() lost known truthiness across branches"
+fi
+cases=$((cases + 1))
+
+# 6cu. Case string predicate.
+dir_6cu="$work/case-string-predicate"
+mkdir -p "$dir_6cu/.github/workflows"
+cat > "$dir_6cu/.github/workflows/ci.yml" <<'YAML'
+name: CI
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache Case string predicate
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tmp/cache
+          key: ${{ runner.os }}-${{ case('x', runner.os, 'none') }}-${{ hashFiles('Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ case('x', runner.os, 'none') }}-${{ hashFiles('Gemfile.lock') }}-
+YAML
+if out_6cu="$("$root/script/ci/cache_keys" --root "$dir_6cu" 2>&1)"; then
+  fail "case() accepted a non-boolean predicate"
+fi
+printf '%s\n' "$out_6cu" | grep -q "predicate must be a boolean" || fail "case() accepted a non-boolean predicate (another reason: $out_6cu)"
+cases=$((cases + 1))
+
 # 7. The legal cache passes.
 legal="$work/legal"
 workflow "$legal" "name: CI
