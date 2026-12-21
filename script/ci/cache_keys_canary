@@ -32,15 +32,17 @@ cache() {
 YAML
 }
 
-# 1. An empty root fails.
+# 1. An empty root fails for its named reason.
 empty="$work/empty"
 mkdir -p "$empty"
-if "$root/script/ci/cache_keys" --root "$empty" >/dev/null 2>&1; then
+if emptyout=$("$root/script/ci/cache_keys" --root "$empty" 2>&1); then
   fail "an empty root passed"
 fi
+printf '%s\n' "$emptyout" | grep -q "no workflow under" || fail "an empty root failed for another reason"
+printf '%s\n' "$emptyout" | grep -q "checked 0" || fail "an empty root did not report checked 0"
 cases=$((cases + 1))
 
-# 2. A workflow with no cache step fails (it checked nothing).
+# 2. A workflow with no cache step fails (it checked nothing) for its named reason.
 none="$work/none"
 workflow "$none" "name: CI
 on: push
@@ -49,9 +51,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: echo hi"
-if "$root/script/ci/cache_keys" --root "$none" >/dev/null 2>&1; then
+if noneout=$("$root/script/ci/cache_keys" --root "$none" 2>&1); then
   fail "a workflow without a cache step passed"
 fi
+printf '%s\n' "$noneout" | grep -q "no actions/cache step under" || fail "a workflow without a cache step failed for another reason"
+printf '%s\n' "$noneout" | grep -q "checked 0" || fail "a workflow without a cache step did not report checked 0"
 
 # 3. A key without hashFiles() fails.
 plain="$work/plain"
