@@ -214,6 +214,27 @@ RSpec.describe "Production image workflow" do
         expect(step("Remove the boot container").fetch("if")).to eq("always()")
       end
 
+      it "threads one Postgres password through the service and every superuser check" do
+        password = job.dig("env", "POSTGRES_PASSWORD")
+        expect(password).to be_a(String).and be_present
+        expect(job.dig("services", "postgres", "env", "POSTGRES_PASSWORD"))
+          .to eq("${{ env.POSTGRES_PASSWORD }}")
+
+        prepare = step("Prepare the image database").fetch("run")
+        roles = step("Create the runtime and migration roles").fetch("run")
+        boot = step("Boot the production image and check /up").fetch("run")
+
+        expect(prepare).to include('-e DB_USER=postgres -e DB_PASSWORD="$POSTGRES_PASSWORD"')
+        expect(prepare).to include(
+          '-e DB_MIGRATION_USER=postgres -e DB_MIGRATION_PASSWORD="$POSTGRES_PASSWORD"'
+        )
+        expect(roles).to include('-e PGPASSWORD="$POSTGRES_PASSWORD"')
+        expect(boot).to include('-e PGPASSWORD="$POSTGRES_PASSWORD"')
+        steps.each do |candidate|
+          expect(candidate["run"].to_s).not_to include("PGPASSWORD=postgres")
+        end
+      end
+
       it "uses one database name in the prepare, role, and boot steps" do
         image = step("Build the production image").fetch("run")[/-t (\w+)-ci/, 1]
         prepare = step("Prepare the image database").fetch("run")
