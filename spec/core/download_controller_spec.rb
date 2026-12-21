@@ -134,10 +134,17 @@ RSpec.describe Rafelo::Core::DownloadController do
     pool = Object.new
     pool.define_singleton_method(:with) { |deadline:, &block| block.call(connection) }
     client.instance_variable_set(:@connection_pool, pool)
-    allow(controller).to receive(:enqueue) do
-      sleep 0.2
-      false
+    # Hold the producer's sink wait until the deadline timer fires (the wake
+    # past the 50 ms grace). The main thread waits for the producer's delivery
+    # instead of raising at the deadline and killing it before the timer runs.
+    held = Queue.new
+    allow(controller).to receive(:enqueue) { held.pop }
+    delivered = Queue.new
+    allow(controller).to receive(:deliver_error).and_wrap_original do |original, queue, deadline, error|
+      original.call(queue, deadline, error)
+      delivered << error
     end
+    allow(controller).to receive(:wait_for_first_chunk) { raise delivered.pop(timeout: 2) }
     source = ->(&block) { client.stream(:get, "chunks") { |chunk| block.call(chunk) } }
     breaker = client.instance_variable_get(:@breaker)
     Rafelo::Core::Metrics.reset!
