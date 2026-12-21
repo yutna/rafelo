@@ -51,6 +51,26 @@ rescue JSON::ParserError
   abort "eslint_canary: batch lint returned invalid JSON; checked 0 (TS-07)"
 end
 
+# A root runner can execute an unprivileged check against a fixture under a
+# private workspace or temp parent only when every ancestor is traversable.
+# Add the missing execute bit for others for the duration of the check and
+# restore the original modes afterwards (#2464).
+def traversable_path(path)
+  changed = []
+  directory = File.dirname(File.expand_path(path))
+  until directory == File.dirname(directory)
+    mode = File.stat(directory).mode & 0o7777
+    if (mode & 0o001).zero?
+      changed << [ directory, mode ]
+      FileUtils.chmod(mode | 0o001, directory)
+    end
+    directory = File.dirname(directory)
+  end
+  yield
+ensure
+  changed.reverse_each { |directory, mode| FileUtils.chmod(mode, directory) }
+end
+
 node = ENV.fetch("NODE_BIN", "node")
 all = cases + legal_cases
 jobs = all.map do |test|
@@ -516,11 +536,18 @@ Dir.mktmpdir("rafelo-eslint-branches-") do |dir|
                     .find { |path| File.executable?(path) }
       if setpriv
         checks += 1
-        output, status = Open3.capture2e(
-          setpriv, "--reuid=65534", "--regid=65534", "--clear-groups",
-          node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
-          "--root", locked, chdir: dir
+        check_config = File.join(root, "script", "ci", "eslint", "check_config.mjs")
+        resolved_node, _resolved_error, resolved_status = Open3.capture3(
+          node, "-e", "process.stdout.write(process.execPath)", chdir: root
         )
+        resolved_node = node unless resolved_status.success? && !resolved_node.empty?
+        output, status = traversable_path(check_config) do
+          Open3.capture2e(
+            { "HOME" => dir },
+            setpriv, "--reuid=65534", "--regid=65534", "--clear-groups",
+            resolved_node, check_config, "--root", locked, chdir: dir
+          )
+        end
         unless status&.exitstatus == 1 && output.include?("cannot read app/locked") &&
                output.include?("checked 0 (TS-07)")
           failures += 1
