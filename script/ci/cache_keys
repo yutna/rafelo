@@ -282,7 +282,10 @@ end
 
 def root_lock?(argument)
   brace_expand(argument).any? do |candidate|
-    parts = candidate.tr("\\", "/").split("/")
+    normalized = candidate.tr("\\", "/")
+    next false if normalized.start_with?("/")
+
+    parts = normalized.split("/")
     base = parts.pop
     directory = parts.join("/")
     LOCKFILES.include?(base) && root_directory?(directory)
@@ -441,9 +444,6 @@ class StepCheck
       [ Element.new(kind: :hash, paths: paths, identity: [ :hash, normalized.uniq.sort ],
                     raw: element.raw) ]
     when :a2
-      if env_context
-        return []
-      end
       [ Element.new(kind: :a2, text: element.raw.gsub(/\s+/, ""), raw: element.raw, a2: true) ]
     when :runner_os
       if env_context && !allowed_at_level?(kind, env_level)
@@ -457,9 +457,9 @@ class StepCheck
           level_error(env_context, env_level, kind)
           return []
         end
-      elsif !@matrix_os
-        return []
       end
+      return [] unless @matrix_os
+
       [ Element.new(kind: :os, dimension: "matrix.os", raw: element.raw) ]
     when :env_ref
       if env_context
@@ -651,7 +651,15 @@ class StepCheck
       add_error("save key must reference an earlier cache restore step's cache-primary-key")
       return true
     end
-    if raw.match?(/steps\.[A-Za-z_][A-Za-z0-9_-]*\.outputs\.cache-primary-key/)
+    begin
+      elements = parse_parts(value)
+    rescue PartError
+      return false
+    end
+    if elements.any? do |element|
+      element.kind == :part &&
+        strip_strings(element.text).match?(/steps\.[A-Za-z_][A-Za-z0-9_-]*\.outputs\.cache-primary-key/)
+    end
       add_error("save key must be exactly ${{ steps.<id>.outputs.cache-primary-key }}")
       return true
     end

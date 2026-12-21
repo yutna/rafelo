@@ -193,6 +193,10 @@ check("A2 hashFiles() with no argument or a non-literal argument contributes not
   fail_workflow([ "must use hashFiles() with a literal path in its key" ],
                 key: "key-${{ runner.os }}-${{ hashFiles(env.LOCK) }}",
                 restore_keys: "key-${{ runner.os }}-", env: { "LOCK" => "Gemfile.lock" })
+  fail_workflow([ "must use hashFiles() with a literal path in its key" ],
+                key: "key-${{ runner.os }}-${{ env.HASH }}-suffix",
+                restore_keys: "key-${{ runner.os }}-",
+                env: { "HASH" => "${{ hashFiles(env.LOCK) }}", "LOCK" => "Gemfile.lock" })
 end
 
 check("A3 a whole runner.os expression is the OS dimension") do
@@ -330,10 +334,22 @@ check("M4 a whole-expression strategy.matrix.include gives matrix.os") do
 end
 
 check("M5 matrix.os without an os key, os include, or dynamic matrix contributes nothing") do
-  fail_workflow([ "must include an OS dimension (runner.os or matrix.os) in a ${{ }} expression in its key" ],
+  message = "must include an OS dimension (runner.os or matrix.os) in a ${{ }} expression in its key"
+  fail_workflow([ message ],
                 key: "key-${{ matrix.os }}-${{ hashFiles('Gemfile.lock') }}-suffix",
                 restore_keys: "key-${{ matrix.os }}-${{ hashFiles('Gemfile.lock') }}-suffix",
                 matrix: { "version" => [ "1" ] })
+  key = "key-${{ env.OS }}-${{ hashFiles('Gemfile.lock') }}-suffix"
+  fail_workflow([ message ], key: key, restore_keys: key,
+                env: { "OS" => "${{ matrix.os }}" }, matrix: { "version" => [ "1" ] })
+  fail_workflow([ message ], key: key, restore_keys: key,
+                job_env: { "OS" => "${{ matrix.os }}" }, matrix: { "version" => [ "1" ] })
+  clean_dir do |dir|
+    write_action(dir, steps: [
+      cache_step(key: key, restore_keys: key, env: { "OS" => "${{ matrix.os }}" })
+    ])
+    expect_fail(dir, [ message ])
+  end
 end
 
 check("K1 a key with no hashFiles() part fails") do
@@ -345,6 +361,9 @@ check("K2 a key hash must name Gemfile.lock or package-lock.json at the root") d
   fail_workflow([ "must hash a dependency lock" ],
                 key: "key-${{ runner.os }}-${{ hashFiles('README.md') }}-suffix",
                 restore_keys: "key-${{ runner.os }}-${{ hashFiles('README.md') }}-")
+  fail_workflow([ "must hash a dependency lock" ],
+                key: "key-${{ runner.os }}-${{ hashFiles('/Gemfile.lock') }}-suffix",
+                restore_keys: "key-${{ runner.os }}-${{ hashFiles('/Gemfile.lock') }}-")
 end
 
 check("K3 a key with no OS dimension fails") do
@@ -422,6 +441,14 @@ check("V3 a save key that uses cache-primary-key in any other way fails") do
                  key: "prefix-${{ steps.cache.outputs.cache-primary-key }}", restore_keys: nil)
     ])
     expect_fail(dir, [ "save key must be exactly ${{ steps.<id>.outputs.cache-primary-key }}" ])
+  end
+  clean_dir do |dir|
+    write_workflow(dir, steps: [
+      cache_step(name: "Save", uses: "actions/cache/save@v6", restore_keys: nil,
+                 key: "key-${{ runner.os }}-${{ hashFiles('Gemfile.lock') }}-" \
+                      "steps.cache.outputs.cache-primary-key-suffix")
+    ])
+    expect_pass(dir)
   end
 end
 
