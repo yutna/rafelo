@@ -1177,13 +1177,14 @@ database roles (OPS-08), `config/queue.yml`, `config/upstreams.yml`,
 `config/budgets.yml` → `connections:`). The Puma thread count has one source,
 `RAILS_MAX_THREADS`: `config/puma.rb`, `config/database.yml`, and
 `config/core.yml` → `puma_threads` all read it. The config spec computes
-Puma's thread count from `config/puma.rb` (both the `ENV.fetch` argument and
-block forms, with any spacing or line ending; parsed with Ruby's parser, so a
-comment or a literal cannot stand in for the `ENV.fetch`) and fails when the
-evaluated `puma_threads` differs; the ordinary Ruby spellings of the same
-value are read too: parentheses, `Integer(...)` or `.to_i`, an `||=`/`&&=`
-write, and the direct `threads` DSL call. `core.yml` reads the variable
-through ERB so the two cannot drift:
+the count Puma runs from `config/puma.rb` and fails when the evaluated
+`puma_threads` differs. It parses the file with Ruby's parser, so a comment
+or a literal cannot stand in for the `ENV.fetch`. The count is the maximum
+of the file's one top-level `threads` call. That maximum must evaluate,
+through the writes before the call, to `ENV.fetch("RAILS_MAX_THREADS", N)`
+in the argument or block form, or to an ordinary restatement of it. The
+"Puma thread count cases" below give every shape. `core.yml` reads the
+variable through ERB so the two cannot drift:
 
 ```text
 per Puma process   pool ≥ Puma threads + executor.size + download cap (+ 1 per polling thread, if used)
@@ -1261,6 +1262,68 @@ connections:
   default, so each process holds one pool instead of four. ADR-10 names the
   trigger for giving them their own databases (measured queue or cache load on
   the primary); the spec then counts every pool.
+
+#### Puma thread count cases (BE-21)
+
+The config spec's Puma loader (`spec/core/connections_spec.rb`) reads
+`config/puma.rb` by this table. It parses the file with Prism and walks its
+top-level statements in order, the way Puma 8.1.4 runs them. It answers with
+the maximum that Puma's `threads` call receives, or with one of the messages
+below. The table follows the loop rule of protocol section 5: #1657, #1676,
+#2150, #2162 and #2168, from gate #2146. A shape built to hide a value from
+the loader is outside the table, for example `send(:threads, …)`,
+`instance_eval`, `eval`, `load` of another file, or a redefined `threads`.
+Section 5's threat model makes such an evasion S3 at most.
+
+The messages:
+
+| ID | Message |
+| --- | --- |
+| M1 | `config/puma.rb does not parse (BE-21): <Prism's first error message>` |
+| M2 | `config/puma.rb must call threads exactly once, as a top-level statement with one or two plain arguments (BE-21)` |
+| M3 | `config/puma.rb does not read RAILS_MAX_THREADS for the threads maximum (expected threads_count = ENV.fetch("RAILS_MAX_THREADS", N) and threads threads_count, threads_count) (BE-21)` |
+| M4 | `config/puma.rb sets max_io_threads; BE-21 sizes the pool for the threads maximum only, so max_io_threads must be 0` |
+| M5 | `RAILS_MAX_THREADS must be a whole number of at least 1 (BE-21)` |
+
+The words used in the table:
+
+- A **DSL call** is a call to `threads` or `max_io_threads` with no receiver
+  or with the receiver `self`. Puma evaluates the file with `self` as its
+  configuration DSL.
+- A **top-level statement** is a direct statement of the file. A statement
+  inside a condition is not top-level, and that includes a modifier `if` or
+  `unless`. Neither is a statement inside a loop, block, method, `begin`, or
+  another expression.
+- **The fetch** is the V1 form. "Set" means that the environment the spec
+  applies holds `RAILS_MAX_THREADS=7`; "unset" means it does not hold the
+  variable.
+
+"Puma" gives what `Puma::Configuration` 8.1.4 takes from the input, as
+`options[:max_threads]`. "Today" gives what the loader does at `9e5d2757`.
+
+| Row | Input | Result | Puma (unset / set) | Today (unset / set) | Canary |
+| --- | --- | --- | --- | --- | --- |
+| PP1 | A file that Prism parses with an error, such as an `if` with no `end`. | Fails with M1. | `SyntaxError` at boot | 3 / 7 (Prism recovers) | The broken file fails with M1. |
+| PP2 | A comment, a string, a heredoc, or text after `__END__` that holds `threads …` or the fetch. | Never read, because only parsed code counts. | not run | not read (#2150) | `# threads ENV.fetch("RAILS_MAX_THREADS", 3)` alone fails with M2. |
+| PC1 | A `threads` call with another receiver: `some_config.threads ENV.fetch("RAILS_MAX_THREADS", 3)`. | Not a DSL call, so it is not read and does not count for PC2. | 5 / 5 (Puma's default) | 3 / 7 | This call alone fails with M2. `self.threads threads_count, threads_count` passes. |
+| PC2 | How many DSL `threads` calls the file has, nested ones included. | Exactly one. With none, or with two or more, it fails with M2. Without a call, Puma uses its default: `PUMA_MAX_THREADS`, then `MAX_THREADS`, then 5 on MRI. With two calls, the last one wins. | no call: 5 / 5; `threads 9, 9` after the call: 9 / 9 | no call: 3 / 7; two calls: 3 / 7 | No call fails with M2, and two calls fail with M2. |
+| PC3 | Where the DSL `threads` call stands. | It must be a top-level statement; otherwise it fails with M2. | under `if ENV["X"]`: `X` unset 5 / 5; `X` set 3 / 7 | 3 / 7 | The call under `if ENV["X"]` fails with M2. |
+| PC4 | The arguments of the call. | One or two positional arguments and no block. A splat, a keyword, a block argument or a block fails with M2. Puma's signature is `threads(min, max = min)`, so the maximum is the second argument, or the only one. | `threads fetch`: 3 / 7; `threads fetch, 16`: 16 / 16 | `threads fetch, 16`: 3 / 7 (F3-3) | `threads fetch` passes. `threads fetch, 16` fails with M3. `threads *counts` fails with M2. |
+| PC5 | The minimum, the first of two arguments. | Not read. BE-21 sizes the pool for the maximum, and Puma refuses a minimum above the maximum at boot. A minimum from another source passes: Rails 7.0's `ENV.fetch("RAILS_MIN_THREADS") { max_threads_count }`, a literal, or the fetch with another default. | `threads 3, ENV.fetch("RAILS_MAX_THREADS", 16)`: 16 / 7 | fails with M3 (F3-3) | `threads 3, ENV.fetch("RAILS_MAX_THREADS", 16)` gives 16 / 7. Rails 7.0's `threads min_threads_count, max_threads_count` passes. |
+| PV1 | The fetch: `ENV.fetch("RAILS_MAX_THREADS", N)`, or `ENV.fetch("RAILS_MAX_THREADS") { N }` (or `do N end`). | The receiver is the constant `ENV`. The key is a string literal with no interpolation, in single or double quotes. There is exactly one default N, an integer literal, and a block holds only N. Fails with M3 for no default, a default and a block together, another key, or a default that is not an integer literal. | `ENV.fetch(…, 3) { 9 }`: 9 / 7 (the block wins) | `ENV.fetch(…, 3) { 9 }`: 3 / 7 | Both forms pass, single and double quotes too (#1676). `ENV.fetch("RAILS_MAX_THREADS", 3) { 9 }` fails with M3. |
+| PV2 | A restatement of the value: parentheses around one expression, `Integer(x)` with no receiver and one argument, or `x.to_i` with no argument. | It restates x when x is the fetch or a variable that holds it (PV3), at any depth and in any order. Around anything else, or with another argument (`.to_i(16)`, `Integer(x, 16)`), the value is unknown. | `.to_i(16)`: `ArgumentError` / 7 | `.to_i(16)`: 3 / 7 | `Integer((ENV.fetch("RAILS_MAX_THREADS", 3)).to_i)` passes (#2162). `.to_i(16)` fails with M3. |
+| PV3 | A read of a local variable, by any name. | Its value just before the statement, from the writes (PW rows). Prism parses a name that was never written as a method call, so its value is unknown. | `max = fetch` then `threads_count = max`: 3 / 7 | fails with M3, because only `threads_count` is read | The alias passes, and Rails 7.0's `max_threads_count` passes. |
+| PV4 | An integer literal, `nil`, or `false`. | A literal is a value but not the source, so a maximum that is a literal fails with M3. `nil` and `false` count as falsy for PW2 and PW3. | `threads_count = 5`: 5 / 5 | fails with M3 (#1657) | `threads_count = 5` with the call fails with M3. |
+| PV5 | Anything else: another environment variable, arithmetic, `\|\|`, a ternary, a constant, a string, or a method call. | Unknown, so a maximum that is unknown fails with M3. | varies | arithmetic fails with M3 (#2150) | `ENV.fetch("RAILS_MAX_THREADS", 3) + 1` fails with M3. |
+| PW1 | `x = v` as a top-level statement before the call. | x becomes v. | — | the last write anywhere wins | `threads_count = 9`, then `threads_count = ENV.fetch("RAILS_MAX_THREADS", 3)`, then the call passes. |
+| PW2 | `x \|\|= v` as a top-level statement before the call. | x becomes v when it is unwritten, `nil` or `false`. When x holds the fetch or an integer, it does not change. When x is unknown, it stays unknown. | `= 5` then `\|\|= fetch`: 5 / 5; `= fetch` then `\|\|= 5`: 3 / 7 | `= 5` then `\|\|= fetch`: 3 / 7; `= fetch` then `\|\|= 5`: fails with M3 (F3-2) | The first order fails with M3, and the second passes with 3 / 7. |
+| PW3 | `x &&= v` as a top-level statement before the call. | x becomes v when it holds the fetch or an integer. When x is unwritten, `nil` or `false`, it does not change, so an unwritten x stays `nil`. When x is unknown, it stays unknown. | `&&= fetch` alone: `TypeError` at boot; `= fetch` then `&&= 5`: 5 / 5 | `&&= fetch` alone: 3 / 7; `= fetch` then `&&= 5`: fails with M3 | `threads_count &&= ENV.fetch("RAILS_MAX_THREADS", 3)` alone, with the call, fails with M3. `= fetch` then `&&= 5` fails with M3. |
+| PW4 | Any other write to x before the call: an operator write such as `+=`, a multiple assignment, or a write that is not a top-level statement (inside a condition, loop, block, method or expression). | x becomes unknown. A later top-level PW1 write makes it known again. | `= fetch`, then `threads_count = 9` under `if ENV["X"]`: `X` unset 3 / 7; `X` set 9 / 9 | fails with M3 | That order fails with M3. A nested write first and `= fetch` after it passes. |
+| PW5 | A write after the call. | Not read, because Puma has already taken the value. | `threads_count = 9` after the call: 3 / 7 | fails with M3 | The call followed by `threads_count = 9` passes with 3 / 7. |
+| PI1 | A DSL `max_io_threads` call anywhere in the file. | Fails with M4 unless its only argument is the integer literal `0`, Puma's default. Puma 8.1.4 lets requests marked IO-bound run above the `threads` maximum, up to `max_io_threads` more threads, so a pool sized for the maximum falls short. | `max_io_threads 5`: max 3 / 7 plus 5 IO threads | 3 / 7 | `max_io_threads 5` fails with M4, and `max_io_threads 0` passes. |
+| PE1 | The count. | The value of the fetch under the environment the spec applies: each profile's `env.clear`, and the test environment for the `core.yml` check. It must be a decimal whole number of at least 1, with no sign, space or leading zero (`/\A[1-9][0-9]*\z/`), and N must be at least 1; otherwise it fails with M5. Puma's `Integer()`, `.to_i` and the YAML that reads `core.yml` then all read the same number. | `0`: refused at boot; `"010"`: 8; `"5abc"`: `ArgumentError` | `0`: 0; `"010"`: 10; `"5abc"`: 5 | `0`, `"010"` and `"5abc"` each fail with M5. |
+| PN1 | The loader's spec examples. | One example per row in `spec/core/connections_spec.rb`, named with the row ID. Each checks the row's result or message under both unset and set. For an input that passes, it also checks that the answer equals `Puma::Configuration`'s `options[:max_threads]` for the same input and environment. The examples replace the old loader examples, including the conditional write at line 194. The one redesign PR for #2168 implements every row. | — | — | Every row ID above has its example. |
+| PN2 | The repository's `config/puma.rb`. | Passes for both profiles and gives each profile's `RAILS_MAX_THREADS`, and the `core.yml` check passes. | — | passes | The existing profile and `core.yml` examples. |
 
 ### BE-22 — Migrations are zero-downtime (MUST · ADR-31)
 
