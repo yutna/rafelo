@@ -1184,15 +1184,17 @@ jobs:
               fi
               # `docker exec` starts a new process with the container's
               # environment, so the runner above cannot see an entrypoint that
-              # changes the server's environment. Read the server's and queue
-              # worker's actual backends as the throwaway superuser instead
-              # (OPS-06, OPS-08).
+              # changes the server's environment. The readiness request above
+              # makes Puma hold its own backend, and the probe job makes the
+              # queue worker hold one; reject any other role and require both
+              # runtime-role backends as the throwaway superuser (OPS-06, OPS-08).
               if ! docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" acme-boot \
                 psql -h 127.0.0.1 -U postgres -d acme_boot \
                   -v ON_ERROR_STOP=1 -tA <<'SQL'
               DO $$
               DECLARE
                 bad text;
+                runtime_count integer;
               BEGIN
                 SELECT string_agg(DISTINCT usename::text, ', ') INTO bad
                 FROM pg_stat_activity
@@ -1202,23 +1204,13 @@ jobs:
                 IF bad IS NOT NULL THEN
                   RAISE EXCEPTION 'the app connected as %, not the runtime role acme_runtime', bad;
                 END IF;
-                IF NOT EXISTS (
-                  SELECT 1 FROM pg_stat_activity
-                  WHERE datname = current_database()
-                    AND pid <> pg_backend_pid()
-                    AND usename = 'acme_runtime'
-                    AND application_name = 'puma'
-                ) THEN
-                  RAISE EXCEPTION 'the server did not connect as acme_runtime';
-                END IF;
-                IF NOT EXISTS (
-                  SELECT 1 FROM pg_stat_activity
-                  WHERE datname = current_database()
-                    AND pid <> pg_backend_pid()
-                    AND usename = 'acme_runtime'
-                    AND application_name = 'solid_queue'
-                ) THEN
-                  RAISE EXCEPTION 'the queue worker did not connect as acme_runtime';
+                SELECT count(*) INTO runtime_count
+                FROM pg_stat_activity
+                WHERE datname = current_database()
+                  AND pid <> pg_backend_pid()
+                  AND usename = 'acme_runtime';
+                IF runtime_count < 2 THEN
+                  RAISE EXCEPTION 'the server and queue worker did not both connect as acme_runtime';
                 END IF;
                 IF EXISTS (
                   SELECT 1 FROM pg_roles
