@@ -11,12 +11,12 @@ require "yaml"
 # between CI runs, keyed by the files that change what they read. A miss only
 # means the next run lints everything again. actions/checkout gives every file
 # a fresh mtime, so the cache must key on content to survive it (#1167); the
-# three lanes that write the caches are job-suffixed so each saves its own
-# entry, and the restore prefix stays shared.
+# lanes that write the caches are job-suffixed so each saves its own entry, and
+# the restore prefix stays shared.
 RSpec.describe "Lint caches in CI" do
   WORKFLOW_PATHS = %w[.github/workflows/ci.yml template/.github/workflows/ci.yml].freeze
   CACHE_STEP = "Prepare ESLint and Prettier caches"
-  LANES = %w[lint gate test].freeze
+  LANES = %w[lint gate test examples-removable].freeze
 
   def job_steps(path, job)
     YAML.safe_load_file(Rails.root.join(path), aliases: true)
@@ -147,7 +147,35 @@ RSpec.describe "Lint caches in CI" do
         "script/ci/extra_forms.json",
         "script/ci/template.json",
         "script/ci/joined.json",
-        "script/ci/aliased.json"
+        "script/ci/aliased.json",
+        "script/ci/eslint/extra_rule.mjs"
+      )
+    end
+  end
+
+  it "includes imported local rule modules without a file read" do
+    Dir.mktmpdir("lint-inputs-") do |dir|
+      root = Pathname.new(dir)
+      rules = root.join("script/ci/eslint")
+      FileUtils.mkdir_p(rules)
+      File.write(root.join("eslint.config.mjs"), <<~JS)
+        import rafelo from "./script/ci/eslint/rafelo.mjs";
+        import extra from "./script/ci/eslint/extra_rule.mjs";
+        export default [ rafelo, extra ];
+      JS
+      File.write(rules.join("rafelo.mjs"), "export default [];\n")
+      File.write(rules.join("extra_rule.mjs"), <<~JS)
+        import nested from "./nested_rule.mjs";
+        export default nested;
+      JS
+      File.write(rules.join("nested_rule.mjs"), "export default {};\n")
+
+      output, status = lint_cache_inputs(root)
+      expect(status).to be_success, output
+      expect(JSON.parse(output).fetch("inputs")).to contain_exactly(
+        "script/ci/eslint/rafelo.mjs",
+        "script/ci/eslint/extra_rule.mjs",
+        "script/ci/eslint/nested_rule.mjs"
       )
     end
   end
@@ -198,7 +226,8 @@ RSpec.describe "Lint caches in CI" do
         "script/ci/third.json",
         "script/ci/fourth.json",
         "script/ci/fifth.json",
-        "script/ci/sixth.json"
+        "script/ci/sixth.json",
+        "script/ci/eslint/extra_rule.mjs"
       )
     end
   end
