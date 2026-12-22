@@ -203,7 +203,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO acme_runt
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO acme_runtime;
 
 -- Audit tables: append-only through the runtime role. The database trigger
--- is the second guard, so UPDATE/DELETE fail even if a grant is missed.
+-- is the second guard, so UPDATE/DELETE fail even if a grant is missed. The
+-- legacy core_audits table stays restricted while it exists, until the
+-- contract migration (BE-22) drops it.
 DO $$
 DECLARE
   table_name text;
@@ -215,7 +217,7 @@ BEGIN
     WHERE n.nspname = 'public'
       AND c.relkind IN ('r', 'p')
       AND (
-        c.relname = 'core_audit_events'
+        c.relname IN ('core_audits', 'core_audit_events')
         OR c.relname ~ '^core_audit_events_'
       )
   LOOP

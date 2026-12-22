@@ -30,8 +30,8 @@ RSpec.describe "Database roles" do
   it "gives the runtime role only INSERT and SELECT on the audit tables" do
     sql = File.read(Rails.root.join("script/ops/database_roles.sql"))
 
-    expect(sql).to include("c.relname = 'core_audit_events'")
-    expect(sql).not_to include("core_audits")
+    expect(sql).to include("c.relname IN ('core_audits', 'core_audit_events')")
+    expect(sql).to include("c.relname ~ '^core_audit_events_'")
     expect(sql).to include("REVOKE UPDATE, DELETE, TRUNCATE ON public.%I")
     expect(sql).to include("GRANT SELECT, INSERT ON public.%I")
     expect(sql).to include("ALTER TABLE public.%I OWNER TO acme_migrator")
@@ -54,6 +54,7 @@ RSpec.describe "Database roles" do
     expect(source).to include("restrict_grants!")
     expect(source).to include("REVOKE UPDATE, DELETE, TRUNCATE")
     expect(source).to include("DEFAULT_TABLE")
+    expect(source).to include('names << "core_audits" if @connection.table_exists?("core_audits")')
   end
 
   it "keeps the audit partitions out of the structure dump" do
