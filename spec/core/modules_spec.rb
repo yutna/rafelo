@@ -1,6 +1,25 @@
 require "rails_helper"
 
 RSpec.describe Rafelo::Core::Modules do
+  # Every example that registers fixture modules runs on an empty registry so
+  # an adopter's own module (billing, ledger, payments, reports, ...) never
+  # collides with a fixture. Boot entries are restored after the example (#2417).
+  around(:each, :empty_registry) do |example|
+    Rails.application.routes.routes
+    original_boot = described_class.instance_variable_get(:@boot_entries)
+    if (key = example.metadata[:adopter_boot_key])
+      engine = Struct.new(:railtie_namespace).new(nil)
+      seeded = described_class.register(key: key, engine: engine, path: "/#{key}")
+      described_class.instance_variable_set(:@boot_entries, [ *original_boot, seeded ])
+    end
+    described_class.instance_variable_set(:@boot_entries, [])
+    described_class.reset!
+    example.run
+  ensure
+    described_class.instance_variable_set(:@boot_entries, original_boot)
+    described_class.reset!
+  end
+
   before { Rails.application.routes.routes }
   after { described_class.reset! }
 
@@ -25,7 +44,7 @@ RSpec.describe Rafelo::Core::Modules do
     described_class.all.filter_map { |entry| entry.nav[:icon] } - icon_map
   end
 
-  it "registers a module with defaults" do
+  it "registers a module with defaults", :empty_registry do
     entry = described_class.register(key: :ledger, engine: ->(_env) { [ 200, {}, [ "ok" ] ] })
 
     expect(entry.path).to eq("/ledger")
@@ -33,21 +52,21 @@ RSpec.describe Rafelo::Core::Modules do
     expect(described_class.fetch(:ledger)).to eq(entry)
   end
 
-  it "rejects a duplicate key" do
+  it "rejects a duplicate key", :empty_registry do
     described_class.register(key: :ledger, engine: ->(_env) { [ 200, {}, [ "ok" ] ] })
     described_class.register(key: :ledger, engine: ->(_env) { [ 200, {}, [ "ok" ] ] }, path: "/other")
 
     expect { described_class.validate! }.to raise_error(ArgumentError, /duplicate module key/)
   end
 
-  it "rejects a duplicate path" do
+  it "rejects a duplicate path", :empty_registry do
     described_class.register(key: :ledger, engine: ->(_env) { [ 200, {}, [ "ok" ] ] })
     described_class.register(key: :payments, engine: ->(_env) { [ 200, {}, [ "ok" ] ] }, path: "/ledger")
 
     expect { described_class.validate! }.to raise_error(ArgumentError, /duplicate module path/)
   end
 
-  it "rejects a reserved key or first path segment" do
+  it "rejects a reserved key or first path segment", :empty_registry do
     expect { described_class.register(key: :core, engine: ->(_env) { [ 200, {}, [ "ok" ] ] }) }.to raise_error(ArgumentError, /reserved/)
     expect { described_class.register(key: :auth, engine: ->(_env) { [ 200, {}, [ "ok" ] ] }) }.to raise_error(ArgumentError, /reserved/)
     expect { described_class.register(key: :safe, engine: ->(_env) { [ 200, {}, [ "ok" ] ] }, path: "/core/extra") }.to raise_error(ArgumentError, /reserved/)
@@ -55,12 +74,12 @@ RSpec.describe Rafelo::Core::Modules do
     expect { described_class.register(key: :safe, engine: ->(_env) { [ 200, {}, [ "ok" ] ] }, path: "/up/extra") }.to raise_error(ArgumentError, /reserved/)
   end
 
-  it "rejects a locale-shaped key or path" do
+  it "rejects a locale-shaped key or path", :empty_registry do
     expect { described_class.register(key: :en, engine: ->(_env) { [ 200, {}, [ "ok" ] ] }) }.to raise_error(ArgumentError, /reserved/)
     expect { described_class.register(key: :safe, engine: ->(_env) { [ 200, {}, [ "ok" ] ] }, path: "/th") }.to raise_error(ArgumentError, /reserved/)
   end
 
-  it "rejects a key or first segment added by the app routes" do
+  it "rejects a key or first segment added by the app routes", :empty_registry do
     engine = ->(_env) { [ 200, {}, [ "ok" ] ] }
     described_class.register(key: :reports, engine: engine)
     stub_routes(app_route: "reports")
@@ -68,7 +87,7 @@ RSpec.describe Rafelo::Core::Modules do
     expect { described_class.validate_routes! }.to raise_error(ArgumentError, /key is reserved: reports/)
   end
 
-  it "rejects a first path segment added by the app routes" do
+  it "rejects a first path segment added by the app routes", :empty_registry do
     engine = ->(_env) { [ 200, {}, [ "ok" ] ] }
     described_class.register(key: :safe, engine: engine, path: "/reports/extra")
     stub_routes(app_route: "reports")
@@ -76,7 +95,7 @@ RSpec.describe Rafelo::Core::Modules do
     expect { described_class.validate_routes! }.to raise_error(ArgumentError, /path is reserved: reports/)
   end
 
-  it "accepts a module the app mounts under its route name" do
+  it "accepts a module the app mounts under its route name", :empty_registry do
     engine = ->(_env) { [ 200, {}, [ "ok" ] ] }
     described_class.register(key: :ledger, engine: engine)
     stub_routes(mounted: { ledger: engine })
@@ -84,7 +103,7 @@ RSpec.describe Rafelo::Core::Modules do
     expect { described_class.validate_routes! }.not_to raise_error
   end
 
-  it "raises when a registered module is not mounted in the app's routes" do
+  it "raises when a registered module is not mounted in the app's routes", :empty_registry do
     engine = ->(_env) { [ 200, {}, [ "ok" ] ] }
     described_class.register(key: :ledger, engine: engine)
     stub_routes(app_route: "reports")
@@ -93,7 +112,7 @@ RSpec.describe Rafelo::Core::Modules do
       .to raise_error(ArgumentError, /module ledger is not mounted/)
   end
 
-  it "runs the reserved-route and mount checks from the after_routes_loaded hook" do
+  it "runs the reserved-route and mount checks from the after_routes_loaded hook", :empty_registry do
     engine = ->(_env) { [ 200, {}, [ "ok" ] ] }
     described_class.register(key: :ledger, engine: engine)
     stub_routes(app_route: "reports")
@@ -106,14 +125,14 @@ RSpec.describe Rafelo::Core::Modules do
     expect { described_class.validate_routes! }.not_to raise_error
   end
 
-  it "rejects a duplicate navigation order" do
+  it "rejects a duplicate navigation order", :empty_registry do
     described_class.register(key: :ledger, engine: ->(_env) { [ 200, {}, [ "ok" ] ] }, nav: { order: 10 })
     described_class.register(key: :payments, engine: ->(_env) { [ 200, {}, [ "ok" ] ] }, path: "/payments", nav: { order: 10 })
 
     expect { described_class.validate! }.to raise_error(ArgumentError, /navigation order/)
   end
 
-  it "knows when an engine has a root route" do
+  it "knows when an engine has a root route", :empty_registry do
     with_root = Class.new do
       def self.routes = Struct.new(:routes).new([ Struct.new(:name).new("root") ])
     end
@@ -126,7 +145,7 @@ RSpec.describe Rafelo::Core::Modules do
     expect(described_class.register(key: :payments, engine: without_root, path: "/payments").root_route?).to be(false)
   end
 
-  it "rejects a permission key two modules both declare" do
+  it "rejects a permission key two modules both declare", :empty_registry do
     Dir.mktmpdir("rafelo-module-a-") do |first|
       Dir.mktmpdir("rafelo-module-b-") do |second|
         [ first, second ].each do |root|
@@ -144,7 +163,7 @@ RSpec.describe Rafelo::Core::Modules do
     end
   end
 
-  it "raises on a malformed permissions manifest while validating" do
+  it "raises on a malformed permissions manifest while validating", :empty_registry do
     Dir.mktmpdir("rafelo-module-") do |root|
       FileUtils.mkdir_p(File.join(root, "config"))
       File.write(File.join(root, "config", "permissions.yml"), "billing:\n  invoice: read\n")
@@ -162,7 +181,7 @@ RSpec.describe Rafelo::Core::Modules do
     expect(unknown_module_icons).to be_empty
   end
 
-  it "sees an icon registered programmatically, not only a config file" do
+  it "sees an icon registered programmatically, not only a config file", :empty_registry do
     described_class.register(
       key: :ledger,
       engine: ->(_env) { [ 200, {}, [ "ok" ] ] },
@@ -172,7 +191,7 @@ RSpec.describe Rafelo::Core::Modules do
     expect(unknown_module_icons).to contain_exactly("unknown_icon")
   end
 
-  it "finds a module by its locale-prefixed first path segment" do
+  it "finds a module by its locale-prefixed first path segment", :empty_registry do
     entry = described_class.register(key: :ledger, engine: ->(_env) { [ 200, {}, [ "ok" ] ] })
 
     expect(described_class.for_path("/en/ledger/invoices/7?tab=1")).to eq(entry)
@@ -182,7 +201,7 @@ RSpec.describe Rafelo::Core::Modules do
     expect(described_class.for_path("/en")).to be_nil
   end
 
-  it "G1 finds the entry whose engine namespace is in the controller's module_parents" do
+  it "G1 finds the entry whose engine namespace is in the controller's module_parents", :empty_registry do
     acme = Module.new
     stub_const("GatingAcme", acme)
     controller = acme.const_set(:OrdersController, Class.new)
@@ -192,7 +211,7 @@ RSpec.describe Rafelo::Core::Modules do
     expect(described_class.for_controller(controller)).to eq(entry)
   end
 
-  it "G2 picks the innermost matching namespace regardless of registration order" do
+  it "G2 picks the innermost matching namespace regardless of registration order", :empty_registry do
     acme = Module.new
     stub_const("GatingAcme", acme)
     billing = Module.new
@@ -212,7 +231,7 @@ RSpec.describe Rafelo::Core::Modules do
     expect(described_class.for_controller(controller)).to eq(inner)
   end
 
-  it "G3 returns no entry when no namespace matches" do
+  it "G3 returns no entry when no namespace matches", :empty_registry do
     acme = Module.new
     stub_const("GatingAcme", acme)
     described_class.register(key: :acme, engine: Struct.new(:railtie_namespace).new(acme))
@@ -233,7 +252,7 @@ RSpec.describe Rafelo::Core::Modules do
     expect(described_class.for_controller(GatingPlain::ThingsController)).to be_nil
   end
 
-  it "G4 rejects a flagged entry whose engine does not call isolate_namespace" do
+  it "G4 rejects a flagged entry whose engine does not call isolate_namespace", :empty_registry do
     plain_engine = Class.new do
       def self.railtie_namespace = nil
     end
@@ -249,5 +268,13 @@ RSpec.describe Rafelo::Core::Modules do
     described_class.reset!
     described_class.register(key: :legacy, engine: plain_engine, path: "/legacy")
     expect { described_class.validate! }.not_to raise_error
+  end
+
+  it "keeps an adopter's boot entry with a fixture key out of the example", :empty_registry, adopter_boot_key: :billing do
+    engine = Struct.new(:railtie_namespace).new(nil)
+    fixture = described_class.register(key: :billing, engine: engine, path: "/billing")
+
+    expect(described_class.fetch(:billing)).to eq(fixture)
+    expect(described_class.all).to eq([ fixture ])
   end
 end
