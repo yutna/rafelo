@@ -76,6 +76,8 @@ class ContractCoreAudits < ActiveRecord::Migration[8.1]
         SQL
       end
 
+      restrict_legacy_grants!
+
       execute <<~SQL
         INSERT INTO core_audits (
           occurred_at, event, outcome, target, viewer_id, request_id, trace_id,
@@ -104,6 +106,45 @@ class ContractCoreAudits < ActiveRecord::Migration[8.1]
   end
 
   private
+
+  # A re-created legacy table inherits the migration role's default DML
+  # grants. Copy the current audit table's explicit grants and drop the rest,
+  # so the runtime role keeps only SELECT and INSERT on the legacy table too
+  # (OPS-08).
+  def restrict_legacy_grants!
+    execute <<~SQL
+      DO $$
+      DECLARE
+        grantee_name text;
+        privilege_name text;
+      BEGIN
+        REVOKE ALL ON TABLE core_audits FROM PUBLIC;
+        FOR grantee_name IN
+          SELECT DISTINCT pg_get_userbyid(a.grantee)
+          FROM pg_class c
+          CROSS JOIN LATERAL aclexplode(c.relacl) AS a
+          WHERE c.relname = '#{TABLE}'
+            AND c.relnamespace = 'public'::regnamespace
+            AND a.grantee <> 0
+            AND a.grantee <> c.relowner
+        LOOP
+          EXECUTE format('REVOKE ALL ON TABLE core_audits FROM %I', grantee_name);
+        END LOOP;
+        FOR grantee_name, privilege_name IN
+          SELECT pg_get_userbyid(a.grantee), a.privilege_type
+          FROM pg_class c
+          CROSS JOIN LATERAL aclexplode(c.relacl) AS a
+          WHERE c.relname = '#{TABLE}'
+            AND c.relnamespace = 'public'::regnamespace
+            AND a.grantee <> 0
+            AND a.grantee <> c.relowner
+        LOOP
+          EXECUTE format('GRANT %s ON TABLE core_audits TO %I', privilege_name, grantee_name);
+        END LOOP;
+      END
+      $$;
+    SQL
+  end
 
   def legacy_months_in_use
     return [] unless table_exists?(:core_audits)

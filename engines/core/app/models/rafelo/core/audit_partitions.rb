@@ -76,7 +76,9 @@ module Rafelo
 
       # The runtime role owns no table. On the audit parent and every
       # partition it may only INSERT and SELECT, whatever default privileges
-      # a newly created partition inherited (OPS-08).
+      # a newly created partition inherited (OPS-08). The legacy core_audits
+      # table stays restricted while it exists, until ContractCoreAudits drops
+      # it (BE-22).
       def restrict_grants!(role:)
         role = role.to_s
         return false if role.blank?
@@ -89,6 +91,7 @@ module Rafelo
         raise "audit runtime role #{role} does not exist" unless exists
 
         names = [ TABLE, DEFAULT_TABLE ] + partitions.keys
+        names << "core_audits" if @connection.table_exists?("core_audits")
 
         names.each do |name|
           @connection.execute("REVOKE UPDATE, DELETE, TRUNCATE ON #{@connection.quote_table_name(name)} FROM #{quoted_role}")

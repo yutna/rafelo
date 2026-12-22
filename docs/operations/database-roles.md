@@ -36,7 +36,8 @@ accessory first (`bin/kamal accessory boot db`), then run it before the first
 creates the roles when they are missing, gives the migration role ownership
 of the tables and sequences that already exist (a database created by the
 deploy superuser), grants the runtime role its DML, and applies the
-audit-only `INSERT`/`SELECT` grants to `core_audit_events`.
+audit-only `INSERT`/`SELECT` grants to `core_audit_events` and any legacy
+`core_audits` table still waiting for the contract migration.
 
 The script is also the repair path for an existing database. It clears
 `SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION` and `BYPASSRLS` on both
@@ -61,9 +62,10 @@ Then put the same passwords in the `database.password` and
 uses the migration credentials (BE-22).
 
 `AuditPartitions#restrict_grants!` repeats the audit grant on every new
-monthly partition, and `script/ops/database_roles.sql` applies it to existing
-partitions. A missed grant still cannot make a row mutable: the trigger on
-the partitioned parent rejects every `UPDATE` and `DELETE`.
+monthly partition and while the legacy `core_audits` table exists, and
+`script/ops/database_roles.sql` applies it to existing partitions. A missed
+grant still cannot make a row mutable: the trigger on the partitioned parent
+rejects every `UPDATE` and `DELETE`.
 
 ## Verify
 

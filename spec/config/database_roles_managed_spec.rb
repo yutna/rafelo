@@ -27,6 +27,7 @@ RSpec.describe "Database role script on a managed admin", :database_roles,
         created_at timestamp(6) without time zone NOT NULL,
         format_version integer DEFAULT 1 NOT NULL
       );
+      CREATE TABLE core_audits (id bigserial PRIMARY KEY);
       CREATE TABLE core_sessions (id bigserial PRIMARY KEY);
     SQL
   end
@@ -46,10 +47,14 @@ RSpec.describe "Database role script on a managed admin", :database_roles,
     run_script
 
     expect(owner("core_audit_events")).to eq("acme_migrator")
+    expect(owner("core_audits")).to eq("acme_migrator")
     expect(owner("core_sessions")).to eq("acme_migrator")
     expect(privilege("core_audit_events", "INSERT")).to be(true)
     expect(privilege("core_audit_events", "UPDATE")).to be(false)
     expect(privilege("core_audit_events", "DELETE")).to be(false)
+    expect(privilege("core_audits", "INSERT")).to be(true)
+    expect(privilege("core_audits", "UPDATE")).to be(false)
+    expect(privilege("core_audits", "DELETE")).to be(false)
     expect(privilege("core_sessions", "UPDATE")).to be(true)
   end
 

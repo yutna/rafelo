@@ -1,4 +1,5 @@
 require "rails_helper"
+require "securerandom"
 require "stringio"
 require Rails.root.join("engines/core/db/migrate/20261114000000_partition_core_audit_events").to_s
 require Rails.root.join("engines/core/db/migrate/20261222000000_contract_core_audits").to_s
@@ -52,11 +53,13 @@ RSpec.describe "Audit partition migrations", :database_roles,
     @expand.instance_variable_set(:@connection, @connection)
     @contract = ContractCoreAudits.new
     @contract.instance_variable_set(:@connection, @connection)
+    @extra_roles = []
   end
 
   after do
     @pool&.disconnect!
     scratch.drop! if @created
+    scratch.drop_roles!(@extra_roles) if @extra_roles.any?
     scratch.close
   end
 
@@ -105,16 +108,50 @@ RSpec.describe "Audit partition migrations", :database_roles,
       .to eq(%w[req-legacy req-late])
   end
 
-  it "restores the legacy table, rows, and trigger on contract rollback" do
+  it "restores the legacy table, rows, trigger, and audit grants on contract rollback" do
+    role = create_runtime_role
     quietly { @expand.send(:up) }
+    grant_audit_role(role)
     quietly { @contract.send(:up) }
-
     quietly { @contract.send(:down) }
 
     expect(core_audits_count).to eq(1)
     expect(@connection.select_value("SELECT to_regprocedure('rafelo_core_audits_append_only()')::text")).not_to be_nil
+    expect_audit_only(role, "core_audits")
     expect { @connection.execute("DELETE FROM core_audits") }
       .to raise_error(ActiveRecord::StatementInvalid, /core_audits is append-only/)
+  end
+
+  def create_runtime_role
+    role = "rafelo_audit_runtime_#{Process.pid}_#{SecureRandom.hex(3)}"
+    @extra_roles << role
+    @connection.execute("CREATE ROLE #{role} NOSUPERUSER")
+    role
+  end
+
+  def grant_audit_role(role)
+    quoted = @connection.quote_table_name(role)
+    @connection.execute("GRANT SELECT, INSERT ON core_audit_events TO #{quoted}")
+    @connection.execute(<<~SQL)
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO #{quoted}
+    SQL
+  end
+
+  def expect_audit_only(role, table)
+    privileges = expect_no_n_plus_one_queries do
+      @connection.select_one(<<~SQL)
+        SELECT
+          has_table_privilege('#{role}', '#{table}', 'INSERT') AS insert,
+          has_table_privilege('#{role}', '#{table}', 'SELECT') AS select,
+          has_table_privilege('#{role}', '#{table}', 'UPDATE') AS update,
+          has_table_privilege('#{role}', '#{table}', 'DELETE') AS delete,
+          has_table_privilege('#{role}', '#{table}', 'TRUNCATE') AS truncate
+      SQL
+    end
+    expect(privileges).to eq(
+      "insert" => true, "select" => true, "update" => false, "delete" => false, "truncate" => false
+    ), table
   end
 
   def quietly
@@ -131,5 +168,83 @@ RSpec.describe "Audit partition migrations", :database_roles,
 
   def core_audit_events_count
     @connection.select_value("SELECT count(*) FROM core_audit_events").to_i
+  end
+end
+
+# The partition routine's GRANT statements are setup, not a page query; run
+# the restriction in before(:all) so the per-example Prosopite scan does not
+# treat the repeated GRANT per partition as an N+1 (TS-02).
+RSpec.describe "Audit partition legacy grants", :database_roles,
+               if: DatabaseRoleSpecs.available?("rafelo_audit_legacy") do
+  before(:all) do
+    @scratch = ScratchDatabase.new("rafelo_audit_legacy")
+    @scratch.create!
+    config = ActiveRecord::DatabaseConfigurations::HashConfig.new(
+      "test", "audit_legacy", @scratch.options.merge(adapter: "postgresql")
+    )
+    pool_config = ActiveRecord::ConnectionAdapters::PoolConfig.new(
+      ActiveRecord::Base, config, :writing, :default
+    )
+    @pool = ActiveRecord::ConnectionAdapters::ConnectionPool.new(pool_config)
+    @connection = @pool.checkout
+    @role = "rafelo_audit_legacy_#{Process.pid}_#{SecureRandom.hex(3)}"
+    @connection.execute("CREATE ROLE #{@role} NOSUPERUSER")
+    @connection.execute(<<~SQL)
+      CREATE TABLE core_audits (
+        id bigserial PRIMARY KEY,
+        occurred_at timestamp(6) without time zone NOT NULL,
+        event character varying NOT NULL,
+        outcome character varying NOT NULL,
+        target character varying,
+        viewer_id character varying,
+        request_id character varying,
+        trace_id character varying,
+        ip character varying,
+        user_agent_family character varying,
+        created_at timestamp(6) without time zone NOT NULL,
+        format_version integer DEFAULT 1 NOT NULL
+      );
+    SQL
+    expand = PartitionCoreAuditEvents.new
+    expand.instance_variable_set(:@connection, @connection)
+    quietly do
+      expand.send(:up)
+      @connection.execute(
+        "GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE ON core_audits TO #{@connection.quote_table_name(@role)}"
+      )
+      Rafelo::Core::AuditPartitions.new(connection: @connection).restrict_grants!(role: @role)
+    end
+  end
+
+  after(:all) do
+    @pool&.disconnect!
+    @scratch.drop! if @scratch
+    @scratch.drop_roles!([ @role ]) if @role
+    @scratch.close if @scratch
+  end
+
+  it "restricts a runtime role on the legacy table while it exists" do
+    privileges = expect_no_n_plus_one_queries do
+      @connection.select_one(<<~SQL)
+        SELECT
+          has_table_privilege('#{@role}', 'core_audits', 'INSERT') AS insert,
+          has_table_privilege('#{@role}', 'core_audits', 'SELECT') AS select,
+          has_table_privilege('#{@role}', 'core_audits', 'UPDATE') AS update,
+          has_table_privilege('#{@role}', 'core_audits', 'DELETE') AS delete,
+          has_table_privilege('#{@role}', 'core_audits', 'TRUNCATE') AS truncate
+      SQL
+    end
+
+    expect(privileges).to eq(
+      "insert" => true, "select" => true, "update" => false, "delete" => false, "truncate" => false
+    )
+  end
+
+  def quietly
+    original = $stdout
+    $stdout = StringIO.new
+    yield
+  ensure
+    $stdout = original
   end
 end

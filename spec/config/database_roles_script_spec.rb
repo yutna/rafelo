@@ -17,6 +17,7 @@ RSpec.describe "Database role script", :database_roles,
     @connection.exec(<<~SQL)
       CREATE TABLE core_audit_events (id bigserial PRIMARY KEY);
       CREATE TABLE core_audit_events_2026_11 (id bigserial PRIMARY KEY);
+      CREATE TABLE core_audits (id bigserial PRIMARY KEY);
       CREATE TABLE core_sessions (id bigserial PRIMARY KEY);
     SQL
   end
@@ -36,6 +37,7 @@ RSpec.describe "Database role script", :database_roles,
     expect(role?("acme_runtime")).to be(true)
     expect(role?("acme_migrator")).to be(true)
     expect(owner("core_audit_events")).to eq("acme_migrator")
+    expect(owner("core_audits")).to eq("acme_migrator")
     expect(owner("core_sessions")).to eq("acme_migrator")
     expect(owner("core_audit_events_id_seq")).to eq("acme_migrator")
   end
@@ -43,7 +45,7 @@ RSpec.describe "Database role script", :database_roles,
   it "keeps every audit table append-only for the runtime role" do
     run_script
 
-    %w[core_audit_events core_audit_events_2026_11].each do |table|
+    %w[core_audits core_audit_events core_audit_events_2026_11].each do |table|
       expect(privilege(table, "SELECT", "acme_runtime")).to be(true)
       expect(privilege(table, "INSERT", "acme_runtime")).to be(true)
       expect(privilege(table, "UPDATE", "acme_runtime")).to be(false)
@@ -68,7 +70,9 @@ RSpec.describe "Database role script", :database_roles,
     run_script
     expect { run_script }.not_to raise_error
     expect(owner("core_audit_events")).to eq("acme_migrator")
+    expect(owner("core_audits")).to eq("acme_migrator")
     expect(privilege("core_audit_events", "UPDATE", "acme_runtime")).to be(false)
+    expect(privilege("core_audits", "UPDATE", "acme_runtime")).to be(false)
   end
 
   it "removes CREATE on schema public from PUBLIC and the runtime role" do
