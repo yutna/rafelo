@@ -27,10 +27,11 @@ RSpec.describe "Database roles" do
     expect(production.dig("migration", "database_tasks")).to be(false)
   end
 
-  it "gives the runtime role only INSERT and SELECT on both audit generations" do
+  it "gives the runtime role only INSERT and SELECT on the audit tables" do
     sql = File.read(Rails.root.join("script/ops/database_roles.sql"))
 
-    expect(sql).to include("'core_audits', 'core_audit_events'")
+    expect(sql).to include("c.relname = 'core_audit_events'")
+    expect(sql).not_to include("core_audits")
     expect(sql).to include("REVOKE UPDATE, DELETE, TRUNCATE ON public.%I")
     expect(sql).to include("GRANT SELECT, INSERT ON public.%I")
     expect(sql).to include("ALTER TABLE public.%I OWNER TO acme_migrator")

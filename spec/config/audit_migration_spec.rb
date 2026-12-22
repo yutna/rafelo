@@ -1,12 +1,14 @@
 require "rails_helper"
 require "stringio"
 require Rails.root.join("engines/core/db/migrate/20261114000000_partition_core_audit_events").to_s
+require Rails.root.join("engines/core/db/migrate/20261222000000_contract_core_audits").to_s
 
-# Exercises the expand migration against a v0.18.0-shaped core_audits table in
-# a throwaway database: the expand copy keeps the legacy rows, and a rollback
-# copies the v0.19.0 rows back without duplicating the rows it already copied
-# (BE-22, OPS-08).
-RSpec.describe "Audit partition migration", :database_roles,
+# Exercises the expand and contract migrations against a v0.18.0-shaped
+# core_audits table in a throwaway database: the expand copy keeps the legacy
+# rows, the contract copy picks up rows written after the expand without
+# duplicating the copied ones, and their rollbacks stay reversible (BE-22,
+# OPS-08).
+RSpec.describe "Audit partition migrations", :database_roles,
                if: DatabaseRoleSpecs.available?("rafelo_audit_migration") do
   let(:scratch) { ScratchDatabase.new("rafelo_audit_migration") }
 
@@ -46,8 +48,10 @@ RSpec.describe "Audit partition migration", :database_roles,
       );
     SQL
 
-    @migration = PartitionCoreAuditEvents.new
-    @migration.instance_variable_set(:@connection, @connection)
+    @expand = PartitionCoreAuditEvents.new
+    @expand.instance_variable_set(:@connection, @connection)
+    @contract = ContractCoreAudits.new
+    @contract.instance_variable_set(:@connection, @connection)
   end
 
   after do
@@ -56,8 +60,8 @@ RSpec.describe "Audit partition migration", :database_roles,
     scratch.close
   end
 
-  it "copies the legacy rows once on expand and once back on contract" do
-    quietly { @migration.send(:up) }
+  it "copies the legacy rows once on expand and once back on contract rollback" do
+    quietly { @expand.send(:up) }
 
     expect(core_audits_count).to eq(1)
     expect(core_audit_events_count).to eq(1)
@@ -73,10 +77,44 @@ RSpec.describe "Audit partition migration", :database_roles,
       );
     SQL
 
-    quietly { @migration.send(:down) }
+    quietly { @expand.send(:down) }
 
     expect(core_audits_count).to eq(2)
     expect(@connection.select_value("SELECT to_regclass('core_audit_events')::text")).to be_nil
+  end
+
+  it "copies rows written after the expand once and drops core_audits" do
+    quietly { @expand.send(:up) }
+    @connection.execute(<<~SQL)
+      INSERT INTO core_audits (
+        occurred_at, event, outcome, target, viewer_id, request_id, trace_id,
+        ip, user_agent_family, created_at, format_version
+      ) VALUES (
+        '2026-11-14 01:00:00', 'sign_in', 'success', 'viewer-2', 'viewer-2',
+        'req-late', 'trace-late', '203.0.113.0/24', 'chrome',
+        '2026-11-14 01:00:00', 1
+      );
+    SQL
+
+    quietly { @contract.send(:up) }
+
+    expect(@connection.select_value("SELECT to_regclass('core_audits')::text")).to be_nil
+    expect(@connection.select_value("SELECT to_regprocedure('rafelo_core_audits_append_only()')::text")).to be_nil
+    expect(core_audit_events_count).to eq(2)
+    expect(@connection.select_values("SELECT request_id FROM core_audit_events ORDER BY occurred_at"))
+      .to eq(%w[req-legacy req-late])
+  end
+
+  it "restores the legacy table, rows, and trigger on contract rollback" do
+    quietly { @expand.send(:up) }
+    quietly { @contract.send(:up) }
+
+    quietly { @contract.send(:down) }
+
+    expect(core_audits_count).to eq(1)
+    expect(@connection.select_value("SELECT to_regprocedure('rafelo_core_audits_append_only()')::text")).not_to be_nil
+    expect { @connection.execute("DELETE FROM core_audits") }
+      .to raise_error(ActiveRecord::StatementInvalid, /core_audits is append-only/)
   end
 
   def quietly

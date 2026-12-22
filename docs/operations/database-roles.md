@@ -32,13 +32,11 @@ psql -v ON_ERROR_STOP=1 \
 
 The script is re-runnable. On a fresh single-host profile, boot the database
 accessory first (`bin/kamal accessory boot db`), then run it before the first
-`db:prepare`; on an existing database run it before the first v0.19.0 deploy.
-It creates
-the roles when they are missing, gives the migration role ownership of the
-tables and sequences that already exist (a pre-v0.19.0 database was created by
-the deploy superuser), grants the runtime role its DML, and applies the
-audit-only `INSERT`/`SELECT` grants to `core_audits` as well as
-`core_audit_events`.
+`db:prepare`; on an existing database run it before its next deploy. It
+creates the roles when they are missing, gives the migration role ownership
+of the tables and sequences that already exist (a database created by the
+deploy superuser), grants the runtime role its DML, and applies the
+audit-only `INSERT`/`SELECT` grants to `core_audit_events`.
 
 The script is also the repair path for an existing database. It clears
 `SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION` and `BYPASSRLS` on both
@@ -75,7 +73,3 @@ SELECT has_table_privilege('acme_runtime', 'core_audit_events', 'UPDATE');   -- 
 SELECT has_table_privilege('acme_runtime', 'core_audit_events', 'DELETE');   -- false
 SELECT has_table_privilege('acme_runtime', 'core_audit_events', 'TRUNCATE'); -- false
 ```
-
-During the expand release the v0.18.0 containers still write to
-`core_audits`; the same four statements must hold for that table until the
-contract release drops it.
