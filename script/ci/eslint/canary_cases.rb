@@ -2,8 +2,8 @@
 
 # The ESLint canary paths and cases in one table. script/ci/eslint_canary runs
 # them; script/ci/enforcement_canaries reads their `rules` to require a case for
-# every discovered local rule, so a comment naming a rule cannot satisfy the
-# meta-check (TS-07).
+# every discovered local or spec-named third-party rule, so a comment naming a
+# rule cannot satisfy the meta-check (TS-07).
 module Rafelo
   module ESLintCanary
     module_function
@@ -379,6 +379,38 @@ module Rafelo
           rules: [ "react/jsx-no-literals" ] },
         { name: "punctuation JSX literal", fixture: "jsx_literals/punctuation_bad.tsx",
           path: path[:engine_page], rules: [ "react/jsx-no-literals" ], count: 1 },
+        { name: "conditional hook", fixture: "react_hooks/rules_of_hooks_bad.tsx",
+          path: path[:engine_page], rules: [ "react-hooks/rules-of-hooks" ] },
+        { name: "missing hook dependency", fixture: "react_hooks/exhaustive_deps_bad.tsx",
+          path: path[:engine_page], rules: [ "react-hooks/exhaustive-deps" ] },
+        { name: "component created during render", fixture: "react_hooks/static_components_bad.tsx",
+          path: path[:engine_page], rules: [ "react-hooks/static-components" ] },
+        { name: "non-inline memo callback", fixture: "react_hooks/use_memo_bad.tsx",
+          path: path[:engine_page], rules: [ "react-hooks/use-memo" ] },
+        { name: "unpreserved manual memo", fixture: "react_hooks/preserve_manual_memoization_bad.tsx",
+          path: path[:engine_page], rules: [ "react-hooks/preserve-manual-memoization" ] },
+        { name: "incompatible library hook", fixture: "react_hooks/incompatible_library_bad.tsx",
+          path: path[:engine_page], rules: [ "react-hooks/incompatible-library" ] },
+        { name: "mutated prop", fixture: "react_hooks/immutability_bad.tsx",
+          path: path[:engine_page], rules: [ "react-hooks/immutability" ] },
+        { name: "global mutated during render", fixture: "react_hooks/globals_bad.tsx",
+          path: path[:engine_page], rules: [ "react-hooks/globals" ] },
+        { name: "ref accessed during render", fixture: "react_hooks/refs_bad.tsx",
+          path: path[:engine_page], rules: [ "react-hooks/refs" ] },
+        { name: "set state in effect", fixture: "react_hooks/set_state_in_effect_bad.tsx",
+          path: path[:engine_page], rules: [ "react-hooks/set-state-in-effect" ] },
+        { name: "JSX inside try", fixture: "react_hooks/error_boundaries_bad.tsx",
+          path: path[:engine_page], rules: [ "react-hooks/error-boundaries" ] },
+        { name: "impure call during render", fixture: "react_hooks/purity_bad.tsx",
+          path: path[:engine_page], rules: [ "react-hooks/purity" ] },
+        { name: "set state during render", fixture: "react_hooks/set_state_in_render_bad.tsx",
+          path: path[:engine_page], rules: [ "react-hooks/set-state-in-render" ] },
+        { name: "unsupported compiler syntax", fixture: "react_hooks/unsupported_syntax_bad.tsx",
+          path: path[:engine_page], rules: [ "react-hooks/unsupported-syntax" ] },
+        { name: "invalid compiler config", fixture: "react_hooks/config_bad.tsx",
+          path: path[:engine_page], rules: [ "react-hooks/config" ] },
+        { name: "invalid dynamic gating", fixture: "react_hooks/gating_bad.tsx",
+          path: path[:engine_page], rules: [ "react-hooks/gating" ] },
         { name: "dangerous HTML", fixture: "danger/bad.tsx", path: path[:engine_page],
           rules: [ "react/no-danger" ] },
         { name: "filename case", fixture: "filename/bad.tsx",
@@ -539,6 +571,7 @@ module Rafelo
           path: path[:engine_page] },
         { name: "literal test fixture", fixture: "jsx_literals/test_legal.tsx",
           path: path[:unit_test] },
+        { name: "react hooks legal", fixture: "react_hooks/legal.tsx", path: path[:engine_page] },
         { name: "module asset new URL", fixture: "urls/new_url_asset/legal.tsx",
           path: path[:engine_page] },
         { name: "module asset new URL template", fixture: "urls/new_url_asset_template/legal.tsx",

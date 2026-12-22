@@ -10,14 +10,17 @@ module Rafelo
   module ESLint
     # The restriction rules the spec names and the canaries prove. The list is
     # the requirement: removing one from eslint.config.mjs fails the meta-check
-    # instead of silently dropping its canary (TS-07).
+    # instead of silently dropping its canary (TS-07). The react-hooks
+    # recommended rules (FE-10) are required by prefix, so a plugin update that
+    # adds one fails the meta-check until the case table covers it too.
     RESTRICTIONS = %w[
       no-restricted-imports no-restricted-syntax rafelo/no-state-hooks
-      react/forbid-elements @typescript-eslint/prefer-readonly
-      react/no-danger unicorn/filename-case perfectionist/sort-imports
-      better-tailwindcss/no-unknown-classes
+      react/forbid-elements react/jsx-no-literals
+      @typescript-eslint/prefer-readonly react/no-danger unicorn/filename-case
+      perfectionist/sort-imports better-tailwindcss/no-unknown-classes
       @eslint-community/eslint-comments/require-description
     ].freeze
+    RESTRICTION_PREFIXES = %w[react-hooks/].freeze
 
     module_function
 
@@ -52,11 +55,16 @@ module Rafelo
       end
     end
 
-    # The local plugin's rules plus the restriction rules the canaries prove,
-    # discovered at the real paths they apply to.
+    # The local plugin's rules, the restriction rules the spec names and the
+    # react-hooks recommended rules, discovered at the real paths they apply
+    # to. Every discovered rule needs a canary case (TS-07).
     def enforcement_rule_names(root, paths)
       paths.flat_map { |path| active_rule_names(root, path) }
-           .select { |name| name.start_with?("rafelo/") || RESTRICTIONS.include?(name) }
+           .select do |name|
+             name.start_with?("rafelo/") ||
+               RESTRICTION_PREFIXES.any? { |prefix| name.start_with?(prefix) } ||
+               RESTRICTIONS.include?(name)
+           end
            .uniq.sort
     end
 
