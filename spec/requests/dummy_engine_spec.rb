@@ -1,5 +1,7 @@
 require "rails_helper"
 
+require Rails.root.join("engines/core/spec/dummy_engine/lib/dummy_engine")
+
 RSpec.describe "Dummy engine", type: :request do
   def page_body
     get "/en/dummy/widgets", headers: auth_headers
@@ -39,14 +41,19 @@ RSpec.describe "Dummy engine", type: :request do
   end
 
   it "marks exactly the serving module current on a list page with a query string" do
-    with_nav_modules do
-      get "/en/dummy/widgets?page=2",
-          headers: auth_headers(grants: %w[dummy:widget:read dummy_other:widget:read])
+    stub_nav_modules do
+      nav = nav_for("/en/dummy/widgets?page=2")
 
-      page = JSON.parse(response.body[/<script[^>]*data-page="app"[^>]*>(.*?)<\/script>/m, 1])
-      nav = page.dig("props", "nav")
       expect(nav.map { |entry| entry["key"] }).to contain_exactly("dummy", "dummy_other")
       expect(nav.select { |entry| entry["current"] }.map { |entry| entry["key"] }).to eq([ "dummy" ])
+    end
+  end
+
+  it "does not mark a module whose path shares a prefix at no slash boundary" do
+    stub_nav_modules do
+      nav = nav_for("/en/dummy_other/widgets?page=2")
+
+      expect(nav.select { |entry| entry["current"] }.map { |entry| entry["key"] }).to eq([ "dummy_other" ])
     end
   end
 
@@ -60,23 +67,29 @@ RSpec.describe "Dummy engine", type: :request do
     expect(page["props"]).not_to have_key("flash")
   end
 
-  def with_nav_modules
-    Rafelo::Core::Modules.register(
-      key: :dummy,
-      engine: DummyEngine::Engine,
-      path: "/dummy",
-      permission_prefixes: [ "dummy" ],
-      nav: { order: 90, label_key: "dummy.nav.title", icon: "folder" }
-    )
-    Rafelo::Core::Modules.register(
-      key: :dummy_other,
-      engine: DummyEngine::Engine,
-      path: "/dummy_other",
-      permission_prefixes: [ "dummy_other" ],
-      nav: { order: 91, label_key: "dummy_other.nav.title", icon: "folder" }
-    )
+  def nav_for(path)
+    get path, headers: auth_headers(grants: %w[dummy:widget:read dummy_other:widget:read])
+    expect(response).to have_http_status(:ok)
+    page = JSON.parse(response.body[/<script[^>]*data-page="app"[^>]*>(.*?)<\/script>/m, 1])
+    page.dig("props", "nav")
+  end
+
+  def stub_nav_modules
+    entries = [
+      [ :dummy, "/dummy", 90 ],
+      [ :dummy_other, "/dummy_other", 91 ]
+    ].map do |key, path, order|
+      Rafelo::Core::Modules::Entry.new(
+        key: key,
+        engine: DummyEngine::Engine,
+        path: path,
+        permission_prefixes: [ key.to_s ],
+        legacy_paths: {},
+        nav: { order: order, label_key: "#{key}.nav.title", icon: "folder" },
+        flag: nil
+      )
+    end
+    allow(Rafelo::Core::Modules).to receive(:all).and_return(entries)
     yield
-  ensure
-    Rafelo::Core::Modules.reset!
   end
 end
