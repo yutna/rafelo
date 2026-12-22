@@ -3,11 +3,12 @@
 // (09_enforcement.md, TS-07). `npm run lint` runs this before ESLint.
 //
 // The file set is every TypeScript file ESLint would lint under the root: the
-// walk prunes only `.git` and `node_modules`, and each candidate is kept only
-// when ESLint's own configuration and ignore test accept it, so no
-// directory-name list can drift from `eslint .` (#1177, #2040). The report is
-// in byte order, proven by discovery.mts's unit test rather than the host's
-// readdir order (#1164, #2041).
+// walk prunes only `.git` and `node_modules`, enters every readable directory
+// and keeps each file ESLint's own configuration and ignore test accept, so
+// neither a name-scoped `files` config nor a directory-name list can hide one
+// (#1177, #2040, #2058). The probe covers only symlinks and unreadable
+// directories. The report is in byte order, proven by discovery.mts's unit
+// test rather than the host's readdir order (#1164, #2041).
 import { existsSync, opendirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
@@ -15,7 +16,9 @@ import { ESLint } from "eslint";
 
 import { ReadError, SymlinkError, discoverSourceFiles } from "./discovery.mts";
 
-const SOURCE_FILE = /\.(?:ts|tsx|mts|cts)$/;
+// One source for the source-file extensions and the probe suffice (#2058).
+const SOURCE_EXTENSIONS = ["ts", "tsx", "mts", "cts"];
+const SOURCE_FILE = new RegExp(`\\.(?:${SOURCE_EXTENSIONS.join("|")})$`);
 // ESLint's flat-config file names. The check only proves one exists; ESLint's
 // own loader decides which one wins, so the check cannot disagree with it.
 const CONFIG_NAMES = [
@@ -109,14 +112,12 @@ function scopeName(path) {
   return segments[0];
 }
 
-const PROBE_EXTENSIONS = ["ts", "tsx", "mts", "cts"];
-
-// A directory is entered only when ESLint would lint something in it. Probing
-// each source extension keeps a directory that only holds .mts or .cts files,
-// while an ignored tmp/, vendor/ or public/ tree (and a symlink or unreadable
-// directory there) is skipped without being read (#2053).
+// Used only for symlinks and directories whose read failed, where the contents
+// cannot be filtered per file: a probe that ESLint does not ignore keeps the
+// symlink refused or the read error reported, while an ESLint-ignored tmp/,
+// vendor/ or public/ tree is skipped without being read (#2053, #2058).
 async function lintedDirectory(directory) {
-  for (const extension of PROBE_EXTENSIONS) {
+  for (const extension of SOURCE_EXTENSIONS) {
     let ignored;
     try {
       ignored = await eslint.isPathIgnored(join(directory, `probe.${extension}`));

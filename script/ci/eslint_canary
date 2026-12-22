@@ -327,6 +327,65 @@ end
   end
 end
 
+# A name-scoped `files` config matches none of the probe extensions, so a
+# readable directory must be entered and filtered per file: a scoped
+# parserOptions.project override is reported, and a clean matching file counts
+# instead of failing with "no TypeScript file" (#2058).
+Dir.mktmpdir("rafelo-eslint-name-scoped-") do |dir|
+  FileUtils.mkdir_p(File.join(dir, "tools"))
+  File.write(File.join(dir, "tools", "vite.config.ts"), "export const x = 1;\n")
+  File.write(File.join(dir, "eslint.config.mjs"), <<~JS)
+    export default [
+      { files: ["**/*.config.ts"], rules: {} },
+      { files: ["tools/**/*.config.ts"], languageOptions: { parserOptions: { project: true } } },
+    ];
+  JS
+  checks += 1
+  output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+                                   "--root", dir, chdir: root)
+  unless status&.exitstatus == 1 && output.include?("tools/vite.config.ts") &&
+         output.include?("parserOptions.project") && output.include?("TS-07")
+    failures += 1
+    warn "eslint_canary: check_config name-scoped violation: #{status&.exitstatus}: #{output.lines.last}"
+  end
+end
+
+Dir.mktmpdir("rafelo-eslint-name-scoped-clean-") do |dir|
+  FileUtils.mkdir_p(File.join(dir, "tools"))
+  File.write(File.join(dir, "tools", "vite.config.ts"), "export const x = 1;\n")
+  File.write(File.join(dir, "eslint.config.mjs"), <<~JS)
+    export default [
+      { files: ["**/*.config.ts"], rules: {} },
+    ];
+  JS
+  checks += 1
+  output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+                                   "--root", dir, chdir: root)
+  unless status&.exitstatus == 0 && output.include?("checked 1 file across 1 scope")
+    failures += 1
+    warn "eslint_canary: check_config name-scoped clean: #{status&.exitstatus}: #{output.lines.last}"
+  end
+end
+
+Dir.mktmpdir("rafelo-eslint-name-scoped-symlink-") do |dir|
+  FileUtils.mkdir_p(File.join(dir, "tools"))
+  File.write(File.join(dir, "real.config.ts"), "export const x = 1;\n")
+  File.symlink(File.join(dir, "real.config.ts"), File.join(dir, "tools", "linked.config.ts"))
+  File.write(File.join(dir, "eslint.config.mjs"), <<~JS)
+    export default [
+      { files: ["**/*.config.ts"], rules: {} },
+    ];
+  JS
+  checks += 1
+  output, status = Open3.capture2e(node, File.join(root, "script", "ci", "eslint", "check_config.mjs"),
+                                   "--root", dir, chdir: root)
+  unless status&.exitstatus == 1 && output.include?("symlink tools/linked.config.ts") &&
+         output.include?("TS-07")
+    failures += 1
+    warn "eslint_canary: check_config name-scoped symlink: #{status&.exitstatus}: #{output.lines.last}"
+  end
+end
+
 # An ignored tmp/ directory is walked but its file is not resolved; the real
 # app file still is, so the count stays honest (#2040).
 Dir.mktmpdir("rafelo-eslint-ignored-dirs-") do |dir|
@@ -349,8 +408,9 @@ Dir.mktmpdir("rafelo-eslint-ignored-dirs-") do |dir|
   end
 end
 
-# An ignored nested directory is not read, and a symlink under an ignored
-# tmp/ cannot block lint although the walk visits the root (#2053).
+# An ignored nested directory's source file is filtered out by ESLint's
+# decision, and a symlink under an ignored tmp/ cannot block lint although the
+# readable walk enters the directory (#2053, #2058).
 Dir.mktmpdir("rafelo-eslint-ignored-nested-") do |dir|
   FileUtils.mkdir_p(File.join(dir, "app", "ignored"))
   File.write(File.join(dir, "app", "x.ts"), "export const x = 1;\n")
