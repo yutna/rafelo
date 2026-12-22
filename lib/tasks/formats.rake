@@ -58,9 +58,12 @@ namespace :formats do
     root = Rails.root.join("spec/fixtures/formats", "v#{version}")
     abort "formats: missing fixtures for v#{version} at #{root}" unless root.directory?
 
-    n_minus_two = required_n_minus_two(Rails.root, version)
+    n_minus_one, n_minus_two = required_window(Rails.root, version)
     if n_minus_two && !Rails.root.join("spec/fixtures/formats", n_minus_two).directory?
       abort "formats: missing N-2 fixtures for #{n_minus_two} at spec/fixtures/formats/#{n_minus_two}"
+    end
+    if n_minus_one && !Rails.root.join("spec/fixtures/formats", n_minus_one).directory?
+      abort "formats: missing N-1 fixtures for #{n_minus_one} at spec/fixtures/formats/#{n_minus_one}"
     end
 
     folders = Rails.root.glob("spec/fixtures/formats/v*").select(&:directory?)
@@ -98,19 +101,23 @@ namespace :formats do
     missing = job_classes.map(&:name) - current.map { |data| data["job_class"] }
     abort "formats: missing job fixtures: #{missing.join(", ")}" if missing.any?
 
-    window = n_minus_two ? "; N-2 #{n_minus_two}" : ""
-    puts "formats: ok for #{folders.map { |folder| folder.basename }.join(", ")}#{window}"
+    window = [
+      ("N-2 #{n_minus_two}" if n_minus_two),
+      ("N-1 #{n_minus_one}" if n_minus_one)
+    ].compact
+    suffix = window.any? ? "; #{window.join(', ')}" : ""
+    puts "formats: ok for #{folders.map { |folder| folder.basename }.join(", ")}#{suffix}"
   end
 
-  # The release tags are the checked source for the N-2 window: the folders
-  # that happen to remain cannot prove which release is two behind. The first
-  # release has no N-2 window and needs no tags; past it, a shallow clone or a
+  # The release tags are the checked source for the N-1/N-2 window: the folders
+  # that happen to remain cannot prove which release is behind. The first
+  # release has no window and needs no tags; past it, a shallow clone or a
   # tag-less history must not silently skip the check: the caller gets a clear
   # failure or warning so an unfetched or untagged baseline is never mistaken
   # for a proven window.
-  def required_n_minus_two(root, version)
+  def required_window(root, version)
     current = Gem::Version.new(version)
-    return if current <= Gem::Version.new("0.1.0")
+    return [ nil, nil ] if current <= Gem::Version.new("0.1.0")
 
     if shallow_repository?(root)
       abort "formats: shallow clone cannot prove the N-2 window; fetch the tags (fetch-depth: 0)"
@@ -123,7 +130,7 @@ namespace :formats do
       match = line.strip.match(/\Av(\d+\.\d+\.\d+)\z/)
       match && Gem::Version.new(match[1])
     end.uniq.select { |tag| tag < current }.sort
-    return "v#{previous[-2]}" if previous.length >= 2
+    return [ "v#{previous[-1]}", "v#{previous[-2]}" ] if previous.length >= 2
 
     if previous.empty?
       abort "formats: no release tags are visible for v#{version}; fetch the tags to prove the N-2 window"
@@ -132,7 +139,7 @@ namespace :formats do
       warn "formats: fewer than two prior release tags are visible for v#{version}; the N-2 window is not checked"
     end
 
-    nil
+    [ "v#{previous[-1]}", nil ]
   rescue Errno::ENOENT
     abort "formats: cannot read the release tags (git is missing)"
   end
