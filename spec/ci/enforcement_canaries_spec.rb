@@ -137,6 +137,24 @@ RSpec.describe "enforcement_canaries" do
       expect(output).to include("spec ESLint rule is not enabled: react/no-danger")
       FileUtils.cp(File.join(root, "eslint.config.mjs"), eslint_config)
 
+      # #2045: the case table must cover every spec-named third-party rule
+      # (react/jsx-no-literals, FE-11, and the react-hooks recommended rules,
+      # FE-10). Removing their cases fails the meta-check instead of silently
+      # dropping their proofs. Run the copied meta script so it reads the
+      # copied table.
+      meta_copy = File.join(directory, "script", "ci", "enforcement_canaries")
+      cases = File.join(directory, "script", "ci", "eslint", "canary_cases.rb")
+      File.write(
+        cases,
+        File.read(cases)
+            .gsub('"react/jsx-no-literals"', '"react/no-danger"')
+            .gsub('"react-hooks/rules-of-hooks"', '"react-hooks/purity"')
+      )
+      output, status = run_meta(directory, meta_copy)
+      expect(status.exitstatus).to eq(1), output
+      expect(output).to include("no canary for", "react/jsx-no-literals", "react-hooks/rules-of-hooks")
+      FileUtils.cp(File.join(root, "script", "ci", "eslint", "canary_cases.rb"), cases)
+
       plugin = File.join(directory, "script", "ci", "eslint", "rafelo.mjs")
       File.write(plugin, File.read(plugin).sub(
         "rules: {",
