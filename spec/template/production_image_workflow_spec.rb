@@ -372,10 +372,9 @@ RSpec.describe "Production image workflow" do
           "pg_stat_activity",
           "pid <> pg_backend_pid()",
           "usename <> 'acme_runtime'",
-          "application_name = 'puma'",
-          "application_name = 'solid_queue'",
-          "the server did not connect as acme_runtime",
-          "the queue worker did not connect as acme_runtime",
+          "usename = 'acme_runtime'",
+          "runtime_count < 2",
+          "the server and queue worker did not both connect as acme_runtime",
           "pg_roles",
           "rolsuper",
           "a database role has elevated privileges",
@@ -384,6 +383,7 @@ RSpec.describe "Production image workflow" do
           "pg_get_userbyid(datdba)",
           "the runtime role owns the database"
         )
+        expect(outcome[:psql]).not_to include("application_name")
       end
 
       it "does not sample the backends when the database readiness probe fails" do
