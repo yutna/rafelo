@@ -12,10 +12,14 @@ module Rafelo
     # the requirement: removing one from eslint.config.mjs fails the meta-check
     # instead of silently dropping its canary (TS-07). The react-hooks
     # recommended rules (FE-10) are required by prefix, so a plugin update that
-    # adds one fails the meta-check until the case table covers it too.
+    # adds one fails the meta-check until the case table covers it too. The two
+    # option-validating rules are named here as well because their canaries
+    # supply invalid options from the repository config and must still fail if
+    # the base config drops them.
     RESTRICTIONS = %w[
       no-restricted-imports no-restricted-syntax rafelo/no-state-hooks
       react/forbid-elements react/jsx-no-literals
+      react-hooks/config react-hooks/gating
       @typescript-eslint/prefer-readonly react/no-danger unicorn/filename-case
       perfectionist/sort-imports better-tailwindcss/no-unknown-classes
       @eslint-community/eslint-comments/require-description

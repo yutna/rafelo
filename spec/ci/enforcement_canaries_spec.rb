@@ -137,6 +137,20 @@ RSpec.describe "enforcement_canaries" do
       expect(output).to include("spec ESLint rule is not enabled: react/no-danger")
       FileUtils.cp(File.join(root, "eslint.config.mjs"), eslint_config)
 
+      # #2045: react-hooks/config and react-hooks/gating have config-supplied
+      # canary options, so require their base rule entries at real paths too;
+      # disabling them in the repository config must fail the meta-check.
+      File.write(eslint_config, File.read(eslint_config).sub(
+        "      ...reactHooks.configs.recommended.rules,\n",
+        "      ...reactHooks.configs.recommended.rules,\n" \
+        "      \"react-hooks/config\": \"off\",\n" \
+        "      \"react-hooks/gating\": \"off\",\n"
+      ))
+      output, status = run_meta(directory, script)
+      expect(status.exitstatus).to eq(1), output
+      expect(output).to include("spec ESLint rule is not enabled:", "react-hooks/config", "react-hooks/gating")
+      FileUtils.cp(File.join(root, "eslint.config.mjs"), eslint_config)
+
       # #2045: the case table must cover every spec-named third-party rule
       # (react/jsx-no-literals, FE-11, and the react-hooks recommended rules,
       # FE-10). Removing their cases fails the meta-check instead of silently

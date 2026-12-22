@@ -469,5 +469,25 @@ export default [
     languageOptions: { sourceType: "commonjs", globals: { ...globals.node } },
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },
+  {
+    // These two react-hooks rules validate compiler options, so the
+    // repository config supplies the deliberate invalid option at the
+    // test-only paths the canaries write under the dummy engine (TS-07,
+    // FE-10). RESTRICTIONS still requires both enabled at real app paths.
+    files: [
+      "engines/core/spec/dummy_engine/app/frontend/pages/dummy/react_hooks_config_canary.tsx",
+    ],
+    rules: {
+      "react-hooks/config": ["error", { environment: { moduleTypeProvider: "x" } }],
+    },
+  },
+  {
+    files: [
+      "engines/core/spec/dummy_engine/app/frontend/pages/dummy/react_hooks_gating_canary.tsx",
+    ],
+    rules: {
+      "react-hooks/gating": ["error", { dynamicGating: { source: "x" } }],
+    },
+  },
   prettier,
 ];
