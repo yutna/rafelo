@@ -19,7 +19,7 @@ RSpec.describe "Database role script on a managed admin", :database_roles,
     @created = true
     @connection = PG.connect(scratch.options.merge(user: admin_role, password: password))
     @connection.exec(<<~SQL)
-      CREATE TABLE core_audits (
+      CREATE TABLE core_audit_events (
         id bigserial PRIMARY KEY,
         occurred_at timestamp(6) without time zone NOT NULL,
         event character varying NOT NULL,
@@ -45,11 +45,11 @@ RSpec.describe "Database role script on a managed admin", :database_roles,
   it "transfers ownership and restricts the audit table without a superuser" do
     run_script
 
-    expect(owner("core_audits")).to eq("acme_migrator")
+    expect(owner("core_audit_events")).to eq("acme_migrator")
     expect(owner("core_sessions")).to eq("acme_migrator")
-    expect(privilege("core_audits", "INSERT")).to be(true)
-    expect(privilege("core_audits", "UPDATE")).to be(false)
-    expect(privilege("core_audits", "DELETE")).to be(false)
+    expect(privilege("core_audit_events", "INSERT")).to be(true)
+    expect(privilege("core_audit_events", "UPDATE")).to be(false)
+    expect(privilege("core_audit_events", "DELETE")).to be(false)
     expect(privilege("core_sessions", "UPDATE")).to be(true)
   end
 

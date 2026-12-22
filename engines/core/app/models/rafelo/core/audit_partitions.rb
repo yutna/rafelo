@@ -89,7 +89,6 @@ module Rafelo
         raise "audit runtime role #{role} does not exist" unless exists
 
         names = [ TABLE, DEFAULT_TABLE ] + partitions.keys
-        names << "core_audits" if @connection.table_exists?("core_audits")
 
         names.each do |name|
           @connection.execute("REVOKE UPDATE, DELETE, TRUNCATE ON #{@connection.quote_table_name(name)} FROM #{quoted_role}")

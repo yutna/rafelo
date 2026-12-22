@@ -15,20 +15,6 @@ RSpec.describe "Database role script", :database_roles,
     @created = true
     @connection = scratch.connect
     @connection.exec(<<~SQL)
-      CREATE TABLE core_audits (
-        id bigserial PRIMARY KEY,
-        occurred_at timestamp(6) without time zone NOT NULL,
-        event character varying NOT NULL,
-        outcome character varying NOT NULL,
-        target character varying,
-        viewer_id character varying,
-        request_id character varying,
-        trace_id character varying,
-        ip character varying,
-        user_agent_family character varying,
-        created_at timestamp(6) without time zone NOT NULL,
-        format_version integer DEFAULT 1 NOT NULL
-      );
       CREATE TABLE core_audit_events (id bigserial PRIMARY KEY);
       CREATE TABLE core_audit_events_2026_11 (id bigserial PRIMARY KEY);
       CREATE TABLE core_sessions (id bigserial PRIMARY KEY);
@@ -49,15 +35,15 @@ RSpec.describe "Database role script", :database_roles,
 
     expect(role?("acme_runtime")).to be(true)
     expect(role?("acme_migrator")).to be(true)
-    expect(owner("core_audits")).to eq("acme_migrator")
+    expect(owner("core_audit_events")).to eq("acme_migrator")
     expect(owner("core_sessions")).to eq("acme_migrator")
-    expect(owner("core_audits_id_seq")).to eq("acme_migrator")
+    expect(owner("core_audit_events_id_seq")).to eq("acme_migrator")
   end
 
   it "keeps every audit table append-only for the runtime role" do
     run_script
 
-    %w[core_audits core_audit_events core_audit_events_2026_11].each do |table|
+    %w[core_audit_events core_audit_events_2026_11].each do |table|
       expect(privilege(table, "SELECT", "acme_runtime")).to be(true)
       expect(privilege(table, "INSERT", "acme_runtime")).to be(true)
       expect(privilege(table, "UPDATE", "acme_runtime")).to be(false)
@@ -81,8 +67,8 @@ RSpec.describe "Database role script", :database_roles,
   it "is re-runnable without changing the result" do
     run_script
     expect { run_script }.not_to raise_error
-    expect(owner("core_audits")).to eq("acme_migrator")
-    expect(privilege("core_audits", "UPDATE", "acme_runtime")).to be(false)
+    expect(owner("core_audit_events")).to eq("acme_migrator")
+    expect(privilege("core_audit_events", "UPDATE", "acme_runtime")).to be(false)
   end
 
   it "removes CREATE on schema public from PUBLIC and the runtime role" do

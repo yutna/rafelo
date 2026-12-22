@@ -8,10 +8,10 @@
 --     -f script/ops/database_roles.sql
 --
 -- The script is re-runnable. It creates the roles when they are missing,
--- gives the migration role ownership of the tables that already exist (a
--- v0.18.0 database was created by the deploy superuser), and grants the
+-- gives the migration role ownership of the tables that already exist (for
+-- example a database created by the deploy superuser), and grants the
 -- runtime role its DML. Run it before the first `db:prepare` on a fresh
--- database and before the first v0.19.0 deploy on an existing one.
+-- database and on an existing database before its next deploy.
 --
 -- The migration role owns every table and runs migrations. The runtime role
 -- owns none, and on the audit tables it may only INSERT and SELECT.
@@ -203,9 +203,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO acme_runt
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO acme_runtime;
 
 -- Audit tables: append-only through the runtime role. The database trigger
--- is the second guard, so UPDATE/DELETE fail even if a grant is missed. The
--- v0.18.0 release still writes to core_audits during the expand release, so
--- that table gets the same restriction.
+-- is the second guard, so UPDATE/DELETE fail even if a grant is missed.
 DO $$
 DECLARE
   table_name text;
@@ -217,7 +215,7 @@ BEGIN
     WHERE n.nspname = 'public'
       AND c.relkind IN ('r', 'p')
       AND (
-        c.relname IN ('core_audits', 'core_audit_events')
+        c.relname = 'core_audit_events'
         OR c.relname ~ '^core_audit_events_'
       )
   LOOP
