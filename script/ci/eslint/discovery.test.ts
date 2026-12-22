@@ -98,6 +98,66 @@ describe("check_config discovery", () => {
     expect(seen).not.toContain(join(ROOT, "node_modules"));
   });
 
+  it("filters a readable nested ignored directory's files while visiting it", async () => {
+    const seen: string[] = [];
+    const tree: Record<string, Entry[]> = {
+      [ROOT]: [entry("app", "directory")],
+      [join(ROOT, "app")]: [entry("ignored", "directory"), entry("x.ts", "file")],
+      [join(ROOT, "app", "ignored")]: [entry("y.ts", "file")],
+    };
+
+    const files = await discoverSourceFiles({
+      root: ROOT,
+      readdir: reader(tree, seen),
+      isIgnored: (path) => path === join(ROOT, "app", "ignored", "y.ts"),
+      linted: () => false,
+      sourceFile: SOURCE_FILE,
+    });
+
+    expect(files).toEqual([join(ROOT, "app", "x.ts")]);
+    expect(seen).toContain(join(ROOT, "app", "ignored"));
+  });
+
+  it("skips an unreadable ignored nested directory without a read error", async () => {
+    const failing = join(ROOT, "app", "ignored");
+    const readdir = (directory: string) => {
+      if (directory === failing) throw new Error("EACCES: permission denied");
+      if (directory === ROOT) {
+        return [{ name: "app", isDirectory: () => true, isSymbolicLink: () => false }];
+      }
+      return [
+        { name: "ignored", isDirectory: () => true, isSymbolicLink: () => false },
+        { name: "x.ts", isDirectory: () => false, isSymbolicLink: () => false },
+      ];
+    };
+
+    const files = await discoverSourceFiles({
+      root: ROOT,
+      readdir,
+      isIgnored: () => false,
+      linted: (directory) => directory !== failing,
+      sourceFile: SOURCE_FILE,
+    });
+
+    expect(files).toEqual([join(ROOT, "app", "x.ts")]);
+  });
+
+  it("reports an unreadable root even when nothing under it would be linted", async () => {
+    const readdir = () => {
+      throw new Error("EACCES: permission denied");
+    };
+
+    await expect(
+      discoverSourceFiles({
+        root: ROOT,
+        readdir,
+        isIgnored: () => false,
+        linted: () => false,
+        sourceFile: SOURCE_FILE,
+      }),
+    ).rejects.toMatchObject({ name: "ReadError", path: ROOT });
+  });
+
   it("skips an unreadable directory ESLint does not lint", async () => {
     const failing = join(ROOT, "tmp");
     const readdir = (directory: string) => {
@@ -140,28 +200,32 @@ describe("check_config discovery", () => {
     const tree: Record<string, Entry[]> = {
       [ROOT]: [entry("tmp", "symlink")],
     };
+    const seenIgnored: string[] = [];
     await expect(
       discoverSourceFiles({
         root: ROOT,
-        readdir: reader(tree),
+        readdir: reader(tree, seenIgnored),
         isIgnored: () => false,
         linted: () => false,
         sourceFile: SOURCE_FILE,
       }),
     ).resolves.toEqual([]);
+    expect(seenIgnored).toEqual([ROOT]);
 
     const linked = join(ROOT, "app", "linked.ts");
     tree[ROOT] = [entry("app", "directory")];
     tree[join(ROOT, "app")] = [entry("linked.ts", "symlink")];
+    const seenLinked: string[] = [];
     await expect(
       discoverSourceFiles({
         root: ROOT,
-        readdir: reader(tree),
+        readdir: reader(tree, seenLinked),
         isIgnored: () => false,
         linted: () => true,
         sourceFile: SOURCE_FILE,
       }),
     ).rejects.toMatchObject({ name: "SymlinkError", path: linked });
+    expect(seenLinked).not.toContain(linked);
     await expect(
       discoverSourceFiles({
         root: ROOT,
