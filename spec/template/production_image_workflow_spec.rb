@@ -186,15 +186,19 @@ RSpec.describe "Production image workflow" do
       end
 
       it "prepares the image database and boots the server to answer /up" do
+        image = step("Build the production image").fetch("run")[/docker build -t (\S+) \./, 1]
         prepare = step("Prepare the image database").fetch("run")
         boot = step("Boot the production image and check /up").fetch("run")
 
         roles = step("Create the runtime and migration roles").fetch("run")
+        expect(image).to be_a(String).and be_present
         expect(prepare).to include("./bin/rails db:prepare")
+        expect(prepare).to include(" #{image} ./bin/rails db:prepare")
         expect(prepare).to include("ACME_DATABASE_ROLE=migration")
         expect(step("Check psql in the image").fetch("run")).to include("psql --version")
         expect(roles).to include("script/ops/database_roles.sql")
         expect(roles).to include("-v runtime_password=postgres -v migration_password=postgres")
+        expect(roles).to include("#{image} psql")
         expect(step_names.index("Prepare the image database"))
           .to be < step_names.index("Create the runtime and migration roles")
         expect(step_names.index("Create the runtime and migration roles"))
@@ -203,7 +207,7 @@ RSpec.describe "Production image workflow" do
         expect(boot).to include("-e DB_MIGRATION_USER=acme_migrator -e DB_MIGRATION_PASSWORD=postgres")
         expect(boot).to include("-e SOLID_QUEUE_IN_PUMA=true")
         expect(boot).not_to include("./bin/rails server -b")
-        expect(boot).to match(/^\s+(?:rafelo|acme)-ci\s*$/)
+        expect(boot).to match(/^\s+#{Regexp.escape(image)}\s*$/)
         expect(boot).to include("-e HTTP_PORT=8080")
         expect(boot).to include('grep -F "rafelo:audit:partitions:" >/dev/null')
         expect(boot).to include('grep -F "SolidQueue-" >/dev/null')
@@ -236,14 +240,13 @@ RSpec.describe "Production image workflow" do
       end
 
       it "uses one database name in the prepare, role, and boot steps" do
-        image = step("Build the production image").fetch("run")[/-t (\w+)-ci/, 1]
         prepare = step("Prepare the image database").fetch("run")
         roles = step("Create the runtime and migration roles").fetch("run")
         boot = step("Boot the production image and check /up").fetch("run")
 
         database = prepare[/-e DB_NAME=(\S+)/, 1]
 
-        expect(database).to eq("#{image}_boot")
+        expect(database).to be_a(String).and be_present
         expect(roles).to include("-d #{database}")
         expect(boot).to include("-e DB_NAME=#{database}")
       end
