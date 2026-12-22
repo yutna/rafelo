@@ -2,8 +2,9 @@
 # frozen_string_literal: true
 
 # Proves the adoption trigger decision (WF-02, GEN-07): an ordinary pull
-# request runs no adoption proof, an adoption input runs the commit-under-test
-# proof, and a VERSION change or the schedule runs both.
+# request runs no adoption proof, a pull request that changes an adoption
+# input runs both proofs (the commit under test and the N-1 update), and the
+# schedule or manual run runs both.
 
 require "open3"
 require "tempfile"
@@ -51,16 +52,17 @@ end
 check("schedule runs both", "schedule", nil, true, true)
 check("manual run runs both", "workflow_dispatch", nil, true, true)
 check("ordinary pull request runs neither", "pull_request", [ "app/frontend/notes.ts" ], false, false)
-check("application template runs current", "pull_request", [ "template/template.rb" ], true, false)
-check("shipped AGENTS.md runs current", "pull_request", [ "AGENTS.md" ], true, false)
-check("shipped docs run current", "pull_request", [ "docs/architecture/09_enforcement.md" ], true, false)
-check("kernel engine runs current", "pull_request", [ "engines/core/app/models/thing.rb" ], true, false)
-check("guard configuration runs current", "pull_request", [ "script/ci/cops/rafelo/matching.rb" ], true, false)
-check("dependency lock runs current", "pull_request", [ "Gemfile.lock" ], true, false)
+check("application template runs both", "pull_request", [ "template/template.rb" ], true, true)
+check("shipped AGENTS.md runs both", "pull_request", [ "AGENTS.md" ], true, true)
+check("shipped docs run both", "pull_request", [ "docs/architecture/09_enforcement.md" ], true, true)
+check("kernel engine runs both", "pull_request", [ "engines/core/app/models/thing.rb" ], true, true)
+check("example engine runs both", "pull_request", [ "engines/example_orders/app/models/thing.rb" ], true, true)
+check("guard configuration runs both", "pull_request", [ "script/ci/cops/rafelo/matching.rb" ], true, true)
+check("dependency lock runs both", "pull_request", [ "Gemfile.lock" ], true, true)
 check("VERSION runs both", "pull_request", [ "VERSION" ], true, true)
 check("the updater wrapper runs both", "pull_request", [ "bin/kernel_update" ], true, true)
 check("the updater script runs both", "pull_request", [ "script/ci/kernel_update" ], true, true)
-check("another bin script runs current only", "pull_request", [ "bin/check" ], true, false)
+check("another bin script runs both", "pull_request", [ "bin/check" ], true, true)
 check("merge group follows the same rule", "merge_group", [ "bin/kernel_update" ], true, true)
 check("push to main is left to the pull request", "push", [ "VERSION" ], false, false)
 check("an unreadable change set fails closed", "pull_request", nil, true, true)
