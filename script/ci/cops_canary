@@ -216,7 +216,7 @@ unless concurrency_app_spec_status.exitstatus == 1 && concurrency_app_spec.inclu
 end
 concurrency_engine_spec_like, concurrency_engine_spec_like_status = stdin_run(
   "Rafelo/ConcurrencyOnlyInExecutor",
-  "engines/example_orders/app/models/acme/example_orders/spec/sheet.rb",
+  "engines/example_orders/app/models/example_orders/spec/sheet.rb",
   "Mutex.new\n"
 )
 unless concurrency_engine_spec_like_status.exitstatus == 1 &&
@@ -665,7 +665,7 @@ unless cache_engine_spec_status.exitstatus.zero?
 end
 cache_runtime_spec_like, cache_runtime_spec_like_status = stdin_run(
   "Rafelo/CacheOnlyThroughScopedCache",
-  "engines/example_orders/app/models/acme/example_orders/spec/sheet.rb",
+  "engines/example_orders/app/models/example_orders/spec/sheet.rb",
   "Rails.cache.fetch(\"x\") { 1 }\n"
 )
 unless cache_runtime_spec_like_status.exitstatus == 1 &&
@@ -832,7 +832,7 @@ unless config_engine_spec_status.exitstatus.zero?
 end
 config_runtime_spec_like, config_runtime_spec_like_status = stdin_run(
   "Rafelo/ConfigXOnlyInCore",
-  "engines/example_orders/app/models/acme/example_orders/spec/sheet.rb",
+  "engines/example_orders/app/models/example_orders/spec/sheet.rb",
   "Rails.application.config.x.thing\n"
 )
 unless config_runtime_spec_like_status.exitstatus == 1 &&
