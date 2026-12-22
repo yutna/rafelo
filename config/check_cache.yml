@@ -32,6 +32,7 @@ checks:
       - app/frontend/locales/*.json
       - engines/*/config/locales/*.yml
       - engines/*/app/frontend/locales/*.json
+      - engines/design_system/app/frontend/internal/catalogs.generated.ts
       - engines/core/app/frontend/contracts/locales.generated.ts
       - script/contracts/i18n.mts
       - package.json
@@ -46,8 +47,7 @@ checks:
     inputs:
       - package.yml
       - engines/*/package.yml
-      - package_todo.yml
-      - engines/*/package_todo.yml
+      - "**/package_todo.yml"
       - script/ci/engine_graph
       - tsconfig.base.json
       - tsconfig.json

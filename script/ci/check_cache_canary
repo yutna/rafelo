@@ -192,8 +192,71 @@ fi
 [[ "$output" == *"duplicate"* ]] || fail "a duplicate key did not name the key: $output"
 cases=$((cases + 1))
 
-# 13. The real config names the input classes the checks read: the npm script
-#     (package.json), the toolchain and runner pins, and the engine set.
+# 13. The graph input class matches package_todo.yml at any depth, skips
+#     node_modules, and changing a matched file runs the check again (#2512).
+nested="$work/nested-package-todo"
+mkdir -p "$nested/config" "$nested/app/deep" "$nested/node_modules/dep"
+printf '1.0.0\n' > "$nested/VERSION"
+printf 'root\n' > "$nested/package_todo.yml"
+printf 'nested\n' > "$nested/app/deep/package_todo.yml"
+printf 'dependency\n' > "$nested/node_modules/dep/package_todo.yml"
+nlog="$nested/runs.log"
+: > "$nlog"
+cat > "$nested/config/check_cache.yml" <<YAML
+checks:
+  graph:
+    command: printf 'run\n' >> '$nlog'
+    inputs:
+      - "**/package_todo.yml"
+YAML
+output="$("$root/script/ci/check_cache" graph --root "$nested" --cache "$nested/cache" 2>&1)" ||
+  fail "the nested package_todo check failed: $output"
+[[ "$output" == *"checked 2 input file(s)"* ]] ||
+  fail "the package_todo inputs did not match root and nested files once each: $output"
+output="$("$root/script/ci/check_cache" graph --root "$nested" --cache "$nested/cache" 2>&1)" ||
+  fail "the nested package_todo reuse failed: $output"
+[[ "$output" == *"unchanged since a passing run"* ]] ||
+  fail "the nested package_todo input did not reuse its pass"
+printf 'dependency changed\n' > "$nested/node_modules/dep/package_todo.yml"
+output="$("$root/script/ci/check_cache" graph --root "$nested" --cache "$nested/cache" 2>&1)" ||
+  fail "the nested package_todo rerun failed: $output"
+[[ "$output" == *"unchanged since a passing run"* ]] ||
+  fail "a package_todo.yml under node_modules invalidated the cache"
+printf 'nested changed\n' > "$nested/app/deep/package_todo.yml"
+"$root/script/ci/check_cache" graph --root "$nested" --cache "$nested/cache" >/dev/null
+[ "$(wc -l < "$nlog")" -eq 2 ] || fail "a changed nested package_todo.yml did not run the check"
+cases=$((cases + 1))
+
+# 14. The generated design_system catalog is an i18n input: changing it runs
+#     the check again (#2512).
+catalog="$work/catalog"
+mkdir -p "$catalog/config" "$catalog/engines/design_system/app/frontend/internal"
+printf 'catalog one\n' > "$catalog/engines/design_system/app/frontend/internal/catalogs.generated.ts"
+clog="$catalog/runs.log"
+: > "$clog"
+cat > "$catalog/config/check_cache.yml" <<YAML
+checks:
+  i18n:
+    command: printf 'run\n' >> '$clog'
+    inputs:
+      - engines/design_system/app/frontend/internal/catalogs.generated.ts
+YAML
+output="$("$root/script/ci/check_cache" i18n --root "$catalog" --cache "$catalog/cache" 2>&1)" ||
+  fail "the catalog check failed: $output"
+[[ "$output" == *"checked 1 input file(s)"* ]] ||
+  fail "the catalog input did not match: $output"
+output="$("$root/script/ci/check_cache" i18n --root "$catalog" --cache "$catalog/cache" 2>&1)" ||
+  fail "the catalog reuse failed: $output"
+[[ "$output" == *"unchanged since a passing run"* ]] ||
+  fail "the catalog input did not reuse its pass"
+printf 'catalog two\n' > "$catalog/engines/design_system/app/frontend/internal/catalogs.generated.ts"
+"$root/script/ci/check_cache" i18n --root "$catalog" --cache "$catalog/cache" >/dev/null
+[ "$(wc -l < "$clog")" -eq 2 ] || fail "a changed catalogs.generated.ts did not run the check"
+cases=$((cases + 1))
+
+# 15. The real config names the input classes the checks read: the npm script
+#     (package.json), the toolchain and runner pins, the engine set, the
+#     generated design_system catalog, and every nested package_todo.yml.
 if ! ruby -ryaml -e '
   checks = YAML.safe_load_file(ARGV[0])["checks"]
   required = %w[package.json tsconfig.tooling.json .devcontainer/image_digest .ruby-version mise.toml engines/*/package.yml]
@@ -201,7 +264,9 @@ if ! ruby -ryaml -e '
     missing = required - checks.fetch(name).fetch("inputs")
     abort "#{name} is missing #{missing.join(", ")}" if missing.any?
   end
-  graph = %w[package_todo.yml engines/*/package_todo.yml tsconfig.tooling.json] - checks.fetch("graph").fetch("inputs")
+  i18n = %w[engines/design_system/app/frontend/internal/catalogs.generated.ts] - checks.fetch("i18n").fetch("inputs")
+  abort "i18n is missing #{i18n.join(", ")}" if i18n.any?
+  graph = %w[**/package_todo.yml tsconfig.tooling.json] - checks.fetch("graph").fetch("inputs")
   abort "graph is missing #{graph.join(", ")}" if graph.any?
 ' "$root/config/check_cache.yml"; then
   fail "the real config does not name every input class"
