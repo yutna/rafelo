@@ -519,6 +519,83 @@ cases, failures = expect(
   (shape == :steps && payload_release?(shape, text)) ? 1 : 0, 0, text
 )
 
+dry_run_only = {
+  "jobs" => { "release" => { "steps" => [ { "run" => "script/ci/release --dry-run" } ] } }
+}
+shape, text = payload_release(dry_run_only)
+cases += 1
+cases, failures = expect(
+  "dry-run step is not a release", cases - 1, failures,
+  (shape == :steps && payload_release?(shape, text)) ? 1 : 0, 0, text
+)
+
+dotted_check = {
+  "jobs" => { "release" => { "steps" => [ { "run" => "./script/ci/release --check" } ] } }
+}
+shape, text = payload_release(dotted_check)
+cases += 1
+cases, failures = expect(
+  "dotted check step is not a release", cases - 1, failures,
+  (shape == :steps && payload_release?(shape, text)) ? 1 : 0, 0, text
+)
+
+mixed_dry_run = {
+  "jobs" => { "release" => { "steps" => [
+    { "run" => "script/ci/release --dry-run" },
+    { "run" => "script/ci/release" }
+  ] } }
+}
+shape, text = payload_release(mixed_dry_run)
+cases += 1
+cases, failures = expect(
+  "mixed dry-run and release steps", cases - 1, failures,
+  (shape == :steps && payload_release?(shape, text)) ? 0 : 1, 0, text
+)
+
+# Only `script/ci/release` and `./script/ci/release`, followed by whitespace or
+# the end of the line, are the release command (WF-05). A longer path, an
+# absolute or $PWD-prefixed path, and a trailing ; are rejected and documented
+# in 11_workflow.md so an adopter uses an accepted form.
+longer_path = {
+  "jobs" => { "release" => { "steps" => [ { "run" => "tools/script/ci/release" } ] } }
+}
+shape, text = payload_release(longer_path)
+cases += 1
+cases, failures = expect(
+  "longer path is not the release step", cases - 1, failures,
+  (shape == :steps && payload_release?(shape, text)) ? 1 : 0, 0, text
+)
+
+pwd_path = {
+  "jobs" => { "release" => { "steps" => [ { "run" => '$PWD/script/ci/release' } ] } }
+}
+shape, text = payload_release(pwd_path)
+cases += 1
+cases, failures = expect(
+  "$PWD path is not the release step", cases - 1, failures,
+  (shape == :steps && payload_release?(shape, text)) ? 1 : 0, 0, text
+)
+
+absolute_path = {
+  "jobs" => { "release" => { "steps" => [ { "run" => "/usr/local/bin/script/ci/release" } ] } }
+}
+shape, text = payload_release(absolute_path)
+cases += 1
+cases, failures = expect(
+  "absolute path is not the release step", cases - 1, failures,
+  (shape == :steps && payload_release?(shape, text)) ? 1 : 0, 0, text
+)
+
+semicolon = {
+  "jobs" => { "release" => { "steps" => [ { "run" => "script/ci/release;" } ] } }
+}
+shape, text = payload_release(semicolon)
+cases += 1
+cases, failures = expect(
+  "trailing semicolon is not the release step", cases - 1, failures,
+  (shape == :steps && payload_release?(shape, text)) ? 1 : 0, 0, text
+)
+
 if failures.positive?
   warn "release_canary: checked #{cases} cases; failures=#{failures}"
   exit 1

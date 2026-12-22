@@ -398,6 +398,13 @@ jobs:
           RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
 ```
 
+`script/ci/release_canary` accepts the payload release step's `run` line only
+when it invokes `script/ci/release` or `./script/ci/release` as a command
+followed by whitespace or the end of the line, and the line carries neither
+`--check` nor `--dry-run`. A longer path, a `$PWD/`-prefixed or absolute path,
+and a trailing `;` attached to the command are not accepted forms; keep the
+release step to one of the accepted forms on its own line.
+
 `workflow_run` starts only from a workflow file on the default branch, and a
 run from a pull request never reaches the release job's steps. The fields the
 excerpt reads (`conclusion`, `event`, `head_branch`, `head_sha`,
