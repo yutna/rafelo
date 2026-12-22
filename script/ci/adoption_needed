@@ -6,11 +6,11 @@
 # current: adopt the commit under test and run its gate.
 # update:  adopt release N-1, update it to this release, and run its gate.
 #
-# The pull request events run current when the change set touches an adoption
-# input, and both when VERSION or the updater changes (the release pull request
-# or a pull request that changes the updater). The nightly and manual runs
-# always run both. A push to main is skipped because the pull request or the
-# nightly run already proved it.
+# The pull request events run both proofs when the change set touches an
+# adoption input, VERSION, or the updater: a change that alters what an adopted
+# app receives or how its gate runs can break the N-1 update proof too. The
+# nightly and manual runs always run both. A push to main is skipped because
+# the pull request or the nightly run already proved it.
 
 require "open3"
 require "optparse"
@@ -108,13 +108,14 @@ when "pull_request", "merge_group"
   else
     version_changed = changes.include?("VERSION")
     updater_changed = changes.any? { |path| UPDATE_INPUTS.include?(path) }
-    update = version_changed || updater_changed
-    current = version_changed || updater_changed || changes.any? { |path| adoption_input?(path) }
+    adoption_changed = changes.any? { |path| adoption_input?(path) }
+    current = version_changed || updater_changed || adoption_changed
+    update = current
     reason = if version_changed
       "#{event}: VERSION changed"
     elsif updater_changed
       "#{event}: kernel updater changed"
-    elsif current
+    elsif adoption_changed
       "#{event}: adoption input changed"
     else
       "#{event}: no adoption input changed"

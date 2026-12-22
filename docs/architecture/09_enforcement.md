@@ -1301,9 +1301,11 @@ application template, the shipped documents `AGENTS.md` and `docs/`,
 `lib/generators/`, `bin/kernel_update`, `engines/core/`,
 `engines/design_system/`, the guard configurations, `Gemfile`, `Gemfile.lock`,
 `package.json`, `package-lock.json`), on the release pull request, and nightly.
-Updating N-1 to N runs on the release pull request (the one that changes
-`VERSION`), on a pull request that changes the updater (`bin/kernel_update` or
+Updating N-1 to N runs on the same pull requests as adopting the commit under
+test (any adoption input, `VERSION`, or the updater `bin/kernel_update` or
 `script/ci/kernel_update`), and nightly, never on other pull requests. A
+kernel expectation that an adopted app's app-owned files cannot meet until the
+updater migrates them is caught by the pull request that made the change. A
 nightly failure opens an issue like every scheduled job.
 
 ## Guard files
