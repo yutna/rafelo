@@ -1,23 +1,46 @@
 require "rails_helper"
 
 RSpec.describe Rafelo::Core::Modules do
+  before(:context) { @boot_keys = described_class.all.map(&:key) }
+
+  # Simulates an adopter boot module keyed like a fixture (for example
+  # :billing) so the isolation canary can prove the example registry never
+  # meets it. The boot entries are restored after the example.
+  around(:each, :adopter_boot_key) do |example|
+    Rails.application.routes.routes
+    boot_before = described_class.instance_variable_get(:@boot_entries) || described_class.all
+    key = example.metadata[:adopter_boot_key]
+    engine = Struct.new(:railtie_namespace).new(nil)
+    seeded = described_class.register(key: key, engine: engine, path: "/#{key}")
+    described_class.instance_variable_set(:@boot_entries, [ *boot_before, seeded ])
+    described_class.reset!
+    @adopter_boot_seeded = described_class.all.map(&:key).include?(key)
+    example.run
+  ensure
+    described_class.instance_variable_set(:@boot_entries, boot_before)
+    described_class.reset!
+  end
+
   # Every example that registers fixture modules runs on an empty registry so
   # an adopter's own module (billing, ledger, payments, reports, ...) never
   # collides with a fixture. Boot entries are restored after the example (#2417).
   around(:each, :empty_registry) do |example|
+    boot_before = described_class.instance_variable_get(:@boot_entries)
+    entries_before = described_class.all
+    original_boot = boot_before || entries_before
     Rails.application.routes.routes
-    original_boot = described_class.instance_variable_get(:@boot_entries)
-    if (key = example.metadata[:adopter_boot_key])
-      engine = Struct.new(:railtie_namespace).new(nil)
-      seeded = described_class.register(key: key, engine: engine, path: "/#{key}")
-      described_class.instance_variable_set(:@boot_entries, [ *original_boot, seeded ])
-    end
+    original_boot = described_class.instance_variable_get(:@boot_entries) || original_boot
     described_class.instance_variable_set(:@boot_entries, [])
     described_class.reset!
     example.run
   ensure
-    described_class.instance_variable_set(:@boot_entries, original_boot)
+    described_class.instance_variable_set(:@boot_entries, original_boot) if original_boot
     described_class.reset!
+    expected = Array(original_boot).map(&:key)
+    unless described_class.instance_variable_get(:@boot_entries) == original_boot &&
+           described_class.all.map(&:key) == expected
+      raise "module registry boot entries were not restored after the example"
+    end
   end
 
   before { Rails.application.routes.routes }
@@ -122,6 +145,7 @@ RSpec.describe Rafelo::Core::Modules do
   end
 
   it "boots the real modules mounted in the app's routes" do
+    expect(described_class.all.map(&:key)).to eq(@boot_keys)
     expect { described_class.validate_routes! }.not_to raise_error
   end
 
@@ -176,6 +200,7 @@ RSpec.describe Rafelo::Core::Modules do
   end
 
   it "maps every module icon to a design-system icon name" do
+    expect(described_class.all.map(&:key)).to eq(@boot_keys)
     expect(icon_map).not_to be_empty
     expect(icon_map).to include("folder")
     expect(unknown_module_icons).to be_empty
@@ -271,6 +296,7 @@ RSpec.describe Rafelo::Core::Modules do
   end
 
   it "keeps an adopter's boot entry with a fixture key out of the example", :empty_registry, adopter_boot_key: :billing do
+    expect(@adopter_boot_seeded).to be(true)
     engine = Struct.new(:railtie_namespace).new(nil)
     fixture = described_class.register(key: :billing, engine: engine, path: "/billing")
 
