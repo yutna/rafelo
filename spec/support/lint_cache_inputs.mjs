@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// TS-07: derive every file the local ESLint rules read at module load.
+// TS-07: derive every file the local ESLint rules read or import at module load.
 //
 // A regex over `readFileSync(new URL("..."))` only covers one shape, and a
 // name-only walk misses aliases and shadowed bindings. This helper parses
@@ -71,6 +71,8 @@ while (queue.length > 0) {
 if (localModules.length === 0) {
   fail(`no local rule module imported by ${relative(root, configPath)}`);
 }
+
+for (const file of localModules) inputs.add(toRepositoryPath(file));
 
 console.log(JSON.stringify({ inputs: [...inputs].sort() }, null, 2));
 
