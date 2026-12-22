@@ -24,22 +24,24 @@ patterns = %W[
 files = patterns.flat_map { |pattern| Dir[pattern] }.uniq.select { |path| File.file?(path) }
 abort "page_props: no frontend files found under #{root}" if files.empty?
 
-# FE-01: every render_page/render inertia name has a page and a schema.
-# Enforcement fixtures exercise only the partial-key rule.
+# FE-01: every render_page/render inertia name has a page and a schema, in the
+# same place the page resolver loads it: an app page first, then an engine page
+# under the target's own engine (#2514).
 page_names = []
 page_failures = 0
 all_pages = []
-unless root.include?("spec/enforcement/fixtures")
 ruby_files = Dir[File.join(root, "app/**/*.rb")] + Dir[File.join(root, "engines/*/app/**/*.rb")]
 page_names = ruby_files.flat_map do |path|
-  File.read(path).scan(/(?:render_page|render inertia:)\s*["']([^"']+)["']/).flatten
+  File.read(path).scan(/(?:render_page\s*\(?|render inertia:)\s*["']([^"']+)["']/).flatten
 end.uniq
 page_names.each do |name|
-  candidates = [ File.join(root, "app/frontend/pages/#{name}.tsx") ] +
-               Dir[File.join(root, "engines/*/app/frontend/pages/**/#{File.basename(name)}.tsx")].select do |path|
-                 path.include?("/pages/#{name.sub(%r{\A[^/]+/}, "")}.tsx")
-               end
-  path = candidates.find { |candidate| File.file?(candidate) }
+  app_page = File.join(root, "app/frontend/pages", "#{name}.tsx")
+  path = File.file?(app_page) ? app_page : nil
+  if path.nil? && name.include?("/")
+    engine, rest = name.split("/", 2)
+    engine_page = File.join(root, "engines", engine, "app/frontend/pages", "#{rest}.tsx")
+    path = engine_page if File.file?(engine_page)
+  end
   if path.nil?
     puts "#{name}: render target has no page file"
     page_failures += 1
@@ -54,7 +56,6 @@ all_pages.each do |path|
 
   puts "#{path.delete_prefix("#{root}/")}: page has no .schema.ts"
   page_failures += 1
-end
 end
 if page_failures.positive?
   warn "page_props: #{page_failures} page contract failure(s)"

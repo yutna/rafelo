@@ -487,6 +487,36 @@ canaries = [
     legal_args: [ "--root", "ROOT" ],
     expected: "multi-word partial-reload key"
   },
+  {
+    check: "page_props",
+    name: "render target without page",
+    bad: "spec/enforcement/fixtures/page_props/render_missing",
+    legal: "spec/enforcement/fixtures/page_props/render_legal",
+    script: "script/ci/page_props",
+    bad_args: [ "--root", "ROOT" ],
+    legal_args: [ "--root", "ROOT" ],
+    expected: "sales/orders/index: render target has no page file"
+  },
+  {
+    check: "page_props",
+    name: "render target page only in another engine",
+    bad: "spec/enforcement/fixtures/page_props/render_other_engine",
+    legal: "spec/enforcement/fixtures/page_props/render_legal",
+    script: "script/ci/page_props",
+    bad_args: [ "--root", "ROOT" ],
+    legal_args: [ "--root", "ROOT" ],
+    expected: "sales/orders/index: render target has no page file"
+  },
+  {
+    check: "page_props",
+    name: "render target page without schema",
+    bad: "spec/enforcement/fixtures/page_props/render_no_schema",
+    legal: "spec/enforcement/fixtures/page_props/render_legal",
+    script: "script/ci/page_props",
+    bad_args: [ "--root", "ROOT" ],
+    legal_args: [ "--root", "ROOT" ],
+    expected: "home/index: page has no .schema.ts"
+  },
   # A canary case (canary script, rules) per discovered name: cops,
   # dependency-cruiser rules and ESLint rules are covered by the `rules` of
   # these cases instead of hand-maintained lists or substring mentions.
