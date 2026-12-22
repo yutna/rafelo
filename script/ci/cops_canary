@@ -214,6 +214,17 @@ unless concurrency_app_spec_status.exitstatus == 1 && concurrency_app_spec.inclu
   warn concurrency_app_spec
   exit 1
 end
+concurrency_engine_spec_like, concurrency_engine_spec_like_status = stdin_run(
+  "Rafelo/ConcurrencyOnlyInExecutor",
+  "engines/example_orders/app/models/example_orders/spec/sheet.rb",
+  "Mutex.new\n"
+)
+unless concurrency_engine_spec_like_status.exitstatus == 1 &&
+       concurrency_engine_spec_like.include?("Rafelo/ConcurrencyOnlyInExecutor")
+  warn "cops_canary: ConcurrencyOnlyInExecutor treated a runtime file under an engine's spec/ segment as a spec"
+  warn concurrency_engine_spec_like
+  exit 1
+end
 
 current_bad, current_bad_status = stdin_run("Rafelo/CurrentAtTheEdge", "app/models/current_canary.rb",
                                             "Current.trace_id\nCurrent&.trace_id\n")
@@ -643,6 +654,26 @@ unless cache_scoped_status.exitstatus.zero?
   warn cache_scoped
   exit 1
 end
+cache_engine_spec, cache_engine_spec_status = stdin_run(
+  "Rafelo/CacheOnlyThroughScopedCache", "engines/example_orders/spec/cache_canary_spec.rb",
+  "Rails.cache.fetch(\"x\") { 1 }\n"
+)
+unless cache_engine_spec_status.exitstatus.zero?
+  warn "cops_canary: CacheOnlyThroughScopedCache flagged an engine spec"
+  warn cache_engine_spec
+  exit 1
+end
+cache_runtime_spec_like, cache_runtime_spec_like_status = stdin_run(
+  "Rafelo/CacheOnlyThroughScopedCache",
+  "engines/example_orders/app/models/example_orders/spec/sheet.rb",
+  "Rails.cache.fetch(\"x\") { 1 }\n"
+)
+unless cache_runtime_spec_like_status.exitstatus == 1 &&
+       cache_runtime_spec_like.include?("Rafelo/CacheOnlyThroughScopedCache")
+  warn "cops_canary: CacheOnlyThroughScopedCache treated a runtime file under an engine's spec/ segment as a spec"
+  warn cache_runtime_spec_like
+  exit 1
+end
 
 return_fetch, return_fetch_status = stdin_run(
   "Rafelo/ReturnToOnlyInValueObject", "app/controllers/return_canary_controller.rb",
@@ -788,6 +819,26 @@ config_legal, config_legal_status = stdin_run(
 unless config_legal_status.exitstatus.zero?
   warn "cops_canary: ConfigXOnlyInCore flagged core"
   warn config_legal
+  exit 1
+end
+config_engine_spec, config_engine_spec_status = stdin_run(
+  "Rafelo/ConfigXOnlyInCore", "engines/example_orders/spec/config_canary_spec.rb",
+  "Rails.application.config.x.thing\n"
+)
+unless config_engine_spec_status.exitstatus.zero?
+  warn "cops_canary: ConfigXOnlyInCore flagged an engine spec"
+  warn config_engine_spec
+  exit 1
+end
+config_runtime_spec_like, config_runtime_spec_like_status = stdin_run(
+  "Rafelo/ConfigXOnlyInCore",
+  "engines/example_orders/app/models/example_orders/spec/sheet.rb",
+  "Rails.application.config.x.thing\n"
+)
+unless config_runtime_spec_like_status.exitstatus == 1 &&
+       config_runtime_spec_like.include?("Rafelo/ConfigXOnlyInCore")
+  warn "cops_canary: ConfigXOnlyInCore treated a runtime file under an engine's spec/ segment as a spec"
+  warn config_runtime_spec_like
   exit 1
 end
 

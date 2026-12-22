@@ -45,6 +45,18 @@ module RuboCop
           names << const_name(receiver) if receiver.is_a?(RuboCop::AST::Node) && receiver.const_type?
           names.reverse
         end
+
+        # Root specs and engine specs only: a runtime file under a path segment
+        # named spec is not a spec, and enforcement fixtures are never exempt
+        # (TS-10, BE-16, BE-17, ARCH-10).
+        def spec_file?(path)
+          expanded = File.expand_path(path)
+          return false if expanded.include?("/spec/enforcement/fixtures/")
+
+          root = File.expand_path(Dir.pwd)
+          expanded.start_with?("#{File.join(root, "spec")}/") ||
+            expanded.match?(%r{\A#{Regexp.escape(File.join(root, "engines"))}/[^/]+/spec/})
+        end
       end
     end
   end

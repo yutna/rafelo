@@ -13,7 +13,7 @@ module RuboCop
 
           path = processed_source.file_path
           return if path.end_with?("/engines/core/app/models/rafelo/core/scoped_cache.rb")
-          return if path.include?("/spec/") && !path.include?("/spec/enforcement/fixtures/")
+          return if Matching.spec_file?(path)
 
           add_offense(node)
         end

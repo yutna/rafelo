@@ -307,11 +307,11 @@ Rafelo/NoConstantize:
   Include: ["engines/**/*.rb"]
   Exclude: ["engines/core/app/models/rafelo/core/modules.rb"] # the one allow-listed place
 
-Rafelo/CacheOnlyThroughScopedCache: # specs clear the cache store and call increment (TS-01, BE-12)
-  Exclude: ["engines/core/app/models/rafelo/core/scoped_cache.rb"]
+Rafelo/CacheOnlyThroughScopedCache: # the cop codes its one exact path and root/engine specs (BE-17, TS-10)
+  Enabled: true
 
-Rafelo/ConcurrencyOnlyInExecutor: # specs force races with Concurrent:: primitives (TS-10)
-  Exclude: ["engines/core/app/models/rafelo/core/executor.rb"]
+Rafelo/ConcurrencyOnlyInExecutor: # the cop codes its one exact path and root/engine specs (BE-16, TS-10)
+  Enabled: true
 
 Rafelo/DateFormatterOnly: # runtime Ruby, the same set as EnvOnlyInConfig (FE-20, BE-08)
   Exclude: ["engines/core/app/models/rafelo/core/date_formatter.rb", "lib/tasks/**/*.rake", "script/**/*", "spec/**/*", "engines/*/spec/**/*"]
