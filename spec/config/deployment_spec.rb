@@ -152,8 +152,10 @@ RSpec.describe "Deployment profiles" do
     expect(entrypoint).to include('ACME_DATABASE_ROLE=migration ./bin/rails db:prepare')
     expect(entrypoint).to include('ACME_DATABASE_ROLE=migration ./bin/rails rafelo:audit:partitions')
     expect(entrypoint).to include('exec "${@}"')
-    expect(File.read(Rails.root.join("config/puma.rb")))
-      .to include('plugin :solid_queue if ENV["SOLID_QUEUE_IN_PUMA"]')
+    puma = File.read(Rails.root.join("config/puma.rb"))
+    expect(puma).to include('plugin :solid_queue if ENV["SOLID_QUEUE_IN_PUMA"]')
+    expect(puma).to include('ENV["PGAPPNAME"] = "puma"')
+    expect(puma).to include('SolidQueue::Supervisor.before_boot { ENV["PGAPPNAME"] = "solid_queue" }')
     expect(File.read(Rails.root.join("config/queue.yml")))
       .to include('processes: <%= ENV.fetch("JOB_CONCURRENCY", 1) %>')
   end

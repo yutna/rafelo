@@ -36,7 +36,7 @@ RSpec.describe "Production image workflow" do
       # Execute the boot step with fake docker/curl commands that record every
       # call and return the marker and health responses, so a probe moved out
       # of the executed path cannot stay green on matching text alone (TS-07).
-      def execute_boot_step(curl_healthy: true, container_running: true)
+      def execute_boot_step(curl_healthy: true, container_running: true, ready_healthy: true)
         script = step("Boot the production image and check /up").fetch("run")
 
         Dir.mktmpdir("rafelo-boot-") do |root|
@@ -70,6 +70,9 @@ RSpec.describe "Production image workflow" do
               #!/usr/bin/env bash
               set -euo pipefail
               printf 'curl\\037%s\\036' "$*" >> "$FAKE_BOOT_CALLS"
+              if [[ "$*" == *"/core/ready"* ]]; then
+                exit "${FAKE_READY_EXIT:-0}"
+              fi
               exit "${FAKE_CURL_EXIT:-0}"
             SH
             "sleep" => "#!/usr/bin/env bash\nexit 0\n",
@@ -86,6 +89,7 @@ RSpec.describe "Production image workflow" do
             "FAKE_BOOT_PSQL" => psql_path,
             "FAKE_CONTAINER_RUNNING" => container_running ? "true" : "false",
             "FAKE_CURL_EXIT" => curl_healthy ? "0" : "22",
+            "FAKE_READY_EXIT" => ready_healthy ? "0" : "22",
             "POSTGRES_PASSWORD" => "postgres"
           }
           stdout, stderr, status = Open3.capture3(env, "bash", "-c", script)
@@ -323,7 +327,7 @@ RSpec.describe "Production image workflow" do
           "production image booted and answered /up (Thruster + Puma)",
           "Solid Queue supervisor started",
           "Solid Queue ran the probe job",
-          "at least one app backend connects as the runtime role"
+          "the server and queue worker each connect as acme_runtime"
         )
 
         calls = outcome[:calls]
@@ -336,15 +340,19 @@ RSpec.describe "Production image workflow" do
         runner_index = calls.index do |command, args|
           command == "docker" && args.include?("./bin/rails runner")
         end
+        ready_index = calls.index { |command, args| command == "curl" && args.include?("/core/ready") }
         psql_index = calls.index { |command, args| command == "docker" && args.include?(" psql ") }
 
-        expect([ run_index, curl_index, inspect_index, runner_index, psql_index ]).to all(be_a(Integer))
+        expect([ run_index, curl_index, inspect_index, runner_index, ready_index, psql_index ])
+          .to all(be_a(Integer))
         expect(curl_index).to be > run_index
         expect(logs.length).to be >= 2
         expect(logs.min).to be > curl_index
         expect(inspect_index).to be > logs.max
         expect(runner_index).to be > inspect_index
-        expect(psql_index).to be > runner_index
+        expect(ready_index).to be > runner_index
+        expect(psql_index).to be > ready_index
+        expect(calls[ready_index].last).to include("Host: localhost", "http://127.0.0.1:8080/core/ready")
 
         runner = calls[runner_index].last
         expect(runner).to include(
@@ -364,7 +372,10 @@ RSpec.describe "Production image workflow" do
           "pg_stat_activity",
           "pid <> pg_backend_pid()",
           "usename <> 'acme_runtime'",
-          "the server and queue worker did not connect as acme_runtime",
+          "application_name = 'puma'",
+          "application_name = 'solid_queue'",
+          "the server did not connect as acme_runtime",
+          "the queue worker did not connect as acme_runtime",
           "pg_roles",
           "rolsuper",
           "a database role has elevated privileges",
@@ -375,6 +386,18 @@ RSpec.describe "Production image workflow" do
         )
       end
 
+      it "does not sample the backends when the database readiness probe fails" do
+        outcome = execute_boot_step(ready_healthy: false)
+
+        expect(outcome[:status]).not_to be_success
+        expect(outcome[:stderr]).to include("the server did not answer the database readiness probe")
+        expect(outcome[:stdout]).not_to include("the server and queue worker each connect as acme_runtime")
+        expect(outcome[:calls].any? do |command, args|
+          command == "docker" && args.include?(" psql ")
+        end).to be(false)
+        expect(outcome[:psql]).to be_empty
+      end
+
       it "does not run the probes when /up never becomes healthy" do
         outcome = execute_boot_step(curl_healthy: false, container_running: false)
 
@@ -382,7 +405,7 @@ RSpec.describe "Production image workflow" do
         expect(outcome[:stderr]).to include("production image failed to boot")
         expect(outcome[:stdout]).not_to include(
           "Solid Queue ran the probe job",
-          "at least one app backend connects as the runtime role"
+          "the server and queue worker each connect as acme_runtime"
         )
         expect(outcome[:calls].any? do |command, args|
           command == "docker" && args.include?("./bin/rails runner")
