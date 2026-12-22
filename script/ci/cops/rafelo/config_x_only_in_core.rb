@@ -9,8 +9,9 @@ module RuboCop
         def on_send(node)
           return unless Matching.method_name(node) == "x"
           return unless Matching.receiver_names(node).include?("config")
-          return if processed_source.file_path.include?("/engines/core/")
-          return if processed_source.file_path.include?("/spec/") && !processed_source.file_path.include?("/spec/enforcement/fixtures/")
+          path = processed_source.file_path
+          return if path.include?("/engines/core/")
+          return if Matching.spec_file?(path)
 
           add_offense(node)
         end
