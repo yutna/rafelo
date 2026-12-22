@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
 require "rails_helper"
+require "fileutils"
 require "open3"
+require "tmpdir"
 require "yaml"
 
 # The production-image job boots the final image with throwaway credentials.
@@ -29,6 +31,67 @@ RSpec.describe "Production image workflow" do
           stdin_data: "#{path}\0"
         )
         !status.success?
+      end
+
+      # Execute the boot step with fake docker/curl commands that record every
+      # call and return the marker and health responses, so a probe moved out
+      # of the executed path cannot stay green on matching text alone (TS-07).
+      def execute_boot_step(curl_healthy: true, container_running: true)
+        script = step("Boot the production image and check /up").fetch("run")
+
+        Dir.mktmpdir("rafelo-boot-") do |root|
+          bin = File.join(root, "bin")
+          FileUtils.mkdir_p(bin)
+          calls_path = File.join(root, "calls")
+          psql_path = File.join(root, "psql.sql")
+          File.write(calls_path, "")
+          File.write(psql_path, "")
+
+          {
+            "docker" => <<~SH,
+              #!/usr/bin/env bash
+              set -euo pipefail
+              printf 'docker\\037%s\\036' "$*" >> "$FAKE_BOOT_CALLS"
+              case "${1:-}" in
+                logs)
+                  printf '%s\\n' "rafelo:audit:partitions: ready" "SolidQueue-1 started"
+                  ;;
+                inspect)
+                  printf '%s\\n' "${FAKE_CONTAINER_RUNNING:-true}"
+                  ;;
+                exec)
+                  if [[ "$*" == *" psql "* ]]; then
+                    /bin/cat > "$FAKE_BOOT_PSQL"
+                  fi
+                  ;;
+              esac
+            SH
+            "curl" => <<~SH,
+              #!/usr/bin/env bash
+              set -euo pipefail
+              printf 'curl\\037%s\\036' "$*" >> "$FAKE_BOOT_CALLS"
+              exit "${FAKE_CURL_EXIT:-0}"
+            SH
+            "sleep" => "#!/usr/bin/env bash\nexit 0\n",
+            "cat" => "#!/usr/bin/env bash\nprintf '%s\\n' 0123456789abcdef0123456789abcdef\n"
+          }.each do |name, body|
+            path = File.join(bin, name)
+            File.write(path, body)
+            File.chmod(0o755, path)
+          end
+
+          env = {
+            "PATH" => "#{bin}:#{ENV.fetch('PATH')}",
+            "FAKE_BOOT_CALLS" => calls_path,
+            "FAKE_BOOT_PSQL" => psql_path,
+            "FAKE_CONTAINER_RUNNING" => container_running ? "true" : "false",
+            "FAKE_CURL_EXIT" => curl_healthy ? "0" : "22",
+            "POSTGRES_PASSWORD" => "postgres"
+          }
+          stdout, stderr, status = Open3.capture3(env, "bash", "-c", script)
+          calls = File.read(calls_path).split("\x1e").map { |entry| entry.split("\x1f", 2) }
+          { stdout: stdout, stderr: stderr, status: status, calls: calls, psql: File.read(psql_path) }
+        end
       end
 
       it "runs for every production input and skips only the non-image allowlist" do
@@ -251,60 +314,97 @@ RSpec.describe "Production image workflow" do
         expect(boot).to include("-e DB_NAME=#{database}")
       end
 
-      it "proves the Solid Queue supervisor keeps running after the marker" do
-        boot = step("Boot the production image and check /up").fetch("run")
+      it "executes the runner and privilege probes on the /up success path" do
+        outcome = execute_boot_step
 
-        expect(boot).to include("supervisor=false")
-        expect(boot).to include('if [ "$supervisor" != true ]')
-        expect(boot).to match(/Solid Queue supervisor started"\n\s+sleep 5\n/)
-        expect(boot).to include("the container stopped after the Solid Queue marker")
-        expect(boot).to include("Rafelo::Core::IdempotencySweepJob.perform_later")
-        expect(boot).to include("SolidQueue::Job.uncached")
-        expect(boot).to include("the Solid Queue probe job did not finish")
-        expect(boot).to include("Solid Queue ran the probe job")
-        expect(boot.index("Solid Queue supervisor started"))
-          .to be < boot.index("Rafelo::Core::IdempotencySweepJob.perform_later")
-        expect(boot.index("Rafelo::Core::IdempotencySweepJob.perform_later"))
-          .to be < boot.index("Solid Queue ran the probe job")
+        expect(outcome[:status]).to be_success
+        expect(outcome[:stderr]).to eq("")
+        expect(outcome[:stdout]).to include(
+          "production image booted and answered /up (Thruster + Puma)",
+          "Solid Queue supervisor started",
+          "Solid Queue ran the probe job",
+          "at least one app backend connects as the runtime role"
+        )
+
+        calls = outcome[:calls]
+        run_index = calls.index { |command, args| command == "docker" && args.start_with?("run -d") }
+        curl_index = calls.index { |command, args| command == "curl" && args.include?("/up") }
+        logs = calls.each_index.select do |index|
+          calls[index][0] == "docker" && calls[index][1].start_with?("logs ")
+        end
+        inspect_index = calls.index { |command, args| command == "docker" && args.start_with?("inspect ") }
+        runner_index = calls.index do |command, args|
+          command == "docker" && args.include?("./bin/rails runner")
+        end
+        psql_index = calls.index { |command, args| command == "docker" && args.include?(" psql ") }
+
+        expect([ run_index, curl_index, inspect_index, runner_index, psql_index ]).to all(be_a(Integer))
+        expect(curl_index).to be > run_index
+        expect(logs.length).to be >= 2
+        expect(logs.min).to be > curl_index
+        expect(inspect_index).to be > logs.max
+        expect(runner_index).to be > inspect_index
+        expect(psql_index).to be > runner_index
+
+        runner = calls[runner_index].last
+        expect(runner).to include(
+          "SELECT current_user",
+          "the app connected as",
+          'ENV.fetch("DB_USER")',
+          "Rafelo::Core::IdempotencySweepJob.perform_later",
+          "SolidQueue::Job.uncached",
+          "the Solid Queue probe job did not finish"
+        )
+        expect(runner.index("SELECT current_user"))
+          .to be < runner.index("Rafelo::Core::IdempotencySweepJob.perform_later")
+
+        psql = calls[psql_index].last
+        expect(psql).to include("-U postgres", "-v ON_ERROR_STOP=1", "-tA")
+        expect(outcome[:psql]).to include(
+          "pg_stat_activity",
+          "pid <> pg_backend_pid()",
+          "usename <> 'acme_runtime'",
+          "the server and queue worker did not connect as acme_runtime",
+          "pg_roles",
+          "rolsuper",
+          "a database role has elevated privileges",
+          "pg_auth_members",
+          "a database role holds a role membership",
+          "pg_get_userbyid(datdba)",
+          "the runtime role owns the database"
+        )
       end
 
-      it "proves a runner process connects as the runtime role" do
-        boot = step("Boot the production image and check /up").fetch("run")
+      it "does not run the probes when /up never becomes healthy" do
+        outcome = execute_boot_step(curl_healthy: false, container_running: false)
 
-        expect(boot).to include("SELECT current_user")
-        expect(boot).to include("the app connected as")
-        expect(boot).to include('ENV.fetch("DB_USER")')
-        expect(boot.index("SELECT current_user"))
-          .to be < boot.index("Rafelo::Core::IdempotencySweepJob.perform_later")
+        expect(outcome[:status]).not_to be_success
+        expect(outcome[:stderr]).to include("production image failed to boot")
+        expect(outcome[:stdout]).not_to include(
+          "Solid Queue ran the probe job",
+          "at least one app backend connects as the runtime role"
+        )
+        expect(outcome[:calls].any? do |command, args|
+          command == "docker" && args.include?("./bin/rails runner")
+        end).to be(false)
+        expect(outcome[:calls].any? do |command, args|
+          command == "docker" && args.include?(" psql ")
+        end).to be(false)
+        expect(outcome[:psql]).to be_empty
       end
 
-      it "proves the server's backends use the runtime role" do
-        boot = step("Boot the production image and check /up").fetch("run")
+      it "stops before the probes when the container dies after the queue marker" do
+        outcome = execute_boot_step(container_running: false)
 
-        expect(boot).to include("-U postgres")
-        expect(boot).to include("pg_stat_activity")
-        expect(boot).to include("pid <> pg_backend_pid()")
-        expect(boot).to include("usename <> 'acme_runtime'")
-        expect(boot).to include("the server and queue worker did not connect as acme_runtime")
-        expect(boot).to include("at least one app backend connects as the runtime role")
-        expect(boot.index("Solid Queue ran the probe job"))
-          .to be < boot.index("pg_stat_activity")
-        expect(boot.index("pg_stat_activity"))
-          .to be < boot.index("at least one app backend connects as the runtime role")
-      end
-
-      it "proves the database roles have no elevated privileges or memberships" do
-        boot = step("Boot the production image and check /up").fetch("run")
-
-        expect(boot).to include("pg_roles")
-        expect(boot).to include("rolsuper")
-        expect(boot).to include("a database role has elevated privileges")
-        expect(boot).to include("pg_auth_members")
-        expect(boot).to include("a database role holds a role membership")
-        expect(boot).to include("pg_get_userbyid(datdba)")
-        expect(boot).to include("the runtime role owns the database")
-        expect(boot.index("a database role has elevated privileges"))
-          .to be < boot.index("at least one app backend connects as the runtime role")
+        expect(outcome[:status]).not_to be_success
+        expect(outcome[:stderr]).to include("the container stopped after the Solid Queue marker")
+        expect(outcome[:stdout]).not_to include("Solid Queue ran the probe job")
+        expect(outcome[:calls].any? do |command, args|
+          command == "docker" && args.include?("./bin/rails runner")
+        end).to be(false)
+        expect(outcome[:calls].any? do |command, args|
+          command == "docker" && args.include?(" psql ")
+        end).to be(false)
       end
 
       it "proves the tracked credentials file is unchanged after the build" do
