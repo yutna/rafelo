@@ -31,6 +31,7 @@ Rails.application.routes.draw do
     if Rails.env.test?
       require Rails.root.join("engines/core/spec/dummy_engine/lib/dummy_engine")
       mount DummyEngine::Engine => "/dummy", as: :dummy
+      mount DummyEngine::Engine => "/dummy_other", as: :dummy_other
     end
 
     root "home#show"

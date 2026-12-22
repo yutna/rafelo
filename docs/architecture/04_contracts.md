@@ -136,11 +136,12 @@ set in the same file.
   Formatters, `Money` (OOP), and forms that turn a typed amount into minor
   units all read `exponent`; one table in core means design_system and core
   never copy it (ARCH-05).
-- `nav[].current` is set by core from the module whose route matched, and
-  layouts render `aria-current="page"` from it. Comparing `nav[].path` with
-  the page URL would fail on any query string (`/en/billing?page=2`), and
-  TypeScript never handles URLs (FE-18). A core request spec asserts that a
-  list page requested with `?page=2` marks exactly its own module current.
+- `nav[].current` is set by core from the request path: an entry's root path
+  equals the request path, or the request path lies under that root path at a
+  `/` boundary. Query strings never change the match, and layouts render
+  `aria-current="page"` from it (FE-13). TypeScript never handles URLs
+  (FE-18). A core request spec asserts that a list page requested with
+  `?page=2` marks exactly its own module current, not another module.
 - Any URL a page needs, "back to list" included, comes from its props object:
   Rails builds it and it arrives in props. A row's link is `href`
   (`data.items[].href`); an action URL sits in `data` or `meta` under a key

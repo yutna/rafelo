@@ -12,6 +12,7 @@ module DummyEngine
     isolate_namespace DummyEngine
 
     routes.draw do
+      root to: "widgets#index"
       get "widgets", to: "widgets#index", as: :widgets
       get "missing_key", to: "widgets#missing_key"
       get "extra_key", to: "widgets#extra_key"

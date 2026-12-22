@@ -38,6 +38,18 @@ RSpec.describe "Dummy engine", type: :request do
     expect(a_request(:get, "http://localhost:4000/invoices/1")).to have_been_made.once
   end
 
+  it "marks exactly the serving module current on a list page with a query string" do
+    with_nav_modules do
+      get "/en/dummy/widgets?page=2",
+          headers: auth_headers(grants: %w[dummy:widget:read dummy_other:widget:read])
+
+      page = JSON.parse(response.body[/<script[^>]*data-page="app"[^>]*>(.*?)<\/script>/m, 1])
+      nav = page.dig("props", "nav")
+      expect(nav.map { |entry| entry["key"] }).to contain_exactly("dummy", "dummy_other")
+      expect(nav.select { |entry| entry["current"] }.map { |entry| entry["key"] }).to eq([ "dummy" ])
+    end
+  end
+
   it "carries translated flash at the page level, never in props" do
     get "/en/dummy/flash", headers: auth_headers
     expect(response).to have_http_status(:see_other)
@@ -46,5 +58,25 @@ RSpec.describe "Dummy engine", type: :request do
     page = JSON.parse(response.body[/<script[^>]*data-page="app"[^>]*>(.*?)<\/script>/m, 1])
     expect(page.dig("flash", "notice")).to eq("Dummy notice")
     expect(page["props"]).not_to have_key("flash")
+  end
+
+  def with_nav_modules
+    Rafelo::Core::Modules.register(
+      key: :dummy,
+      engine: DummyEngine::Engine,
+      path: "/dummy",
+      permission_prefixes: [ "dummy" ],
+      nav: { order: 90, label_key: "dummy.nav.title", icon: "folder" }
+    )
+    Rafelo::Core::Modules.register(
+      key: :dummy_other,
+      engine: DummyEngine::Engine,
+      path: "/dummy_other",
+      permission_prefixes: [ "dummy_other" ],
+      nav: { order: 91, label_key: "dummy_other.nav.title", icon: "folder" }
+    )
+    yield
+  ensure
+    Rafelo::Core::Modules.reset!
   end
 end
