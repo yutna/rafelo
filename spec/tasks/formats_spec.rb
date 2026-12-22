@@ -126,6 +126,25 @@ RSpec.describe "formats tasks" do
     end
   end
 
+  it "requires the N-1 fixture folder and fails when it is deleted" do
+    prepare_root(version: "0.1.3", tags: %w[0.1.1 0.1.2 0.1.3]) do |root, source|
+      write_job(root, "active_fixture_job", ACTIVE_JOB)
+      %w[v0.1.1 v0.1.2 v0.1.3].each do |name|
+        folder = root.join("spec/fixtures/formats", name)
+        FileUtils.mkdir_p(folder)
+        copy_fixture_files(source, folder)
+        File.write(folder.join("jobs.json"), JSON.pretty_generate([ job_row(ActiveFixtureJob) ]))
+      end
+
+      expect { run_task("formats:check") }.not_to raise_error
+
+      FileUtils.rm_rf(root.join("spec/fixtures/formats/v0.1.2"))
+      expect { run_task("formats:check") }
+        .to raise_error(SystemExit, /missing N-1 fixtures for v0.1.2/)
+        .and output(/missing N-1 fixtures for v0.1.2/).to_stderr
+    end
+  end
+
   it "fails a shallow clone that cannot prove the N-2 window" do
     prepare_root(version: "0.2.0", tags: %w[0.1.0], shallow: true) do |_root, _source|
       expect { run_task("formats:check") }
@@ -165,9 +184,12 @@ RSpec.describe "formats tasks" do
   it "warns when fewer than two prior release tags are visible beyond the first release" do
     prepare_root(version: "0.2.0", tags: %w[0.1.0]) do |root, source|
       write_job(root, "active_fixture_job", ACTIVE_JOB)
-      folder = root.join("spec/fixtures/formats/v0.2.0")
-      copy_fixture_files(source, folder)
-      File.write(folder.join("jobs.json"), JSON.pretty_generate([ job_row(ActiveFixtureJob) ]))
+      %w[v0.1.0 v0.2.0].each do |name|
+        folder = root.join("spec/fixtures/formats", name)
+        FileUtils.mkdir_p(folder)
+        copy_fixture_files(source, folder)
+        File.write(folder.join("jobs.json"), JSON.pretty_generate([ job_row(ActiveFixtureJob) ]))
+      end
 
       expect { run_task("formats:check") }.not_to raise_error
       expect { run_task("formats:check") }
