@@ -208,6 +208,9 @@ print_config.each do |test|
   if test[:skip_rule] == :on && severity(config, "rafelo/skip-needs-issue") != 2
     problems << "rafelo/skip-needs-issue is off"
   end
+  if test[:role_rule] == :on && severity(config, "rafelo/role-name-from-i18n") != 2
+    problems << "rafelo/role-name-from-i18n is off"
+  end
   case test[:url_rule]
   when :on then problems << "rafelo/no-built-url is off" unless severity(config, "rafelo/no-built-url") == 2
   when :off then problems << "rafelo/no-built-url is on" if severity(config, "rafelo/no-built-url") == 2
