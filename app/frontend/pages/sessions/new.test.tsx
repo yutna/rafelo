@@ -6,7 +6,7 @@ const inertia = vi.hoisted(() => ({
   post: vi.fn(),
   setData: vi.fn(),
   processing: false,
-  callOnError: true,
+  callOnError: false,
 }));
 
 vi.mock("@inertiajs/react", async () => {
@@ -62,7 +62,7 @@ describe("SignIn page", () => {
   beforeEach(() => {
     inertia.errors = {};
     inertia.processing = false;
-    inertia.callOnError = true;
+    inertia.callOnError = false;
     inertia.post.mockClear();
     inertia.setData.mockClear();
   });
@@ -102,6 +102,7 @@ describe("SignIn page", () => {
   });
 
   it("renders and focuses a submitted form field error", async () => {
+    inertia.callOnError = false;
     render(<SignIn {...props} />);
     inertia.errors = { email: "can't be blank" };
 

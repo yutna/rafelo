@@ -19,6 +19,8 @@ vi.mock("@inertiajs/react", () => ({
     processing: inertia.processing,
     setData: inertia.setData,
     transform: () => undefined,
+    // Never invoke the synchronous onError callback: focus must come only
+    // from the rendered server 303 errors prop (FE-13, #2000).
     patch: (_url: string, options?: { onError?: (errors: Record<string, string>) => void }) => {
       inertia.patch(_url, options);
     },
@@ -73,6 +75,7 @@ describe("OrdersEditScreen", () => {
       "/en/example_orders/orders/order-1",
       expect.objectContaining({ onError: expect.any(Function) }),
     );
+    expect(screen.queryByTestId("example_orders.orders.form.base-error")).not.toBeInTheDocument();
     view.rerender(screenElement({ base: "The order changed since you opened it." }));
     await waitFor(() =>
       expect(screen.getByTestId("example_orders.orders.form.base-error")).toHaveFocus(),
@@ -89,6 +92,9 @@ describe("OrdersEditScreen", () => {
       screen.queryByTestId("example_orders.orders.form.customer.error"),
     ).not.toBeInTheDocument();
     submit();
+    expect(
+      screen.queryByTestId("example_orders.orders.form.customer.error"),
+    ).not.toBeInTheDocument();
 
     view.rerender(screenElement({ customerName: "can't be blank" }));
     await waitFor(() =>
