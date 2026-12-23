@@ -15,8 +15,8 @@ KILL_GRACE_SECONDS = 1
 # Every case runs through the timeout path: a stuck guard must not outlive the
 # canary. On timeout the guard gets TERM, then KILL after a short grace, and is
 # reaped in every branch (#1191).
-def run(script, root)
-  run_with_timeout(script, root, TIMEOUT_SECONDS)
+def run(script, root, env = {})
+  run_with_timeout(script, root, TIMEOUT_SECONDS, env)
 end
 
 def signal(name, pid)
@@ -25,9 +25,9 @@ rescue Errno::ESRCH
   nil
 end
 
-def run_with_timeout(script, root, seconds)
+def run_with_timeout(script, root, seconds, env = {})
   output = +""
-  Open3.popen2e(script, "--root", root) do |stdin, stdout, wait|
+  Open3.popen2e(env, script, "--root", root) do |stdin, stdout, wait|
     stdin.close
     begin
       Timeout.timeout(seconds) { output << stdout.read }
@@ -569,6 +569,96 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: CRLF url and at-rule: #{status&.exitstatus}: #{output}"
+  end
+end
+
+# Many unterminated comment openers are recovered in one pass, not one parse
+# per opener (#2026).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.write(File.join(dir, "app", "frontend", "styles", "application.css"),
+             ".x { --v: " + ("/*x" * 20_000) + "; }\n.y { @apply flex; }\n")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  if status.nil?
+    failures += 1
+    warn "apply_check_canary: many unclosed comment openers timed out"
+  elsif status.exitstatus != 1 ||
+        !output.include?("app/frontend/styles/application.css:2") ||
+        !output.include?("apply-outside-design-system") ||
+        !output.include?("checked 1 CSS files; findings=1")
+    failures += 1
+    warn "apply_check_canary: many unclosed comment openers: #{status.exitstatus}: #{output}"
+  end
+end
+
+# Many escaped at-rule names inside one string are normalized in one pass
+# (#2026).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.write(File.join(dir, "app", "frontend", "styles", "application.css"),
+             ".x { content: \"" + ("@\\61 pply " * 300_000) + "\"; }\n")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  if status.nil?
+    failures += 1
+    warn "apply_check_canary: many escaped at-names timed out"
+  elsif !status.success? || !output.include?("checked 1 CSS files; findings=0")
+    failures += 1
+    warn "apply_check_canary: many escaped at-names: #{status&.exitstatus}: #{output}"
+  end
+end
+
+# A CSS listing above Node's default 1 MiB execFileSync buffer is read in full
+# (#2026).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  long_dir = File.join(dir, "engines", "design_system", "long")
+  FileUtils.mkdir_p(long_dir)
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  stem = "a" * 230
+  4_100.times do |i|
+    name = "#{stem}-#{format('%04d', i)}.css"
+    File.write(File.join(long_dir, name), ".x { margin: 0; }\n")
+  end
+  File.write(File.join(dir, "app", "frontend", "styles", "application.css"),
+             ".y { @apply flex; }\n")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status&.exitstatus == 1 &&
+         output.include?("app/frontend/styles/application.css:1") &&
+         output.include?("checked 4101 CSS files; findings=1")
+    failures += 1
+    warn "apply_check_canary: large listing: #{status&.exitstatus}: #{output[-200..]}"
+  end
+end
+
+# A git listing beyond the buffer is reported as a buffer failure, distinct
+# from a real git failure (#2026).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.write(File.join(dir, "app", "frontend", "styles", "application.css"), "body {}\n")
+  fake_bin = File.join(dir, "fake-bin")
+  FileUtils.mkdir_p(fake_bin)
+  fake_git = File.join(fake_bin, "git")
+  File.write(fake_git, <<~RUBY)
+    #!/usr/bin/env ruby
+    STDOUT.binmode
+    STDOUT.write("x\\0" * 9_000_000)
+  RUBY
+  FileUtils.chmod(0o755, fake_git)
+  cases += 1
+  output, status = run(script, dir, { "PATH" => "#{fake_bin}:#{ENV['PATH']}" })
+  unless status&.exitstatus == 1 && output.include?("git ls-files buffer exceeded") &&
+         output.include?("checked 0")
+    failures += 1
+    warn "apply_check_canary: git buffer exceeded: #{status&.exitstatus}: #{output[-200..]}"
   end
 end
 

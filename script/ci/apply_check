@@ -38,13 +38,18 @@ try {
   fail(`apply_check: root does not exist: ${root}; checked 0`);
 }
 
+const MAX_LISTING_BYTES = 16 * 1024 * 1024;
 let listing;
 try {
   listing = execFileSync("git", ["-C", root, "ls-files", "-z", "*.css"], {
     encoding: "utf8",
+    maxBuffer: MAX_LISTING_BYTES,
     stdio: ["ignore", "pipe", "pipe"],
   });
-} catch {
+} catch (error) {
+  if (error.code === "ENOBUFS") {
+    fail("apply_check: git ls-files buffer exceeded; checked 0");
+  }
   fail("apply_check: git ls-files failed; checked 0");
 }
 
@@ -80,8 +85,11 @@ function decodeEscape(source, index) {
 // error, `@ap\70 ly` is name "ap"). Decode such a name and pad it with spaces
 // to the original width, so the parser sees `@apply` and every later position
 // is unchanged. Only a name that decodes to a plain identifier is rewritten.
+// Rewrites are collected as chunks in one scan, so many escaped names stay
+// linear in the source length (#2026).
 function normalizeAtNames(source) {
-  let output = source;
+  const chunks = [];
+  let last = 0;
   let index = 0;
   while (index < source.length) {
     if (source[index] !== "@") {
@@ -111,12 +119,15 @@ function normalizeAtNames(source) {
       const width = cursor - index - 1;
       const padded = name + " ".repeat(width - name.length);
       if (padded.length === width) {
-        output = output.slice(0, index + 1) + padded + output.slice(cursor);
+        chunks.push(source.slice(last, index + 1), padded);
+        last = cursor;
       }
     }
     index = cursor;
   }
-  return output;
+  if (chunks.length === 0) return source;
+  chunks.push(source.slice(last));
+  return chunks.join("");
 }
 
 function offsetOf(source, line, column) {
@@ -131,22 +142,30 @@ function offsetOf(source, line, column) {
 
 // Tailwind 4 keeps the rest of the file live after a `/*` that never closes:
 // `myurl(a/*b)` and a bare `/*` do not comment out a later `@apply` (#2017).
-// PostCSS rejects the file, so the unterminated opener is neutralized and the
-// file is parsed again; the opener is two code units, so positions stay put.
+// PostCSS rejects the file with Unclosed comment at the first such opener.
+// With no `*/` after it, every later `/*` is unterminated too, so all openers
+// are neutralized in one scan and the file is parsed once more; each opener is
+// two code units, so positions stay put (#2026).
 function parseRecovering(source) {
-  let css = source;
-  const neutralized = new Set();
-  for (;;) {
+  try {
+    return { tree: postcss.parse(source) };
+  } catch (error) {
+    if (!/Unclosed comment/.test(error.message) || !error.line) return { error };
+    const offset = offsetOf(source, error.line, error.column);
+    if (offset < 0 || source.slice(offset, offset + 2) !== "/*") return { error };
+    const parts = [];
+    let last = 0;
+    let cursor = offset;
+    while (cursor !== -1) {
+      parts.push(source.slice(last, cursor), "  ");
+      last = cursor + 2;
+      cursor = source.indexOf("/*", last);
+    }
+    parts.push(source.slice(last));
     try {
-      return { tree: postcss.parse(css) };
-    } catch (error) {
-      if (!/Unclosed comment/.test(error.message) || !error.line) return { error };
-      const offset = offsetOf(css, error.line, error.column);
-      if (offset < 0 || css.slice(offset, offset + 2) !== "/*" || neutralized.has(offset)) {
-        return { error };
-      }
-      neutralized.add(offset);
-      css = css.slice(0, offset) + "  " + css.slice(offset + 2);
+      return { tree: postcss.parse(parts.join("")) };
+    } catch (recoveredError) {
+      return { error: recoveredError };
     }
   }
 }
