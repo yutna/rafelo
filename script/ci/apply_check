@@ -99,10 +99,12 @@ function normalizeAtNames(source) {
     let cursor = index + 1;
     let name = "";
     let escaped = false;
+    let lineBreak = false;
     while (cursor < source.length) {
       const char = source[cursor];
       if (char === "\\") {
         escaped = true;
+        if (/[\n\r\f]/.test(source[cursor + 1] ?? "")) lineBreak = true;
         const [decoded, length] = decodeEscape(source, cursor);
         name += decoded;
         cursor += length;
@@ -115,15 +117,12 @@ function normalizeAtNames(source) {
       }
       break;
     }
-    if (escaped && /^[A-Za-z_-][A-Za-z0-9_-]*$/.test(name)) {
+    if (escaped && !lineBreak && /^[A-Za-z_-][A-Za-z0-9_-]*$/.test(name)) {
       const width = cursor - index - 1;
-      const newline = source.indexOf("\n", index);
-      if (newline === -1 || newline >= cursor) {
-        const padded = name + " ".repeat(width - name.length);
-        if (padded.length === width) {
-          chunks.push(source.slice(last, index + 1), padded);
-          last = cursor;
-        }
+      const padded = name + " ".repeat(width - name.length);
+      if (padded.length === width) {
+        chunks.push(source.slice(last, index + 1), padded);
+        last = cursor;
       }
     }
     index = cursor;
