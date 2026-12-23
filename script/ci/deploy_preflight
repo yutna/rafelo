@@ -535,7 +535,7 @@ def effective_user(dockerfile, target: nil, build_args: {})
   effective[selected_index]
 end
 
-# Kamal 2.12 builds the view's image from `builder.dockerfile` (default
+# Kamal 2.13 builds the view's image from `builder.dockerfile` (default
 # `Dockerfile`, read from the repository root), at `builder.target` (default
 # the last stage), with each `builder.args` value replacing the default of the
 # ARG it names, as `--build-arg` does (OPS-06, SEC-07; U1, #2462).
@@ -820,7 +820,7 @@ def file_reference?(token, next_token = nil)
   false
 end
 
-# A3: resolve an adapter name as Kamal 2.12.0's Adapters.lookup does (the four
+# A3: resolve an adapter name as Kamal 2.13.0's Adapters.lookup does (the four
 # aliases in any letter case, otherwise camelize to the adapter class name);
 # the concrete adapter must not be the test adapter or the abstract Base.
 def kamal_secrets_adapter_accepted?(name)
