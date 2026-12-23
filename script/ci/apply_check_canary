@@ -452,6 +452,40 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   end
 end
 
+# A listed path whose decoded bytes do not name the file on disk fails closed
+# with a finding instead of being skipped silently (#2025).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.binwrite(File.join(dir, "app", "frontend", "styles", "\xFF.css".b),
+                ".y { @apply flex; }\n")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status&.exitstatus == 1 && output.include?("apply-check-stat-failed") &&
+         output.include?("checked 1 CSS files; findings=1")
+    failures += 1
+    warn "apply_check_canary: unresolved path bytes: #{status&.exitstatus}: #{output}"
+  end
+end
+
+# A tracked dangling CSS symlink cannot be stat'ed either, so it fails closed.
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.symlink("missing.css", File.join(dir, "app", "frontend", "styles", "broken.css"))
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status&.exitstatus == 1 &&
+         output.include?("app/frontend/styles/broken.css") &&
+         output.include?("apply-check-stat-failed") &&
+         output.include?("checked 1 CSS files; findings=1")
+    failures += 1
+    warn "apply_check_canary: dangling symlink: #{status&.exitstatus}: #{output}"
+  end
+end
+
 # A symlink that stays inside the root is still checked.
 Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "init", "-q")
