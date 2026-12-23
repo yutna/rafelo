@@ -572,6 +572,41 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   end
 end
 
+# An escaped line continuation inside an at-name span must not collapse the
+# newline and shift later finding lines (#2027).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.binwrite(File.join(dir, "app", "frontend", "styles", "application.css"),
+                ".x { content: \"mail @foo\\\nbar\"; }\n.y { @apply flex; }\n")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status&.exitstatus == 1 &&
+         output.include?("app/frontend/styles/application.css:3") &&
+         !output.include?("app/frontend/styles/application.css:2:") &&
+         output.include?("checked 1 CSS files; findings=1")
+    failures += 1
+    warn "apply_check_canary: escaped at-name newline line shift: #{status&.exitstatus}: #{output}"
+  end
+end
+
+# An escaped line continuation in an at-rule name is not normalized into
+# @apply; Tailwind ignores it, so the guard reports no finding (#2027).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.binwrite(File.join(dir, "app", "frontend", "styles", "application.css"),
+                ".y { @ap\\\nply flex; }\n")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status&.success? && output.include?("checked 1 CSS files; findings=0")
+    failures += 1
+    warn "apply_check_canary: escaped at-name line continuation: #{status&.exitstatus}: #{output}"
+  end
+end
+
 # Many unterminated comment openers are recovered in one pass, not one parse
 # per opener (#2026).
 Dir.mktmpdir("rafelo-apply-") do |dir|
