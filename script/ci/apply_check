@@ -117,10 +117,13 @@ function normalizeAtNames(source) {
     }
     if (escaped && /^[A-Za-z_-][A-Za-z0-9_-]*$/.test(name)) {
       const width = cursor - index - 1;
-      const padded = name + " ".repeat(width - name.length);
-      if (padded.length === width) {
-        chunks.push(source.slice(last, index + 1), padded);
-        last = cursor;
+      const newline = source.indexOf("\n", index);
+      if (newline === -1 || newline >= cursor) {
+        const padded = name + " ".repeat(width - name.length);
+        if (padded.length === width) {
+          chunks.push(source.slice(last, index + 1), padded);
+          last = cursor;
+        }
       }
     }
     index = cursor;
