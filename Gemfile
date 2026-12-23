@@ -32,10 +32,10 @@ gem "solid_queue", "1.7.2"
 gem "solid_cable", "4.1.0"
 
 # Reduces boot times through caching; required in config/boot.rb
-gem "bootsnap", "1.27.0", require: false
+gem "bootsnap", "1.27.1", require: false
 
 # Deploy this application anywhere as a Docker container [https://kamal-deploy.org]
-gem "kamal", "2.12.0", require: false
+gem "kamal", "2.13.0", require: false
 
 # Add HTTP asset caching/compression and X-Sendfile acceleration to Puma [https://github.com/basecamp/thruster/]
 gem "thruster", "0.1.27", require: false

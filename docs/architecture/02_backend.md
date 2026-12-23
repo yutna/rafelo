@@ -1355,7 +1355,7 @@ exec "${@}" # the server: the runtime role
 lock, which it takes with `pg_try_advisory_lock`: a second container that
 boots while the first one migrates fails with
 `ActiveRecord::ConcurrentMigrationError` instead of waiting, so its boot
-fails. Kamal 2.12.0 boots the new container on every host at once by default,
+fails. Kamal 2.13.0 boots the new container on every host at once by default,
 so the multi-host profile (OPS-06) sets `boot: limit: 1` in
 `config/deploy.yml`. Kamal then boots one host at a time, primary-role hosts
 first, and starts the next host only after the previous one's new container
@@ -1365,7 +1365,7 @@ the others find nothing pending. A deploy takes about one container boot per
 host. `script/ci/deploy_preflight` fails when `config/deploy.yml` lists more
 than one host and `boot.limit` is not `1` (OPS-06).
 
-**The boot has a deadline.** Kamal 2.12.0 waits `deploy_timeout` (default
+**The boot has a deadline.** Kamal 2.13.0 waits `deploy_timeout` (default
 30 seconds) for a new container to become healthy, passing it to
 kamal-proxy as `deploy-timeout`; when the boot fails, it stops the new
 container while the old one keeps serving. The

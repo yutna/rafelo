@@ -191,7 +191,7 @@ silent pass). Each profile resolves its own `secrets_path` (missing means
 symlinks. Roles and hosts come from Kamal's `servers`: a top-level `servers:`
 array is the web role, a tagged host (`- 192.168.0.1: experiments`) is one
 host in a role list, and a role's `hosts` and a top-level list; a scalar
-`hosts:` value is refused because Kamal 2.12's validator requires an array. An
+`hosts:` value is refused because Kamal 2.13's validator requires an array. An
 entry Kamal drops (an integer or another non-string, non-mapping value) is
 refused, and a `servers` or `env` value of the wrong shape is a preflight
 message prefixed `OPS-06/SEC-07`, never an exception. The sources are
@@ -213,7 +213,7 @@ reference (`file://`, `@`, `--file`, `--out-file`, `--data-file`, `-output`,
 `--f=`, or `--cli-input-json`/`--cli-input-yaml` with a file), expansion or
 unbalanced quote; or A3 `kamal secrets extract ITEM` over a `kamal secrets
 fetch` assigned earlier in the same file to `NAME`, which the extract reads as
-`$NAME` or `${NAME}`, using a Kamal 2.12.0 adapter other than `test` from the
+`$NAME` or `${NAME}`, using a Kamal 2.13.0 adapter other than `test` from the
 table. Every other value fails with one message naming the file and the
 accepted forms, never the value or the line; a single-quoted value is a
 literal and fails. The last source that names the key must have a non-empty

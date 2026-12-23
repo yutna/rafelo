@@ -188,7 +188,7 @@ gem "solid_cable", "4.1.0"
 gem "lograge", "0.15.1"
 gem "strong_migrations" # exact version pinned by each template release
 
-gem "kamal", "2.12.0", require: false
+gem "kamal", "2.13.0", require: false
 gem "thruster", "0.1.27", require: false
 
 # Engines: one gem per engine, found by glob, so a new module does not edit this file (ARCH-11)

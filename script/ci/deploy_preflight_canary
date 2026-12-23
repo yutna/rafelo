@@ -686,7 +686,7 @@ reset
 edit_yaml "$tmp/config/deploy.yml" 'config.delete("deploy_timeout")'
 expect_fail_with "missing deploy_timeout" "deploy_timeout must be a positive integer"
 
-# Kamal 2.12 maps a top-level servers array to the web role; a scalar where a
+# Kamal 2.13 maps a top-level servers array to the web role; a scalar where a
 # mapping belongs is a preflight message, never a TypeError (OPS-06).
 reset
 edit_yaml "$tmp/config/deploy.yml" 'config["servers"] = ["192.168.0.1"]'
@@ -727,7 +727,7 @@ reset
 edit_yaml "$tmp/config/deploy.yml" 'config["servers"]["web"] = { "cmd" => "x" }'
 expect_fail_with "a servers role hash without hosts" "OPS-06/SEC-07: single-host: servers.web must list hosts as an array"
 
-# Kamal 2.12's validator refuses a scalar hosts value even though
+# Kamal 2.13's validator refuses a scalar hosts value even though
 # Role#extract_hosts_from_config would wrap it, so the preflight refuses it
 # too (#1815 was based on the wrong reading; OPS-06, #2360).
 reset
