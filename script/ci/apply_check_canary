@@ -294,8 +294,9 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
 end
 
 # A `/*` that never closes is not a comment to Tailwind 4: the rest of the
-# file stays live and the later @apply applies. Crass/PostCSS consume to EOF,
-# so the guard must recover and still report it (#2017).
+# file stays live and the later @apply applies. PostCSS throws Unclosed
+# comment, so the guard neutralizes the opener and parses again (#2017,
+# #2026).
 Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "init", "-q")
   FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
@@ -960,6 +961,27 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: deep nested rule: #{status&.exitstatus}: #{output}"
+  end
+end
+
+# NBSP and vertical tab are not CSS whitespace, so they do not terminate a
+# hex escape in an at-rule name (#2030).
+[ [ "NBSP after hex escape", ".y { @\\61\u00A0pply flex; }\n", 1, "apply-check-parse-error" ],
+  [ "vertical tab after hex escape", ".y { @\\61\vpply flex; }\n", 0, nil ] ].each do |name, css, code, marker|
+  Dir.mktmpdir("rafelo-apply-") do |dir|
+    git(dir, "init", "-q")
+    FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+    File.write(File.join(dir, "app", "frontend", "styles", "application.css"), css)
+    git(dir, "add", "-A")
+    cases += 1
+    output, status = run(script, dir)
+    expected = code.zero? ? status&.success? && output.include?("checked 1 CSS files; findings=0") :
+      status&.exitstatus == 1 && output.include?(marker) &&
+      output.include?("checked 1 CSS files; findings=1")
+    unless expected && !output.include?("apply-outside-design-system")
+      failures += 1
+      warn "apply_check_canary: #{name}: #{status&.exitstatus}: #{output}"
+    end
   end
 end
 
