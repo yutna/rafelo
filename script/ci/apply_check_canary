@@ -410,6 +410,67 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   end
 end
 
+# A parser failure reports a fixed code and line, never the parser message or
+# source text it quotes (#2024).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.write(File.join(dir, "app", "frontend", "styles", "application.css"),
+             ".x { TOKEN=supersecretvalue; }\n")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status&.exitstatus == 1 &&
+         output.include?("app/frontend/styles/application.css:1") &&
+         output.include?("apply-check-parse-error") &&
+         !output.include?("supersecretvalue") &&
+         !output.include?("Unknown word") &&
+         output.include?("checked 1 CSS files; findings=1")
+    failures += 1
+    warn "apply_check_canary: parser error text: #{status&.exitstatus}: #{output}"
+  end
+end
+
+# A tracked CSS symlink whose real path leaves the root is skipped, so its
+# target is never read or quoted in the log (#2024).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  Dir.mktmpdir("rafelo-secret-") do |outside|
+    secret = File.join(outside, "secret.txt")
+    File.write(secret, ".x { TOKEN=supersecretvalue; }\n")
+    File.symlink(secret, File.join(dir, "app", "frontend", "styles", "secret.css"))
+    git(dir, "add", "-A")
+    cases += 1
+    output, status = run(script, dir)
+    unless status&.success? && output.include?("checked 1 CSS files; findings=0") &&
+           !output.include?("supersecretvalue") &&
+           !output.include?("apply-check-parse-error")
+      failures += 1
+      warn "apply_check_canary: out-of-root symlink: #{status&.exitstatus}: #{output}"
+    end
+  end
+end
+
+# A symlink that stays inside the root is still checked.
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "shared"))
+  File.write(File.join(dir, "app", "frontend", "shared", "real.txt"),
+             ".y { @apply flex; }\n")
+  File.symlink("../shared/real.txt", File.join(dir, "app", "frontend", "styles", "linked.css"))
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status&.exitstatus == 1 && output.include?("app/frontend/styles/linked.css:1") &&
+         output.include?("apply-outside-design-system") &&
+         output.include?("checked 1 CSS files; findings=1")
+    failures += 1
+    warn "apply_check_canary: in-root symlink: #{status&.exitstatus}: #{output}"
+  end
+end
+
 # A /* inside a string is not a comment, so a later @apply is reported.
 Dir.mktmpdir("rafelo-apply-") do |dir|
   git(dir, "init", "-q")
