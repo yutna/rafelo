@@ -139,7 +139,7 @@ must count 1.
 | FE-05 | ESLint: `../` imports, `unicorn/filename-case`, `perfectionist/sort-imports`, `no-restricted-syntax` `typeExports` for exported types in `.tsx` files only (canary: one in a `.tsx` file, the same in a `.ts` file not reported) · TypeScript and Vite aliases generated from the engine list (`npm run aliases:check`) | enforced (type-export selector: verify when adopting) |
 | FE-06 | `better-tailwindcss/no-unknown-classes` (4.10.0; reports "Unknown class detected") with `entryPoint` set to the v4 CSS entry that imports the design_system theme by relative path (canary: a misspelled class) · `prettier-plugin-tailwindcss` with `tailwindStylesheet` on the same entry (`format:check` fails when it cannot resolve the theme) · `@apply` only in design_system CSS (`script/ci/apply_check`) · design_system test: each custom non-color theme token merged with a semantic color of the same prefix keeps both (one `extendTailwindMerge` instance) · design_system components build variants with design_system's own `tv` (`@design_system/internal/tailwind`) | enforced (design_system's own `tv`: review) |
 | FE-07 | ESLint `react/forbid-elements` outside `engines/design_system` (eslint-plugin-react 7.37.5 reports `button`, `input`, `select`, `textarea`; canary at an engine page path) | enforced |
-| FE-08 | ESLint: `echarts`, `@tanstack/react-table`, `react-aria-components`, `@internationalized/date`, `tailwind-variants`, `tailwind-merge` only inside `engines/design_system` · wrapper tests (`AriaComponent` registered, aria on with the translated description, container never `aria-hidden`, "show as table" toggle) · browser test: `role="img"` and a translated `aria-label` on a `th` chart · test that the chart and table wrappers load through `React.lazy` · `th` chart axis test (FE-20) · wrapper test: `init` once per mount (again only after a failure, when a new series arrives; never per change), `setOption` with `notMerge: true`, every theme color non-empty and parseable · oklch-to-hex converter unit test against known Tailwind values · DataTable tests: `getRowId` row test ids, `aria-sort` from the `sort` prop | enforced (within design_system: review) |
+| FE-08 | ESLint: `echarts`, `@tanstack/react-table`, `@tanstack/table-core`, `react-aria-components`, `@internationalized/date`, `tailwind-variants`, and `tailwind-merge` (any group package or subpath) only inside `engines/design_system`, static forms and dynamic `import()` included (the design-system import case table below, I1–I6) · wrapper tests (`AriaComponent` registered, aria on with the translated description, container never `aria-hidden`, "show as table" toggle) · browser test: `role="img"` and a translated `aria-label` on a `th` chart · test that the chart and table wrappers load through `React.lazy` · `th` chart axis test (FE-20) · wrapper test: `init` once per mount (again only after a failure, when a new series arrives; never per change), `setOption` with `notMerge: true`, every theme color non-empty and parseable · oklch-to-hex converter unit test against known Tailwind values · DataTable tests: `getRowId` row test ids, `aria-sort` from the `sort` prop | enforced (within design_system: review) |
 | FE-09 | `tsc` (required `testId` prop) · design_system tests | enforced |
 | FE-10 | `react-hooks` recommended rules · `@eslint-community/eslint-comments/require-description` · React Compiler via `@rolldown/plugin-babel` + `reactCompilerPreset` · Vitest compiles with the same `reactPlugins()`, proven by a render-count test · ratchets on `eslint-disable` and `"use no memo"`; design_system's count is zero, because v9 `useTable` needs no `react-hooks/incompatible-library` disable | enforced |
 | FE-11 | ESLint `react/jsx-no-literals` in feature folders · i18n checks · formatting only in `@design_system/formatters`: ESLint bans `Intl.NumberFormat`, `Intl.RelativeTimeFormat`, and `toFixed` (the usual hand-formatting of money) outside it, dot or computed access (the M rows of 05's banned-forms table list every member spelling), alongside FE-20's date bans · review of typography | enforced (formatting APIs) · verify when adopting (`jsx-no-literals` options) · review (typography) |
@@ -618,6 +618,27 @@ spec calls `have_resolvable_hrefs` (TS-02), which asserts that every `href`,
 `*Href`, and `nav[].path` is a path `Urls` built for the request. Canary
 fixtures under `spec/enforcement/fixtures/` break each restriction once, so a
 typo in a path here fails CI instead of silently exempting everything.
+
+#### Design-system import case table (`eslint.config.mjs`; FE-08, ARCH-10; TS-07)
+
+The `designSystemLibraries` guard bans seven packages and any subpath outside
+`engines/design_system/`: `react-aria-components`, `@internationalized/date`,
+`tailwind-variants`, `tailwind-merge`, `echarts`, `@tanstack/react-table`, and
+`@tanstack/table-core`. The static forms are checked by ESLint 9.39.5
+`no-restricted-imports`; dynamic imports are checked by one `ImportExpression`
+selector over the same package list. This table is the complete contract of
+the guard and is the class fix of protocol section 5 for the gate #2069 loop
+(#1475, #2077). Each row has one canary case in
+`script/ci/eslint/canary_cases.rb`, named with the row ID first.
+
+| Row | Input shape | Result | Source |
+| --- | --- | --- | --- |
+| I1 | A static `import` (default, named, namespace, type-only or side-effect), `export … from`, `export * from`, or `import x = require(…)` of a group package or subpath, outside `engines/design_system/` | Reported by `no-restricted-imports` with the message `Use the @design_system/ component, wrapper, or formatter (FE-07, FE-08, FE-20).` | ESLint 9.39.5 `no-restricted-imports`; FE-08; #1475 |
+| I2 | `import("…")` with a string-literal source naming a group package or subpath, outside `engines/design_system/` | Reported by the one `ImportExpression` selector with the same message. | ESLint 9.39.5 `ImportExpression` selector; FE-08; #2077 |
+| I3 | ``import(`…`)`` with a no-substitution template literal naming a group package or subpath, outside `engines/design_system/` | Reported by the same `ImportExpression` selector with the same message. | ESLint 9.39.5 `ImportExpression` selector; FE-08; #2077 |
+| I4 | `import(expression)` with any other source (an identifier, member, call, concatenation, template literal with expressions, or conditional) | Not reported: the guard matches only a static literal or a no-substitution template literal source; a computed source is outside static analysis. | ESLint 9.39.5 selector; Rule |
+| I5 | Any form in I1–I3 inside `engines/design_system/` (including its internal files, icon map, formatters, and design_system tests) | Allowed: no report from this guard. | FE-08; Rule |
+| I6 | A module path that is not one of the seven packages or a subpath, including a lookalike such as `react-aria-components-extra`, `@tanstack/react-table-core`, or `tailwind-variants-extra` | Not reported by this guard. A subpath of a group package (`tailwind-variants/lite`, `@tanstack/table-core/features`) is I1–I3. | Rule |
 
 ### dependency-cruiser, generated from `package.yml`
 
