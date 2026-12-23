@@ -13,7 +13,12 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 import prettier from "eslint-config-prettier";
 
-import rafelo, { STATE_HOOKS, STATE_HOOKS_MESSAGE } from "./script/ci/eslint/rafelo.mjs";
+import rafelo, {
+  DESIGN_SYSTEM_LIBRARIES,
+  DESIGN_SYSTEM_LIBRARIES_MESSAGE,
+  STATE_HOOKS,
+  STATE_HOOKS_MESSAGE,
+} from "./script/ci/eslint/rafelo.mjs";
 
 const DESIGN_SYSTEM = "engines/design_system/app/frontend";
 const ICON_MAP = `${DESIGN_SYSTEM}/icon.tsx`;
@@ -80,20 +85,8 @@ const IMPORTS = {
   designSystemLibraries: {
     patterns: [
       {
-        group: [
-          "react-aria-components",
-          "@internationalized/date",
-          "tailwind-variants",
-          "tailwind-variants/*",
-          "tailwind-merge",
-          "tailwind-merge/*",
-          "echarts",
-          "echarts/*",
-          "@tanstack/react-table",
-          "@tanstack/table-core",
-          "@tanstack/table-core/*",
-        ],
-        message: "Use the @design_system/ component, wrapper, or formatter (FE-07, FE-08, FE-20).",
+        group: DESIGN_SYSTEM_LIBRARIES.flatMap((name) => [name, `${name}/*`]),
+        message: DESIGN_SYSTEM_LIBRARIES_MESSAGE,
       },
     ],
   },
@@ -280,6 +273,7 @@ export default [
         "icons",
       ),
       "rafelo/no-state-hooks": "error",
+      "rafelo/no-design-system-libraries": "error",
       "no-restricted-syntax": restrictSyntax(
         "formatting",
         "dateGetters",
@@ -319,6 +313,7 @@ export default [
     rules: {
       "no-restricted-imports": restrictImports("base", "engines", "icons", "designSystemInertia"),
       "rafelo/no-state-hooks": "off",
+      "rafelo/no-design-system-libraries": "off",
     },
   },
   {
@@ -326,6 +321,7 @@ export default [
     rules: {
       "no-restricted-imports": restrictImports("base", "engines", "designSystemInertia"),
       "rafelo/no-state-hooks": "off",
+      "rafelo/no-design-system-libraries": "off",
     },
   },
   {

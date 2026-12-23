@@ -12,6 +12,29 @@ import ts from "typescript";
 export const STATE_HOOKS = ["useState", "useReducer", "useActionState", "useOptimistic"];
 export const STATE_HOOKS_MESSAGE = "Use useDomainReducer or useUiState from @core/lib (FE-04).";
 
+// FE-08: the design-system libraries (and any subpath) are restricted outside
+// engines/design_system. eslint.config.mjs uses this list for the static
+// no-restricted-imports group and the dynamic ImportExpression rule below, so
+// the two cannot drift (#2077).
+export const DESIGN_SYSTEM_LIBRARIES = [
+  "react-aria-components",
+  "@internationalized/date",
+  "tailwind-variants",
+  "tailwind-merge",
+  "echarts",
+  "@tanstack/react-table",
+  "@tanstack/table-core",
+];
+export const DESIGN_SYSTEM_LIBRARIES_MESSAGE =
+  "Use the @design_system/ component, wrapper, or formatter (FE-07, FE-08, FE-20).";
+
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replaceAll("/", "\\/");
+const DESIGN_SYSTEM_LIBRARY_PATTERN = `(?:${DESIGN_SYSTEM_LIBRARIES.map(escapeRegExp).join("|")})(?:\\/.*)?`;
+const DESIGN_SYSTEM_IMPORT_SELECTOR =
+  `ImportExpression:matches([source.value=/^${DESIGN_SYSTEM_LIBRARY_PATTERN}$/], ` +
+  `[source.type='TemplateLiteral'][source.expressions.length=0]` +
+  `[source.quasis.0.value.cooked=/^${DESIGN_SYSTEM_LIBRARY_PATTERN}$/])`;
+
 const SKIP_FORMS = JSON.parse(
   readFileSync(new URL("../skip_forms.json", import.meta.url), "utf8"),
 ).forms.map((form) => new RegExp(form.source, form.flags ?? ""));
@@ -1531,6 +1554,28 @@ const noStateHooks = {
   },
 };
 
+// FE-08: the design-system libraries are imported only inside design_system.
+// ESLint 9.39.5 no-restricted-imports does not visit ImportExpression, so one
+// selector over the same package list covers literal and no-substitution
+// template dynamic imports; the config turns the rule off inside design_system.
+const noDesignSystemLibraries = {
+  meta: {
+    type: "problem",
+    docs: {
+      description: "Design-system libraries are imported only inside design_system (FE-08).",
+    },
+    schema: [],
+    messages: { restricted: DESIGN_SYSTEM_LIBRARIES_MESSAGE },
+  },
+  create(context) {
+    return {
+      [DESIGN_SYSTEM_IMPORT_SELECTOR](node) {
+        context.report({ node, messageId: "restricted" });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "rafelo" },
   rules: {
@@ -1538,5 +1583,6 @@ export default {
     "no-built-url": noBuiltUrl,
     "role-name-from-i18n": roleNameFromI18n,
     "no-state-hooks": noStateHooks,
+    "no-design-system-libraries": noDesignSystemLibraries,
   },
 };
