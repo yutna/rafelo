@@ -18,10 +18,11 @@ export function SignInContainer({ signInHref, error }: Props) {
   const [submitState, setSubmitState] = useUiState({ attempt: 0 });
   const formErrors: Record<string, string> = form.errors;
   const baseError = formErrors.base ?? error;
+  const errorSignature = JSON.stringify(formErrors);
 
   useEffect(() => {
-    if (baseError) focusFirstError(formRef.current ?? undefined);
-  }, [baseError, submitState.attempt]);
+    if (baseError || errorSignature !== "{}") focusFirstError(formRef.current ?? undefined);
+  }, [baseError, errorSignature, submitState.attempt]);
 
   return (
     <section className="mx-auto max-w-md px-6 py-24">
