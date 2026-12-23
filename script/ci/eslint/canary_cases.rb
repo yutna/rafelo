@@ -348,9 +348,8 @@ module Rafelo
         { name: "role query unwrapped callee forms",
           fixture: "selectors/role_unwrapped.tsx", path: path[:unit_test],
           rules: [ "rafelo/role-name-from-i18n" ], count: 3 },
-        { name: "direct literal role query name", fixture: "selectors/literal_name.tsx",
-          path: path[:unit_test],
-          rules: [ "no-restricted-syntax", "rafelo/role-name-from-i18n" ], count: 2 },
+        { name: "literal role query name", fixture: "selectors/literal_name.tsx",
+          path: path[:unit_test], rules: [ "rafelo/role-name-from-i18n" ], count: 1 },
         { name: "template literal role query name", fixture: "selectors/template_literal.tsx",
           path: path[:unit_test], rules: [ "rafelo/role-name-from-i18n" ], count: 1 },
         { name: "hoisted role query name", fixture: "selectors/hoisted_literal.tsx",
@@ -721,30 +720,34 @@ module Rafelo
         {
           path: path[:unit_test],
           imports: { names: [ "react" ] },
-          syntax: { include: [ "ByRole", "Property[key.name='name']", "ExportDefaultDeclaration" ] },
+          syntax: { include: [ "ExportDefaultDeclaration" ], exclude: [ "ByRole" ] },
           url_rule: :off,
           skip_rule: :on,
+          role_rule: :on,
           jsx_no_literals: :off
         },
         {
           path: path[:engine_e2e],
-          syntax: { include: [ "ByRole" ] },
+          syntax: { exclude: [ "ByRole" ] },
           url_rule: :off,
-          skip_rule: :on
+          skip_rule: :on,
+          role_rule: :on
         },
         {
           path: path[:core_domain_test],
-          syntax: { include: [ "ByRole" ], exclude: [ "getFullYear" ] },
+          syntax: { exclude: [ "ByRole", "getFullYear" ] },
           url_rule: :off,
-          skip_rule: :on
+          skip_rule: :on,
+          role_rule: :on
         },
         {
           path: path[:design_system_test],
           imports: { absent_names: [ "react" ] },
           state_hooks: :off,
-          syntax: { include: [ "ByRole" ] },
+          syntax: { exclude: [ "ByRole" ] },
           url_rule: :off,
-          skip_rule: :on
+          skip_rule: :on,
+          role_rule: :on
         },
         {
           path: path[:home_page],

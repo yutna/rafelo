@@ -41,7 +41,8 @@ const DS_INERTIA_MESSAGE =
   "design_system takes only Link and Deferred from Inertia; visits, page props, and forms belong to the engines (FE-03).";
 const TEXT_QUERY =
   "/^((get|query|find)(All)?By(Text|LabelText|PlaceholderText|DisplayValue|Title|AltText)|getBy(Label|Placeholder)|locator|querySelector(All)?)$/";
-const ROLE_QUERY = "/^(get|query|find)(All)?ByRole$/";
+// Accessible names of role queries are owned by the local
+// rafelo/role-name-from-i18n rule, including literal names (TS-04, #1998).
 
 const IMPORTS = {
   base: {
@@ -206,14 +207,6 @@ const SYNTAX = {
   selectors: [
     { selector: `CallExpression[callee.property.name=${TEXT_QUERY}]`, message: SELECTOR_MESSAGE },
     { selector: `CallExpression[callee.name=${TEXT_QUERY}]`, message: SELECTOR_MESSAGE },
-    {
-      selector: `CallExpression[callee.property.name=${ROLE_QUERY}] Property[key.name='name'] > Literal`,
-      message: "Take the accessible name from the i18n helper, not a literal (TS-04).",
-    },
-    {
-      selector: `CallExpression[callee.name=${ROLE_QUERY}] Property[key.name='name'] > Literal`,
-      message: "Take the accessible name from the i18n helper, not a literal (TS-04).",
-    },
   ],
 };
 
