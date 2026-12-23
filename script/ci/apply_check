@@ -172,16 +172,36 @@ for (const path of files) {
   if (path.startsWith("engines/design_system/")) continue;
 
   const absolute = join(root, path);
-  let target = absolute;
+  let info;
   try {
-    if (lstatSync(absolute).isSymbolicLink()) {
-      target = realpathSync(absolute);
-      if (!insideRoot(target)) continue;
-    }
-    if (!statSync(target).isFile()) continue;
+    info = lstatSync(absolute);
   } catch {
+    console.error(`${path}: apply-check-stat-failed`);
+    findings += 1;
     continue;
   }
+
+  let target = absolute;
+  if (info.isSymbolicLink()) {
+    try {
+      target = realpathSync(absolute);
+    } catch {
+      console.error(`${path}: apply-check-stat-failed`);
+      findings += 1;
+      continue;
+    }
+    if (!insideRoot(target)) continue;
+  }
+
+  let fileInfo;
+  try {
+    fileInfo = statSync(target);
+  } catch {
+    console.error(`${path}: apply-check-stat-failed`);
+    findings += 1;
+    continue;
+  }
+  if (!fileInfo.isFile()) continue;
 
   let source;
   try {
