@@ -45,7 +45,8 @@ const PLAYWRIGHT_TYPES = path.join(
 // installed package's own declarations and take every Page/Frame method whose
 // first parameter is `selector`. A selector on a locator chain is caught by
 // the always-selector methods below. Methods returning Page or Frame feed the
-// receiver-chain resolver below (#2009).
+// receiver-chain resolver below, and Browser/BrowserContext Page factories
+// feed awaited explicit page fixtures (#2009, #2977).
 function playwrightTypeNames(node) {
   if (!node) return [];
   if (ts.isParenthesizedTypeNode(node)) return playwrightTypeNames(node.type);
@@ -54,6 +55,19 @@ function playwrightTypeNames(node) {
     return [node.typeName.text];
   }
   return [];
+}
+
+function playwrightTypeContains(node, names) {
+  if (!node) return false;
+  if (ts.isParenthesizedTypeNode(node)) return playwrightTypeContains(node.type, names);
+  if (ts.isUnionTypeNode(node) || ts.isIntersectionTypeNode(node)) {
+    return node.types.some((type) => playwrightTypeContains(type, names));
+  }
+  if (ts.isTypeReferenceNode(node)) {
+    if (ts.isIdentifier(node.typeName) && names.has(node.typeName.text)) return true;
+    return (node.typeArguments ?? []).some((argument) => playwrightTypeContains(argument, names));
+  }
+  return false;
 }
 
 function playwrightMethodSets() {
@@ -73,9 +87,21 @@ function playwrightMethodSets() {
   );
   const selectorMethods = new Set();
   const chainMethods = new Set();
+  const factoryMethods = new Set();
+  const pageOrFrame = new Set(["Page", "Frame"]);
   for (const statement of source.statements) {
     if (!ts.isInterfaceDeclaration(statement)) continue;
-    if (statement.name.text !== "Page" && statement.name.text !== "Frame") continue;
+    const interfaceName = statement.name.text;
+    if (interfaceName === "Browser" || interfaceName === "BrowserContext") {
+      for (const member of statement.members) {
+        if (!ts.isMethodSignature(member)) continue;
+        if (playwrightTypeContains(member.type, pageOrFrame)) {
+          factoryMethods.add(member.name.getText(source));
+        }
+      }
+      continue;
+    }
+    if (interfaceName !== "Page" && interfaceName !== "Frame") continue;
     for (const member of statement.members) {
       if (!ts.isMethodSignature(member)) continue;
       const name = member.name.getText(source);
@@ -98,11 +124,14 @@ function playwrightMethodSets() {
     );
     process.exit(1);
   }
-  return { selectorMethods, chainMethods };
+  return { selectorMethods, chainMethods, factoryMethods };
 }
 
-const { selectorMethods: PAGE_SELECTOR_METHODS, chainMethods: CHAIN_RETURNING_METHODS } =
-  playwrightMethodSets();
+const {
+  selectorMethods: PAGE_SELECTOR_METHODS,
+  chainMethods: CHAIN_RETURNING_METHODS,
+  factoryMethods: PAGE_FACTORY_METHODS,
+} = playwrightMethodSets();
 const ALWAYS_SELECTOR_METHODS = new Set(["locator", "frameLocator", "dragAndDrop"]);
 const PLAYWRIGHT_RECEIVERS = new Set(["page", "frame"]);
 const FORBIDDEN_BY =
@@ -156,10 +185,13 @@ function calleeReceiver(callee) {
   return null;
 }
 
-// TS-04 receiver resolution (#2009): a Playwright page/frame fixture reaches a
-// call through a destructured callback parameter ({ page: p }), a local alias
-// (const p = page), or a Page/Frame-returning chain (page.frame(...)). Follow
-// TypeScript's lexical scopes instead of checking the receiver's spelling.
+// TS-04 receiver resolution (#2009, #2977): a Playwright page/frame fixture
+// reaches a call through a destructured callback parameter ({ page: p }), a
+// local, assigned, loop or destructured alias, an awaited browser/context
+// factory (await browser.newPage()), a TypeScript wrapper, or a Page/Frame
+// returning chain (page.frame(...)). Follow TypeScript's lexical scopes with a
+// fail-closed fallback to the page/frame receiver name when an alias cannot be
+// modelled.
 function makeScope(parent) {
   return { parent, bindings: new Map() };
 }
@@ -207,46 +239,121 @@ function bindParameter(parameter, scope) {
   bindPattern(parameter.name, scope, typeNames.includes("Page") || typeNames.includes("Frame"));
 }
 
+function bindVariableName(name, initializer, scope) {
+  if (ts.isIdentifier(name)) {
+    scope.bindings.set(
+      name.text,
+      initializer ? { kind: "alias", expression: initializer, scope } : { kind: "variable" },
+    );
+    return;
+  }
+  if (ts.isObjectBindingPattern(name)) {
+    for (const element of name.elements) {
+      if (element.dotDotDotToken) continue;
+      let key = null;
+      if (element.propertyName) {
+        if (ts.isIdentifier(element.propertyName) || ts.isStringLiteral(element.propertyName)) {
+          key = element.propertyName.text;
+        }
+      } else if (ts.isIdentifier(element.name)) {
+        key = element.name.text;
+      }
+      if (key && PLAYWRIGHT_RECEIVERS.has(key) && ts.isIdentifier(element.name)) {
+        scope.bindings.set(element.name.text, { kind: "fixture" });
+      } else {
+        bindVariableName(element.name, null, scope);
+      }
+    }
+    return;
+  }
+  if (ts.isArrayBindingPattern(name)) {
+    for (const element of name.elements) {
+      if (ts.isBindingElement(element)) bindVariableName(element.name, null, scope);
+    }
+  }
+}
+
 function bindVariables(statements, scope) {
   for (const statement of statements) {
     if (!ts.isVariableStatement(statement)) continue;
     for (const declaration of statement.declarationList.declarations) {
-      if (!ts.isIdentifier(declaration.name)) continue;
-      scope.bindings.set(
-        declaration.name.text,
-        declaration.initializer
-          ? { kind: "alias", expression: declaration.initializer, scope }
-          : { kind: "variable" },
-      );
+      bindVariableName(declaration.name, declaration.initializer, scope);
     }
   }
 }
 
-function resolvePlaywrightIdentifier(identifier, scope, seen) {
-  for (let current = scope; current; current = current.parent) {
-    const binding = current.bindings.get(identifier.text);
-    if (!binding) continue;
-    if (binding.kind === "fixture") return true;
-    if (binding.kind === "alias") {
-      if (seen.has(binding)) return false;
-      seen.add(binding);
-      return expressionIsPlaywright(binding.expression, binding.scope, seen);
-    }
-    return false;
+function bindLoopVariable(initializer, iterable, scope) {
+  if (!initializer) return;
+  const name = ts.isVariableDeclarationList(initializer)
+    ? initializer.declarations[0].name
+    : initializer;
+  if (!name) return;
+  const expression = unwrapExpression(iterable);
+  const element =
+    ts.isArrayLiteralExpression(expression) && expression.elements.length === 1
+      ? expression.elements[0]
+      : null;
+  if (ts.isIdentifier(name)) {
+    scope.bindings.set(
+      name.text,
+      element ? { kind: "alias", expression: element, scope } : { kind: "variable" },
+    );
+    return;
   }
-  // A bare snippet or an unannotated global fixture still names `page`/`frame`.
+  bindVariableName(name, null, scope);
+}
+
+function findBinding(name, scope) {
+  for (let current = scope; current; current = current.parent) {
+    const binding = current.bindings.get(name);
+    if (binding) return binding;
+  }
+  return null;
+}
+
+function unwrapExpression(expression) {
+  let current = expression;
+  while (current) {
+    if (
+      ts.isParenthesizedExpression(current) ||
+      ts.isAsExpression(current) ||
+      ts.isTypeAssertionExpression(current) ||
+      ts.isNonNullExpression(current) ||
+      ts.isSatisfiesExpression(current) ||
+      ts.isAwaitExpression(current)
+    ) {
+      current = current.expression;
+      continue;
+    }
+    break;
+  }
+  return current;
+}
+
+function resolvePlaywrightIdentifier(identifier, scope, seen) {
+  const binding = findBinding(identifier.text, scope);
+  if (!binding) return PLAYWRIGHT_RECEIVERS.has(identifier.text);
+  if (binding.kind === "fixture") return true;
+  if (binding.kind === "alias") {
+    if (!seen.has(binding)) {
+      seen.add(binding);
+      if (expressionIsPlaywright(binding.expression, binding.scope, seen)) return true;
+    }
+  }
   return PLAYWRIGHT_RECEIVERS.has(identifier.text);
 }
 
 function expressionIsPlaywright(expression, scope, seen = new Set()) {
-  if (!expression) return false;
-  if (ts.isIdentifier(expression)) {
-    return resolvePlaywrightIdentifier(expression, scope, seen);
+  const node = unwrapExpression(expression);
+  if (!node) return false;
+  if (ts.isIdentifier(node)) {
+    return resolvePlaywrightIdentifier(node, scope, seen);
   }
-  if (ts.isCallExpression(expression)) {
-    const callee = expression.expression;
+  if (ts.isCallExpression(node)) {
+    const callee = node.expression;
     if (ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)) {
       const name = calleeName(callee);
+      if (name && PAGE_FACTORY_METHODS.has(name)) return true;
       if (name && CHAIN_RETURNING_METHODS.has(name)) {
         return expressionIsPlaywright(callee.expression, scope, seen);
       }
@@ -283,6 +390,27 @@ for (const [file, relative] of files) {
       visit(node.body);
       scope = outer;
       return;
+    }
+    if (ts.isForOfStatement(node)) {
+      visit(node.expression);
+      const outer = scope;
+      scope = makeScope(outer);
+      bindLoopVariable(node.initializer, node.expression, scope);
+      visit(node.statement);
+      scope = outer;
+      return;
+    }
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isIdentifier(node.left)
+    ) {
+      const binding = findBinding(node.left.text, scope);
+      if (binding) {
+        binding.kind = "alias";
+        binding.expression = node.right;
+        binding.scope = scope;
+      }
     }
     if (ts.isCallExpression(node)) {
       const name = calleeName(node.expression);
