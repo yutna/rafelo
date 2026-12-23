@@ -102,6 +102,57 @@ Dir.mktmpdir("rafelo-selectors-empty-") do |tmp|
   end
 end
 
+# An adopted app keeps the script at <app>/script/ci/ and resolves Playwright
+# declarations from that app root with one finding (#2005, TS-04, TS-07).
+Dir.mktmpdir("rafelo-selectors-adopted-") do |app|
+  script_ci = File.join(app, "script", "ci")
+  FileUtils.mkdir_p(script_ci)
+  adopted_script = File.join(script_ci, "test_selectors")
+  FileUtils.cp(script, adopted_script)
+  FileUtils.cp(File.join(root, "script", "ci", "test_selectors.mjs"),
+               File.join(script_ci, "test_selectors.mjs"))
+  File.chmod(0o755, adopted_script)
+  File.symlink(File.join(root, "node_modules"), File.join(app, "node_modules"))
+  FileUtils.mkdir_p(File.join(app, "e2e"))
+  File.write(File.join(app, "e2e", "thing.spec.ts"), "await page.click('.danger');\n")
+
+  output, status = Open3.capture2e(adopted_script, "--root", app)
+  cases.append([ "adopted app layout", "e2e/thing.spec.ts", "", 1 ])
+  unless status.exitstatus == 1 && output.include?("bad-selector") &&
+         output.include?("e2e/thing.spec.ts") && output.include?("findings=1")
+    failures += 1
+    warn "test_selectors_canary: adopted app layout exited #{status.exitstatus}, expected 1 with one finding"
+    warn output
+  end
+end
+
+# Missing Playwright declarations at the app root fail closed with the
+# verbose message, not an empty method set (#2005, TS-04, TS-07).
+Dir.mktmpdir("rafelo-selectors-adopted-missing-") do |app|
+  script_ci = File.join(app, "script", "ci")
+  FileUtils.mkdir_p(script_ci)
+  adopted_script = File.join(script_ci, "test_selectors")
+  FileUtils.cp(script, adopted_script)
+  FileUtils.cp(File.join(root, "script", "ci", "test_selectors.mjs"),
+               File.join(script_ci, "test_selectors.mjs"))
+  File.chmod(0o755, adopted_script)
+  FileUtils.mkdir_p(File.join(app, "node_modules"))
+  File.symlink(File.join(root, "node_modules", "typescript"),
+               File.join(app, "node_modules", "typescript"))
+  FileUtils.mkdir_p(File.join(app, "e2e"))
+  File.write(File.join(app, "e2e", "thing.spec.ts"), "await page.click('.danger');\n")
+
+  output, status = Open3.capture2e(adopted_script, "--root", app)
+  cases.append([ "missing Playwright declarations", "no declarations", "", 1 ])
+  unless status.exitstatus == 1 &&
+         output.include?("cannot read Playwright declarations") &&
+         output.include?("install the dev dependencies before running this guard")
+    failures += 1
+    warn "test_selectors_canary: missing declarations exited #{status.exitstatus}, expected 1"
+    warn output
+  end
+end
+
 if failures.positive?
   warn "test_selectors_canary: checked #{cases.length} cases; failures=#{failures}"
   exit 1
