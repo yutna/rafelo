@@ -187,14 +187,30 @@ if (designSystem) {
   );
   write(
     join(root, "engines/design_system/app/frontend/internal/catalogs.generated.ts"),
-    `// Generated from config/locales.yml; do not edit.\n${imports.join("\n")}\n\nexport const catalogs: Record<string, Record<string, unknown>> = {\n${entries.join("\n")}\n};\n`,
+    [
+      "// Generated from config/locales.yml; do not edit.",
+      imports.join("\n"),
+      "",
+      "export const catalogs: Record<string, Record<string, unknown>> = {",
+      entries.join("\n"),
+      "};",
+      "",
+    ].join("\n"),
   );
 }
 
 const localesFile = join(root, "engines/core/app/frontend/contracts/locales.generated.ts");
 write(
   localesFile,
-  `// Generated from config/locales.yml; do not edit.\nimport { z } from "zod";\n\nexport const localeSchema = z.enum(${JSON.stringify(locales)} as const);\nexport type Locale = z.infer<typeof localeSchema>;\nexport const defaultLocale: Locale = ${JSON.stringify(localesConfig.default)};\n`,
+  [
+    "// Generated from config/locales.yml; do not edit.",
+    'import { z } from "zod";',
+    "",
+    `export const localeSchema = z.enum(${JSON.stringify(locales)} as const);`,
+    "export type Locale = z.infer<typeof localeSchema>;",
+    `export const defaultLocale: Locale = ${JSON.stringify(localesConfig.default)};`,
+    "",
+  ].join("\n"),
 );
 
 const existingApps = readdirSync(join(root, "app/frontend/locales"), { withFileTypes: true })

@@ -77,9 +77,9 @@ write_or_check(File.join(root, "app", "frontend", "tsconfig.json"), "#{JSON.pret
 
 tooling = project("./", "tooling",
   include: %w[
-    e2e/**/* engines/*/e2e/**/* script/**/*.ts script/**/*.mts playwright.config.ts
-    vite.config.mts vitest.config.mts vitest.setup.ts config/frontend_aliases.mts
-    config/frontend_react.mts engines/*/vitest.config.mts
+    e2e/**/* engines/*/e2e/**/* script/**/*.ts script/**/*.mts script/**/*.cts
+    playwright.config.ts vite.config.mts vitest.config.mts vitest.setup.ts
+    config/**/*.mts config/**/*.cts engines/*/vitest.config.mts
   ],
   references: every_engine)
 write_or_check(File.join(root, "tsconfig.tooling.json"), "#{JSON.pretty_generate(tooling)}\n", check, errors)

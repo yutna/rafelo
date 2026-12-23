@@ -12,12 +12,13 @@
     "engines/*/e2e/**/*",
     "script/**/*.ts",
     "script/**/*.mts",
+    "script/**/*.cts",
     "playwright.config.ts",
     "vite.config.mts",
     "vitest.config.mts",
     "vitest.setup.ts",
-    "config/frontend_aliases.mts",
-    "config/frontend_react.mts",
+    "config/**/*.mts",
+    "config/**/*.cts",
     "engines/*/vitest.config.mts"
   ],
   "references": [
