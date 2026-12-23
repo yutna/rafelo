@@ -50,6 +50,22 @@ def git(dir, *args)
   abort "apply_check_canary: git #{args.join(' ')} failed: #{output}" unless status.success?
 end
 
+def traversable_path(path)
+  changed = []
+  directory = File.dirname(File.expand_path(path))
+  until directory == File.dirname(directory)
+    mode = File.stat(directory).mode & 0o7777
+    if (mode & 0o001).zero?
+      changed << [ directory, mode ]
+      FileUtils.chmod(mode | 0o001, directory)
+    end
+    directory = File.dirname(directory)
+  end
+  yield
+ensure
+  changed.reverse_each { |directory, mode| FileUtils.chmod(mode, directory) }
+end
+
 failures = 0
 cases = 0
 
@@ -407,6 +423,84 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: non-ASCII path: #{status&.exitstatus}: #{output}"
+  end
+end
+
+# A parse error that survives comment recovery fails closed with the parse
+# error code, line and finding count (#2028).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.write(File.join(dir, "app", "frontend", "styles", "application.css"),
+             ".y { @apply flex; }\n.x { color: red; = }\n")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status&.exitstatus == 1 &&
+         output.include?("app/frontend/styles/application.css:2") &&
+         output.include?("apply-check-parse-error") &&
+         output.include?("checked 1 CSS files; findings=1")
+    failures += 1
+    warn "apply_check_canary: surviving parse error: #{status&.exitstatus}: #{output}"
+  end
+end
+
+# A listed CSS file that cannot be read is a finding, not a silent pass
+# (#2028). A root runner can read mode 000, so run the guard as an
+# unprivileged user on the accessible fixture; CI fails if the case cannot run.
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  locked = File.join(dir, "app", "frontend", "styles", "locked.css")
+  File.write(locked, ".y { @apply flex; }\n")
+  git(dir, "add", "-A")
+  FileUtils.chmod(0o000, locked)
+  cases += 1
+  begin
+    if !File.readable?(locked)
+      output, status = run(script, dir)
+      unless status&.exitstatus == 1 &&
+             output.include?("app/frontend/styles/locked.css: unreadable") &&
+             output.include?("checked 1 CSS files; findings=1")
+        failures += 1
+        warn "apply_check_canary: unreadable file: #{status&.exitstatus}: #{output}"
+      end
+    else
+      setpriv = ENV.fetch("PATH", "").split(File::PATH_SEPARATOR)
+                    .map { |path| File.join(path, "setpriv") }
+                    .find { |path| File.executable?(path) }
+      if setpriv
+        resolved_node, _resolved_error, resolved_status = Open3.capture3(
+          "node", "-e", "process.stdout.write(process.execPath)"
+        )
+        resolved_node = "node" unless resolved_status.success? && !resolved_node.empty?
+        FileUtils.chmod(0o755, dir)
+        env = {
+          "HOME" => dir,
+          "PATH" => ENV.fetch("PATH", ""),
+          "GIT_CONFIG_COUNT" => "1",
+          "GIT_CONFIG_KEY_0" => "safe.directory",
+          "GIT_CONFIG_VALUE_0" => "*"
+        }
+        output, status = traversable_path(script) do
+          Open3.capture2e(env, setpriv, "--reuid=65534", "--regid=65534", "--clear-groups",
+                          resolved_node, script, "--root", dir)
+        end
+        unless status&.exitstatus == 1 &&
+               output.include?("app/frontend/styles/locked.css: unreadable") &&
+               output.include?("checked 1 CSS files; findings=1")
+          failures += 1
+          warn "apply_check_canary: unreadable file: #{status&.exitstatus}: #{output}"
+        end
+      elsif ENV["CI"] == "true" || ENV["GITHUB_ACTIONS"] == "true"
+        failures += 1
+        warn "apply_check_canary: skipped the unreadable-file case in CI; setpriv is unavailable"
+      else
+        warn "apply_check_canary: skipping the unreadable-file case; the runner can read mode 000"
+      end
+    end
+  ensure
+    FileUtils.chmod(0o644, locked)
   end
 end
 
