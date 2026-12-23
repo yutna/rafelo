@@ -99,8 +99,8 @@ GEM
       public_suffix (>= 2.0.2, < 8.0)
     ast (2.4.3)
     aws-eventstream (1.4.1)
-    aws-partitions (1.1318.0)
-    aws-sdk-core (3.275.0)
+    aws-partitions (1.1326.0)
+    aws-sdk-core (3.278.0)
       aws-eventstream (~> 1, >= 1.4.1)
       aws-partitions (~> 1, >= 1.992.0)
       aws-sigv4 (~> 1.9)
@@ -109,11 +109,11 @@ GEM
       jmespath (~> 1, >= 1.6.1)
       logger
       rexml (~> 3.4, >= 3.4.2)
-    aws-sdk-kms (1.146.0)
-      aws-sdk-core (~> 3, >= 3.274.0)
+    aws-sdk-kms (1.149.0)
+      aws-sdk-core (~> 3, >= 3.278.0)
       aws-sigv4 (~> 1.5)
-    aws-sdk-s3 (1.247.0)
-      aws-sdk-core (~> 3, >= 3.274.0)
+    aws-sdk-s3 (1.249.0)
+      aws-sdk-core (~> 3, >= 3.277.0)
       aws-sdk-kms (~> 1)
       aws-sigv4 (~> 1.5)
     aws-sigv4 (1.12.1)
@@ -242,6 +242,7 @@ GEM
       net-smtp
     marcel (1.2.1)
     mini_mime (1.1.5)
+    mini_portile2 (2.8.9)
     minitest (6.1.0)
       drb (~> 2.0)
       prism (>= 1.5, < 3)
@@ -268,6 +269,9 @@ GEM
     net-ssh (7.3.10)
       logger
     nio4r (2.7.5)
+    nokogiri (1.19.7)
+      mini_portile2 (~> 2.8.2)
+      racc (~> 1.4)
     nokogiri (1.19.7-aarch64-linux-gnu)
       racc (~> 1.4)
     nokogiri (1.19.7-aarch64-linux-musl)
@@ -388,7 +392,7 @@ GEM
       io-console (~> 0.9)
     request_store (1.7.0)
       rack (>= 1.4)
-    rexml (3.4.8)
+    rexml (3.5.2)
     rspec-core (3.13.7)
       rspec-support (~> 3.13.0)
     rspec-expectations (3.13.6)
@@ -517,7 +521,7 @@ PLATFORMS
   x86_64-linux-musl
 
 DEPENDENCIES
-  aws-sdk-s3 (= 1.247.0)
+  aws-sdk-s3 (= 1.249.0)
   bootsnap (= 1.27.1)
   brakeman (= 8.1.1)
   bundler-audit (= 0.9.3)
@@ -575,10 +579,10 @@ CHECKSUMS
   addressable (2.10.0) sha256=5e13b9c001adf01dd65ad6e0d2a91d2bc07885c0ff2b83f48cbcd95e08d9de62
   ast (2.4.3) sha256=954615157c1d6a382bc27d690d973195e79db7f55e9765ac7c481c60bdb4d383
   aws-eventstream (1.4.1) sha256=ceb6a99c61df4bb00344e54aed0351574beca24f87a0d1487d1d2ed80929ce96
-  aws-partitions (1.1318.0) sha256=7ce8d11e650692451594f3720c187f4c3a6ec518b013ba7be90164f7790c4709
-  aws-sdk-core (3.275.0) sha256=bed4b48407a74887253b860d4878e6e51b3af577d4d57152b19a9115c8991314
-  aws-sdk-kms (1.146.0) sha256=3c99d0fc02244c4d5ca5c916b322f0ee1faa3f1bd52de4324b9431d87c68665e
-  aws-sdk-s3 (1.247.0) sha256=51c9b7825e81304ebdd2eb0f451fec9e86d368893126884e5f847e216fb0e3c4
+  aws-partitions (1.1326.0) sha256=c6b94c98ecb257d994d8d60e1ed961e9749c8ef787893821d6564e5fa63d2545
+  aws-sdk-core (3.278.0) sha256=dca1c81b43682a8efc15a08a513da926a68bfa1db51427d4cd5d238a012d8a85
+  aws-sdk-kms (1.149.0) sha256=3e245e309b7403b19046f1546f425a24d83ae1f94928e9e49df6d6569fa04661
+  aws-sdk-s3 (1.249.0) sha256=f63e6f97ca743f613490dc3dd64c7e6a37f04094d90e305a247032693e6059fc
   aws-sigv4 (1.12.1) sha256=6973ff95cb0fd0dc58ba26e90e9510a2219525d07620c8babeb70ef831826c00
   base64 (0.3.0) sha256=27337aeabad6ffae05c265c450490628ef3ebd4b67be58257393227588f5a97b
   bcrypt_pbkdf (1.1.2) sha256=c2414c23ce66869b3eb9f643d6a3374d8322dfb5078125c82792304c10b94cf6
@@ -645,6 +649,7 @@ CHECKSUMS
   mail (2.9.1) sha256=06574eca475253d6c18145dd70af80d0eb970182d55053497c5f4d797ea160e8
   marcel (1.2.1) sha256=1678e9360e32f9eafa917c80029e2f6d10b2715c66a4b87b6d0da9b9cd1f859f
   mini_mime (1.1.5) sha256=8681b7e2e4215f2a159f9400b5816d85e9d8c6c6b491e96a12797e798f8bccef
+  mini_portile2 (2.8.9) sha256=0cd7c7f824e010c072e33f68bc02d85a00aeb6fce05bb4819c03dfd3c140c289
   minitest (6.1.0) sha256=ff373595aa8888631e8a5463986a76b3845346ae6d7fa46e139c1633d418076e
   msgpack (1.8.7) sha256=dfefec761b5f9047e6e8d95d2c7f8af4b3725d984a01942adc533aa819a2df33
   mutex_m (0.3.0) sha256=cfcb04ac16b69c4813777022fdceda24e9f798e48092a2b817eb4c0a782b0751
@@ -658,6 +663,7 @@ CHECKSUMS
   net-smtp (0.5.2) sha256=35103cc04d6b2d94632f9928ede07483c24b70b9c0db1f231fea43909b678f3c
   net-ssh (7.3.10) sha256=8b54591acc8f9dbb63cd906add66a816c302f950cf92137b14155e809abea472
   nio4r (2.7.5) sha256=6c90168e48fb5f8e768419c93abb94ba2b892a1d0602cb06eef16d8b7df1dca1
+  nokogiri (1.19.7) sha256=abe94507c54cb18f872777b16bdca4aad32b1abdc4c52fe843f1c80fbdf992b8
   nokogiri (1.19.7-aarch64-linux-gnu) sha256=8f5e15d299602456406e1f03a9f3456cceb33a0722811e818d2ee2214eb4c84a
   nokogiri (1.19.7-aarch64-linux-musl) sha256=efe0c3602e6e54521bc21c681930ce5568e2d11203de17400710b2b3ca2e4cb4
   nokogiri (1.19.7-arm-linux-gnu) sha256=7fd1907125691aa89e838cc91161761c758b4e17bb32f0dd9b5515a82cc759af
@@ -712,7 +718,7 @@ CHECKSUMS
   regexp_parser (2.13.1) sha256=5aedb6b7c35688f51e86eef17a15374dfd287c83f4ca644b2c5f3ec50a33b44b
   reline (0.8.0) sha256=20788797551cb692dfb7a6b7e2b7e4de8560f31ba96c13582b359c5851f59837
   request_store (1.7.0) sha256=e1b75d5346a315f452242a68c937ef8e48b215b9453a77a6c0acdca2934c88cb
-  rexml (3.4.8) sha256=bea035564803d2b68ec88d389c0adfc04f425ce1367b10e50b6eda70622ad5ee
+  rexml (3.5.2) sha256=29fd9a1f0562a45eb9c4244d814731bac8371e587d22bf4a10ba472222640d0a
   rspec-core (3.13.7) sha256=c64ff16d9788119805cbc6a3f4b6d87cc22417c2d25976a3330de136896b5469
   rspec-expectations (3.13.6) sha256=bf538ca6d367ff5b0d85a87fdb5c0c6038f2cd1308a0eeba07476caa02d22f35
   rspec-mocks (3.13.9) sha256=ea5c7ff3054a6098ca6039aacef80aec69d5a8a3ef80be8fc88337359b672a30
