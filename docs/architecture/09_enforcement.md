@@ -362,6 +362,11 @@ const TEXT_QUERY =
 // Accessible names of role queries are owned by the local
 // rafelo/role-name-from-i18n rule, including literal names (TS-04, #1998).
 
+const DESIGN_SYSTEM_LIBRARIES = ["react-aria-components", "@internationalized/date", "tailwind-variants",
+  "tailwind-merge", "echarts", "@tanstack/react-table", "@tanstack/table-core"];
+const DESIGN_SYSTEM_LIBRARIES_MESSAGE =
+  "Use the @design_system/ component, wrapper, or formatter (FE-07, FE-08, FE-20).";
+
 const IMPORTS = {
   base: {
     patterns: [
@@ -383,9 +388,8 @@ const IMPORTS = {
   },
   designSystemLibraries: {
     patterns: [{
-      group: ["react-aria-components", "@internationalized/date", "tailwind-variants", "tailwind-variants/*",
-        "tailwind-merge", "tailwind-merge/*", "echarts", "echarts/*", "@tanstack/react-table"],
-      message: "Use the @design_system/ component, wrapper, or formatter (FE-07, FE-08, FE-20)." }],
+      group: DESIGN_SYSTEM_LIBRARIES.flatMap((name) => [name, `${name}/*`]),
+      message: DESIGN_SYSTEM_LIBRARIES_MESSAGE }],
   },
   icons: {
     patterns: [{ group: ["lucide-react", "lucide-react/*"], message: "Use @design_system/icon (FE-17)." }],
@@ -401,6 +405,9 @@ const IMPORTS = {
 // it resolves the member's object through the scope to a namespace or default import of
 // `react`, so `React.useState`, `R.useState`, `React["useState"]`, and a destructuring of
 // the import are findings, and a same-named member on another object is not (#2530).
+// FE-08's dynamic-import guard is the local `rafelo/no-design-system-libraries`
+// (one ImportExpression selector over DESIGN_SYSTEM_LIBRARIES and /* subpaths);
+// the design_system block turns it off (I1–I6 in the case table).
 
 const SYNTAX = {
   formatting: [
@@ -463,6 +470,7 @@ export default [
       "no-restricted-imports": restrictImports(
         "base", "stateHooks", "usePage", "engines", "designSystemLibraries", "icons"),
       "rafelo/no-state-hooks": "error",
+      "rafelo/no-design-system-libraries": "error",
       "no-restricted-syntax": restrictSyntax("formatting", "dateGetters", "glob", "classComponents"),
       // FE-18, ARCH-10: the one evaluated URL rule (script/ci/eslint/rafelo.mjs), a canary per class.
       "rafelo/no-built-url": "error",
@@ -590,7 +598,11 @@ included, and none of them in a `.ts` file; `classComponents` reports
 `Component`, `React.Component`, `PureComponent`, and a class expression,
 also in another file of the `error_boundary/` folder. Only design_system may
 import the UI libraries and `@internationalized/date` (`lucide-react` only in
-its icon map). The reverse holds for Inertia: every folder outside
+its icon map); ESLint reports every static import form and, through the local
+`rafelo/no-design-system-libraries` rule's one `ImportExpression` selector,
+literal and no-substitution template dynamic imports of any of the seven group
+packages and their subpaths outside design_system (the design-system import
+case table, I1–I6). The reverse holds for Inertia: every folder outside
 design_system may import it, and design_system, its icon map included, takes
 only `Link` and `Deferred` (`designSystemInertia`, FE-03). With ESLint 9.39.5
 that allow-list reports `router`, `usePage`, `useForm`, a default import, a
