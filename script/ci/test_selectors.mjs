@@ -267,8 +267,28 @@ function bindVariableName(name, initializer, scope) {
     return;
   }
   if (ts.isArrayBindingPattern(name)) {
+    const unwrapped = initializer ? unwrapExpression(initializer) : null;
+    const elements =
+      unwrapped && ts.isArrayLiteralExpression(unwrapped) ? unwrapped.elements : null;
+    let index = 0;
     for (const element of name.elements) {
-      if (ts.isBindingElement(element)) bindVariableName(element.name, null, scope);
+      if (!ts.isBindingElement(element)) {
+        index += 1;
+        continue;
+      }
+      let elementInitializer = null;
+      if (elements) {
+        if (index < elements.length && !ts.isSpreadElement(elements[index])) {
+          elementInitializer = elements[index];
+        }
+      } else if (initializer && iterableContainsPlaywright(initializer, scope)) {
+        elementInitializer = initializer;
+      }
+      if (element.dotDotDotToken && initializer && iterableContainsPlaywright(initializer, scope)) {
+        elementInitializer = initializer;
+      }
+      bindVariableName(element.name, elementInitializer, scope);
+      index += 1;
     }
   }
 }
@@ -288,19 +308,12 @@ function bindLoopVariable(initializer, iterable, scope) {
     ? initializer.declarations[0].name
     : initializer;
   if (!name) return;
-  const expression = unwrapExpression(iterable);
-  const element =
-    ts.isArrayLiteralExpression(expression) && expression.elements.length === 1
-      ? expression.elements[0]
-      : null;
+  const playwright = iterableContainsPlaywright(iterable, scope);
   if (ts.isIdentifier(name)) {
-    scope.bindings.set(
-      name.text,
-      element ? { kind: "alias", expression: element, scope } : { kind: "variable" },
-    );
+    scope.bindings.set(name.text, playwright ? { kind: "fixture" } : { kind: "variable" });
     return;
   }
-  bindVariableName(name, null, scope);
+  bindVariableName(name, playwright ? iterable : null, scope);
 }
 
 function findBinding(name, scope) {
@@ -362,6 +375,19 @@ function expressionIsPlaywright(expression, scope, seen = new Set()) {
   return false;
 }
 
+function iterableContainsPlaywright(expression, scope) {
+  const node = unwrapExpression(expression);
+  if (!node) return false;
+  if (ts.isArrayLiteralExpression(node)) {
+    return node.elements.some((element) =>
+      ts.isSpreadElement(element)
+        ? iterableContainsPlaywright(element.expression, scope)
+        : expressionIsPlaywright(element, scope),
+    );
+  }
+  return expressionIsPlaywright(node, scope);
+}
+
 let findings = 0;
 function report(relative, line) {
   console.log(`${relative}:${line}: ${MESSAGE}`);
@@ -407,9 +433,15 @@ for (const [file, relative] of files) {
     ) {
       const binding = findBinding(node.left.text, scope);
       if (binding) {
-        binding.kind = "alias";
-        binding.expression = node.right;
-        binding.scope = scope;
+        const wasPlaywright = expressionIsPlaywright(node.left, scope);
+        const isPlaywright = expressionIsPlaywright(node.right, scope);
+        if (isPlaywright) {
+          binding.kind = "fixture";
+        } else if (!wasPlaywright) {
+          binding.kind = "alias";
+          binding.expression = node.right;
+          binding.scope = scope;
+        }
       }
     }
     if (ts.isCallExpression(node)) {
