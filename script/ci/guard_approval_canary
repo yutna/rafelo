@@ -808,6 +808,32 @@ Dir.mktmpdir("rafelo-guard-ownership-") do |dir|
     warn "guard_approval_canary: email owner did not fail clearly: exited #{status}: #{output}"
   end
 
+  # A line with a team and a user login can be approved by the user login;
+  # the team alone cannot approve or make the line fail closed (WF-03, #1973).
+  File.write(File.join(dir, ".github", "CODEOWNERS"),
+             "/script/ci/ @example-org/team @alice\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "mixed team and user owner")
+  base = git(dir, "rev-parse", "HEAD").strip
+  File.write(File.join(dir, "script", "ci", "mixed.rb"), "one\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-q", "-m", "mixed owner guard")
+  alice = reviews(dir, "mixed-alice", [
+    { "user" => { "login" => "alice" }, "state" => "APPROVED" }
+  ])
+  cases += 1
+  status, output = run_case(script, dir, base, empty, "pull_request", "outsider")
+  if status != 1 || !output.include?("without an approval") || !output.include?("mixed.rb")
+    failures += 1
+    warn "guard_approval_canary: mixed team and user owner without approval: exited #{status}: #{output}"
+  end
+  cases += 1
+  status, output = run_case(script, dir, base, alice, "pull_request", "outsider")
+  if status != 0
+    failures += 1
+    warn "guard_approval_canary: mixed team and user owner with user approval: exited #{status}: #{output}"
+  end
+
   # The template's @OWNER placeholder parses as a user login; a fresh
   # adopter's first pull request cannot replace it either.
   File.write(File.join(dir, ".github", "CODEOWNERS"),
