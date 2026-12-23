@@ -10,8 +10,8 @@
 "use strict";
 
 const { execFileSync } = require("node:child_process");
-const { readFileSync, statSync } = require("node:fs");
-const { join, resolve } = require("node:path");
+const { lstatSync, readFileSync, realpathSync, statSync } = require("node:fs");
+const { isAbsolute, join, relative, resolve, sep } = require("node:path");
 const postcss = require("postcss");
 
 function fail(message) {
@@ -162,31 +162,40 @@ function applyLines(source) {
   return { lines: [...new Set(lines)] };
 }
 
+function insideRoot(target) {
+  const rel = relative(root, target);
+  return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
 let findings = 0;
 for (const path of files) {
   if (path.startsWith("engines/design_system/")) continue;
 
   const absolute = join(root, path);
+  let target = absolute;
   try {
-    if (!statSync(absolute).isFile()) continue;
+    if (lstatSync(absolute).isSymbolicLink()) {
+      target = realpathSync(absolute);
+      if (!insideRoot(target)) continue;
+    }
+    if (!statSync(target).isFile()) continue;
   } catch {
     continue;
   }
 
   let source;
   try {
-    source = readFileSync(absolute, "utf8");
+    source = readFileSync(target, "utf8");
   } catch (error) {
-    console.error(`${path}: unreadable: ${error.message}`);
+    console.error(`${path}: unreadable: ${error.code ?? "error"}`);
     findings += 1;
     continue;
   }
 
   const result = applyLines(source);
   if (result.error) {
-    console.error(
-      `${path}: apply-check-parse-error: ${result.error.reason ?? result.error.message}`,
-    );
+    const line = Number.isInteger(result.error.line) ? `:${result.error.line}` : "";
+    console.error(`${path}${line}: apply-check-parse-error`);
     findings += 1;
     continue;
   }
