@@ -4,9 +4,11 @@
 // PostCSS parses the whole stylesheet, including native nesting, and its AST
 // keeps every at-rule at every depth (#2016). Comments, strings and url()
 // values are not at-rules, so `content: "@apply"` and `/* @apply */` stay
-// legal (#1161, #1199, #1200). PostCSS resolves the CSS escapes the previous
-// scanners had to decode by hand, except in an at-rule name; those names are
-// normalized before parsing so `@\61 pply` is still `@apply` (#2018).
+// legal (#1161, #1199, #1200). PostCSS leaves CSS escapes unresolved in
+// identifiers (`postcss.parse(".a\\62 c{}")` keeps `.a\62 c`) and in function
+// names such as `u\72l(`; an escaped `url(` reaches the recovery below as an
+// unclosed comment (#2018). At-rule names are the exception the guard
+// normalizes before parsing so `@\61 pply` is still `@apply` (#2018).
 "use strict";
 
 const { execFileSync } = require("node:child_process");
@@ -63,30 +65,30 @@ function preprocess(source) {
 }
 
 // [decoded text, code units consumed] for the CSS escape at index. The input
-// is already preprocessed, so the only newline left is LF.
+// is already preprocessed, so CSS whitespace left is only tab, LF and space.
 function decodeEscape(source, index) {
   const hex = /^[0-9A-Fa-f]{1,6}/.exec(source.slice(index + 1));
   if (hex) {
     let end = index + 1 + hex[0].length;
-    if (end < source.length && /\s/.test(source[end])) {
-      end += source[end] === "\r" && source[end + 1] === "\n" ? 2 : 1;
-    }
+    if (end < source.length && /[\t\n ]/.test(source[end])) end += 1;
     const code = parseInt(hex[0], 16);
     const valid = code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
     return [valid ? String.fromCodePoint(code) : "\uFFFD", end - index];
   }
   if (index + 1 >= source.length) return ["\uFFFD", 1];
   const next = source[index + 1];
-  if (next === "\n" || next === "\r" || next === "\f") return ["", 2];
+  if (next === "\n") return ["", 2];
   return [next, 2];
 }
 
 // PostCSS does not decode escapes in an at-rule name (`@\61 pply` is an
 // error, `@ap\70 ly` is name "ap"). Decode such a name and pad it with spaces
-// to the original width, so the parser sees `@apply` and every later position
-// is unchanged. Only a name that decodes to a plain identifier is rewritten.
-// Rewrites are collected as chunks in one scan, so many escaped names stay
-// linear in the source length (#2026).
+// to the original width, so the parser sees `@apply` without shifting
+// positions; a span containing an escaped newline is left to the parser
+// because replacing the newline would move later lines (#2027). Only a name
+// that decodes to a plain identifier is rewritten. Rewrites are collected as
+// chunks in one scan, so many escaped names stay linear in the source length
+// (#2026).
 function normalizeAtNames(source) {
   const chunks = [];
   let last = 0;
