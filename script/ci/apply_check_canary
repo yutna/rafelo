@@ -963,6 +963,27 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   end
 end
 
+# NBSP and vertical tab are not CSS whitespace, so they do not terminate a
+# hex escape in an at-rule name (#2030).
+[ [ "NBSP after hex escape", ".y { @\\61\u00A0pply flex; }\n", 1, "apply-check-parse-error" ],
+  [ "vertical tab after hex escape", ".y { @\\61\vpply flex; }\n", 0, nil ] ].each do |name, css, code, marker|
+  Dir.mktmpdir("rafelo-apply-") do |dir|
+    git(dir, "init", "-q")
+    FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+    File.write(File.join(dir, "app", "frontend", "styles", "application.css"), css)
+    git(dir, "add", "-A")
+    cases += 1
+    output, status = run(script, dir)
+    expected = code.zero? ? status&.success? && output.include?("checked 1 CSS files; findings=0") :
+      status&.exitstatus == 1 && output.include?(marker) &&
+      output.include?("checked 1 CSS files; findings=1")
+    unless expected && !output.include?("apply-outside-design-system")
+      failures += 1
+      warn "apply_check_canary: #{name}: #{status&.exitstatus}: #{output}"
+    end
+  end
+end
+
 if failures.positive?
   warn "apply_check_canary: checked #{cases} cases; failures=#{failures}"
   exit 1
