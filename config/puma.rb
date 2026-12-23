@@ -35,13 +35,6 @@ port ENV.fetch("PORT", 3000)
 plugin :tmp_restart
 
 # Run the Solid Queue supervisor inside of Puma for single-server deployments.
-# Name each process's PostgreSQL connections so the production-image boot proof
-# can check the Puma server and the Solid Queue worker separately (OPS-06,
-# OPS-08).
-if ENV["SOLID_QUEUE_IN_PUMA"]
-  ENV["PGAPPNAME"] = "puma"
-  SolidQueue::Supervisor.before_boot { ENV["PGAPPNAME"] = "solid_queue" }
-end
 plugin :solid_queue if ENV["SOLID_QUEUE_IN_PUMA"]
 
 # Specify the PID file. Defaults to tmp/pids/server.pid in development.

@@ -154,10 +154,21 @@ RSpec.describe "Deployment profiles" do
     expect(entrypoint).to include('exec "${@}"')
     puma = File.read(Rails.root.join("config/puma.rb"))
     expect(puma).to include('plugin :solid_queue if ENV["SOLID_QUEUE_IN_PUMA"]')
-    expect(puma).to include('ENV["PGAPPNAME"] = "puma"')
-    expect(puma).to include('SolidQueue::Supervisor.before_boot { ENV["PGAPPNAME"] = "solid_queue" }')
+    expect(puma).not_to include("PGAPPNAME")
+    expect(puma).not_to include("SolidQueue::Supervisor")
     expect(File.read(Rails.root.join("config/queue.yml")))
       .to include('processes: <%= ENV.fetch("JOB_CONCURRENCY", 1) %>')
+  end
+
+  it "loads config/puma.rb through Puma's DSL before the Rails app boots" do
+    _out, err, status = Open3.capture3(
+      { "SOLID_QUEUE_IN_PUMA" => "true" },
+      "bundle", "exec", "ruby", "-e",
+      'require "puma/cli"; Puma::CLI.new(["-C", "config/puma.rb", "--bind", "tcp://127.0.0.1:0"])',
+      chdir: Rails.root.to_s
+    )
+
+    expect(status).to be_success, err
   end
 
   it "runs Thruster in front of Puma in the one production image" do
