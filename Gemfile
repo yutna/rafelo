@@ -8,7 +8,7 @@ gem "rails", "8.1.4.1"
 gem "propshaft", "1.3.2"
 gem "pundit", "2.5.2"
 # Use PostgreSQL as the database for Active Record
-gem "faraday", "2.15.1"
+gem "faraday", "2.16.0"
 gem "faraday-net_http_persistent", "2.3.1"
 gem "net-http-persistent", "4.0.8"
 gem "stoplight", "6.0.1"
