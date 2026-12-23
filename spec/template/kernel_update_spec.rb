@@ -80,7 +80,12 @@ RSpec.describe "bin/kernel_update" do
   # WF-03/SEC-16: a root-only entry is a guard path this repository owns and an
   # adopted app does not have. If a shared guard path is listed here, the
   # template never guards it in an adopter, and a normal change to it merges
-  # there without an owner.
+  # there without an owner. root_only_paths are repository paths and
+  # adopter_paths are rendered adopter destinations; this check does not map a
+  # template source path to its rendered destination (for example
+  # template/.github/workflows/ci.yml -> .github/workflows/ci.yml), so a
+  # root-only source entry that renders elsewhere is not detected here. The
+  # CODEOWNERS parity spec above guards the list (WF-03, #1983).
   describe "root-only guard paths" do
     it "lists only paths an adopted app does not have" do
       shipped = root_only_paths.select { |path| shipped_to_adopters?(path, adopter_paths) }
@@ -93,6 +98,16 @@ RSpec.describe "bin/kernel_update" do
       reclassified = root_only_paths + [ shared ]
 
       expect(reclassified.select { |path| shipped_to_adopters?(path, adopter_paths) }).to eq([ shared ])
+    end
+
+    it "rejects a shared directory reclassified as root-only, with or without a trailing slash" do
+      expect(adopter_paths).to include("app/frontend/entrypoints/application.tsx")
+
+      [ "app/frontend/", "app/frontend" ].each do |directory|
+        reclassified = root_only_paths + [ directory ]
+
+        expect(reclassified.select { |path| shipped_to_adopters?(path, adopter_paths) }).to eq([ directory ])
+      end
     end
   end
 
