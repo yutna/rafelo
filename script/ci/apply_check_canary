@@ -480,7 +480,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
           "PATH" => ENV.fetch("PATH", ""),
           "GIT_CONFIG_COUNT" => "1",
           "GIT_CONFIG_KEY_0" => "safe.directory",
-          "GIT_CONFIG_VALUE_0" => "*",
+          "GIT_CONFIG_VALUE_0" => "*"
         }
         output, status = traversable_path(script) do
           Open3.capture2e(env, setpriv, "--reuid=65534", "--regid=65534", "--clear-groups",
