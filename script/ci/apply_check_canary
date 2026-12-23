@@ -171,6 +171,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   output, status = run(script, dir)
   unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: url and at-rule: #{status&.exitstatus}: #{output}"
@@ -188,6 +189,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   output, status = run(script, dir)
   unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: quoted url and at-rule: #{status&.exitstatus}: #{output}"
@@ -205,6 +207,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   output, status = run(script, dir)
   unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: escaped url and at-rule: #{status&.exitstatus}: #{output}"
@@ -225,6 +228,7 @@ end
     output, status = run(script, dir)
     expected = "app/frontend/styles/application.css:#{line}"
     unless status&.exitstatus == 1 && output.include?(expected) &&
+           output.include?("apply-outside-design-system") &&
            output.include?("checked 1 CSS files; findings=1")
       failures += 1
       warn "apply_check_canary: #{name}: #{status&.exitstatus}: #{output}"
@@ -245,6 +249,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   output, status = run(script, dir)
   unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:3") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: escaped form feed: #{status&.exitstatus}: #{output}"
@@ -262,6 +267,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   output, status = run(script, dir)
   unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: uppercase url and at-rule: #{status&.exitstatus}: #{output}"
@@ -280,6 +286,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   output, status = run(script, dir)
   unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: uppercase at-rule: #{status&.exitstatus}: #{output}"
@@ -299,6 +306,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   output, status = run(script, dir)
   unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: myurl unclosed comment: #{status&.exitstatus}: #{output}"
@@ -315,6 +323,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   cases += 1
   output, status = run(script, dir)
   unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: top-level unclosed comment: #{status&.exitstatus}: #{output}"
@@ -332,6 +341,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   cases += 1
   output, status = run(script, dir)
   unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: overlapping comment close: #{status&.exitstatus}: #{output}"
@@ -348,6 +358,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   cases += 1
   output, status = run(script, dir)
   unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: top-level overlapping close: #{status&.exitstatus}: #{output}"
@@ -368,6 +379,7 @@ end
     output, status = run(script, dir)
     unless status&.exitstatus == 1 &&
            output.include?("app/frontend/styles/application.css:#{line}:") &&
+           output.include?("apply-outside-design-system") &&
            output.include?("checked 1 CSS files; findings=1")
       failures += 1
       warn "apply_check_canary: #{name}: #{status&.exitstatus}: #{output}"
@@ -386,6 +398,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   output, status = run(script, dir)
   unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: escaped at-rule name: #{status&.exitstatus}: #{output}"
@@ -403,6 +416,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   cases += 1
   output, status = run(script, dir)
   unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: non-UTF-8 stylesheet: #{status&.exitstatus}: #{output}"
@@ -420,6 +434,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   cases += 1
   output, status = run(script, dir)
   unless status&.exitstatus == 1 && output.include?("app/frontend/styles/naïve.css:1") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: non-ASCII path: #{status&.exitstatus}: #{output}"
@@ -610,6 +625,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   output, status = run(script, dir)
   unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: string then at-rule: #{status&.exitstatus}: #{output}"
@@ -643,6 +659,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   output, status = run(script, dir)
   unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: at-rule beside a string: #{status&.exitstatus}: #{output}"
@@ -660,6 +677,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   output, status = run(script, dir)
   unless status&.exitstatus == 1 && output.include?("app/frontend/styles/application.css:2") &&
          !output.include?("app/frontend/styles/application.css:1:") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: CRLF url and at-rule: #{status&.exitstatus}: #{output}"
@@ -679,6 +697,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   unless status&.exitstatus == 1 &&
          output.include?("app/frontend/styles/application.css:3") &&
          !output.include?("app/frontend/styles/application.css:2:") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 1 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: escaped at-name newline line shift: #{status&.exitstatus}: #{output}"
@@ -761,6 +780,7 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   output, status = run(script, dir)
   unless status&.exitstatus == 1 &&
          output.include?("app/frontend/styles/application.css:1") &&
+         output.include?("apply-outside-design-system") &&
          output.include?("checked 4101 CSS files; findings=1")
     failures += 1
     warn "apply_check_canary: large listing: #{status&.exitstatus}: #{output[-200..]}"
@@ -828,6 +848,118 @@ Dir.mktmpdir("rafelo-apply-") do |dir|
   elsif !status.success? || !output.include?("checked 1 CSS files; findings=0")
     failures += 1
     warn "apply_check_canary: line continuations: #{status&.exitstatus}: #{output}"
+  end
+end
+
+# The design_system exemption matches the directory prefix, not a sibling
+# engine name such as engines/design_system_evil (#2029).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "engines", "design_system_evil", "app", "frontend"))
+  File.write(File.join(dir, "engines", "design_system_evil", "app", "frontend", "evil.css"),
+             ".y { @apply flex; }\n")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status&.exitstatus == 1 &&
+         output.include?("engines/design_system_evil/app/frontend/evil.css:1") &&
+         output.include?("apply-outside-design-system") &&
+         output.include?("checked 1 CSS files; findings=1")
+    failures += 1
+    warn "apply_check_canary: design_system_evil boundary: #{status&.exitstatus}: #{output}"
+  end
+end
+
+# A mid-name escape still decodes to @apply (#2029).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.write(File.join(dir, "app", "frontend", "styles", "application.css"),
+             ".x { color: red; }\n.y { @ap\\70 ly flex; }\n")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status&.exitstatus == 1 &&
+         output.include?("app/frontend/styles/application.css:2") &&
+         output.include?("apply-outside-design-system") &&
+         output.include?("checked 1 CSS files; findings=1")
+    failures += 1
+    warn "apply_check_canary: mid-name escape: #{status&.exitstatus}: #{output}"
+  end
+end
+
+# A lone CR is a newline too, so the @apply on the second line reports line 2
+# (#2029).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.binwrite(File.join(dir, "app", "frontend", "styles", "application.css"),
+                ".x { margin: 0; }\r.y { @apply flex; }\r")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status&.exitstatus == 1 &&
+         output.include?("app/frontend/styles/application.css:2") &&
+         output.include?("apply-outside-design-system") &&
+         output.include?("checked 1 CSS files; findings=1")
+    failures += 1
+    warn "apply_check_canary: lone CR line ending: #{status&.exitstatus}: #{output}"
+  end
+end
+
+# @apply inside @supports, @container and @scope is still an at-rule (#2029).
+[ [ "supports block", "@supports (display: flex) {\n  .y { @apply flex; }\n}\n", 2 ],
+  [ "container block", "@container (min-width: 20rem) {\n  .y { @apply flex; }\n}\n", 2 ],
+  [ "scope block", "@scope (.a) {\n  .y { @apply flex; }\n}\n", 2 ] ].each do |name, css, line|
+  Dir.mktmpdir("rafelo-apply-") do |dir|
+    git(dir, "init", "-q")
+    FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+    File.write(File.join(dir, "app", "frontend", "styles", "application.css"), css)
+    git(dir, "add", "-A")
+    cases += 1
+    output, status = run(script, dir)
+    unless status&.exitstatus == 1 &&
+           output.include?("app/frontend/styles/application.css:#{line}:") &&
+           output.include?("apply-outside-design-system") &&
+           output.include?("checked 1 CSS files; findings=1")
+      failures += 1
+      warn "apply_check_canary: #{name}: #{status&.exitstatus}: #{output}"
+    end
+  end
+end
+
+# @apply in a url() value or an attribute selector is not an at-rule (#2029).
+[ [ "url value", ".x { background: url(@apply.png); }\n" ],
+  [ "attribute selector", "[data-x=\"@apply\"] { color: red; }\n" ] ].each do |name, css|
+  Dir.mktmpdir("rafelo-apply-") do |dir|
+    git(dir, "init", "-q")
+    FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+    File.write(File.join(dir, "app", "frontend", "styles", "application.css"), css)
+    git(dir, "add", "-A")
+    cases += 1
+    output, status = run(script, dir)
+    unless status&.success? && output.include?("checked 1 CSS files; findings=0")
+      failures += 1
+      warn "apply_check_canary: #{name}: #{status&.exitstatus}: #{output}"
+    end
+  end
+end
+
+# @apply is found at a depth below a nested rule inside a nested rule (#2029).
+Dir.mktmpdir("rafelo-apply-") do |dir|
+  git(dir, "init", "-q")
+  FileUtils.mkdir_p(File.join(dir, "app", "frontend", "styles"))
+  File.write(File.join(dir, "app", "frontend", "styles", "application.css"),
+             ".a {\n  .b {\n    & .c { @apply flex; }\n  }\n}\n")
+  git(dir, "add", "-A")
+  cases += 1
+  output, status = run(script, dir)
+  unless status&.exitstatus == 1 &&
+         output.include?("app/frontend/styles/application.css:3") &&
+         output.include?("apply-outside-design-system") &&
+         output.include?("checked 1 CSS files; findings=1")
+    failures += 1
+    warn "apply_check_canary: deep nested rule: #{status&.exitstatus}: #{output}"
   end
 end
 
