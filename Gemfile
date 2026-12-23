@@ -80,7 +80,7 @@ end
 group :test do
   gem "json_schemer", "2.5.0"
   gem "prosopite", "2.5.0"
-  gem "webmock", "5.1.0"
+  gem "webmock", "5.1.1"
 end
 
 gem "strong_migrations", "3.0.0"
