@@ -1003,12 +1003,13 @@ closed:
   absolute origin, and any other template or concatenation that starts with
   an app path, unless every use of its value renders text: a JSX child, a
   non-URL attribute of an intrinsic element, an argument or result of a
-  string method, an argument of the `t` helper, a `.map` result, or a
+  string method, an argument of the `t` helper, a `.map` result, a data value
+  inside a `JSON.stringify` argument or a fetch call's options argument, or a
   variable whose every use is one of these; a variable exported or used in a
   URL context still reports (the local rule `rafelo/no-built-url` in
   `script/ci/eslint/rafelo.mjs`). The canaries are its fixture classes, among
   them `` `/${app.locale}/sign_in` ``, `"/invoices/" + id`, an element `href`
-  assignment and `setAttribute("href", …)`.
+  assignment, `setAttribute("href", …)` and a fetch options JSON payload.
 - On the Rails side, views never use `raw` or `html_safe` on dynamic data
   (Brakeman).
 
