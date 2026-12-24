@@ -1161,6 +1161,64 @@ const bindingUse = (declarator, context, seen) => {
     : "other";
 };
 
+// A value inside a JSON literal serialized by the global `JSON.stringify`, or
+// inside the options argument of a fetch call, is data, not a URL (#2086). A
+// shadowed `JSON` is not the global serializer and stays outside this seam.
+const isGlobalJsonStringify = (callee, context) => {
+  if (callee?.type !== "MemberExpression" || memberName(callee) !== "stringify") return false;
+  const object = callee.object;
+  if (object?.type !== "Identifier" || object.name !== "JSON") return false;
+  const sourceCode = context.sourceCode ?? context.getSourceCode();
+  const variable = findVariable(sourceCode.getScope(object), "JSON");
+  return !variable || variable.defs.length === 0;
+};
+
+const isFetchCall = (call, context) =>
+  isBrowserFetch(call.callee) ||
+  (call.callee?.type === "MemberExpression" &&
+    memberName(call.callee) === "fetch" &&
+    !isCacheFetch(call.callee, context));
+
+// Follow an expression through object and array literals to a data boundary:
+// the first argument of the global `JSON.stringify` or the options second
+// argument of a fetch call. Any other parent stops the walk, so a URL sink
+// inside a payload still reports.
+const isPayloadData = (node, context) => {
+  let current = node;
+  for (;;) {
+    const parent = current.parent;
+    if (!parent) return false;
+    if (parent.type === "Property" && parent.value === current) {
+      current = parent;
+      continue;
+    }
+    if (parent.type === "SpreadElement" && parent.argument === current) {
+      current = parent;
+      continue;
+    }
+    if (parent.type === "ObjectExpression" || parent.type === "ArrayExpression") {
+      if (
+        parent.type === "ObjectExpression" &&
+        current.type !== "Property" &&
+        current.type !== "SpreadElement"
+      ) {
+        return false;
+      }
+      if (parent.type === "ArrayExpression" && !parent.elements.includes(current)) return false;
+      current = parent;
+      continue;
+    }
+    if (parent.type === "CallExpression" && parent.arguments.includes(current)) {
+      if (parent.arguments[0] === current && isGlobalJsonStringify(parent.callee, context)) {
+        return true;
+      }
+      if (parent.arguments[1] === current && isFetchCall(parent, context)) return true;
+      return false;
+    }
+    return false;
+  }
+};
+
 // The consumption of a value: "text" when every use renders text, "url" when
 // a URL sink takes it, "other" when it escapes the rule (an export, an
 // unknown call, a property). One classifier follows the value through
@@ -1190,6 +1248,7 @@ const consumption = (node, context, seen = new Set()) => {
 const consumptionWalk = (node, context, seen = new Set()) => {
   let current = node;
   for (;;) {
+    if (isPayloadData(current, context)) return "text";
     const parent = current.parent;
     if (!parent) return "other";
     if (WRAPPERS.has(parent.type)) {
