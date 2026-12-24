@@ -35,6 +35,12 @@ end
 if url_cases_without_count.any?
   abort "eslint_canary: URL case without a count: #{url_cases_without_count.first[:name]}; checked 0 (TS-07)"
 end
+url_cases_without_messages = cases.select do |test|
+  test[:rules].include?("rafelo/no-built-url") && !test[:message_ids]
+end
+if url_cases_without_messages.any?
+  abort "eslint_canary: URL case without message_ids: #{url_cases_without_messages.first[:name]}; checked 0 (TS-07)"
+end
 
 failures = 0
 checks = 0
@@ -111,6 +117,14 @@ cases.each_with_index do |test, index|
   if test[:count] && expected.length != test[:count]
     failures += 1
     warn "eslint_canary: #{test[:name]} reported #{expected.length} times, expected #{test[:count]}"
+  end
+  if test[:message_ids]
+    actual_ids = expected.map { |message| message["messageId"] }.compact.sort
+    expected_ids = test[:message_ids].sort
+    if actual_ids != expected_ids
+      failures += 1
+      warn "eslint_canary: #{test[:name]} reported message kinds #{actual_ids.inspect}, expected #{expected_ids.inspect}"
+    end
   end
 end
 
