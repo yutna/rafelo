@@ -815,13 +815,31 @@ module Rafelo
         },
         {
           path: path[:use_ui_state],
-          imports: { names: [ "@inertiajs/react" ], absent_names: [ "react" ] },
+          imports: { names: [ "@inertiajs/react" ], absent_names: [ "react" ],
+                      groups: [ "../*", "react-router*", "@engines/*", "lucide-react",
+                               "lucide-react/*", "react-aria-components", "react-aria-components/*",
+                               "@internationalized/date", "@internationalized/date/*",
+                               "tailwind-variants", "tailwind-variants/*",
+                               "tailwind-merge", "tailwind-merge/*",
+                               "echarts", "echarts/*",
+                               "@tanstack/react-table", "@tanstack/react-table/*",
+                               "@tanstack/table-core", "@tanstack/table-core/*" ] },
           state_hooks: :off,
           url_rule: :on
         },
         {
           path: path[:layout],
-          imports: { names: [ "react" ], absent_names: [ "@inertiajs/react" ] },
+          imports: { names: [ "react" ], absent_names: [ "@inertiajs/react" ],
+                      groups: [ "../*", "react-router*", "@engines/*", "lucide-react",
+                               "lucide-react/*", "react-aria-components", "react-aria-components/*",
+                               "@internationalized/date", "@internationalized/date/*",
+                               "tailwind-variants", "tailwind-variants/*",
+                               "tailwind-merge", "tailwind-merge/*",
+                               "echarts", "echarts/*",
+                               "@tanstack/react-table", "@tanstack/react-table/*",
+                               "@tanstack/table-core", "@tanstack/table-core/*" ] },
+          import_names: { "react" => %w[useState useReducer useActionState useOptimistic] },
+          state_hooks: :on,
           url_rule: :on,
           jsx_no_literals: :on,
           jsx_allowed_strings: [ "·" ]
@@ -855,12 +873,16 @@ module Rafelo
         },
         {
           path: path[:error_boundary],
-          syntax: { include: [ "Intl", "ExportDefaultDeclaration" ], exclude: [ "superClass.name" ] },
+          syntax: { include: [ "Intl", "toFixed", "getFullYear", "property.name='glob'",
+                               "ExportDefaultDeclaration" ],
+                    exclude: [ "superClass.name" ] },
           url_rule: :on
         },
         {
           path: path[:icon_map],
-          imports: { names: [ "@inertiajs/react" ], absent_groups: [ "lucide-react" ] },
+          imports: { names: [ "@inertiajs/react" ],
+                     groups: [ "../*", "react-router*", "@engines/*" ],
+                     absent_groups: [ "lucide-react" ] },
           url_rule: :on
         },
         {
