@@ -1,9 +1,8 @@
+import { sharedPropsSchema } from "@core/contracts/page_props.schema";
 import { existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
-
-import { sharedPropsSchema } from "@core/contracts/page_props.schema";
 
 const rootArg = process.argv.indexOf("--root");
 const root = rootArg >= 0 ? resolve(process.argv[rootArg + 1]) : process.cwd();

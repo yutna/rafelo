@@ -1,5 +1,6 @@
-import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitest/config";
+
 import { engineAliases } from "../../config/frontend_aliases.mts";
 import { reactPlugins } from "../../config/frontend_react.mts";
 

@@ -136,7 +136,7 @@ must count 1.
 | FE-02 | dependency-cruiser `only-resolver-picks-layouts` (canary) · generated engine rules: no engine imports `app/` · every layout returns the shared `LayoutRoot` (layout test: an app → auth → app sequence keeps its node) | enforced |
 | FE-03 | ESLint `no-restricted-imports` for client routers, data caches, and stores · in design_system and its icon map, `designSystemInertia`: `Link` and `Deferred` from `@inertiajs/react`, nothing else from `@inertiajs/` (canary: `router`, `usePage`, a namespace import, and `@inertiajs/core` in a design_system component) | enforced |
 | FE-04 | ESLint: `useState`, `useReducer`, `useActionState`, and `useOptimistic` only in `use_domain_reducer.ts`, `use_ui_state.ts`, and design_system widgets, as named imports (`no-restricted-imports`) and as `React.useState` and the like, computed access included, through a namespace or default import of `react` (`rafelo/no-state-hooks`, scoped to the import; the banned-forms table in 05 lists every import and member spelling it matches) · `tsc` (`useUiState` rejects primitives) · wrapper tests for the development plain-data assertion and deep freeze · core's `assertPlain` test: one row per kind OOP-05 refuses, the path in the message, a cycle ends | enforced |
-| FE-05 | ESLint: `../` imports, `unicorn/filename-case`, `perfectionist/sort-imports`, `no-restricted-syntax` `typeExports` for exported types in `.tsx` files only (canary: one in a `.tsx` file, the same in a `.ts` file not reported) · TypeScript and Vite aliases generated from the engine list (`npm run aliases:check`) | enforced (type-export selector: verify when adopting) |
+| FE-05 | ESLint TypeScript block (`**/*.{ts,tsx,mts,cts}`; generated app-owned `engines/*/vitest.config.mts` tooling keeps its old import order and may import `../../config/*` relatively because it loads before the aliases exist, #2078): `../` imports, `unicorn/filename-case`, `perfectionist/sort-imports`, `no-restricted-syntax` `typeExports` for exported types in `.tsx` files only (canary: one in a `.tsx` file, the same in a `.ts` file not reported, and `.mts`/`.cts` fixtures at real tooling paths) · TypeScript and Vite aliases generated from the engine list (`npm run aliases:check`) | enforced (type-export selector: verify when adopting) |
 | FE-06 | `better-tailwindcss/no-unknown-classes` (4.10.0; reports "Unknown class detected") with `entryPoint` set to the v4 CSS entry that imports the design_system theme by relative path (canary: a misspelled class) · `prettier-plugin-tailwindcss` with `tailwindStylesheet` on the same entry (`format:check` fails when it cannot resolve the theme) · `@apply` only in design_system CSS (`script/ci/apply_check`) · design_system test: each custom non-color theme token merged with a semantic color of the same prefix keeps both (one `extendTailwindMerge` instance) · design_system components build variants with design_system's own `tv` (`@design_system/internal/tailwind`) | enforced (design_system's own `tv`: review) |
 | FE-07 | ESLint `react/forbid-elements` outside `engines/design_system` (eslint-plugin-react 7.37.5 reports `button`, `input`, `select`, `textarea`; canary at an engine page path) | enforced |
 | FE-08 | ESLint: `echarts`, `@tanstack/react-table`, `@tanstack/table-core`, `react-aria-components`, `@internationalized/date`, `tailwind-variants`, and `tailwind-merge` (any group package or subpath) only inside `engines/design_system`, static forms and dynamic `import()` included (the design-system import case table below, I1–I6) · wrapper tests (`AriaComponent` registered, aria on with the translated description, container never `aria-hidden`, "show as table" toggle) · browser test: `role="img"` and a translated `aria-label` on a `th` chart · test that the chart and table wrappers load through `React.lazy` · `th` chart axis test (FE-20) · wrapper test: `init` once per mount (again only after a failure, when a new series arrives; never per change), `setOption` with `notMerge: true`, every theme color non-empty and parseable · oklch-to-hex converter unit test against known Tailwind values · DataTable tests: `getRowId` row test ids, `aria-sort` from the `sort` prop | enforced (within design_system: review) |
@@ -463,7 +463,7 @@ export default [
   { ignores: ["spec/enforcement/fixtures/**"] },
   // ...base, typescript-eslint, react, react-hooks, jsx-a11y, unicorn, perfectionist
   {
-    files: ["**/*.{ts,tsx}"],
+    files: ["**/*.{ts,tsx,mts,cts}"],
     // Type-aware rules only through projectService; script/ci/eslint/check_config.mjs fails on `parserOptions.project`.
     languageOptions: { parserOptions: { projectService: true } },
     rules: {
@@ -629,7 +629,13 @@ each one with `z.string().refine(isSafeUrl)` (FE-18), and every page's request
 spec calls `have_resolvable_hrefs` (TS-02), which asserts that every `href`,
 `*Href`, and `nav[].path` is a path `Urls` built for the request. Canary
 fixtures under `spec/enforcement/fixtures/` break each restriction once, so a
-typo in a path here fails CI instead of silently exempting everything.
+typo in a path here fails CI instead of silently exempting everything. The
+TypeScript block matches `.ts`, `.tsx`, `.mts`, and `.cts` (so `config/*.mts`,
+`script/contracts/*.mts`, and the tooling scripts are linted by the same
+rules); the engine tooling configs `engines/*/vitest.config.mts` keep their
+`../../config/*` relative imports and are exempt from `perfectionist/sort-imports`
+because they load before any alias exists and older releases generated them as
+app-owned unsorted files (#2078).
 
 #### Design-system import case table (`eslint.config.mjs`; FE-08, ARCH-10; TS-07)
 
@@ -725,8 +731,8 @@ app = project("app", root: "../../", sources: ["**/*"], references: every_engine
 File.write("app/frontend/tsconfig.json", "#{JSON.pretty_generate(app)}\n")
 
 tooling = project("tooling", root: "./", references: every_engine.("./"), sources: %w[
-  e2e/**/* engines/*/e2e/**/* script/**/*.ts playwright.config.ts vite.config.mts vitest.config.mts
-  engines/*/vitest.config.mts config/frontend_aliases.mts config/frontend_react.mts
+  e2e/**/* engines/*/e2e/**/* script/**/*.ts script/**/*.mts script/**/*.cts playwright.config.ts
+  vite.config.mts vitest.config.mts engines/*/vitest.config.mts config/**/*.mts config/**/*.cts
 ])
 File.write("tsconfig.tooling.json", "#{JSON.pretty_generate(tooling)}\n")
 
@@ -772,10 +778,11 @@ with its build info in `tmp/tsc/<engine>.tsbuildinfo`; CI caches `tmp/tsc/`.
 references every engine, because the composition root may use them all.
 `tsconfig.tooling.json` (into `tmp/tsc/tooling`) covers the TypeScript outside
 every `app/frontend/`: the root `e2e/`, `engines/*/e2e/`, `script/**/*.ts`,
-`playwright.config.ts`, `vite.config.mts`, `vitest.config.mts`, each
-engine's `engines/*/vitest.config.mts` (which takes `reactPlugins()` from
-`config/frontend_react.mts`), `config/frontend_aliases.mts`, and
-`config/frontend_react.mts`; it also references every engine. The
+`script/**/*.mts`, `script/**/*.cts`, `playwright.config.ts`,
+`vite.config.mts`, `vitest.config.mts`, each engine's
+`engines/*/vitest.config.mts` (which takes `reactPlugins()` from
+`config/frontend_react.mts`), and `config/**/*.mts` and `config/**/*.cts`;
+it also references every engine. The
 canary fixtures in `spec/enforcement/fixtures/` are excluded: they break
 rules on purpose. The canaries run each tool with the repository's real
 configuration, unchanged, and put each fixture at a real path; they never

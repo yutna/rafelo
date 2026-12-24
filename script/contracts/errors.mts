@@ -115,7 +115,13 @@ for (const [engine, catalog] of groups) {
         `  ${JSON.stringify(code)}: { status: ${entry.status}, retryable: ${entry.retryable} },`,
     )
     .join("\n");
-  const content = `// Generated from config/errors.yml; do not edit.\nexport const errors = {\n${entries}\n} as const;\n`;
+  const content = [
+    "// Generated from config/errors.yml; do not edit.",
+    "export const errors = {",
+    entries,
+    "} as const;",
+    "",
+  ].join("\n");
   if (check) {
     let current = "";
     try {

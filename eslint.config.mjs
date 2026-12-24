@@ -210,6 +210,18 @@ const restrictImports = (...keys) => [
     patterns: keys.flatMap((key) => IMPORTS[key].patterns ?? []),
   },
 ];
+const restrictToolingImports = (...keys) => {
+  const [severity, options] = restrictImports(...keys);
+  return [
+    severity,
+    {
+      paths: options.paths,
+      patterns: options.patterns.filter(
+        (pattern) => !(pattern.group?.length === 1 && pattern.group[0] === "../*"),
+      ),
+    },
+  ];
+};
 const restrictSyntax = (...keys) => ["error", ...keys.flatMap((key) => SYNTAX[key])];
 
 export default [
@@ -230,7 +242,7 @@ export default [
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ["**/*.{ts,tsx}"],
+    files: ["**/*.{ts,tsx,mts,cts}"],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
@@ -280,6 +292,25 @@ export default [
         "glob",
         "classComponents",
       ),
+    },
+  },
+  {
+    // The example engines' Vitest configs import the root tooling modules by
+    // relative path because no alias exists while the config loads (#2078).
+    // Older releases generated unsorted imports into app-owned engine configs,
+    // so N-1 updates keep passing without rewriting those files; new generators
+    // write sorted imports.
+    files: ["engines/*/vitest.config.mts"],
+    rules: {
+      "no-restricted-imports": restrictToolingImports(
+        "base",
+        "stateHooks",
+        "usePage",
+        "engines",
+        "designSystemLibraries",
+        "icons",
+      ),
+      "perfectionist/sort-imports": "off",
     },
   },
   {
