@@ -425,7 +425,9 @@ const isKernelErrorArgument = (node) =>
   );
 
 const checkArgument = (context, node, options) => {
-  if (argumentReported(node, options)) context.report({ node, messageId: "built" });
+  if (argumentReported(node, options)) {
+    context.report({ node, messageId: options?.bare ? "bare" : "built" });
+  }
 };
 
 const isUrlAttribute = (attribute) => {
@@ -1389,7 +1391,7 @@ const noBuiltUrl = {
       description: "TypeScript builds no URL; Rails sends the href in props (ARCH-10, FE-18).",
     },
     schema: [],
-    messages: { built: URL_MESSAGE, base: BASE_MESSAGE },
+    messages: { built: URL_MESSAGE, base: BASE_MESSAGE, bare: URL_MESSAGE },
   },
   create(context) {
     return {

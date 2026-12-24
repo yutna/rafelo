@@ -20,6 +20,7 @@ for (const job of jobs) {
       ruleId: message.ruleId,
       severity: message.severity,
       line: message.line,
+      messageId: message.messageId,
     })),
   });
 }
