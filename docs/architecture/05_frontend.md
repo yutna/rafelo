@@ -92,8 +92,8 @@ const pages = {
 };
 ```
 
-`@engines/` is an alias used only by this resolver: ESLint forbids `@engines/`
-imports and `import.meta.glob` anywhere else. Vite's root is `app/frontend`,
+`@engines/` is an alias used only by this resolver: ESLint forbids static and
+dynamic `@engines/` imports and `import.meta.glob` anywhere else. Vite's root is `app/frontend`,
 so the `@engines/` alias and the `server.fs.allow` entries that let Vite serve
 files from `engines/` are in the generated `config/frontend_aliases.mts`
 (FE-10). Confirm the glob key format and `server.fs.allow` when adopting.
@@ -964,8 +964,10 @@ generator's default icon (GEN-01).
 React escapes text by default; these are the two ways around it, and both are
 closed:
 
-- `dangerouslySetInnerHTML` is not used (ESLint `react/no-danger`). If rich
-  text is ever needed, it gets one design-system component with an HTML
+- `dangerouslySetInnerHTML` is not used (ESLint `react/no-danger` for JSX
+  attributes, and the local `rafelo/no-dangerous-html` for static object
+  properties and member expressions, in `.ts` as well as `.tsx` files). If
+  rich text is ever needed, it gets one design-system component with an HTML
   sanitizer chosen by ADR and pinned exactly.
 - Every URL that comes from data passes `isSafeUrl` from
   `@design_system/safe_url`, which accepts only `https:`, `http:`, `mailto:`,

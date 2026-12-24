@@ -1665,9 +1665,11 @@ owner in `eslint.config.mjs`, proven by `eslint_canary` at real paths:
 `react/no-danger` (dangerous HTML + safe HTML), the `@engines/*` import group
 (bad import + page-resolver print-config), the `import.meta.glob` selector
 (bad glob + page-resolver legal), and the `designSystemInertia` import
-allow-list (bad imports + Link/Deferred legal). Every one is stricter than the
-text scan because ESLint checks tests too. The FE-18 traceability row names
-the ESLint rules and drops `frontend_urls`; `config/ci.rb` loses both steps.
+allow-list (bad imports + Link/Deferred legal). ESLint also checks tests; the
+dynamic `@engines/` import and raw-HTML property gaps the retirement left were
+closed by #2089 (`rafelo/no-engines-imports`, `rafelo/no-dangerous-html`). The
+FE-18 traceability row names the ESLint rules and drops `frontend_urls`;
+`config/ci.rb` loses both steps.
 
 **Spec feedback.** None. Related IDs: FE-03, FE-18, ARCH-10, TS-07.
 

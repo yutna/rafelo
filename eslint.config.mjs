@@ -16,6 +16,7 @@ import prettier from "eslint-config-prettier";
 import rafelo, {
   DESIGN_SYSTEM_LIBRARIES,
   DESIGN_SYSTEM_LIBRARIES_MESSAGE,
+  ENGINES_IMPORT_MESSAGE,
   STATE_HOOKS,
   STATE_HOOKS_MESSAGE,
 } from "./script/ci/eslint/rafelo.mjs";
@@ -74,13 +75,7 @@ const IMPORTS = {
     paths: [{ name: "@inertiajs/react", importNames: ["usePage"], message: USE_PAGE_MESSAGE }],
   },
   engines: {
-    patterns: [
-      {
-        group: ["@engines/*"],
-        message:
-          "Only the page resolver uses @engines/; use @core/, @design_system/, or @<engine>/public/ (ARCH-10).",
-      },
-    ],
+    patterns: [{ group: ["@engines/*"], message: ENGINES_IMPORT_MESSAGE }],
   },
   designSystemLibraries: {
     patterns: [
@@ -286,6 +281,8 @@ export default [
       ),
       "rafelo/no-state-hooks": "error",
       "rafelo/no-design-system-libraries": "error",
+      "rafelo/no-engines-imports": "error",
+      "rafelo/no-dangerous-html": "error",
       "no-restricted-syntax": restrictSyntax(
         "formatting",
         "dateGetters",
@@ -395,6 +392,7 @@ export default [
         "typeExports",
         "classComponents",
       ),
+      "rafelo/no-engines-imports": "off",
     },
   },
   {

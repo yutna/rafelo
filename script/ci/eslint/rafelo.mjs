@@ -28,6 +28,11 @@ export const DESIGN_SYSTEM_LIBRARIES = [
 export const DESIGN_SYSTEM_LIBRARIES_MESSAGE =
   "Use the @design_system/ component, wrapper, or formatter (FE-07, FE-08, FE-20).";
 
+export const ENGINES_IMPORT_MESSAGE =
+  "Only the page resolver uses @engines/; use @core/, @design_system/, or @<engine>/public/ (ARCH-10).";
+const DANGEROUS_HTML_MESSAGE =
+  "Do not use dangerouslySetInnerHTML; render content through React (FE-18).";
+
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replaceAll("/", "\\/");
 const DESIGN_SYSTEM_LIBRARY_PATTERN = `(?:${DESIGN_SYSTEM_LIBRARIES.map(escapeRegExp).join("|")})(?:\\/.*)?`;
 const DESIGN_SYSTEM_IMPORT_SELECTOR =
@@ -1615,6 +1620,60 @@ const noStateHooks = {
   },
 };
 
+// ARCH-10: only the page resolver imports @engines/. no-restricted-imports does
+// not visit ImportExpression in ESLint 9.39.5, so one selector covers literal
+// and no-substitution template dynamic imports; the page-resolver block turns
+// it off (#2089).
+const ENGINES_IMPORT_SELECTOR =
+  "ImportExpression:matches([source.value=/^@engines\\//], " +
+  "[source.type='TemplateLiteral'][source.expressions.length=0]" +
+  "[source.quasis.0.value.cooked=/^@engines\\//])";
+
+const noEnginesImports = {
+  meta: {
+    type: "problem",
+    docs: {
+      description: "Only the page resolver imports @engines/ (ARCH-10).",
+    },
+    schema: [],
+    messages: { restricted: ENGINES_IMPORT_MESSAGE },
+  },
+  create(context) {
+    return {
+      [ENGINES_IMPORT_SELECTOR](node) {
+        context.report({ node, messageId: "restricted" });
+      },
+    };
+  },
+};
+
+// FE-18: dangerouslySetInnerHTML never enters React props, whether written as
+// a JSX attribute (react/no-danger), an object property, or a member (#2089).
+const noDangerousHtml = {
+  meta: {
+    type: "problem",
+    docs: {
+      description: "Do not use dangerouslySetInnerHTML in props or object data (FE-18).",
+    },
+    schema: [],
+    messages: { dangerous: DANGEROUS_HTML_MESSAGE },
+  },
+  create(context) {
+    return {
+      Property(node) {
+        if (propertyKeyName(node.key) === "dangerouslySetInnerHTML") {
+          context.report({ node, messageId: "dangerous" });
+        }
+      },
+      MemberExpression(node) {
+        if (memberName(node) === "dangerouslySetInnerHTML") {
+          context.report({ node, messageId: "dangerous" });
+        }
+      },
+    };
+  },
+};
+
 // FE-08: the design-system libraries are imported only inside design_system.
 // ESLint 9.39.5 no-restricted-imports does not visit ImportExpression, so one
 // selector over the same package list covers literal and no-substitution
@@ -1645,5 +1704,7 @@ export default {
     "role-name-from-i18n": roleNameFromI18n,
     "no-state-hooks": noStateHooks,
     "no-design-system-libraries": noDesignSystemLibraries,
+    "no-engines-imports": noEnginesImports,
+    "no-dangerous-html": noDangerousHtml,
   },
 };
