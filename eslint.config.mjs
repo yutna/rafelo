@@ -297,6 +297,9 @@ export default [
   {
     // The example engines' Vitest configs import the root tooling modules by
     // relative path because no alias exists while the config loads (#2078).
+    // Older releases generated unsorted imports into app-owned engine configs,
+    // so N-1 updates keep passing without rewriting those files; new generators
+    // write sorted imports.
     files: ["engines/*/vitest.config.mts"],
     rules: {
       "no-restricted-imports": restrictToolingImports(
@@ -307,6 +310,7 @@ export default [
         "designSystemLibraries",
         "icons",
       ),
+      "perfectionist/sort-imports": "off",
     },
   },
   {
